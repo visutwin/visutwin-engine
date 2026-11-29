@@ -458,6 +458,7 @@ namespace visutwin::canvas
         set(ShaderFeature::ClipPlanesCamera, options.clipPlanesCamera);
         set(ShaderFeature::LodFade, options.lodFade);
         set(ShaderFeature::LodFadeInstanced, options.lodFadeInstanced);
+        set(ShaderFeature::MotionVectors, options.motionVectors);
         set(ShaderFeature::Msdf, options.msdf);
         set(ShaderFeature::NoTonemap, options.noTonemap);
         set(ShaderFeature::LightmapBake, options.lightmapBake);
@@ -538,6 +539,16 @@ namespace visutwin::canvas
     {
         // The compile threads finish first: their jobs read the device this library holds.
         _programQueue.reset();
+    }
+
+    namespace
+    {
+        /// The Slang program a variant's program name is built from: "skybox" is the forward
+        /// program under another name.
+        const char* slangProgramOf(const std::string& programName)
+        {
+            return programName == "shadow" ? "shadow" : programName == "motion" ? "motion" : "forward";
+        }
     }
 
     std::string ProgramLibrary::slangProgramKey(const std::string& program, const SlangFileOverrides& overrides)
@@ -700,7 +711,8 @@ namespace visutwin::canvas
     {
         // "skybox" is the forward program under another name (VT_FEATURE_SKYBOX).
         const bool shadow = programName == "shadow";
-        const SlangProgramBuild* build = slangProgram(shadow ? "shadow" : "forward", overrides);
+        const bool motion = programName == "motion";
+        const SlangProgramBuild* build = slangProgram(slangProgramOf(programName), overrides);
         if (!build) {
             return false;
         }
@@ -716,7 +728,9 @@ namespace visutwin::canvas
         const bool metal = _device->shaderLanguage() == ShaderLanguage::Msl;
         const bool needsOpacity = options.alphaTest || options.shadowDither || options.clipPlanesMesh ||
             options.clipPlanesCamera || options.lodFade || options.lodFadeInstanced;
-        if (shadow) {
+        if (motion) {
+            definition.fshader = "motionFragment";
+        } else if (shadow) {
             definition.fshader = options.vsmShadows ? "shadowVsmFragment"
                 : (needsOpacity || metal) ? "shadowOpacityFragment" : "";
         } else {
@@ -932,7 +946,7 @@ namespace visutwin::canvas
         }
 
         auto overrides = chunkOverrides(material);
-        if (skipsCompilingProgram(programName == "shadow" ? "shadow" : "forward", overrides)) {
+        if (skipsCompilingProgram(slangProgramOf(programName), overrides)) {
             return nullptr;
         }
         const uint64_t variantId = key.hash();
@@ -992,7 +1006,7 @@ namespace visutwin::canvas
         // takes the new code in place: materials, memos and passes keep the shader they hold.
         int reloaded = 0;
         for (const auto& [key, recipe] : _variantRecipes) {
-            const std::string program = recipe.programName == "shadow" ? "shadow" : "forward";
+            const std::string program = slangProgramOf(recipe.programName);
             const bool rebuilt = std::any_of(changed.begin(), changed.end(), [&](const auto& entry) {
                 return entry.first == program && entry.second == recipe.overrides;
             });
@@ -1051,6 +1065,23 @@ namespace visutwin::canvas
         const bool morphing, const bool instancing, const bool instancingColor, const bool vsm,
         const uint32_t clipPlanes)
     {
+        return depthStyleShader("shadow", material, dynamicBatch, skinning, morphing, instancing, instancingColor,
+            vsm, clipPlanes);
+    }
+
+    std::shared_ptr<Shader> ProgramLibrary::getMotionShader(const Material* material,
+        const bool dynamicBatch, const bool skinning,
+        const bool morphing, const bool instancing, const bool instancingColor, const uint32_t clipPlanes)
+    {
+        return depthStyleShader("motion", material, dynamicBatch, skinning, morphing, instancing, instancingColor,
+            false, clipPlanes);
+    }
+
+    std::shared_ptr<Shader> ProgramLibrary::depthStyleShader(const char* programName, const Material* material,
+        const bool dynamicBatch, const bool skinning,
+        const bool morphing, const bool instancing, const bool instancingColor, const bool vsm,
+        const uint32_t clipPlanes)
+    {
         if (!_device) {
             return nullptr;
         }
@@ -1067,7 +1098,11 @@ namespace visutwin::canvas
         options.baseColorMap = options.alphaTest &&
             (stdMat ? (stdMat->diffuseMap() != nullptr || stdMat->baseColorTexture() != nullptr)
                     : (material && material->hasBaseColorTexture()));
-        options.shadowDither = stdMat &&
+        // A motion draw is tested against the depth the scene wrote, not a shadow map's: the
+        // shadow's own dither has no part in it.
+        const bool motion = std::string_view(programName) == "motion";
+        options.motionVectors = motion;
+        options.shadowDither = !motion && stdMat &&
             stdMat->opacityShadowDitherMode() != DitherMode::DITHER_NONE;
         options.doubleSided = false;
         options.shadowMapping = true;
@@ -1097,19 +1132,19 @@ namespace visutwin::canvas
         options.lodFade = (clipPlanes & CLIP_LOD_FADE) != 0;
         options.lodFadeInstanced = (clipPlanes & CLIP_LOD_FADE_INSTANCED) != 0;
 
-        const VariantKey key = makeVariantKey("shadow", options, material);
+        const VariantKey key = makeVariantKey(programName, options, material);
         const auto cached = _forwardShaderCache.find(key);
         if (cached != _forwardShaderCache.end()) {
             return cached->second;
         }
 
         auto overrides = chunkOverrides(material);
-        if (skipsCompilingProgram("shadow", overrides)) {
+        if (skipsCompilingProgram(programName, overrides)) {
             return nullptr;
         }
-        auto shader = buildForwardShaderVariant("shadow", options, key.hash(), overrides);
+        auto shader = buildForwardShaderVariant(programName, options, key.hash(), overrides);
         _forwardShaderCache[key] = shader;
-        rememberVariantRecipe(key, shader, "shadow", options, key.hash(), std::move(overrides));
+        rememberVariantRecipe(key, shader, programName, options, key.hash(), std::move(overrides));
         return shader;
     }
 

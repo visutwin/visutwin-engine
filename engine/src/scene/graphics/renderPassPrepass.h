@@ -6,6 +6,7 @@
 //
 #pragma once
 
+#include <functional>
 #include <vector>
 
 #include "core/math/matrix4.h"
@@ -21,12 +22,21 @@ namespace visutwin::canvas
 
     class Camera;
     class GraphicsDevice;
+    class MeshInstance;
     class RenderTarget;
 
     /// The view-projection the prepass draws `camera`'s depth with into `target`: the camera's,
     /// with the frame's TAA jitter as the forward pass applies it. What a test against that
     /// depth projects with (RenderPassOcclusionCull).
     Matrix4 prepassViewProjection(GraphicsDevice& device, Camera& camera, const RenderTarget* target);
+
+    /// Visits every mesh instance the prepass draws for `cameraComponent` this frame: those of
+    /// its sublayers among `actions` that come before the depth layer, from the frame's cull
+    /// sets, whose material writes depth. What another pass drawing the same surfaces (the
+    /// motion-vector pass) takes its instances from.
+    void forEachPrepassMeshInstance(Renderer& renderer, CameraComponent& cameraComponent,
+        const std::vector<RenderAction*>& actions, LayerComposition* composition,
+        const std::function<void(MeshInstance*)>& visit);
 
     class RenderPassPrepass : public RenderPass
     {

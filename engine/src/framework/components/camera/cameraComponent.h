@@ -181,6 +181,10 @@ namespace visutwin::canvas
         // copy: a sharper glow and a stronger core, one more level keeping the blur the same
         // size on screen, for a chain twice the size. Changing it rebuilds the camera frame.
         bool bloomHighQuality = false;
+        /// Renders a motion-vector map each frame (RenderPassMotionVectors): how far the
+        /// surfaces of the mesh instances that moved or deformed since the previous frame moved
+        /// on screen. Read through Camera::motionVectorMap. Off, nothing is rendered.
+        bool motionVectors = false;
 
         // Render through a camera frame even when no effect or setting here asks for one: the
         // scene renders linear HDR into the frame's offscreen target, which compose tone-maps
@@ -275,7 +279,8 @@ namespace visutwin::canvas
         /// for either alone must also produce a frame.
         bool onPostprocessing() const
         {
-            const bool needsSceneTarget = _rendering.useCameraFrame ||
+            // A motion-vector map is rendered by the frame, against its scene depth.
+            const bool needsSceneTarget = _rendering.useCameraFrame || _rendering.motionVectors ||
                 _rendering.samples > 1 || _rendering.renderTargetScale != 1.0f;
             return (_dof.enabled || _taa.enabled || _ssao.enabled || _volumetricFog.enabled ||
                     _rendering.bloomIntensity > 0.0f || _rendering.sharpness > 0.0f ||

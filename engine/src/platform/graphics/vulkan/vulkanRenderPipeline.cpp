@@ -49,7 +49,7 @@ namespace visutwin::canvas
             // construction — which is exactly what this checks.
             static_assert(sizeof(MaterialUniforms) % 16 == 0);
 
-            for (const char* programName : {"forward", "shadow"}) {
+            for (const char* programName : {"forward", "shadow", "motion"}) {
                 SlangBundledProgram program;
                 if (!findBundledSlangProgram(programName, program)) {
                     continue;   // no bundle (the runtime compile path): nothing reflected to check

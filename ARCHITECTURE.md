@@ -2056,7 +2056,8 @@ does nothing, which is a misleading symptom.
 
 A design note, not a plan: four directions judged worth borrowing from Bevy (0.20-dev
 at 2026-11-05, checkout `~/sources/visualization/bevy`), each tied to the seam in this
-engine it would grow from, and the three directions judged NOT worth it. The survey itself
+engine it would grow from, and the three directions judged NOT worth it. A fifth, the
+motion-vector pass, was added on 2026-11-29 and is still only a design. The survey itself
 (numbers, feature gaps in both directions, what changed in Bevy month by month) is in the
 local engineering notes; what stays here is only what should shape a design decision.
 Nothing in this section is implemented, and nothing elsewhere in this file depends on it.
@@ -2941,6 +2942,192 @@ whether geo and viz extend the same library or ship C APIs of their own (viz's v
 main bulk-data client); whether `EntityId`s must survive a save and reload; how a SCRIPT exposes
 properties (a `Script::properties()` registration through the same table); and whether a Makie
 backend over the C API is worth more to Julia users than a package of its own.
+
+### 5. A motion-vector pass (design 2026-11-29; phase 1 built the same day, see its result below)
+
+**The gap.** TAA reprojects a pixel through the scene depth and the camera's previous
+view-projection (`taa.slang :: reproject`), which is exact for a surface that did not move
+and wrong for one that did: a moving or deforming mesh fetches history from where the
+BACKGROUND behind its old position was, and only the 3x3 neighbourhood clamp limits the
+ghost. Nothing in the engine knows where a surface was a frame ago. Motion blur and a
+temporal upscaler taking motion as an input (MetalFX) need the same answer.
+
+**What Bevy does, and what is not taken.** Bevy's prepass writes a motion vector for EVERY
+mesh when the camera asks: each mesh uniform carries the previous model matrix, skins and
+morphs keep the previous frame's joints and weights, and the fragment writes
+`(clip - previousClip) * (0.5, -0.5)` from unjittered view-projections into an RG16F target.
+Taken: the definition, the previous-frame skin and morph data, the target format. Not
+taken: drawing every mesh. A twin is mostly static, the depth prepass here renders only
+under MSAA or lighting-mode SSAO (`prepassRenders`), and a depth-only caster with no
+fragment stage would gain one. Here only MOVERS are drawn, into a target of their own, and
+a texel nothing wrote keeps today's depth reprojection. A static scene then draws nothing
+and must render bit-identically with the feature on, which is its first test.
+
+**The value stored.** One RG16F texture at the scene's render size, cleared to a sentinel
+(1e4 in x; a consumer tests `x > 1e3`). A written texel holds `uv - historyUv`, in UV units
+(v down), where `historyUv` is exactly what `reproject()` would return for that pixel had
+the surface stood at its previous position: the previous world position through the
+camera's stored previous view-projection (`Camera::viewProjectionPrevious`), then the
+previous jitter as `reproject()` adds it. UV units, not pixels, because under TAA upscaling
+the history is larger than the render. Values are clamped to +/-4: anything further is off
+the frame and takes the current colour anyway.
+
+**Who is a mover.** Decided per camera from the cull set it already has
+(`Renderer::CulledInstances`, the opaque buckets before the depth layer, depth-writing
+materials only, as `RenderPassPrepass` selects them), never by a sweep of its own:
+- A set REUSED this frame was culled under an unchanged `CullVersion`, so no node a mesh
+  is bounded through moved: it has no rigid mover. Only its deformers can have changed, and
+  the set keeps their list from when it was built (skinned, morphed, dynamic batch).
+- A set REBUILT this frame is walked once. Each instance compares its node's world matrix,
+  bit for bit, with the one it captured last (`MeshInstance` motion history: current and
+  previous world and the render version of the capture, allocated on the first visit by a
+  camera that asks, so an engine that never asks pays nothing). Two slots, because a second
+  camera in the same frame must still read the previous one. Unequal: a rigid mover.
+- A capture is trusted as "last frame's" only if it was taken at or after the last frame in
+  which the `CullVersion` moved (the renderer records that frame); anything older may have
+  missed a move while the instance was off screen, and reads as no history (previous =
+  current, so camera motion only).
+- A skin is a mover when its `paletteVersion()` changed since the previous frame, a morph
+  when its weights did, or when its node moved.
+
+**Previous deformation.** `SkinInstance` and `SkinBatchInstance` keep the palette they had
+before the frame's first rewrite, `MorphInstance` the weights behind its last
+`gpuParams()`, each only once a motion pass has asked (the first frame has no previous and
+uses the current). A hardware-instanced mesh moves by its NODE in the first version: its
+instance buffer is the caller's, and a previous copy of it is phase 4.
+
+**How the previous transform reaches the vertex stage.** The constraint is Vulkan's draw
+push block: 128 bytes, the view-projection and the model, full. Rather than a new per-draw
+binding on both backends, a motion draw carries its previous transform in the PALETTE
+(Metal buffer 6, Vulkan set 4 binding 0, `setDynamicBatchPalette`), which every backend
+already uploads per draw and shares by version:
+- entry 0 is `previousClipFromLocal`: the previous jitter, the previous view-projection and
+  the previous model multiplied on the CPU in double, so the shader needs no pass constants;
+- a skinned or batched draw follows it with (current, previous) pairs, joint j at
+  `1 + 2j` and `2 + 2j`, so no bone count is needed either.
+The motion palette is its own upload under its own version; the plain palette the forward
+and shadow passes share is untouched. `MorphParams` grows by the two previous-weight rows
+(both backends' staging and the bundle's size check move with it). The alternative, a
+`MotionData` block at Vulkan set 4 binding 3 and a free Metal buffer slot with a new device
+call beside `setMorphState`, is the honest shape if a second per-draw vertex block is ever
+wanted; one matrix does not justify it.
+
+**The program.** `programs/motion.slang`, built as `shadow.slang` is: the forward head, the
+vertex chunk under `VT_MOTION_PROGRAM`, and `forward/motion-fragment.slang`. Under the
+define `ForwardVertexOut` is the shadow program's (position, world position, UVs, fade and
+dither ids) plus two `float3` varyings, the current and previous clip as x, y, w already
+mapped to UV, and each vertex entry computes the previous local position beside the
+current one (previous morph weights, previous skin pair) before `forwardLocalVertex`. The
+fragment runs the shadow program's opacity frontend (`applyShadowOpacity`, so an
+alpha-tested or dithered mover writes only where it is) and returns the difference of the
+two divided positions. `ProgramLibrary::getMotionShader` mirrors `getShadowShader`, entry
+names from the same family, material chunk overrides included (a material that deforms in
+`forward-vertex-local` gets the transform's motion only: the hook has no previous state).
+
+**The pass.** `RenderPassMotionVectors`, owned by the camera frame, between the scene
+passes and the resolve stage. Target: the RG16F texture with the frame's
+`_sceneDepthTexture` attached READ-ONLY (`setDepthReadOnly(true)`), test `LESS_EQUAL`, no
+depth write. That texture is the scene target's own depth single-sampled and the prepass's
+under MSAA, and TAA is already a depth consumer, so it always exists where the pass runs.
+The draws use the frame's jittered view-projection (`Camera::jitterOffset`), the one the
+depth was drawn with. Two programs writing one surface need not agree to the last bit of
+depth, so the pass sets a small depth bias toward the camera (`setDepthBias`), measured,
+not guessed: too little leaves sentinel speckle on movers, too much lets a mover's edge
+write over what covers it. A frame with no mover skips the pass and hands consumers a 1x1
+sentinel texture. `prepareShaders()` and `precompile()` as every depth-only pass; draws
+counted in `FrameCounters::motionDraws`; a skinned or morphed draw marks
+`markDeformedRendered` as the others do.
+
+**Turning it on.** `RenderingSettings::motionVectors` (off), copied to
+`CameraFrameOptions`, part of the rebuild key. The texture is a frame resource
+(`FrameResource::MotionVectors`) an effect may require, which turns the setting on for
+that frame, and a per-camera `MotionVectorMapHandle` beside the depth and colour handles
+for compute kernels. A Slang module `vtmotion` gives every consumer one reader:
+`motionAt(uv, depth)` returns the stored value or, on the sentinel, the camera's own
+reprojection, from the uniforms TAA already packs.
+
+**TAA.** Two more variants (`resolve-motion`, `upscale-motion`), picked by the setting, so
+a frame without it runs today's program untouched. The motion variant takes the velocity
+of the nearest-depth texel in the 3x3 around the pixel (an edge pixel must follow the
+object in front, the same reason the depth tap is point sampled), and `historyUv = uv -
+velocity` replaces `reproject()` where that texel is not the sentinel. The clamp, the
+premultiplied mix and the motion-weighted blend are unchanged.
+
+**Not covered, by decision.** Transparent draws (no depth, so no single surface per
+pixel), particles and splats (their own vertex programs; a splat cloud moving as a whole is
+a later variant of `gsplat-render`), `ShaderMaterial`s with a program of their own,
+screen-space UI, and the sky, whose depth reprojection is already right. A multi-view
+camera has no camera frame and so no motion vectors.
+
+**Tests and oracles.**
+- Unit: the motion history's stamps (first visit, two cameras in one frame, a capture older
+  than the last move, a reused set) and `previousClipFromLocal` against a CPU projection.
+- `gpu`: a quad translated by a known number of pixels, read back; one bone translated; one
+  morph weight stepped.
+- The oracle: a single object moved by T under a still camera must store, on its pixels,
+  what the depth reprojection gives when the CAMERA is moved by the inverse of T and the
+  object stands still. One capture each, both backends.
+- Goldens: `taa` with the setting on and nothing moving, bit-identical to the setting off.
+- A harness switch (`VISUTWIN_MOTION_VECTORS=1`, with a debug view of the texture through
+  `texturePreview.h`) to drive any example; `animation/locomotion` and `animation/crowd`
+  under TAA are the pictures, compared at a fixed step.
+- Cost, alternated in one process: `animation/crowd` (every character a mover, two skin
+  blends per vertex in the pass) is the worst case; a static example must read zero.
+
+**Phases.** (1) History, previous palettes and weights, the program, the pass, the handle
+and the debug view, with the unit, `gpu` and oracle tests. (2) The TAA variants and their
+goldens. (3) A motion blur camera frame effect at the postResolve stage, reading
+`motionAt`. (4) Per-instance motion for hardware instancing (a previous instance buffer the
+caller hands over, or the engine keeps), a splat variant, and a full-motion resolve pass
+only if a consumer that cannot branch on the sentinel appears (MetalFX's temporal scaler,
+which would also be the first effect only one backend has).
+
+**Phase 1 result (2026-11-29).** Built: `MotionHistory` (`scene/motionHistory.h`, on
+`MeshInstance::motionHistory()`, created on the first visit), the program `motion`
+(`programs/motion.slang`, `forward/motion-fragment.slang`, the vertex family under
+`VT_MOTION_PROGRAM`), `ProgramLibrary::getMotionShader`, `drawMotionVectors`
+(`scene/renderer/motionVectorDraw.h`), `RenderPassMotionVectors`, the setting
+`RenderingSettings::motionVectors` (which gives the camera a camera frame) and
+`Camera::motionVectorMap(renderVersion)`. Where it left the design above:
+- The map is RGBA16F and ALPHA is the mark: 1 where the pass wrote, 0 at the clear. There is
+  no RG16F pixel format, and a flag needs no sentinel value.
+- Every instance the prepass would draw is VISITED every frame (`forEachPrepassMeshInstance`,
+  now the one selection the prepass and this pass share), and a history counts as the
+  previous frame only when it was kept in the frame right before. The reused-set shortcut
+  and the last-move-frame rule were not built: the visit is one 64-byte compare, and the
+  simple rule cannot go stale. Cost on a large static scene is not measured yet.
+- The history keeps the palette and the morph weights itself; `SkinInstance`,
+  `SkinBatchInstance` and `MorphInstance` are unchanged but for `MorphInstance::weights()`.
+- The motion palette is entry 0 `previousClipFromLocal`, entry 1 the previous morph weights
+  (its first eight floats), then the (current, previous) pairs from entry 2. `MorphParams` did
+  not grow: a motion draw uploads its own, listing the targets active in either frame
+  (`motionMorphParams`).
+- The matrix in entry 0 takes out BOTH jitters (`motionPreviousClipFromWorld`: previous
+  minus current, as an NDC shift), so the value is the motion between the unjittered images.
+- Vulkan binds set 4 for every variant with `VT_FEATURE_MOTION_VECTORS`, the feature the
+  motion variants carry; Metal needed nothing.
+- The pass runs whenever the setting is on (a frame with no mover costs its clear); there is
+  no 1x1 substitute. It has no `prepareShaders()` / `precompile()` override yet, so its
+  variants compile on first use.
+- Not built: `FrameResource::MotionVectors`, a compute handle and the `vtmotion` reader (no
+  consumer exists until phase 2); the shadow dither is left out of the motion variants, so an
+  opacity-dithered mover writes its whole surface.
+Checked: `tests/motionVectorTests.cpp` (31 checks: history, the folded matrix, morph targets,
+palette layout) and `tests/motionVectorsGpuTests.cpp` (`gpu`: a box moved by a known distance
+reads back (0.1, -0.05) to 2.4e-5 on Metal and Vulkan alike, jitter folded, nothing written
+behind a nearer depth). `VISUTWIN_MOTION_VECTORS=1` turns the setting on for any example and
+`=2` shows the map: `animation/locomotion` (a skinned character) and `animation/tween` (rigid
+movers under 4x MSAA) draw their movers whole, with no speckle at the bias of -1 / -1, the
+same 5,156 and 5,504 pixels on both backends. `camera-frame/ambient-occlusion` and
+`camera-frame/taa` render bit-identically with the setting on, both backends; both golden
+sets pass. Not checked: a skinned or morphed read-back against a closed form, the Vulkan
+validation layer (the Debug Vulkan tree predates the rename and does not configure), and
+the cost.
+
+**Open.** Whether the bias survives MSAA, where the prepass depth is one sample per pixel
+and the scene's coverage is four; whether Slang's `precise` on the clip position makes the
+two programs agree and the bias unnecessary; and whether an object that teleports needs an
+explicit `MeshInstance::resetMotionHistory()` or the off-frame clamp is enough.
 
 ### Cheap and separable
 

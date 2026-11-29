@@ -175,6 +175,20 @@ namespace visutwin::canvas
         // depth sits up to half a pixel off the jittered colour it is paired with.
         const Matrix4 viewProjection = prepassViewProjection(*gd, *camera, renderTarget().get());
 
+        forEachPrepassMeshInstance(*_renderer, *_cameraComponent, _actions, _composition,
+            [&](MeshInstance* meshInstance) {
+                drawDepthOnly(gd.get(), programLibrary.get(), meshInstance, viewProjection, shaders);
+            });
+    }
+
+    void forEachPrepassMeshInstance(Renderer& renderer, CameraComponent& cameraComponent,
+        const std::vector<RenderAction*>& actions, LayerComposition* composition,
+        const std::function<void(MeshInstance*)>& visit)
+    {
+        Camera* camera = cameraComponent.camera();
+        if (!camera || !camera->node()) {
+            return;
+        }
         // Only the sublayers that draw BEFORE the depth layer: what follows it (the
         // transparent half of the world, the UI, the gizmos) is not part of the scene
         // depth the post effects read. A composition without a depth layer draws all
@@ -182,9 +196,9 @@ namespace visutwin::canvas
         // each (camera, layer) pair, the same sets the scene pass draws, batches and the
         // layer's own instances included.
         int depthSlot = INT_MAX;
-        if (_composition) {
-            const int opaqueSlot = sublayerSlot(*_composition, LAYERID_DEPTH, false);
-            const int transparentSlot = sublayerSlot(*_composition, LAYERID_DEPTH, true);
+        if (composition) {
+            const int opaqueSlot = sublayerSlot(*composition, LAYERID_DEPTH, false);
+            const int transparentSlot = sublayerSlot(*composition, LAYERID_DEPTH, true);
             if (opaqueSlot >= 0) {
                 depthSlot = opaqueSlot;
             }
@@ -193,22 +207,22 @@ namespace visutwin::canvas
             }
         }
 
-        for (const RenderAction* action : _actions) {
-            if (!action || !action->layer || action->camera != _cameraComponent ||
+        for (const RenderAction* action : actions) {
+            if (!action || !action->layer || action->camera != &cameraComponent ||
                 action->layer->id() == LAYERID_DEPTH) {
                 continue;
             }
-            if (_composition) {
-                const int slot = sublayerSlot(*_composition, action->layer->id(), action->transparent);
+            if (composition) {
+                const int slot = sublayerSlot(*composition, action->layer->id(), action->transparent);
                 if (slot < 0 || slot >= depthSlot) {
                     continue;
                 }
             }
-            const auto& culled = _renderer->culledInstances(camera, camera->node(), action->layer);
+            const auto& culled = renderer.culledInstances(camera, camera->node(), action->layer);
             const auto& meshInstances = action->transparent ? culled.transparent : culled.opaque;
             for (auto* meshInstance : meshInstances) {
                 if (writesPrepassDepth(meshInstance)) {
-                    drawDepthOnly(gd.get(), programLibrary.get(), meshInstance, viewProjection, shaders);
+                    visit(meshInstance);
                 }
             }
         }

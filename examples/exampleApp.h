@@ -291,6 +291,9 @@ namespace visutwin::canvas
 
         CameraControls* _cameraControls = nullptr;
 
+        // VISUTWIN_MOTION_VECTORS=2: the first camera's motion-vector map over the window.
+        std::shared_ptr<class MotionVectorPreviewPass> _motionVectorPreview;
+
         // Kept from registerUi; the engine borrows it.
         std::shared_ptr<ElementInput> _elementInput;
 

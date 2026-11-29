@@ -1343,9 +1343,11 @@ namespace visutwin::canvas
     {
         // Set 4: deformation data selected by the shared feature set.
         const ShaderFeatureSet& shaderFeatures = shader.features();
+        // Every draw of the motion-vector program carries a palette: its previous transform.
         const bool usesPalette =
             shaderFeatures.test(ShaderFeature::Skinning) ||
-            shaderFeatures.test(ShaderFeature::DynamicBatch);
+            shaderFeatures.test(ShaderFeature::DynamicBatch) ||
+            shaderFeatures.test(ShaderFeature::MotionVectors);
         const bool usesMorph = shaderFeatures.test(ShaderFeature::Morphing);
         if (!usesPalette && !usesMorph) {
             return true;

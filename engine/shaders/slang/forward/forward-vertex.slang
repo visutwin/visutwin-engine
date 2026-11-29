@@ -18,6 +18,17 @@
 // 6, Vulkan set 4 binding 0) and a morphed draw's target deltas and weights (Metal buffers 9 /
 // 10, Vulkan set 4 bindings 1 / 2).
 [[vk::binding(0, 4)]] StructuredBuffer<float4x4> palette : register(t6, space1);
+// The motion program reads a palette of its own layout for EVERY draw (motionVectorDraw.cpp):
+// entry 0 carries a local position of the previous frame to the previous frame's clip space,
+// entry 1 holds the previous morph weights in its first two rows, and a skinned or batched
+// draw's matrices follow as (current, previous) pairs.
+#if defined(VT_MOTION_PROGRAM)
+static const uint kPaletteBase = 2u;
+static const uint kPaletteStride = 2u;
+#else
+static const uint kPaletteBase = 0u;
+static const uint kPaletteStride = 1u;
+#endif
 [[vk::binding(1, 4)]] StructuredBuffer<float4> morphDeltas : register(t9, space1);
 struct MorphParams
 {
@@ -202,6 +213,10 @@ ForwardVarying forwardFinish(float4 world, float4 clip, float3x3 normalMatrix, f
     o.color = float4(1.0, 1.0, 1.0, 1.0);
     o.lodFade = 1.0;
     o.ditherId = forwardDitherId();
+#if defined(VT_MOTION_PROGRAM)
+    o.motionCurrent = float3(0.0, 0.0, 1.0);
+    o.motionPrevious = float3(0.0, 0.0, 1.0);
+#endif
 #if defined(VT_SHADOW_PROGRAM)
     // A shadow fragment reads the position, the world position and the UVs alone; constants
     // here let the compiler drop the normal frame (and a skinned draw's normal blend), which
@@ -221,6 +236,24 @@ ForwardVarying forwardFinish(float4 world, float4 clip, float3x3 normalMatrix, f
     return o;
 }
 
+// The motion program's two screen positions. `previousLocal` is where the vertex was a frame ago
+// in the space palette entry 0 takes to that frame's clip space: the mesh's own for a plain
+// draw, the node's for an instanced or skinned one, the world for a dynamic batch. The mapping
+// to (u w, v w, w) is the one every projected lookup uses: uv = ndc * (0.5, -0.5) + 0.5.
+#if defined(VT_MOTION_PROGRAM)
+float3 motionUvw(float4 clip)
+{
+    return float3(0.5 * (clip.x + clip.w), 0.5 * (clip.w - clip.y), clip.w);
+}
+#endif
+void forwardMotion(inout ForwardVarying o, float4 previousLocal)
+{
+#if defined(VT_MOTION_PROGRAM)
+    o.motionCurrent = motionUvw(o.position);
+    o.motionPrevious = motionUvw(mul(previousLocal, palette[0]));
+#endif
+}
+
 // Morph deltas apply in bind space, before skinning: up to eight targets, two float4s per
 // vertex per target (position, normal).
 void applyMorph(inout float3 position, inout float3 normal, uint vertexIndex)
@@ -234,16 +267,45 @@ void applyMorph(inout float3 position, inout float3 normal, uint vertexIndex)
     }
 }
 
+// The position under the previous frame's weights of the same targets (palette entry 1).
+float3 morphPrevious(float3 position, uint vertexIndex)
+{
+#if defined(VT_MOTION_PROGRAM)
+    for (uint k = 0u; k < morphParams.counts.x; ++k) {
+        const uint target = k < 4u ? morphParams.indices0[k] : morphParams.indices1[k - 4u];
+        const float weight = k < 4u ? palette[1][0][k] : palette[1][1][k - 4u];
+        position += weight * morphDeltas[(target * morphParams.counts.y + vertexIndex) * 2u].xyz;
+    }
+#endif
+    return position;
+}
+
 // The 4-bone weighted blend of the palette, relative to the mesh instance's node (the model
 // matrix applies on top).
 float4x4 skinMatrix(float4 weights, float4 indices)
 {
-    const uint4 joints = uint4(indices);
+    const uint4 joints = uint4(indices) * kPaletteStride + kPaletteBase;
+    return weights.x * palette[joints.x] + weights.y * palette[joints.y]
+         + weights.z * palette[joints.z] + weights.w * palette[joints.w];
+}
+
+// The same blend of the previous frame's joints (the motion palette's second of each pair).
+float4x4 skinMatrixPrevious(float4 weights, float4 indices)
+{
+    const uint4 joints = uint4(indices) * kPaletteStride + kPaletteBase + 1u;
     return weights.x * palette[joints.x] + weights.y * palette[joints.y]
          + weights.z * palette[joints.z] + weights.w * palette[joints.w];
 }
 
 #include "forward/forward-vertex-local.slang"
+
+// The local-space hook applied to a previous position: the hook has no previous state of its
+// own, so a material deforming there contributes its current deformation to both frames.
+float3 forwardLocalPrevious(float3 position, float3 normal, float4 tangent, float2 uv0, float2 uv1)
+{
+    forwardLocalVertex(position, normal, tangent, uv0, uv1);
+    return position;
+}
 
 // ---- Entries ----
 
@@ -273,8 +335,9 @@ ForwardVertexOut forwardVertex(ForwardVertexIn input)
         // Screen-space UI: the element's world transform already carries it to clip space.
         clip = float4(world.x, world.y, 0.5, 1.0);
     }
-    return forwardVertexOut(forwardFinish(world, clip, drawNormalMatrix(), normal, tangent, input.uv0, input.uv1,
-        model));
+    ForwardVarying o = forwardFinish(world, clip, drawNormalMatrix(), normal, tangent, input.uv0, input.uv1, model);
+    forwardMotion(o, float4(localPos, 1.0));
+    return forwardVertexOut(o);
 }
 
 [shader("vertex")]
@@ -311,6 +374,7 @@ ForwardVertexOut forwardColorVertex(ForwardColorVertexIn input)
     ForwardVarying o = forwardFinish(world, forwardClip(world), drawNormalMatrix(), normal, tangent,
         input.uv0, input.uv1, model);
     o.color = forwardVertexColor(input.color);
+    forwardMotion(o, float4(position, 1.0));
     return forwardVertexOut(o);
 }
 
@@ -331,6 +395,7 @@ ForwardPointVarying forwardPointVertex(ForwardPointVertexIn input)
     v.color = forwardVertexColor(input.color);
     v.modelScale = forwardModelScale(model);
     v.instanceColor = material.baseColor;
+    forwardMotion(v, float4(input.position, 1.0));
     ForwardPointVarying o;
     o.v = forwardVertexOut(v);
     // DEVIATION between the backends, kept: Metal draws a point 3 pixels across, Vulkan 1.
@@ -349,19 +414,28 @@ ForwardVertexOut forwardDynamicBatchVertex(ForwardDynamicBatchVertexIn input)
 {
     // The world transform comes from the palette, by the vertex's own index; the bare 3x3
     // carries the normal (uniform-scale batches).
-    const float4x4 model = palette[uint(input.paletteIndex)];
+    const uint member = uint(input.paletteIndex) * kPaletteStride + kPaletteBase;
+    const float4x4 model = palette[member];
     const float4 world = mul(float4(input.position, 1.0), model);
     const float3x3 normalMatrix = float3x3(model[0].xyz, model[1].xyz, model[2].xyz);
     ForwardVarying o = forwardFinish(world, forwardClip(world), normalMatrix, input.normal, input.tangent,
         input.uv0, input.uv1, drawModel());
     // Each member of the batch dithers as its own mesh.
     o.ditherId = forwardMemberDitherId(uint(input.paletteIndex));
+#if defined(VT_MOTION_PROGRAM)
+    forwardMotion(o, mul(float4(input.position, 1.0), palette[member + 1u]));
+#endif
     return forwardVertexOut(o);
 }
 
-ForwardVarying forwardSkinned(float3 position, float3 normal, ForwardSkinnedVertexIn input)
+// `previousPosition` is the bind-space position a frame ago (the previous morph weights), read
+// by the motion program alone.
+ForwardVarying forwardSkinned(float3 position, float3 previousPosition, float3 normal, ForwardSkinnedVertexIn input)
 {
     float4 tangent = input.tangent;
+#if defined(VT_MOTION_PROGRAM)
+    previousPosition = forwardLocalPrevious(previousPosition, normal, tangent, input.uv0, input.uv1);
+#endif
     forwardLocalVertex(position, normal, tangent, input.uv0, input.uv1);
     const float4x4 skin = skinMatrix(input.blendWeights, input.blendIndices);
     const float4x4 model = drawModel();
@@ -371,13 +445,16 @@ ForwardVarying forwardSkinned(float3 position, float3 normal, ForwardSkinnedVert
     const float3x3 normalMatrix = drawNormalMatrix();
     ForwardVarying o = forwardFinish(world, forwardClip(world), normalMatrix, mul(normal, skin3),
         float4(mul(tangent.xyz, skin3), tangent.w), input.uv0, input.uv1, model);
+#if defined(VT_MOTION_PROGRAM)
+    forwardMotion(o, mul(float4(previousPosition, 1.0), skinMatrixPrevious(input.blendWeights, input.blendIndices)));
+#endif
     return o;
 }
 
 [shader("vertex")]
 ForwardVertexOut forwardSkinnedVertex(ForwardSkinnedVertexIn input)
 {
-    return forwardVertexOut(forwardSkinned(input.position, input.normal, input));
+    return forwardVertexOut(forwardSkinned(input.position, input.position, input.normal, input));
 }
 
 [shader("vertex")]
@@ -386,7 +463,7 @@ ForwardVertexOut forwardSkinnedMorphedVertex(ForwardSkinnedVertexIn input, uint 
     float3 position = input.position;
     float3 normal = input.normal;
     applyMorph(position, normal, vertexIndex);
-    return forwardVertexOut(forwardSkinned(position, normal, input));
+    return forwardVertexOut(forwardSkinned(position, morphPrevious(input.position, vertexIndex), normal, input));
 }
 
 [shader("vertex")]
@@ -396,11 +473,19 @@ ForwardVertexOut forwardMorphedVertex(ForwardVertexIn input, uint vertexIndex : 
     float3 normal = input.normal;
     applyMorph(position, normal, vertexIndex);
     float4 tangent = input.tangent;
+#if defined(VT_MOTION_PROGRAM)
+    const float3 previous = forwardLocalPrevious(morphPrevious(input.position, vertexIndex), normal, tangent,
+        input.uv0, input.uv1);
+#else
+    const float3 previous = position;
+#endif
     forwardLocalVertex(position, normal, tangent, input.uv0, input.uv1);
     const float4x4 model = drawModel();
     const float4 world = mul(float4(position, 1.0), model);
-    return forwardVertexOut(forwardFinish(world, forwardClip(world), drawNormalMatrix(), normal, tangent,
-        input.uv0, input.uv1, model));
+    ForwardVarying o = forwardFinish(world, forwardClip(world), drawNormalMatrix(), normal, tangent,
+        input.uv0, input.uv1, model);
+    forwardMotion(o, float4(previous, 1.0));
+    return forwardVertexOut(o);
 }
 
 // `instance` is the record's matrix and `instanceIndex` its index in the bound instance buffer.
@@ -425,6 +510,8 @@ ForwardVarying forwardInstanced(ForwardVertexIn input, float4x4 instance, uint i
         input.uv1, drawModel());
     // Each instance dithers as its own mesh, with an offset that stays with it.
     o.ditherId = forwardMemberDitherId(member);
+    // An instance moves with its node: its own matrix is taken as unchanged since the last frame.
+    forwardMotion(o, mul(float4(position, 1.0), instance));
     // A per-instance visibility range: the instance's own fade, from its origin's distance to the
     // pass's viewer; an instance it hides is moved out of the clip volume whole, so it costs no
     // fragments (every vertex of it lands at the same point outside).

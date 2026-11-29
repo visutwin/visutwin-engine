@@ -17,6 +17,7 @@
 #endif
 
 #include "exampleApp.h"
+#include "motionVectorPreview.h"
 
 #ifdef VISUTWIN_HAS_METAL
 #include <QuartzCore/QuartzCore.hpp>
@@ -202,6 +203,29 @@ namespace visutwin::canvas
             } else {
                 spdlog::warn("VISUTWIN_BLOOM_THRESHOLD='{}' is not a number; ignored", bloom);
             }
+        }
+
+        // VISUTWIN_MOTION_VECTORS=1 renders a motion-vector map for every camera (through a
+        // camera frame, which a camera without one then gets); 2 also shows the first camera's
+        // map over the window. No ported example turns it on.
+        if (const char* motion = std::getenv("VISUTWIN_MOTION_VECTORS"); motion && (*motion == '1' || *motion == '2')) {
+            int cameras = 0;
+            CameraComponent* first = nullptr;
+            for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
+                    auto* e = dynamic_cast<Entity*>(n);
+                    return e && e->findComponent<CameraComponent>() != nullptr; })) {
+                auto* camera = static_cast<Entity*>(node)->findComponent<CameraComponent>();
+                camera->rendering().motionVectors = true;
+                first = first ? first : camera;
+                ++cameras;
+            }
+            if (*motion == '2' && first) {
+                _motionVectorPreview = std::make_shared<MotionVectorPreviewPass>(_device, first);
+                _motionVectorPreview->init(nullptr);
+                _engine->renderer()->addAppendPass(_motionVectorPreview);
+            }
+            spdlog::info("Motion vectors on {} camera(s) from VISUTWIN_MOTION_VECTORS{}", cameras,
+                *motion == '2' ? ", shown over the window" : "");
         }
 
         // VISUTWIN_BLOOM_HIGH_QUALITY=1 blooms every camera from its full-resolution scene.
@@ -1101,6 +1125,8 @@ namespace visutwin::canvas
         // Ordered teardown: the engine owns entities that borrow the device, so
         // it goes first and SDL last.
         _cameraControls = nullptr;
+        // Holds the device: released while the engine is alive.
+        _motionVectorPreview.reset();
 
         // The HUD first: it unhooks itself from the engine's "postrender" event and takes
         // its quads off the UI layer. Its fonts after it, which it draws with.

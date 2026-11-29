@@ -29,6 +29,7 @@ namespace visutwin::canvas
     class RenderPassPrepass;
     class RenderPassOcclusionCull;
     class RenderPassColorGrab;
+    class RenderPassMotionVectors;
     class RenderPassDepthGrab;
     class RenderPassSsao;
     class RenderPassVolumetricFog;
@@ -65,6 +66,9 @@ namespace visutwin::canvas
         int bloomBlurLevel = 16;
         float bloomThreshold = 0.0f;
         bool bloomHighQuality = false;
+        // A motion-vector map is rendered after the scene (RenderingSettings::motionVectors).
+        // It tests against the scene depth, so it is a depth consumer.
+        bool motionVectors = false;
         float sharpness = 0.0f;
         std::string_view ssaoType = SSAOTYPE_NONE;
         bool ssaoBlurEnabled = true;
@@ -147,6 +151,9 @@ namespace visutwin::canvas
         /// The passes the frame's effects added, per stage, as built at the last rebuild.
         const CameraFrameEffectPasses& effectPasses() const { return _effectStagePasses; }
 
+        /// The motion-vector pass, while the frame renders one.
+        const std::shared_ptr<RenderPassMotionVectors>& motionVectorPass() const { return _motionPass; }
+
     private:
         void setupRenderPasses(const CameraFrameOptions& options);
         void setupEffectPasses(const CameraFrameOptions& options);
@@ -165,6 +172,7 @@ namespace visutwin::canvas
         ScenePassesInfo setupScenePass(const CameraFrameOptions& options);
         void setupSsaoPass(const CameraFrameOptions& options);
         void setupVolumetricFogPass(const CameraFrameOptions& options);
+        void setupMotionVectorPass(const CameraFrameOptions& options);
         void setupSceneHalfPass(const CameraFrameOptions& options, Texture* sourceTexture);
         void setupBloomPass(const CameraFrameOptions& options, Texture* inputTexture);
         void setupDofPass(const CameraFrameOptions& options, Texture* inputTexture, Texture* inputTextureHalf);
@@ -226,6 +234,8 @@ namespace visutwin::canvas
         bool _oitActive = false;
         std::shared_ptr<RenderPassForward> _scenePassAfterOit;
         std::shared_ptr<RenderPassSsao> _ssaoPass;
+        // Under CameraFrameOptions::motionVectors; persisted for its map.
+        std::shared_ptr<RenderPassMotionVectors> _motionPass;
         std::shared_ptr<RenderPassVolumetricFog> _volumetricFogPass;
         std::shared_ptr<RenderPassVolumetricFogCombine> _volumetricFogCombinePass;
         // The engine's updatedTime() when this frame last rendered; negative before the first.

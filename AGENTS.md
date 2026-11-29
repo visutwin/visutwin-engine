@@ -3921,6 +3921,26 @@ present, but the rule below never depends on reading it.
   composited as NORMAL alpha blending (a premultiplied or additive material is not); and a new
   path drawing a forward layer's transparent sublayer must check `isOrderIndependentAction` or
   the layer is drawn twice. `RenderPassForward` is no longer `final`: the accumulation subclasses it.
+- **The motion-vector pass draws only what moved, with the `motion` program, and three
+  things have to line up for a new vertex path.** `RenderingSettings::motionVectors` (off)
+  gives a camera frame a `RenderPassMotionVectors` after its scene passes: an RGBA16F map,
+  xy = uv - historyUv of the surface a mesh instance that moved or deformed since the previous
+  frame shows at a texel, alpha 1 there and 0 where nothing wrote (static surfaces keep the
+  depth reprojection), read through `Camera::motionVectorMap(renderVersion)`. (1) Every vertex
+  entry of `forward-vertex.slang` calls `forwardMotion(o, previousLocal)` with the vertex as it
+  stood a frame ago, in the space palette entry 0 takes to the previous clip space; a new entry
+  that does not writes zero motion. (2) Under `VT_MOTION_PROGRAM` the palette is a layout of its
+  own for EVERY draw (entry 0 the previous clip-from-local, entry 1 the previous morph weights,
+  matrices as (current, previous) pairs from entry 2: `kPaletteBase` / `kPaletteStride`), built
+  by `buildMotionPalette`; a palette read that skips the two constants reads the wrong matrix
+  in the motion program alone. (3) A history (`MeshInstance::motionHistory`) is the previous
+  frame only if it was updated in the frame right before, so the pass visits every instance
+  the prepass would draw, moved or not (`forEachPrepassMeshInstance`); an instance placed
+  somewhere new rather than moved calls `resetMotionHistory()`. The pass tests the scene depth
+  with a small bias and never writes it. `tests/motionVectorTests.cpp`,
+  `tests/motionVectorsGpuTests.cpp` (`gpu`); `VISUTWIN_MOTION_VECTORS=1` (2 shows the map).
+  Nothing consumes the map yet: TAA still reprojects by depth. Design and what is not built:
+  ARCHITECTURE.md, design directions, item 5.
 - **Leftover instance bindings follow the next draw.** The backends pick the
   instancing vertex layout by scanning bound slots, so shadow passes must unbind
   slot 5 after an instanced caster.

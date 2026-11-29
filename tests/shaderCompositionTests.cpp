@@ -93,7 +93,7 @@ int main()
     {
         const auto slangRoot = msl.chunks().rootPath().parent_path();
         std::set<std::string> included;
-        for (const char* program : {"forward", "shadow"}) {
+        for (const char* program : {"forward", "shadow", "motion"}) {
             forwardIncludes(slangRoot, slangRoot / "programs" / (std::string(program) + ".slang"), included);
         }
         const auto names = msl.chunks().names();

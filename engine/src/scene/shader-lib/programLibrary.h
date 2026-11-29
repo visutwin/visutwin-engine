@@ -116,6 +116,15 @@ namespace visutwin::canvas
                                                 bool instancingColor = false, bool vsm = false,
                                                 uint32_t clipPlanes = 0);
 
+        /// The motion-vector program's variant for one draw (RenderPassMotionVectors): the
+        /// shadow variant's vertex stage and opacity frontend, writing the surface's screen
+        /// motion since the previous frame. `material` as getShadowShader takes it; every draw
+        /// of the variant binds a motion palette (motionVectorDraw.h).
+        std::shared_ptr<Shader> getMotionShader(const Material* material = nullptr,
+                                                bool dynamicBatch = false, bool skinning = false,
+                                                bool morphing = false, bool instancing = false,
+                                                bool instancingColor = false, uint32_t clipPlanes = 0);
+
         /// Creates the two depth-only programs every depth-only pass binds before its
         /// loop — getShadowShader(nullptr) plain and dynamic-batch, for `vsm` — unless
         /// it already has for the registry as it is. For a pass's prepareShaders(),
@@ -356,6 +365,7 @@ namespace visutwin::canvas
             bool clipPlanesMesh = false;    // the mesh instance's clipping planes discard fragments
             bool clipPlanesCamera = false;  // the camera's clipping planes discard fragments
             bool lodFade = false;           // the visibility range's dithered crossfade discards fragments
+            bool motionVectors = false;     // the motion-vector program: every draw binds a motion palette
             bool lodFadeInstanced = false;  // the same per instance, decided in the instanced vertex stage
             bool lightmapBake = false;      // UV-space lightmap bake: rasterize the unwrap, output diffuse light
             bool lightmapBakeAccum = false; // Accumulating bake pass: direct light only, ambient already baked
@@ -448,6 +458,10 @@ namespace visutwin::canvas
         /// The forward vertex entry for a variant: the vertex layout and deformation the draw
         /// has, in the priority Vulkan's pipeline applies to its family of modules.
         static const char* forwardVertexEntry(const ShaderVariantOptions& options);
+        /// The depth-style variant of `programName` ("shadow" or "motion") for one draw.
+        std::shared_ptr<Shader> depthStyleShader(const char* programName, const Material* material,
+            bool dynamicBatch, bool skinning, bool morphing, bool instancing, bool instancingColor, bool vsm,
+            uint32_t clipPlanes);
         /// The program's code for this device under `overrides` (chunk file -> source), loaded
         /// once per override set; null with the error logged when it cannot be had.
         const SlangProgramBuild* slangProgram(const std::string& program, const SlangFileOverrides& overrides);

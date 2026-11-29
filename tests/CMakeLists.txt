@@ -45,6 +45,10 @@ visutwin_add_unit_test(visutwin-texture-copy-tests texture-copy textureCopyTests
 visutwin_add_unit_test(visutwin-compute-pass-gpu-tests compute-pass-gpu computePassGpuTests.cpp LABELS gpu TIMEOUT 60)
 # The Hi-Z pyramid on a real device (tests/hiZPyramidGpuTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-hiz-pyramid-gpu-tests hiz-pyramid-gpu hiZPyramidGpuTests.cpp LABELS gpu TIMEOUT 60)
+# The motion program through the motion-vector pass's draw on a real device
+# (tests/motionVectorsGpuTests.cpp); `gpu` label for the same reason.
+visutwin_add_unit_test(visutwin-motion-vectors-gpu-tests motion-vectors-gpu motionVectorsGpuTests.cpp
+    LABELS gpu TIMEOUT 60)
 # The Gaussian mipmap chain on a real device (tests/gaussianMipmapsGpuTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-gaussian-mipmaps-gpu-tests gaussian-mipmaps-gpu gaussianMipmapsGpuTests.cpp LABELS gpu TIMEOUT 60)
 # GraphicsDevice::multiDraw on a real device (tests/multiDrawGpuTests.cpp); `gpu` label for the same reason.
@@ -272,6 +276,7 @@ visutwin_add_unit_test(visutwin-directional-shadow-bounds-tests directional-shad
 visutwin_add_unit_test(visutwin-gsplat-sh-tests gsplat-sh gsplatShTests.cpp)
 visutwin_add_unit_test(visutwin-scene-map-handle-tests scene-map-handles sceneMapHandleTests.cpp)
 visutwin_add_unit_test(visutwin-scene-depth-publish-tests scene-depth-publish sceneDepthPublishTests.cpp)
+visutwin_add_unit_test(visutwin-motion-vector-tests motion-vectors motionVectorTests.cpp)
 visutwin_add_unit_test(visutwin-indirect-slots-tests indirect-slots indirectSlotsTests.cpp)
 visutwin_add_unit_test(visutwin-multi-draw-tests multi-draw multiDrawTests.cpp)
 visutwin_add_unit_test(visutwin-dds-parser-tests dds-parser ddsParserTests.cpp)

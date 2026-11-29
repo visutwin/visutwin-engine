@@ -44,6 +44,8 @@ namespace visutwin::canvas
         void setWeight(int targetIndex, float weight);
         float weight(int targetIndex) const;
         int weightCount() const { return static_cast<int>(_weights.size()); }
+        /// Every target's weight, in target order.
+        const std::vector<float>& weights() const { return _weights; }
 
         /** Packed params for the current weights (recomputed lazily). */
         const GpuMorphParams& gpuParams();

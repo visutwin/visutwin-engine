@@ -24,6 +24,7 @@
 #include "renderPassCompose.h"
 #include "renderPassDof.h"
 #include "renderPassDownsample.h"
+#include "renderPassMotionVectors.h"
 #include "renderPassPrepass.h"
 #include "renderPassSsao.h"
 #include "renderPassVolumetricFog.h"
@@ -128,6 +129,7 @@ namespace visutwin::canvas
         _oitActive = false;
         _scenePassAfterOit.reset();
         _ssaoPass.reset();
+        _motionPass.reset();
         _scenePassHalf.reset();
         _bloomPass.reset();
         _dofPass.reset();
@@ -151,7 +153,7 @@ namespace visutwin::canvas
         // A requested scene depth MAP is one too: under MSAA the prepass is what it is.
         if (sanitized.taaEnabled || sanitized.ssaoType != SSAOTYPE_NONE || sanitized.dofEnabled ||
             sanitized.fogEnabled || sanitized.effectDepth || sanitized.effectPrepassDepth ||
-            sanitized.sceneDepthMap) {
+            sanitized.sceneDepthMap || sanitized.motionVectors) {
             sanitized.prepassEnabled = true;
         }
         return sanitized;
@@ -204,6 +206,7 @@ namespace visutwin::canvas
         options.bloomBlurLevel = std::max(rendering.bloomBlurLevel, 1);
         options.bloomThreshold = std::max(rendering.bloomThreshold, 0.0f);
         options.bloomHighQuality = rendering.bloomHighQuality;
+        options.motionVectors = rendering.motionVectors;
         options.sharpness = rendering.sharpness;
         static_cast<ComposeColorSettings&>(options) = rendering;
 
@@ -262,6 +265,7 @@ namespace visutwin::canvas
             options.stencil != current.stencil ||
             options.bloomEnabled != current.bloomEnabled ||
             options.bloomHighQuality != current.bloomHighQuality ||
+            options.motionVectors != current.motionVectors ||
             options.prepassEnabled != current.prepassEnabled ||
             options.hiZ != current.hiZ ||
             options.sceneColorMap != current.sceneColorMap ||
@@ -686,6 +690,8 @@ namespace visutwin::canvas
             ssaoBeforeScene ? nullptr : _ssaoPass,
             _volumetricFogPass, _volumetricFogCombinePass});
         passes.insert(passes.end(), stages.postScene.begin(), stages.postScene.end());
+        // After everything that writes the scene depth, before anything that resolves the scene.
+        passes.push_back(_motionPass);
         passes.insert(passes.end(), stages.resolve.begin(), stages.resolve.end());
         passes.insert(passes.end(), {_scenePassHalf, _dofPass, _bloomPass});
         passes.insert(passes.end(), stages.postResolve.begin(), stages.postResolve.end());
@@ -770,6 +776,7 @@ namespace visutwin::canvas
         setupSsaoPass(options);
         const auto scenePassesInfo = setupScenePass(options);
         setupVolumetricFogPass(options);
+        setupMotionVectorPass(options);
         // The half copy is sized from the scene: what it reads, the resolved scene, is handed
         // to it every frame.
         _sceneTextureResolved = _sceneTexture.get();
@@ -779,6 +786,20 @@ namespace visutwin::canvas
         setupComposePass(options);
         setupAfterPass(options, scenePassesInfo);
         updateCameraUseFlags();
+    }
+
+    void RenderPassCameraFrame::setupMotionVectorPass(const CameraFrameOptions& options)
+    {
+        if (!options.motionVectors || !_sceneDepthTexture) {
+            _motionPass.reset();
+            return;
+        }
+        // Persisted: the pass owns its map, and what it draws is this frame's actions.
+        if (!_motionPass) {
+            _motionPass = std::make_shared<RenderPassMotionVectors>(device(), _renderer, _cameraComponent);
+        }
+        _motionPass->setFrame(_sourceActions, _layerComposition, _renderer);
+        _motionPass->syncTarget(_sceneDepthTexture.get());
     }
 
     void RenderPassCameraFrame::updateCameraUseFlags()
@@ -1294,6 +1315,11 @@ namespace visutwin::canvas
                     }
                 }
             }
+        }
+
+        // The motion-vector map follows the scene depth it is tested against.
+        if (_motionPass) {
+            _motionPass->syncTarget(_sceneDepthTexture.get());
         }
 
         if (_sceneTexture && _sceneDepthTexture) {

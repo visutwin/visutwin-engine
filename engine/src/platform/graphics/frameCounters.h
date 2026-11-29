@@ -20,6 +20,7 @@ namespace visutwin::canvas
         int materialSwitches = 0;   ///< forward draws whose material differs from the previous draw's
         int forwardDrawCalls = 0;
         int shadowDrawCalls = 0;    ///< caster draws into a shadow map, every kind of light
+        int motionDraws = 0;        ///< draws of moved or deformed instances into a motion-vector map
         int skinDrawCalls = 0;      ///< forward draws of skinned meshes
         int shadowMapUpdates = 0;   ///< shadow map faces rendered
         int lightClusters = 0;      ///< distinct cluster grids built

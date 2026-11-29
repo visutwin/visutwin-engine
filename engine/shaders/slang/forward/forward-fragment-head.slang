@@ -402,6 +402,12 @@ struct ForwardVarying
     // The mesh's offset of the opacity dither pattern, so overlapping meshes do not all discard
     // the same pixels (forwardDitherId); 0 unless the variant dithers.
     [[vk::location(11)]] nointerpolation float ditherId : TEXCOORD10;
+#if defined(VT_MOTION_PROGRAM)
+    // The motion program: where the vertex is on screen now and where it was a frame ago, each
+    // as (u w, v w, w) so the fragment divides after interpolation (forwardMotion).
+    [[vk::location(12)]] float3 motionCurrent : TEXCOORD11;
+    [[vk::location(13)]] float3 motionPrevious : TEXCOORD12;
+#endif
 };
 
 // What a vertex entry hands on. In the shadow program that is only what a shadow fragment
@@ -417,6 +423,10 @@ struct ForwardVertexOut
     [[vk::location(3)]] float2 uv1 : TEXCOORD3;
     [[vk::location(10)]] nointerpolation float lodFade : TEXCOORD9;
     [[vk::location(11)]] nointerpolation float ditherId : TEXCOORD10;
+#if defined(VT_MOTION_PROGRAM)
+    [[vk::location(12)]] float3 motionCurrent : TEXCOORD11;
+    [[vk::location(13)]] float3 motionPrevious : TEXCOORD12;
+#endif
 };
 ForwardVertexOut forwardVertexOut(ForwardVarying v)
 {
@@ -427,6 +437,10 @@ ForwardVertexOut forwardVertexOut(ForwardVarying v)
     o.uv1 = v.uv1;
     o.lodFade = v.lodFade;
     o.ditherId = v.ditherId;
+#if defined(VT_MOTION_PROGRAM)
+    o.motionCurrent = v.motionCurrent;
+    o.motionPrevious = v.motionPrevious;
+#endif
     return o;
 }
 #else

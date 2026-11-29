@@ -21,6 +21,7 @@
 #include "graphNode.h"
 #include "mesh.h"
 #include "morphInstance.h"
+#include "motionHistory.h"
 #include "skinInstance.h"
 #include "visibilityRange.h"
 #include "gsplat/gsplatInstance.h"
@@ -574,6 +575,24 @@ namespace visutwin::canvas
         bool replacesSky() const { return _replacesSky; }
         void setReplacesSky(const bool value) { bumpCullVersionIf(_replacesSky != value); _replacesSky = value; }
 
+        /// Where the instance was a frame ago, for a motion-vector pass: created on the first
+        /// call, so an instance no such pass visits has none.
+        MotionHistory& motionHistory()
+        {
+            if (!_motionHistory) {
+                _motionHistory = std::make_unique<MotionHistory>();
+            }
+            return *_motionHistory;
+        }
+        /// Forgets it: the instance was placed where it is, not moved there, and the next
+        /// frame draws no motion for it.
+        void resetMotionHistory()
+        {
+            if (_motionHistory) {
+                _motionHistory->reset();
+            }
+        }
+
         // --- Dynamic batching support ---
 
         /** SkinBatchInstance pointer for dynamic batches (non-owning, owned by Batch). */
@@ -732,6 +751,7 @@ namespace visutwin::canvas
         // Batching
         int _batchGroupId = -1;   // BatchGroup::NOID
         std::optional<float> _ditherId;   // see ditherId()
+        std::unique_ptr<MotionHistory> _motionHistory;   // see motionHistory()
         bool _visible = true;     // Hidden when merged into a batch
         bool _pick = true;        // A Picker candidate
         const Camera* _onlyCamera = nullptr;
