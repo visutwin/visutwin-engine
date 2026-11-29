@@ -228,6 +228,19 @@ namespace visutwin::canvas
                 *motion == '2' ? ", shown over the window" : "");
         }
 
+        // VISUTWIN_TAA=1 turns temporal anti-aliasing on for every camera, for an example that
+        // does not use it: with VISUTWIN_MOTION_VECTORS, how a moving object resolves.
+        if (const char* taa = std::getenv("VISUTWIN_TAA"); taa && *taa == '1') {
+            int cameras = 0;
+            for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
+                    auto* e = dynamic_cast<Entity*>(n);
+                    return e && e->findComponent<CameraComponent>() != nullptr; })) {
+                static_cast<Entity*>(node)->findComponent<CameraComponent>()->taa().enabled = true;
+                ++cameras;
+            }
+            spdlog::info("TAA on {} camera(s) from VISUTWIN_TAA", cameras);
+        }
+
         // VISUTWIN_BLOOM_HIGH_QUALITY=1 blooms every camera from its full-resolution scene.
         // No ported example turns it on; 0 or unset must be bit-identical to today.
         if (const char* hq = std::getenv("VISUTWIN_BLOOM_HIGH_QUALITY"); hq && *hq == '1') {

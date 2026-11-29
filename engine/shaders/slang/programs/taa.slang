@@ -34,8 +34,16 @@
 // of the current frame the pixel takes (10% at most). Over the jitter sequence each history
 // pixel accumulates the samples landing on it.
 //
+// The `-motion` variants also read the camera's motion-vector map (input 3,
+// RenderPassMotionVectors): where the surface in front at a pixel moved or deformed since the
+// previous frame, the history is found by its own motion instead of through the depth, which
+// only knows how the camera moved. A texel the map left alone (alpha 0) takes the depth
+// reprojection, the very expression of the other variants.
+//
 // @variant resolve:
 // @variant upscale: TAA_UPSCALE=1
+// @variant resolve-motion: TAA_MOTION=1
+// @variant upscale-motion: TAA_UPSCALE=1 TAA_MOTION=1
 import vtquad;
 import vttonemapreversible;
 #include "bindings.slang"
@@ -60,6 +68,9 @@ VT_DECLARE_QUAD_UNIFORMS(TaaUniforms, u)
 VT_DECLARE_QUAD_INPUT0(sourceTexture)
 VT_DECLARE_QUAD_INPUT1(historyTexture)
 VT_DECLARE_QUAD_DEPTH_INPUT2(depthTexture)
+#if defined(TAA_MOTION)
+VT_DECLARE_QUAD_POINT_INPUT3(motionTexture)
+#endif
 
 float2 reproject(float2 uv, float depth)
 {
@@ -75,6 +86,28 @@ float2 reproject(float2 uv, float depth)
     const float2 prevNdc = screenPrevious.xy / screenPrevious.w + u.jitters.zw;
     return float2(prevNdc.x * 0.5 + 0.5, 0.5 - prevNdc.y * 0.5);
 }
+
+#if defined(TAA_MOTION)
+// The motion of the surface nearest the camera among the pixel and its eight neighbours: an
+// edge pixel partly covered by a moving object has to follow the object, whose own texels
+// stop at its silhouette. xy = uv - historyUv, a 0 or 1 = whether anything moved there.
+float4 nearestMotion(float2 uv, float2 texSize)
+{
+    float nearestDepth = 2.0;
+    float2 nearestUv = uv;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            const float2 tapUv = uv + float2(float(x), float(y)) / texSize;
+            const float tapDepth = depthTexture.SampleLevel(tapUv, 0.0);
+            if (tapDepth < nearestDepth) {
+                nearestDepth = tapDepth;
+                nearestUv = tapUv;
+            }
+        }
+    }
+    return motionTexture.SampleLevel(nearestUv, 0.0);
+}
+#endif
 
 float4 sampleCatmullRom(float2 uv, float2 texSize)
 {
@@ -202,7 +235,12 @@ float4 taaFragment(QuadVarying input) : SV_Target0
     }
 
     const float depth = depthTexture.Sample(uv);
+#if defined(TAA_MOTION)
+    const float4 surfaceMotion = nearestMotion(uv, texSize);
+    const float2 historyUv = surfaceMotion.a > 0.5 ? uv - surfaceMotion.xy : reproject(uv, depth);
+#else
     const float2 historyUv = reproject(uv, depth);
+#endif
 
     const float4 historyColor = (u.texSizeFlags.z > 0.5)
         ? sampleCatmullRom(historyUv, historySize)

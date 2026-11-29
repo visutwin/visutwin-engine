@@ -94,8 +94,14 @@ namespace visutwin::canvas
 
     void RenderPassTAA::prepareShaders()
     {
-        if (!shader()) {
+        if (!_plainShader) {
             useSlangShader("taa", _upscale ? "upscale" : "resolve");
+            _plainShader = shader();
+        }
+        if (_useMotionVectors && !_motionShader) {
+            useSlangShader("taa", _upscale ? "upscale-motion" : "resolve-motion");
+            _motionShader = shader();
+            setShader(_plainShader);
         }
     }
 
@@ -126,9 +132,18 @@ namespace visutwin::canvas
 
         // Normally there already: the frame graph prepares every pass's shaders first.
         prepareShaders();
-        if (!shader()) {
+        if (!_plainShader) {
             return;
         }
+        // The map the motion-vector pass rendered for this camera this frame, held for the draw.
+        std::shared_ptr<Texture> motion;
+        if (_useMotionVectors && _motionShader) {
+            motion = camera->motionVectorMap(gd->renderVersion());
+            if (motion && (motion->width() != _sourceTexture->width() || motion->height() != _sourceTexture->height())) {
+                motion.reset();
+            }
+        }
+        setShader(motion ? _motionShader : _plainShader);
 
         Texture* history = _historyTextures[1 - _historyIndex].get();
 
@@ -156,6 +171,7 @@ namespace visutwin::canvas
         setQuadTextureBinding(0, _sourceTexture);
         setQuadTextureBinding(1, history);
         setQuadTextureBinding(2, sceneDepth);
+        setQuadTextureBinding(3, motion.get());
         setQuadUniforms(uniforms);
         RenderPassShaderQuad::execute();
         _historyValid = true;

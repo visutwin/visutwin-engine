@@ -33,6 +33,11 @@ namespace visutwin::canvas
         void setSourceTexture(Texture* sourceTexture) { _sourceTexture = sourceTexture; }
         void setDepthTexture(Texture* depthTexture) { _depthTexture = depthTexture; }
         void setHighQuality(const bool value) { _highQuality = value; }
+        /// Reads the camera's motion-vector map (Camera::motionVectorMap) in the frames it has
+        /// one for: the history of a surface that moved or deformed is then found by its own
+        /// motion. Without a map of the frame, of the source's size, the pass resolves as it
+        /// does with this off.
+        void setUseMotionVectors(const bool value) { _useMotionVectors = value; }
         [[nodiscard]] bool upscale() const { return _upscale; }
         /// Upscaling: the size of what the frame composes into, which the history takes.
         void setOutputSize(int width, int height);
@@ -50,6 +55,10 @@ namespace visutwin::canvas
         bool _highQuality = true;
         bool _historyValid = false;
         bool _upscale = false;
+        bool _useMotionVectors = false;
+        // The variant reading the motion map, created with the plain one once it is asked for.
+        std::shared_ptr<Shader> _plainShader;
+        std::shared_ptr<Shader> _motionShader;
         float _displayExposure = 1.0f;
 
         std::array<std::shared_ptr<Texture>, 2> _historyTextures{};

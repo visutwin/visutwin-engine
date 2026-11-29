@@ -57,6 +57,7 @@ namespace visutwin::canvas
     {
         if (_pass && _camera) {
             _pass->setHighQuality(_camera->taa().highQuality);
+            _pass->setUseMotionVectors(_camera->rendering().motionVectors);
         }
     }
 

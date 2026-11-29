@@ -3939,8 +3939,12 @@ present, but the rule below never depends on reading it.
   somewhere new rather than moved calls `resetMotionHistory()`. The pass tests the scene depth
   with a small bias and never writes it. `tests/motionVectorTests.cpp`,
   `tests/motionVectorsGpuTests.cpp` (`gpu`); `VISUTWIN_MOTION_VECTORS=1` (2 shows the map).
-  Nothing consumes the map yet: TAA still reprojects by depth. Design and what is not built:
-  ARCHITECTURE.md, design directions, item 5.
+  TAA reads it (`taa`'s `resolve-motion` / `upscale-motion` variants, picked per frame by
+  `RenderPassTAA` when the camera has a map of the source's size): the history of a pixel
+  whose nearest surface in its 3x3 moved is found at `uv - motion`, every other pixel by the
+  depth as before, so a scene with no mover resolves bit-identically. The setting is opt-in:
+  TAA alone does not turn it on. `VISUTWIN_TAA=1` turns TAA on for any example. Design and what
+  is not built: ARCHITECTURE.md, design directions, item 5.
 - **Leftover instance bindings follow the next draw.** The backends pick the
   instancing vertex layout by scanning bound slots, so shadow passes must unbind
   slot 5 after an instanced caster.

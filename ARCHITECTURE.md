@@ -3124,6 +3124,27 @@ sets pass. Not checked: a skinned or morphed read-back against a closed form, th
 validation layer (the Debug Vulkan tree predates the rename and does not configure), and
 the cost.
 
+**Phase 2 result (2026-11-29).** TAA reads the map. The program `taa` has two more variants,
+`resolve-motion` and `upscale-motion` (`TAA_MOTION`), which `RenderPassTAA` draws with in the
+frames the camera has a map of the source's size (`setUseMotionVectors`, from
+`RenderingSettings::motionVectors` through `TaaEffect::update`) and otherwise falls back from to
+the plain variant, so the setting stays the one switch and TAA without it runs the program it
+always ran. The motion variant takes the map's texel under the NEAREST depth of the pixel's 3x3
+(nine point taps of the depth, one of the map) and, where its alpha is 1, `historyUv = uv -
+motion`; elsewhere `reproject(uv, depth)` as before. The clamp, the mix and the motion-weighted
+blend are untouched.
+Checked on `animation/tween` under `VISUTWIN_TAA=1` (a new harness switch) at a fixed step,
+frame 45, against the same frame without TAA: the mean difference over the movers and six
+pixels around them falls from 8.56 to 4.85 counts with the map, the same on Metal and Vulkan
+(which agree with each other to 2 counts), and a moving box the depth reprojection squashes
+keeps its shape. `camera-frame/ambient-occlusion` under TAA, which has no mover, is
+bit-identical with the setting on, both backends. `camera-frame/taa` has one (676 pixels): about
+580 pixels change by more than a count on both backends, and its bloom carries a change of at
+most one count across the frame (70k pixels on Metal, 3k on Vulkan; attributed to the bloom,
+not proved). Both golden sets pass. Not checked: `upscale-motion` at run time (it compiles;
+no example reaches it without a key press), a mover's SHADOW on a static receiver (it still
+trails: the receiver did not move), and the cost of the nine depth taps.
+
 **Open.** Whether the bias survives MSAA, where the prepass depth is one sample per pixel
 and the scene's coverage is four; whether Slang's `precise` on the clip position makes the
 two programs agree and the bias unnecessary; and whether an object that teleports needs an
