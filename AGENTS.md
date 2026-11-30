@@ -1693,6 +1693,25 @@ present, but the rule below never depends on reading it.
   not it casts a shadow; a cookie-only spot gets its projection from
   `LightCamera::evalSpotCookieMatrix(light, viewport)`. As upstream, a clustered omni
   cookie ignores the light's rotation (the faces are world-aligned).
+- **`LightingParams::atlasImportanceSizing` (off; DEVIATION, no upstream counterpart) sizes
+  each clustered light's atlas slot by how much of the view the light covers.** Slots are
+  LEVELS, power-of-two fractions of the atlas side (level 0 the whole atlas, never under 64
+  pixels). A light asks for the level of its `maxScreenSize` (1 the whole atlas, one level
+  per halving, an omni one level larger), kept until the coverage is three quarters of a
+  level away (`Light::atlasWantedLevel`); when the requests exceed the atlas every light
+  gives up a level at a time, and the area left goes back to the lights asking for most,
+  those already holding the larger slot first (`LightTextureAtlas::importanceLevels`).
+  Placement keeps a light where it is while its level stands (`placeLevels`) and lays
+  everything out again only when the kept slots are in the way. Three things to know.
+  (1) A light given a new slot is flagged `atlasSlotUpdated` (re-armed if one-shot, its
+  cookie copied again) and `atlasSlotNeedsClear`: the clustered shadow pass then clears the
+  WHOLE slot, since slots of other sizes left depth where this light's faces do not clear.
+  Equal slots never move within a layout and are not cleared, which keeps their frames as
+  they were. (2) Uniform levels reproduce the equal layout to a count, so a difference
+  between the two modes is resolution: judge a shadow at NATIVE pixels, where a sharper one
+  read as "missing" in a downscaled crop and cost an hour. (3) An authored `atlasSplit`
+  wins over it. `VISUTWIN_ATLAS_IMPORTANCE=1` drives any example;
+  `tests/lightTextureAtlasTests.cpp` holds the levels and the placement.
 - **The clustered shadow atlas follows `LightingParams::shadowAtlasResolution` LIVE.**
   `LightTextureAtlas::configure` only records the values and runs every frame, right
   before `update()` in `ForwardRenderer::buildFrameGraph`; a changed resolution
@@ -3972,6 +3991,29 @@ present, but the rule below never depends on reading it.
   through the texture's own sampler, so a `VT_DECLARE_QUAD_POINT_INPUT` is a point read on
   Metal only, and with linear targets the two backends were 9.5k pixels apart under upscaling,
   where taps fall between velocity texels. Any texture a program reads by point owes the same.
+- **Screen-space contact shadows are a MASK a camera frame renders before its scene pass, read
+  by the opaque forward draws through the bindless table.** `CameraComponent::contactShadows()`
+  (off; `length` and `thickness` in WORLD units, so they are set to the scene's scale: 0.3 on a
+  1.8-unit character, 5 in `ambient-occlusion`'s lab) gives the camera a frame, forces its depth
+  prepass (`prepassRenders`) and adds `RenderPassContactShadows` (the program
+  `contact-shadows`) after it: an RG8 mask, one channel per light, of a march of the depth
+  toward the first two active, shadow-casting directional lights that light one of the camera's
+  layers. Four things carry it to the shader, and a new path owes each. (1) The pass gives the
+  camera its lights every frame (`Camera::setContactShadowLights`, compared by address only),
+  and the renderer names each directional light's channel from them
+  (`GpuLightData::contactShadowChannel`, packed as 1 + channel in the light's
+  `areaUpHalfHeight.w`). (2) The pass sets the device's mask as it EXECUTES
+  (`GraphicsDevice::setContactShadowMask`), not in a frame update: the frame updates of every
+  camera frame run before any pass, so a second frame would take the first one's mask away.
+  (3) BOTH binders write the mask's bindless lane to `LightingBlock::flagsAndPad[2]` per draw,
+  beside the HDR flag. (4) The read is under `VT_FEATURE_CONTACT_SHADOWS`, a frame switch
+  (`ProgramLibrary::setContactShadowsEnabled`, in `forwardFrameBits`) set only for the camera
+  whose frame has lights, and never in a transparent pass: the mask holds the opaque surfaces
+  the prepass drew. The pass takes the prepass's own view-projection (`prepassViewProjection`),
+  since the camera's stored matrices are the previous frame's until its forward pass runs.
+  Compare a capture with one at `VISUTWIN_CONTACT_SHADOWS=0.00001`, not with the setting unset:
+  the setting gives a camera a frame, which alone moves most pixels by a count.
+  `tests/cameraFrameEffectTests.cpp` holds the pass, the lights and the teardown.
 - **A fragment loop is serial: many taps in FEW fragments is slow whatever the tap count per
   frame.** The motion blur's tile maximum as one pass (a 21 x 21 loop in each of 1,462
   fragments, 645k taps) took 3.86 ms on Metal at 900x700; as a row pass and a column pass of
@@ -4556,6 +4598,13 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
     a 180-degree shutter; 4 makes a slow motion plain), and `VISUTWIN_TAA=1` turns TAA on for
     every camera, `=2` with upscaling from half resolution. Run them under `VISUTWIN_FIXED_DT`:
     the blur's length is the motion per frame.
+
+23. `VISUTWIN_CONTACT_SHADOWS=<length>[,thickness[,steps]]` turns screen-space contact shadows
+    on for every camera (world units; 0.00001 is the same pipeline with nothing found, the
+    baseline to diff against).
+
+24. `VISUTWIN_ATLAS_IMPORTANCE=1` sizes the clustered shadow atlas's slots by each light's
+    coverage of the view on any example, dropping a split the example gave.
 
 Animated examples cannot be screenshot-diffed across shader changes unless they run
 under `VISUTWIN_FIXED_DT`.

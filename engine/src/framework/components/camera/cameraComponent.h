@@ -82,6 +82,26 @@ namespace visutwin::canvas
         std::string_view type = "combine";
     };
 
+    // Screen-space contact shadows: a short march of the scene depth from each visible
+    // surface toward the camera's first two shadow-casting directional lights, which finds the
+    // occluders a shadow map's texels and bias lose: the gap under a foot, the crease where a
+    // thin object meets its receiver. The result multiplies those lights' shadow in the opaque
+    // forward pass (RenderPassContactShadows). It renders through a camera frame and its depth
+    // prepass.
+    struct ContactShadowSettings
+    {
+        bool enabled = false;
+        // How far toward the light a surface looks for an occluder, in world units.
+        float length = 0.3f;
+        // How thick an occluder is taken to be behind the depth it shows, in world units: a
+        // surface further behind it than this is not in its shadow.
+        float thickness = 0.1f;
+        // Depth samples along the march, 4-64.
+        int steps = 16;
+        // 1 darkens an occluded surface fully, 0 not at all.
+        float intensity = 1.0f;
+    };
+
     // Volumetric fog settings.
     //
     // The fog is ray-marched at a reduced resolution: each pixel walks from the camera to the
@@ -292,7 +312,7 @@ namespace visutwin::canvas
             // A motion-vector map is rendered by the frame, against its scene depth.
             const bool needsSceneTarget = _rendering.useCameraFrame || _rendering.motionVectors ||
                 _rendering.samples > 1 || _rendering.renderTargetScale != 1.0f;
-            return (_dof.enabled || _taa.enabled || _ssao.enabled || _volumetricFog.enabled ||
+            return (_dof.enabled || _taa.enabled || _ssao.enabled || _volumetricFog.enabled || _contactShadows.enabled ||
                     _rendering.bloomIntensity > 0.0f || _rendering.sharpness > 0.0f ||
                     _rendering.changesImage() || needsSceneTarget || hasActiveFrameEffect());
         }
@@ -351,6 +371,9 @@ namespace visutwin::canvas
             setSsaoEnabled(value.enabled);
             _ssao = value;
         }
+
+        const ContactShadowSettings& contactShadows() const { return _contactShadows; }
+        ContactShadowSettings& contactShadows() { return _contactShadows; }
 
         const VolumetricFogSettings& volumetricFog() const { return _volumetricFog; }
         VolumetricFogSettings& volumetricFog() { return _volumetricFog; }
@@ -426,6 +449,7 @@ namespace visutwin::canvas
         DofSettings _dof;
         TaaSettings _taa;
         SsaoSettings _ssao;
+        ContactShadowSettings _contactShadows;
         VolumetricFogSettings _volumetricFog;
         RenderingSettings _rendering;
         std::shared_ptr<Texture> _dofSceneColorTexture;

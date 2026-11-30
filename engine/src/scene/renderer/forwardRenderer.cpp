@@ -373,7 +373,8 @@ namespace visutwin::canvas
             }
             if (_scene) {
                 const auto& lightingParams = _scene->lighting();
-                _lightTextureAtlas->configure(lightingParams.shadowAtlasResolution, lightingParams.atlasSplit);
+                _lightTextureAtlas->configure(lightingParams.shadowAtlasResolution, lightingParams.atlasSplit,
+                    lightingParams.atlasImportanceSizing);
                 _lightTextureAtlas->configureCookies(lightingParams.cookieAtlasResolution, anyCookieLight);
             }
             _lightTextureAtlas->update(slotLights);

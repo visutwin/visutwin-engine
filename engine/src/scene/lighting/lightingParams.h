@@ -60,6 +60,17 @@ namespace visutwin::canvas
         /// split cell (i, j) again, for scenes that want a few
         /// large slots and many small ones.
         std::vector<int> atlasSplit;
+        /// Sizes each light's slot by how much of the view the light covers, in place of
+        /// equal squares (off by default; ignored while `atlasSplit` is given). A light
+        /// whose bounds fill the view asks for the whole atlas and each halving of its
+        /// height on screen for half the side, an omni light for twice a spot's (its slot
+        /// holds six faces); slots are power-of-two fractions of the atlas, never under 64
+        /// pixels, and when the lights ask for more than the atlas holds every slot is
+        /// halved until they fit, the area left over going back to the lights covering
+        /// most. Distant lights then cost little to render and near ones are sharper; a
+        /// light keeps its slot until its coverage changes by most of a halving.
+        /// DEVIATION: no upstream counterpart.
+        bool atlasImportanceSizing = false;
         /// Resolution of the clustered cookie atlas (2048 by default), laid out
         /// like the shadow atlas; created only once a clustered light has a cookie and
         /// `cookiesEnabled` is set.

@@ -24,6 +24,7 @@
 #include "renderPassCompose.h"
 #include "renderPassDof.h"
 #include "renderPassDownsample.h"
+#include "renderPassContactShadows.h"
 #include "renderPassMotionVectors.h"
 #include "renderPassPrepass.h"
 #include "renderPassSsao.h"
@@ -129,6 +130,7 @@ namespace visutwin::canvas
         _oitActive = false;
         _scenePassAfterOit.reset();
         _ssaoPass.reset();
+        _contactShadowPass.reset();
         _motionPass.reset();
         _scenePassHalf.reset();
         _bloomPass.reset();
@@ -153,7 +155,7 @@ namespace visutwin::canvas
         // A requested scene depth MAP is one too: under MSAA the prepass is what it is.
         if (sanitized.taaEnabled || sanitized.ssaoType != SSAOTYPE_NONE || sanitized.dofEnabled ||
             sanitized.fogEnabled || sanitized.effectDepth || sanitized.effectPrepassDepth ||
-            sanitized.sceneDepthMap || sanitized.motionVectors) {
+            sanitized.sceneDepthMap || sanitized.motionVectors || sanitized.contactShadows) {
             sanitized.prepassEnabled = true;
         }
         return sanitized;
@@ -183,6 +185,7 @@ namespace visutwin::canvas
             options.ssaoType = SSAOTYPE_NONE;
         }
         options.ssaoBlurEnabled = ssao.blurEnabled;
+        options.contactShadows = _cameraComponent->contactShadows().enabled;
 
         // The scene-colour grab is a camera-level REQUEST (requestSceneColorMap,
         // reference counted so several effects can want it at once). ForwardRenderer skips the
@@ -271,6 +274,7 @@ namespace visutwin::canvas
             options.bloomEnabled != current.bloomEnabled ||
             options.bloomHighQuality != current.bloomHighQuality ||
             options.motionVectors != current.motionVectors ||
+            options.contactShadows != current.contactShadows ||
             options.prepassEnabled != current.prepassEnabled ||
             options.hiZ != current.hiZ ||
             options.sceneColorMap != current.sceneColorMap ||
@@ -668,6 +672,11 @@ namespace visutwin::canvas
         if (_sceneDepthTexture && _options.sceneDepthMap && _options.samples > 1 && _options.prepassEnabled) {
             gd->setSceneDepthGrabMap(_sceneDepthTexture.get());
         }
+        // The contact shadows' lights are chosen again every frame: a light can be switched,
+        // created or destroyed between two of them.
+        if (_contactShadowPass) {
+            _contactShadowPass->selectLights();
+        }
         // When SSAO type is "lighting", bind the SSAO texture on the device
         // so the forward pass fragment shader can sample it (VT_FEATURE_SSAO).
         gd->setSsaoForwardTexture(
@@ -687,7 +696,7 @@ namespace visutwin::canvas
         // The effects' passes go in at their stages, after the frame's own passes there.
         const auto& stages = _effectStagePasses;
         std::vector<std::shared_ptr<RenderPass>> passes{_publishPass, _prePass, _occlusionCullPass,
-            ssaoBeforeScene ? _ssaoPass : nullptr};
+            ssaoBeforeScene ? _ssaoPass : nullptr, _contactShadowPass};
         passes.insert(passes.end(), stages.preScene.begin(), stages.preScene.end());
         passes.insert(passes.end(), {_scenePass, _colorGrabPass, _depthGrabPass});
         passes.insert(passes.end(), stages.postOpaque.begin(), stages.postOpaque.end());
@@ -782,6 +791,7 @@ namespace visutwin::canvas
         }
         setupScenePrepass(options);
         setupSsaoPass(options);
+        setupContactShadowPass(options);
         const auto scenePassesInfo = setupScenePass(options);
         setupVolumetricFogPass(options);
         setupMotionVectorPass(options);
@@ -859,7 +869,7 @@ namespace visutwin::canvas
     {
         return options.prepassEnabled &&
             (options.samples > 1 || options.ssaoType == SSAOTYPE_LIGHTING || options.effectPrepassDepth ||
-                options.hiZ);
+                options.hiZ || options.contactShadows);
     }
 
     void RenderPassCameraFrame::setupScenePrepass(const CameraFrameOptions& options)
@@ -1026,6 +1036,23 @@ namespace visutwin::canvas
         }
 
         return info;
+    }
+
+    void RenderPassCameraFrame::setupContactShadowPass(const CameraFrameOptions& options)
+    {
+        if (!options.contactShadows || !_sceneDepthTexture || !_cameraComponent) {
+            _contactShadowPass.reset();
+            return;
+        }
+        // Persisted: the pass owns its mask.
+        if (!_contactShadowPass) {
+            _contactShadowPass = std::make_shared<RenderPassContactShadows>(device(), _sceneDepthTexture.get(),
+                _cameraComponent);
+        } else {
+            _contactShadowPass->setSceneDepth(_sceneDepthTexture.get());
+        }
+        _contactShadowPass->setSceneTarget(_sceneRenderTarget.get());
+        _contactShadowPass->selectLights();
     }
 
     void RenderPassCameraFrame::setupSsaoPass(const CameraFrameOptions& options)

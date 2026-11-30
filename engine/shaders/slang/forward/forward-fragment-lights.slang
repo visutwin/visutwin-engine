@@ -46,6 +46,15 @@
                     atten = sampleDirectionalShadow(1, fragWorldPos, fragViewDepth, shadowN, L);
                 }
             }
+            // Screen-space contact shadows: the camera frame's mask of how much of this light
+            // reaches the opaque surface at the pixel, past what the shadow map's texels and
+            // bias cannot resolve. One light per channel, named by the light itself.
+            if (vtFeatureEnabled(VT_FEATURE_CONTACT_SHADOWS_BIT) && light.areaUpHalfHeight.w > 0.5) {
+                const uint contactLane = lighting.flagsAndPad[2];
+                const float2 contact = VT_BINDLESS_TEXTURE(contactLane).SampleLevel(VT_BINDLESS_SAMPLER(contactLane),
+                    vtFragCoord.xy * lighting.screenInvResolution.xy, 0.0).rg;
+                atten *= light.areaUpHalfHeight.w > 1.5 ? contact.g : contact.r;
+            }
             // Parallax self-shadowing: the height field casts onto itself, which
             // the cascade map cannot see because it only knows the flat polygon.
             // Only the directional light pays for the extra march.

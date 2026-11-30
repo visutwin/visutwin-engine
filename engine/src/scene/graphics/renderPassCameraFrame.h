@@ -69,6 +69,9 @@ namespace visutwin::canvas
         // A motion-vector map is rendered after the scene (RenderingSettings::motionVectors).
         // It tests against the scene depth, so it is a depth consumer.
         bool motionVectors = false;
+        // Screen-space contact shadows (CameraComponent::contactShadows): a mask marched from
+        // the prepass depth before the scene renders, so a depth consumer that needs the prepass.
+        bool contactShadows = false;
         float sharpness = 0.0f;
         std::string_view ssaoType = SSAOTYPE_NONE;
         bool ssaoBlurEnabled = true;
@@ -171,6 +174,7 @@ namespace visutwin::canvas
         };
         ScenePassesInfo setupScenePass(const CameraFrameOptions& options);
         void setupSsaoPass(const CameraFrameOptions& options);
+        void setupContactShadowPass(const CameraFrameOptions& options);
         void setupVolumetricFogPass(const CameraFrameOptions& options);
         void setupMotionVectorPass(const CameraFrameOptions& options);
         void setupSceneHalfPass(const CameraFrameOptions& options, Texture* sourceTexture);
@@ -234,6 +238,7 @@ namespace visutwin::canvas
         bool _oitActive = false;
         std::shared_ptr<RenderPassForward> _scenePassAfterOit;
         std::shared_ptr<RenderPassSsao> _ssaoPass;
+        std::shared_ptr<class RenderPassContactShadows> _contactShadowPass;
         // Under CameraFrameOptions::motionVectors; persisted for its map.
         std::shared_ptr<RenderPassMotionVectors> _motionPass;
         std::shared_ptr<RenderPassVolumetricFog> _volumetricFogPass;

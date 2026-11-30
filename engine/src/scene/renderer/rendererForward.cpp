@@ -965,6 +965,9 @@ namespace visutwin::canvas
         // forward shaders with VT_FEATURE_SSAO so the fragment shader modulates
         // ambient occlusion by sampling the SSAO texture at screen-space UV.
         programLibrary.setSsaoEnabled(_device->ssaoForwardTexture() != nullptr);
+        // Contact shadows: only the camera whose frame rendered the mask has lights reading it.
+        programLibrary.setContactShadowsEnabled(_device->contactShadowMask() != nullptr &&
+            camera.hasContactShadowLights());
         programLibrary.setLightProbesEnabled(_scene && _scene->hasAmbientSH());
         programLibrary.setEnvAtlasEnabled(_scene && _scene->envAtlas() != nullptr);
         programLibrary.setEnvAtlasEncoding(

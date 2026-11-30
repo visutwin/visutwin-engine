@@ -29,11 +29,14 @@
 #include "platform/graphics/renderPass.h"
 #include "platform/graphics/texture.h"
 #include "scene/camera.h"
+#include "framework/components/light/lightComponent.h"
+#include "framework/components/light/lightComponentSystem.h"
 #include "scene/graphics/cameraFrameEffect.h"
 #include "scene/graphics/motionBlurEffect.h"
 #include "scene/graphics/renderPassCameraFrame.h"
 #include "scene/graphics/renderPassColorGrab.h"
 #include "scene/graphics/renderPassCompose.h"
+#include "scene/graphics/renderPassContactShadows.h"
 #include "scene/graphics/renderPassDownsample.h"
 #include "scene/graphics/renderPassMotionVectors.h"
 #include "scene/graphics/renderPassPrepass.h"
@@ -170,7 +173,7 @@ int main()
 
     auto device = std::make_shared<StubGraphicsDevice>(StubGraphicsDevice::Options{
         .size = {64, 48}, .cpuBuffers = true, .recordDraws = true, .renderTargets = true});
-    auto engine = makeTestEngine<RenderComponentSystem, CameraComponentSystem>(device);
+    auto engine = makeTestEngine<RenderComponentSystem, CameraComponentSystem, LightComponentSystem>(device);
 
     Entity* cameraEntity = addEntity(*engine, "Camera");
     cameraEntity->setLocalPosition(0.0f, 0.0f, 8.0f);
@@ -582,6 +585,47 @@ int main()
         camera->removeFrameEffect(blur);
         keepFrame.bloomIntensity = 0.0f;
         camera->setRendering(keepFrame);
+        frame();
+    }
+
+    std::cout << "contact shadows\n";
+    {
+        Entity* sun = addEntity(*engine, "Sun");
+        auto* sunLight = static_cast<LightComponent*>(sun->addComponent<LightComponent>());
+        sunLight->setType(LightType::LIGHTTYPE_DIRECTIONAL);
+        sunLight->setCastShadows(true);
+        camera->contactShadows().enabled = true;
+        frame();
+        const auto& passes = camera->cameraFrame()->beforePasses();
+        const int prepass = indexOfType<RenderPassPrepass>(passes);
+        const int contact = indexOfType<RenderPassContactShadows>(passes);
+        const int forward = indexOfType<RenderPassForward>(passes);
+        check(prepass >= 0 && contact > prepass && contact < forward,
+            "the mask pass runs between the depth prepass and the scene pass");
+        const auto* contactPass = contact >= 0 ? dynamic_cast<RenderPassContactShadows*>(passes[contact].get()) : nullptr;
+        check(contactPass && contactPass->lightCount() == 1 && contactPass->maskTexture() &&
+              contactPass->maskTexture()->format() == PixelFormat::PIXELFORMAT_RG8 &&
+              contactPass->maskTexture()->width() == 64 && contactPass->maskTexture()->height() == 48,
+            "it marches the one shadow-casting directional light into an RG8 mask of the scene's size");
+        check(camera->camera()->contactShadowChannel(sunLight->light()) == 0,
+            "the camera names the light's channel");
+        sunLight->setCastShadows(false);
+        frame();
+        check(!camera->camera()->hasContactShadowLights(), "a light that casts no shadow has no contact shadow");
+        sunLight->setCastShadows(true);
+        frame();
+        check(camera->camera()->hasContactShadowLights(), "the lights are chosen again every frame");
+        camera->contactShadows().enabled = false;
+        auto keepFrame = camera->rendering();
+        keepFrame.bloomIntensity = 0.02f;   // keeps the frame when the setting goes
+        camera->setRendering(keepFrame);
+        frame();
+        check(indexOfType<RenderPassContactShadows>(camera->cameraFrame()->beforePasses()) < 0 &&
+              !camera->camera()->hasContactShadowLights() && engine->graphicsDevice()->contactShadowMask() == nullptr,
+            "turned off, the pass, the camera's lights and the device's mask are gone");
+        keepFrame.bloomIntensity = 0.0f;
+        camera->setRendering(keepFrame);
+        sun->destroy();
         frame();
     }
 

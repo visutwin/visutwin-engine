@@ -120,7 +120,8 @@ namespace visutwin::canvas
             src.areaHalfWidth.store(dst.areaRightHalfWidth);
             dst.areaRightHalfWidth[3] = static_cast<float>(src.shape);
             src.areaHalfHeight.store(dst.areaUpHalfHeight);
-            dst.areaUpHalfHeight[3] = 0.0f;
+            // 1 + the channel of the contact shadow mask this light reads, 0 for none.
+            dst.areaUpHalfHeight[3] = static_cast<float>(src.contactShadowChannel + 1);
             dst.cookieFlags[0] = (src.cookieIndex >= 0 && src.cookie) ? 1.0f : 0.0f;
             dst.cookieFlags[1] = (src.cookieIndex >= 0) ? static_cast<float>(src.cookieIndex) : 0.0f;
             dst.cookieFlags[2] = static_cast<float>(src.cookieChannel);

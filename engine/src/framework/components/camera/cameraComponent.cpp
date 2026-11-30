@@ -271,6 +271,7 @@ namespace visutwin::canvas
         setSsao(src->_ssao);
         setTaa(src->_taa);
         _volumetricFog = src->_volumetricFog;
+        _contactShadows = src->_contactShadows;
         _rendering = src->_rendering;
         // renderSceneColorMap / renderSceneDepthMap are properties whose
         // setter makes ONE request; the source's count belongs to its own requesters.

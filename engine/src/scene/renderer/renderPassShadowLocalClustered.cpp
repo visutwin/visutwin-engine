@@ -62,6 +62,13 @@ namespace visutwin::canvas
                 continue;
             }
             const float atlasSize = static_cast<float>(light->shadowMap()->shadowTexture()->width());
+            // A slot an importance-sized layout has just given the light held other lights'
+            // shadows at other sizes, some of it outside the rects this light's faces clear
+            // (a spot's border, the unused third of an omni light's): a filter tap at a
+            // face's edge would read them. Equal slots never move within a layout.
+            if (light->atlasSlotNeedsClear()) {
+                clearDepthRect(_graphicsDevice.get(), light->atlasViewport() * atlasSize);
+            }
             const int faceCount = light->numShadowFaces();
             for (int face = 0; face < faceCount; ++face) {
                 LightRenderData* rd = light->getRenderData(nullptr, face);

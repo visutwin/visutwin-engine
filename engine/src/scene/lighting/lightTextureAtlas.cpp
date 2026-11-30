@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 #include <spdlog/spdlog.h>
@@ -117,10 +118,209 @@ namespace visutwin::canvas
         return uv * ma + Vector2(0.5f);
     }
 
-    void LightTextureAtlas::configure(const int resolution, const std::vector<int>& atlasSplit)
+    void LightTextureAtlas::configure(const int resolution, const std::vector<int>& atlasSplit,
+        const bool importanceSizing)
     {
         _pendingResolution = std::max(1, resolution);
         _pendingSplit = atlasSplit;
+        _importanceSizing = importanceSizing;
+    }
+
+    int LightTextureAtlas::importanceMaxLevel(const int resolution)
+    {
+        int level = 0;
+        while (level < 6 && (resolution >> (level + 1)) >= 64) {
+            ++level;
+        }
+        return level;
+    }
+
+    int LightTextureAtlas::importanceWantedLevel(const float screenSize, const bool omni, const int previous,
+        const int maxLevel)
+    {
+        // Halvings of the view's height the light's bounds cover, less one for an omni light.
+        const float exact = -std::log2(std::clamp(screenSize, 1e-4f, 1.0f)) - (omni ? 1.0f : 0.0f);
+        const int nearest = std::clamp(static_cast<int>(std::lround(exact)), 0, maxLevel);
+        if (previous < 0 || previous > maxLevel) {
+            return nearest;
+        }
+        return std::fabs(exact - static_cast<float>(previous)) > 0.75f ? nearest : previous;
+    }
+
+    std::vector<int> LightTextureAtlas::importanceLevels(const std::vector<ImportanceRequest>& requests,
+        const int maxLevel)
+    {
+        const size_t count = requests.size();
+        std::vector<int> levels(count, -1);
+        if (count == 0) {
+            return levels;
+        }
+        // Areas in units of the smallest slot, so the sums are exact.
+        const auto area = [maxLevel](const int level) {
+            return level < 0 ? int64_t{0} : int64_t{1} << (2 * (maxLevel - level));
+        };
+        const int64_t atlasArea = area(0);
+        const auto total = [&] {
+            int64_t sum = 0;
+            for (const int level : levels) {
+                sum += area(level);
+            }
+            return sum;
+        };
+
+        for (size_t i = 0; i < count; ++i) {
+            levels[i] = std::clamp(requests[i].wantedLevel, 0, maxLevel);
+        }
+        // Too much asked for: everyone gives up a level at a time.
+        while (total() > atlasArea) {
+            bool changed = false;
+            for (int& level : levels) {
+                if (level < maxLevel) {
+                    ++level;
+                    changed = true;
+                }
+            }
+            if (!changed) {
+                break;
+            }
+        }
+
+        // The order the atlas serves in: asking for most first, then holding the larger
+        // slot (so equal lights do not trade places), then as given.
+        std::vector<size_t> order(count);
+        for (size_t i = 0; i < count; ++i) {
+            order[i] = i;
+        }
+        const auto held = [&](const size_t i) {
+            return requests[i].heldLevel < 0 ? maxLevel + 1 : requests[i].heldLevel;
+        };
+        std::stable_sort(order.begin(), order.end(), [&](const size_t a, const size_t b) {
+            if (requests[a].wantedLevel != requests[b].wantedLevel) {
+                return requests[a].wantedLevel < requests[b].wantedLevel;
+            }
+            return held(a) < held(b);
+        });
+
+        // More lights than the smallest slots: the last served go without.
+        for (size_t i = count; i-- > 0 && total() > atlasArea;) {
+            levels[order[i]] = -1;
+        }
+
+        // What is left over goes back, never past what was asked for.
+        for (bool changed = true; changed;) {
+            changed = false;
+            for (const size_t i : order) {
+                const int level = levels[i];
+                if (level <= 0 || level <= std::clamp(requests[i].wantedLevel, 0, maxLevel)) {
+                    continue;
+                }
+                if (total() - area(level) + area(level - 1) <= atlasArea) {
+                    levels[i] = level - 1;
+                    changed = true;
+                }
+            }
+        }
+        return levels;
+    }
+
+    bool LightTextureAtlas::placeLevels(const std::vector<int>& levels, const std::vector<Vector4>& kept,
+        std::vector<Vector4>& rects, std::vector<bool>& keptOut)
+    {
+        const size_t count = levels.size();
+        rects.assign(count, Vector4(0.0f, 0.0f, 0.0f, 0.0f));
+        keptOut.assign(count, false);
+        int deepest = 0;
+        for (const int level : levels) {
+            deepest = std::max(deepest, level);
+        }
+        const int cells = 1 << deepest;   // the atlas as a grid of the smallest slot placed
+        int64_t area = 0;
+        for (const int level : levels) {
+            if (level >= 0) {
+                const int side = cells >> level;
+                area += static_cast<int64_t>(side) * side;
+            }
+        }
+        if (area > static_cast<int64_t>(cells) * cells) {
+            return false;
+        }
+
+        std::vector<uint8_t> used(static_cast<size_t>(cells) * cells, 0);
+        const auto blockFree = [&](const int x, const int y, const int side) {
+            for (int j = y; j < y + side; ++j) {
+                for (int i = x; i < x + side; ++i) {
+                    if (used[static_cast<size_t>(j) * cells + i]) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
+        const auto take = [&](const size_t index, const int x, const int y, const int side) {
+            for (int j = y; j < y + side; ++j) {
+                for (int i = x; i < x + side; ++i) {
+                    used[static_cast<size_t>(j) * cells + i] = 1;
+                }
+            }
+            const float scale = 1.0f / static_cast<float>(cells);
+            rects[index] = Vector4(static_cast<float>(x), static_cast<float>(y), static_cast<float>(side),
+                static_cast<float>(side)) * scale;
+        };
+
+        // The slots held already, where they are still the right size and where they were.
+        std::vector<size_t> order;
+        order.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            if (levels[i] < 0) {
+                continue;
+            }
+            order.push_back(i);
+            if (i >= kept.size() || kept[i].getZ() <= 0.0f) {
+                continue;
+            }
+            const int side = cells >> levels[i];
+            const float x = kept[i].getX() * static_cast<float>(cells);
+            const float y = kept[i].getY() * static_cast<float>(cells);
+            const int cellX = static_cast<int>(std::lround(x));
+            const int cellY = static_cast<int>(std::lround(y));
+            const bool aligned = std::fabs(x - static_cast<float>(cellX)) < 1e-3f &&
+                std::fabs(y - static_cast<float>(cellY)) < 1e-3f && cellX % side == 0 && cellY % side == 0 &&
+                cellX + side <= cells && cellY + side <= cells;
+            const bool sameSize = std::fabs(kept[i].getZ() * static_cast<float>(cells) - static_cast<float>(side)) < 1e-3f;
+            if (aligned && sameSize && blockFree(cellX, cellY, side)) {
+                take(i, cellX, cellY, side);
+                keptOut[i] = true;
+            }
+        }
+
+        // The rest, largest first: every slot placed so far is at least as large and sits
+        // at a multiple of its side, so the atlas is a grid of this slot's size whose cells
+        // are whole or free, unless a kept slot of a smaller size broke one up.
+        std::stable_sort(order.begin(), order.end(),
+            [&](const size_t a, const size_t b) { return levels[a] < levels[b]; });
+        for (const size_t i : order) {
+            if (keptOut[i]) {
+                continue;
+            }
+            const int side = cells >> levels[i];
+            bool placed = false;
+            for (int y = 0; y < cells && !placed; y += side) {
+                for (int x = 0; x < cells && !placed; x += side) {
+                    if (blockFree(x, y, side)) {
+                        take(i, x, y, side);
+                        placed = true;
+                    }
+                }
+            }
+            if (!placed) {
+                // The kept slots are in the way: lay everything out afresh, which fits.
+                if (std::any_of(keptOut.begin(), keptOut.end(), [](const bool value) { return value; })) {
+                    return placeLevels(levels, {}, rects, keptOut);
+                }
+                return false;
+            }
+        }
+        return true;
     }
 
     void LightTextureAtlas::ensureCreated()
@@ -253,6 +453,7 @@ namespace visutwin::canvas
             if (light) {
                 light->setAtlasViewportAllocated(false);
                 light->setAtlasSlotUpdated(false);
+                light->setAtlasSlotNeedsClear(false);
             }
         }
 
@@ -265,6 +466,16 @@ namespace visutwin::canvas
         }
         if (ranked.empty()) {
             return;
+        }
+
+        if (_importanceSizing && _pendingSplit.empty()) {
+            updateImportance(ranked);
+            return;
+        }
+        if (_importanceLayout) {
+            // Back to a split: nothing of the importance layout is a slot of it.
+            _importanceLayout = false;
+            _split.clear();
         }
 
         // Re-split when the count (or the authored split) changes. Slots are laid out
@@ -334,6 +545,80 @@ namespace visutwin::canvas
         for (size_t i = 0; i < assignCount; ++i) {
             if (ranked[i]->atlasViewportAllocated()) {
                 writeViewports(ranked[i]);
+            }
+        }
+    }
+
+    void LightTextureAtlas::updateImportance(const std::vector<Light*>& lights)
+    {
+        if (!_importanceLayout) {
+            // From a split: no light holds a slot of this layout yet.
+            _importanceLayout = true;
+            _slots.clear();
+            _split.clear();
+            ++_version;
+        }
+
+        const int maxLevel = importanceMaxLevel(_resolution);
+        const size_t count = lights.size();
+        std::vector<ImportanceRequest> requests(count);
+        std::vector<Vector4> kept(count, Vector4(0.0f, 0.0f, 0.0f, 0.0f));
+        for (size_t i = 0; i < count; ++i) {
+            Light* light = lights[i];
+            light->setShadowMap(_shadowMap);
+            const bool omni = light->type() == LightType::LIGHTTYPE_OMNI;
+            const int wanted = importanceWantedLevel(light->maxScreenSize(), omni, light->atlasWantedLevel(), maxLevel);
+            light->setAtlasWantedLevel(wanted);
+            requests[i].wantedLevel = wanted;
+            // The slot the light holds, while the layout it was given in still stands.
+            const int previous = light->atlasSlotIndex();
+            if (light->atlasVersion() == _version && previous >= 0 && previous < static_cast<int>(_slots.size()) &&
+                _slots[static_cast<size_t>(previous)].light == light) {
+                kept[i] = _slots[static_cast<size_t>(previous)].rect;
+                requests[i].heldLevel = static_cast<int>(std::lround(-std::log2(std::max(kept[i].getZ(), 1e-6f))));
+            }
+        }
+
+        const std::vector<int> levels = importanceLevels(requests, maxLevel);
+        std::vector<Vector4> rects;
+        std::vector<bool> keptOut;
+        if (!placeLevels(levels, kept, rects, keptOut)) {
+            return;   // cannot happen: importanceLevels never hands out more than the atlas
+        }
+
+        size_t unserved = 0;
+        std::vector<Slot> slots;
+        slots.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            Light* light = lights[i];
+            if (levels[i] < 0) {
+                ++unserved;
+                continue;
+            }
+            const int index = static_cast<int>(slots.size());
+            slots.push_back(Slot{rects[i], rects[i].getZ(), light, true});
+            light->setAtlasViewportAllocated(true);
+            light->setAtlasViewport(rects[i]);
+            light->setAtlasSlotIndex(index);
+            light->setAtlasVersion(_version);
+            if (!keptOut[i]) {
+                light->setAtlasSlotUpdated(true);
+                light->setAtlasSlotNeedsClear(true);
+                // A one-shot shadow that has already rendered lives in the old slot.
+                if (light->shadowUpdateMode() == ShadowUpdateType::SHADOWUPDATE_NONE) {
+                    light->setShadowUpdateMode(ShadowUpdateType::SHADOWUPDATE_THISFRAME);
+                }
+            }
+            writeViewports(light);
+        }
+        _slots = std::move(slots);
+
+        if (unserved > 0) {
+            static bool warned = false;
+            if (!warned) {
+                warned = true;
+                spdlog::warn("LightTextureAtlas: {} lights need a slot and the atlas holds {} of its smallest — "
+                    "the rest cast no shadow", count, count - unserved);
             }
         }
     }

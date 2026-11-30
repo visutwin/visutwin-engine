@@ -186,6 +186,27 @@ namespace visutwin::canvas
         /// (storeShaderMatrices), jitter included, and the one of the frame before it.
         const Matrix4& viewProjectionCurrent() const { return _viewProjCurrent; }
         const Matrix4& viewProjectionPrevious() const { return _viewProjPrevious; }
+
+        /// The directional lights the camera's frame renders screen-space contact shadows for
+        /// (RenderPassContactShadows), one per channel of its mask; null where a channel is
+        /// free. Only compared, never read through.
+        void setContactShadowLights(const std::array<const class Light*, 2>& lights) { _contactShadowLights = lights; }
+        [[nodiscard]] bool hasContactShadowLights() const
+        {
+            return _contactShadowLights[0] != nullptr || _contactShadowLights[1] != nullptr;
+        }
+        /// The mask channel holding `light`'s contact shadow for this camera, -1 for none.
+        [[nodiscard]] int contactShadowChannel(const class Light* light) const
+        {
+            if (light) {
+                for (int i = 0; i < 2; ++i) {
+                    if (_contactShadowLights[i] == light) {
+                        return i;
+                    }
+                }
+            }
+            return -1;
+        }
         const Matrix4& viewProjectionInverse() const { return _viewProjInverse; }
         const std::array<float, 4>& jitters() const { return _jitters; }
         void storeShaderMatrices(const Matrix4& viewProjection, float jitterX, float jitterY, int renderVersion);
@@ -568,6 +589,7 @@ namespace visutwin::canvas
         Matrix4 _viewProjInverse = Matrix4::identity();
         Matrix4 _viewProjCurrent = Matrix4::identity();
         Matrix4 _viewProjPrevious = Matrix4::identity();
+        std::array<const class Light*, 2> _contactShadowLights{};
         std::weak_ptr<Texture> _motionVectorMap;
         int _motionVectorVersion = -1;
         int _motionVectorDraws = 0;

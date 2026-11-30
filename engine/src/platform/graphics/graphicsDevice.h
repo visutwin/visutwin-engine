@@ -203,6 +203,10 @@ namespace visutwin::canvas
         // Local light shadow data (spot/point).
         int shadowMapIndex = -1;    // -1 = no shadow, 0 = slot 11, 1 = slot 12
 
+        // A directional light with screen-space contact shadows for the camera drawing: the
+        // channel of the contact shadow mask holding its visibility (0 or 1), -1 for none.
+        int contactShadowChannel = -1;
+
         // Light cookie: a projected texture masking the
         // light's color. 2D for spot lights, cubemap for omni; the two kinds have
         // separate slot pools, so cookieIndex is an index within the pool the
@@ -1273,6 +1277,15 @@ namespace visutwin::canvas
         Texture* ssaoForwardTexture() const { return _ssaoForwardTexture; }
         void setSsaoForwardTexture(Texture* tex) { _ssaoForwardTexture = tex; }
 
+        /// The contact shadow mask of the camera frame being drawn (RenderPassContactShadows):
+        /// per pixel, how much of each marked directional light reaches the visible surface,
+        /// one light per channel. Forward shaders read it through the bindless table by the
+        /// lane both backends write into the lighting block (flagsAndPad[2]); null, the lane
+        /// is 0 and reads white.
+        Texture* contactShadowMask() const { return _contactShadowMask; }
+        void setContactShadowMask(Texture* texture);
+        [[nodiscard]] uint32_t contactShadowLane() const { return _contactShadowLane; }
+
         /// Create a VertexBuffer that adopts a pre-existing GPU buffer (zero-copy).
         /// The nativeBuffer pointer is backend-specific (MTL::Buffer*, VkBuffer, etc.).
         /// Used for GPU compute output paths where the buffer is already filled.
@@ -1678,6 +1691,8 @@ namespace visutwin::canvas
         Texture* _reflectionMap = nullptr;
         Texture* _reflectionDepthMap = nullptr;
         Texture* _ssaoForwardTexture = nullptr;
+        Texture* _contactShadowMask = nullptr;
+        uint32_t _contactShadowLane = 0;
         ReflectionBlurParams _reflectionBlurParams;
 
         std::unordered_map<std::string, std::shared_ptr<Shader>> _shaderCache;

@@ -116,6 +116,15 @@ namespace visutwin::canvas
         void setAtlasSlotIndex(const int value) { _atlasSlotIndex = value; }
         int atlasVersion() const { return _atlasVersion; }
         void setAtlasVersion(const int value) { _atlasVersion = value; }
+        // Importance-sized slots: the slot level this light last asked for (0 the whole
+        // atlas, each level half the side), kept so that a small change of its coverage
+        // does not move it; -1 before the first.
+        // True on the frame an importance-sized layout hands this light a slot other lights
+        // may have held at another size: the shadow pass clears the whole slot first.
+        bool atlasSlotNeedsClear() const { return _atlasSlotNeedsClear; }
+        void setAtlasSlotNeedsClear(const bool value) { _atlasSlotNeedsClear = value; }
+        int atlasWantedLevel() const { return _atlasWantedLevel; }
+        void setAtlasWantedLevel(const int value) { _atlasWantedLevel = value; }
 
         // The largest fraction of any camera's viewport this light's bounds cover
         // this frame; reset with visibility, raised by
@@ -349,11 +358,13 @@ namespace visutwin::canvas
         bool _atlasViewportAllocated = false;
 
         bool _atlasSlotUpdated = false;
+        bool _atlasSlotNeedsClear = false;
         uint64_t _cookieRenderVersion = 0;
 
         Vector4 _atlasViewport = Vector4(0.0f, 0.0f, 1.0f, 1.0f);
         int _atlasSlotIndex = -1;
         int _atlasVersion = -1;
+        int _atlasWantedLevel = -1;
         float _maxScreenSize = 0.0f;
 
         bool _enabled = false;

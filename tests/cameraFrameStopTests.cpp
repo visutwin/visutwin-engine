@@ -135,6 +135,10 @@ int main()
             "lighting-mode SSAO reads depth before the scene pass and needs the prepass");
 
         options.ssaoType = SSAOTYPE_NONE;
+        options.contactShadows = true;
+        check(RenderPassCameraFrame::prepassRenders(options),
+            "so do contact shadows, whose mask the scene pass reads as it draws");
+        options.contactShadows = false;
         options.samples = 4;
         check(RenderPassCameraFrame::prepassRenders(options),
             "under MSAA the prepass is the only sampleable depth");

@@ -100,6 +100,39 @@ falling back to the geometric normal).
 
 Example: `graphics/dithered-transparency.cpp` (port of upstream `graphics/dithered-transparency`).
 
+### Screen-space contact shadows
+
+`CameraComponent::contactShadows()` (`ContactShadowSettings`: `enabled`, `length` 0.3 and
+`thickness` 0.1 in world units, `steps` 16, `intensity` 1). A camera frame adds
+`RenderPassContactShadows` (`scene/graphics/renderPassContactShadows.h`, the quad program
+`contact-shadows`) between its depth prepass, which the setting forces, and its scene pass.
+For every pixel of the depth the program rebuilds the world position, steps `length` toward
+the light, projects each step back to the screen and compares linear depths: a step behind
+the depth there by more than the depth's error (0.2% of the distance plus 2% of the
+thickness) and less than `thickness` is occluded, fading out over the last quarter of the
+march. The steps start at an interleaved-gradient-noise fraction of a step, moved every frame
+under a jittered camera. The result is an RG8 mask, one channel per light, for the first two
+active, shadow-casting directional lights lighting one of the camera's layers.
+
+The forward light loop multiplies a directional light's shadow term by its channel, before
+the shadow catcher accumulates it, so a catcher shows contact shadows too. The mask is read
+through the bindless table by a lane in the lighting block, not a binding row; the light
+names its channel itself. AGENTS.md lists the four links of that chain. Opaque passes only.
+
+Limits: what the depth buffer does not show cannot occlude (off screen, or hidden behind a
+nearer surface), an occluder thicker than `thickness` seen edge-on is missed, local lights
+have none, and the lengths are world units an application sets to its scene's scale.
+
+Checked 2026-11-30, 900x700, fixed step, against the same pipeline with a march of 0.00001:
+`animation/locomotion` at length 1 / thickness 0.4 / 32 steps fills the gap between the
+character's feet and its mapped shadow (527 pixels above 8 counts) and
+`camera-frame/ambient-occlusion` at 5 / 2 / 32 changes 1,253; Vulkan changes 527 and 1,252,
+and the two backends agree on all four frames to 2 counts. Cost on Metal in
+`ambient-occlusion` (16 steps, two alternated pairs, which disagreed with each other): the
+mask pass 0.20-0.26 ms, the forward pass between nothing and +0.27 ms. Not checked: two
+lights at once, TAA with the moving noise, MSAA-off scenes with other prepass consumers, an
+orthographic camera, the Vulkan validation layer.
+
 ### Clustered lighting and the shadow atlas
 Clustered lighting is ON by default, as upstream (`Scene::setClusteredLightingEnabled`):
 local lights are bucketed into a world-space cell grid (`WorldClusters`, one grid per
@@ -145,6 +178,25 @@ clustered shader does not sample yet (`test/contact-hardening-shadows` and `ligh
   only clear a whole attachment, and this is how upstream's WebGPU backend clears
   a viewport too. The face draw itself is shared with the per-face non-clustered
   pass (`drawLocalShadowFace`), so the two cannot drift.
+
+**Importance-sized slots** (`LightingParams::atlasImportanceSizing`, 2026-11-30; a DEVIATION).
+In place of equal squares, `LightTextureAtlas::updateImportance` gives each light a slot whose
+side is a power-of-two fraction of the atlas, from the light's `maxScreenSize`:
+`importanceWantedLevel` (with hysteresis), `importanceLevels` (halve everyone while the
+requests exceed the atlas, leave out the lights asking for least when even the smallest slots
+do not fit, then hand the free area back in order of request) and `placeLevels` (kept slots
+first, the rest largest first at multiples of their side, which always fits; a full relayout
+when kept slots fragment the space). The rects, viewports and the cookie atlas follow as for
+any slot. Checked on `clustered-spot-shadows` (ten spots, a 1024 atlas): the equal layout is
+ten 256-pixel slots, the importance layout three of 512, three of 256 and four of 128, the
+whole atlas used; the lights nearest the camera are visibly sharper, and forcing every light
+to one level reproduces the equal layout of that slot size to one count. Metal and Vulkan
+agree in this mode as they do in the other (no pixel above 8 counts on the spots, 3 on
+`clustered-omni-shadows`). The shadow pass there costs the same under either layout (0.06-0.08 ms
+of GPU on Metal, two alternated pairs): the importance layout fills the atlas where the equal
+one leaves six of sixteen slots empty, so this scene gains sharpness, not time. Not measured:
+a scene of many distant lights, where it should render less, and how often a moving camera
+re-slots lights.
 
 ### Ambient SH Light Probes
 `VT_FEATURE_LIGHT_PROBES`: 9-coefficient spherical-harmonics ambient replacing the flat ambient (upstream AMBIENTSH basis: `sh[0] + sh[1]x + sh[2]y + sh[3]z + sh[4]xz + sh[5]zy + sh[6]yx + sh[7](3z²-1) + sh[8](x²-y²)`). Enable via `Scene::setAmbientSH(std::array<Vector3,9>)` / `clearAmbientSH()`; the renderer sets `ProgramLibrary::setLightProbesEnabled` per frame and uploads the coefficients in `LightingUniforms::ambientSH[9]`. Coefficients are premultiplied (Ramamoorthi irradiance convolution + 1/π baked in, so a uniform environment of radiance A gives flat ambient A); `sh::projectEquirect` (`scene/graphics/sphericalHarmonics.h`) projects float or 8-bit-sRGB equirect radiance maps, `sh::evaluate` is the CPU mirror. When probes are active they replace both the flat ambient AND the env-atlas Lambert diffuse (specular IBL stays). NOTE: `ProgramLibrary::setEnvAtlasEnabled` (set per frame from `scene->envAtlas()`) gates VT_FEATURE_ENV_ATLAS — without it, unbound-atlas sampling returns nonzero `get_width()` on Apple GPUs and silently overwrites flat ambient with black. Example: `light-probes-example.cpp` (gradient sky projected to SH9, auto-cycles flat vs SH).

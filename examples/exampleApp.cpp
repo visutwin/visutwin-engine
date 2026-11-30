@@ -260,6 +260,44 @@ namespace visutwin::canvas
                 cameras);
         }
 
+        // VISUTWIN_ATLAS_IMPORTANCE=1 sizes the clustered shadow atlas's slots by each light's
+        // coverage of the view (LightingParams::atlasImportanceSizing), dropping any split the
+        // example gave.
+        if (const char* importance = std::getenv("VISUTWIN_ATLAS_IMPORTANCE"); importance && *importance == '1') {
+            auto& lighting = _engine->scene()->lighting();
+            lighting.atlasImportanceSizing = true;
+            lighting.atlasSplit.clear();
+            spdlog::info("Importance-sized shadow atlas from VISUTWIN_ATLAS_IMPORTANCE");
+        }
+
+        // VISUTWIN_CONTACT_SHADOWS=<length>[,thickness[,steps]] turns screen-space contact
+        // shadows on for every camera, marching that many world units toward its directional
+        // lights (0 or unset: off).
+        if (const char* contact = std::getenv("VISUTWIN_CONTACT_SHADOWS"); contact && *contact) {
+            float length = 0.0f;
+            float thickness = 0.0f;
+            int steps = 0;
+            std::sscanf(contact, "%f,%f,%d", &length, &thickness, &steps);
+            int cameras = 0;
+            if (length > 0.0f) {
+                for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
+                        auto* e = dynamic_cast<Entity*>(n);
+                        return e && e->findComponent<CameraComponent>() != nullptr; })) {
+                    auto& settings = static_cast<Entity*>(node)->findComponent<CameraComponent>()->contactShadows();
+                    settings.enabled = true;
+                    settings.length = length;
+                    if (thickness > 0.0f) {
+                        settings.thickness = thickness;
+                    }
+                    if (steps > 0) {
+                        settings.steps = steps;
+                    }
+                    ++cameras;
+                }
+            }
+            spdlog::info("Contact shadows (length {}) on {} camera(s) from VISUTWIN_CONTACT_SHADOWS", length, cameras);
+        }
+
         // VISUTWIN_MOTION_BLUR=<shutter>[,samples] gives every camera a MotionBlurEffect with
         // that shutter (0.5 is the usual; 0 or unset adds none) and, when given, sample count.
         if (const char* blur = std::getenv("VISUTWIN_MOTION_BLUR"); blur && *blur) {

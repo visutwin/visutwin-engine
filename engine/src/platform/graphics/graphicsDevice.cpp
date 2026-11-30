@@ -12,6 +12,8 @@
 #include <cstring>
 
 #include "graphicsDevice.h"
+#include "bindlessResidency.h"
+#include "textureSamplerState.h"
 #include "scene/materials/material.h"
 
 #include "computeInstanceCuller.h"
@@ -308,6 +310,13 @@ namespace visutwin::canvas
         if (w != size.first || h != size.second) {
             setResolution(w, h);
         }
+    }
+
+    void GraphicsDevice::setContactShadowMask(Texture* texture)
+    {
+        _contactShadowMask = texture;
+        _contactShadowLane = texture ? packBindlessLane(texture->bindlessIndex(),
+            BindlessSamplers::indexOf(textureSamplerState(*texture, 1.0f))) : 0u;
     }
 
     void GraphicsDevice::setMaxPixelRatio(const float value)

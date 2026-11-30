@@ -217,6 +217,10 @@ namespace visutwin::canvas
         // When true, forward shaders compile with VT_FEATURE_SSAO to sample
         // the SSAO texture during PBR lighting and modulate ambient occlusion.
         void setSsaoEnabled(bool value) { _ssaoEnabled = value; }
+        // Set while the device has a contact shadow mask for the pass being drawn
+        // (GraphicsDevice::contactShadowMask): forward shaders compile with
+        // VT_FEATURE_CONTACT_SHADOWS and multiply a marked directional light by the mask.
+        void setContactShadowsEnabled(bool value) { _contactShadowsEnabled = value; }
 
         // Set when atmosphere scattering is enabled on the scene.
         // When true, skybox shaders compile with VT_FEATURE_ATMOSPHERE.
@@ -331,6 +335,7 @@ namespace visutwin::canvas
             bool shadowDither = false;
             bool lightClustering = false;
             bool ssao = false;
+            bool contactShadows = false;
             bool lightProbes = false;
             // The ambient from the probe volume (Material::setProbeVolume), and the debug view
             // showing the probe of the cell (Material::setProbeVolumeDebug).
@@ -545,6 +550,7 @@ namespace visutwin::canvas
         bool _areaLightsEnabled = false;
         uint32_t _clusterAreaLightShapes = 0xEu;
         bool _ssaoEnabled = false;
+        bool _contactShadowsEnabled = false;
         bool _atmosphereEnabled = false;
         bool _lightProbesEnabled = false;
         bool _envAtlasEnabled = true;

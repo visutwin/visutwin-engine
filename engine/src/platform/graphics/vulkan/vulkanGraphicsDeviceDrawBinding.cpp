@@ -950,6 +950,11 @@ namespace visutwin::canvas
             _lightingUbo.flagsAndPad[0] = flags;
             _lightingNeedsUpload = true;
         }
+        // The bindless lane of the contact shadow mask, the device's for the pass being drawn.
+        if (contactShadowLane() != _lightingUbo.flagsAndPad[2]) {
+            _lightingUbo.flagsAndPad[2] = contactShadowLane();
+            _lightingNeedsUpload = true;
+        }
     }
 
     bool VulkanGraphicsDevice::bindLightingSet(VkCommandBuffer cmd)

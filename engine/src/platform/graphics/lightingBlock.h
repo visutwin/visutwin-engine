@@ -38,7 +38,8 @@ namespace visutwin::canvas
         // or a directional light's directional slot)
         float coneParams[4]     = {1.0f, 1.0f, 1.0f, -1.0f};
         // An area source: xyz the world half-width axis, w the LightShape (0 punctual,
-        // 1 rect, 2 disk, 3 sphere); xyz the world half-height axis.
+        // 1 rect, 2 disk, 3 sphere); xyz the world half-height axis, w 1 + the channel of the
+        // contact shadow mask a directional light reads (0: none).
         float areaRightHalfWidth[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         float areaUpHalfHeight[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         // Light cookie: x=hasCookie, y=slot in the 2D or cube pool (the light type
@@ -184,7 +185,8 @@ namespace visutwin::canvas
 
         // [0] is a bitfield: bit 5 = the forward pass writes linear HDR for a camera
         // frame (compose applies exposure, tone mapping and gamma). [1] carries the
-        // DebugShaderPass mode as a plain value — one compiled variant serves every mode.
+        // DebugShaderPass mode as a plain value — one compiled variant serves every mode. [2] is
+        // the bindless lane of the contact shadow mask (GraphicsDevice::contactShadowLane).
         uint32_t flagsAndPad[4] = {};
 
         // Second directional shadow slot: the slot-0 fields above for the light whose

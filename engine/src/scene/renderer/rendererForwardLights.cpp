@@ -360,6 +360,10 @@ namespace visutwin::canvas
                     continue;
                 }
 
+                if (lightData.type == GpuLightType::Directional && camera) {
+                    lightData.contactShadowChannel = camera->contactShadowChannel(lightComponent->light());
+                }
+
                 if (lightData.castShadows) {
                     if (lightData.type == GpuLightType::Directional) {
                         assignDirectionalShadowSlot(*lightComponent, camera, lightData, out.shadowParams);

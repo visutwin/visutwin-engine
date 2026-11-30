@@ -62,7 +62,9 @@ namespace visutwin::canvas
         /// resolution resizes the texture and target in place on the next update(),
         /// bumps the version so every light is re-slotted and re-armed, and costs one
         /// re-render of the one-shot shadows.
-        void configure(int resolution, const std::vector<int>& atlasSplit);
+        /// `importanceSizing` (LightingParams::atlasImportanceSizing) sizes each slot by the
+        /// light's coverage of the view instead, while no split is given.
+        void configure(int resolution, const std::vector<int>& atlasSplit, bool importanceSizing = false);
 
         /// The cookie atlas: an RGBA8 texture laid out like the
         /// shadow atlas — the same normalized slot rects, at its own resolution — that
@@ -97,6 +99,44 @@ namespace visutwin::canvas
         /// again. Sorted largest first, which is the order lights are assigned in.
         static std::vector<Vector4> subdivide(const std::vector<int>& split);
 
+        /// Importance sizing. A slot LEVEL is how many times the atlas side is halved: level
+        /// 0 is the whole atlas, level n a square 1 / 2^n on a side.
+
+        /// The smallest slots (the highest level) an atlas of `resolution` pixels hands out:
+        /// 64 pixels on a side, and never more than 64 slots along a side.
+        static int importanceMaxLevel(int resolution);
+
+        /// The level a light covering `screenSize` of the view (Camera::screenSize, 0-1)
+        /// asks for: 0 at 1, one more for each halving, one less for an omni light, whose
+        /// slot holds a 3x2 grid of faces. `previous` is the level it asked for last (-1:
+        /// none), kept until the coverage is three quarters of a level away from it.
+        static int importanceWantedLevel(float screenSize, bool omni, int previous, int maxLevel);
+
+        /// What a light brings to importanceLevels: the level it asks for, and the level of
+        /// the slot it holds (-1: none).
+        struct ImportanceRequest
+        {
+            int wantedLevel = 0;
+            int heldLevel = -1;
+        };
+
+        /// The level each light gets, -1 for one left without a slot. Every light starts at
+        /// the level it asks for; while their area exceeds the atlas all are halved (a
+        /// level more, up to `maxLevel`), then the lights asking for least are left out
+        /// until the rest fit; the area still free goes back, a level at a time and never
+        /// past what a light asked for, to the lights asking for most, those holding a
+        /// larger slot first and otherwise in the order given.
+        static std::vector<int> importanceLevels(const std::vector<ImportanceRequest>& requests, int maxLevel);
+
+        /// Places squares of the given levels (-1: none) in the atlas, largest first, each
+        /// at a multiple of its own side: the rects in the order given, an empty rect for
+        /// one without a level. `kept[i]`, where it has a size and that size is the level's,
+        /// is a rect light i holds already and keeps when nothing placed before it covers
+        /// it; `keptOut[i]` then says whether it did. Returns false, placing nothing, when
+        /// the levels' area exceeds the atlas.
+        static bool placeLevels(const std::vector<int>& levels, const std::vector<Vector4>& kept,
+            std::vector<Vector4>& rects, std::vector<bool>& keptOut);
+
         /// The equal-square split for `lightCount` lights.
         static std::vector<int> automaticSplit(int lightCount);
 
@@ -123,6 +163,7 @@ namespace visutwin::canvas
         };
 
         void ensureCreated();
+        void updateImportance(const std::vector<Light*>& lights);
         void assignSlot(Light* light, int slotIndex, bool reassigned);
         void writeViewports(Light* light) const;
 
@@ -134,6 +175,8 @@ namespace visutwin::canvas
         int _resolution = 2048;
         int _pendingResolution = 2048;
         std::vector<int> _pendingSplit;
+        bool _importanceSizing = false;
+        bool _importanceLayout = false;   // the slots in use were laid out by importance
         std::vector<int> _split;
         std::vector<Slot> _slots;
         int _version = 0;

@@ -173,9 +173,97 @@ namespace
     }
 }
 
+namespace
+{
+    using Request = LightTextureAtlas::ImportanceRequest;
+
+    void checkImportance()
+    {
+        check(LightTextureAtlas::importanceMaxLevel(2048) == 5 && LightTextureAtlas::importanceMaxLevel(1024) == 4 &&
+              LightTextureAtlas::importanceMaxLevel(100) == 0 && LightTextureAtlas::importanceMaxLevel(16384) == 6,
+            "the smallest slot is 64 pixels, and no more than 64 along a side");
+
+        // What a light asks for.
+        check(LightTextureAtlas::importanceWantedLevel(1.0f, false, -1, 5) == 0, "a spot filling the view asks for the atlas");
+        check(LightTextureAtlas::importanceWantedLevel(0.25f, false, -1, 5) == 2, "a quarter of the view for a quarter of the side");
+        check(LightTextureAtlas::importanceWantedLevel(0.25f, true, -1, 5) == 1, "an omni light for twice a spot's");
+        check(LightTextureAtlas::importanceWantedLevel(0.0f, false, -1, 5) == 5, "a light covering nothing for the smallest slot");
+        check(LightTextureAtlas::importanceWantedLevel(0.3f, false, 2, 5) == 2 &&
+              LightTextureAtlas::importanceWantedLevel(0.19f, false, 2, 5) == 2,
+            "a light keeps its level while its coverage stays near it");
+        check(LightTextureAtlas::importanceWantedLevel(0.45f, false, 2, 5) == 1 &&
+              LightTextureAtlas::importanceWantedLevel(0.1f, false, 2, 5) == 3,
+            "and moves once it is most of a halving away");
+
+        // What the atlas gives.
+        const auto levels = [](const std::vector<Request>& requests, const int maxLevel = 5) {
+            return LightTextureAtlas::importanceLevels(requests, maxLevel);
+        };
+        check(levels({{0, -1}}) == std::vector<int>{0}, "one light filling the view gets the atlas");
+        check(levels({{3, -1}}) == std::vector<int>{3}, "a small light gets no more than it asks for");
+        check(levels({{0, -1}, {0, -1}}) == (std::vector<int>{1, 1}), "two lights asking for all of it get half the side each");
+        check(levels({{0, -1}, {0, -1}, {0, -1}, {0, -1}, {0, -1}}) == (std::vector<int>{1, 1, 1, 2, 2}),
+            "five such lights: the area left by quarters goes to the first three");
+        check(levels({{0, -1}, {0, -1}, {0, -1}, {0, 1}, {0, 1}}) == (std::vector<int>{1, 2, 2, 1, 1}),
+            "but a light holding the larger slot keeps it ahead of its equals");
+        check(levels({{0, -1}, {3, -1}, {3, -1}}) == (std::vector<int>{1, 3, 3}),
+            "a large light beside small ones gives up one level, they none more than needed");
+        check(levels({{2, -1}, {0, -1}}) == (std::vector<int>{2, 1}), "the light asking for most is served first whatever its place");
+        {
+            std::vector<Request> crowd(20, Request{0, -1});
+            const auto given = levels(crowd, 2);   // 16 of the smallest slots
+            int served = 0;
+            for (const int level : given) {
+                served += level == 2 ? 1 : 0;
+            }
+            check(served == 16 && given[16] == -1 && given[19] == -1, "more lights than the smallest slots: the last go without");
+        }
+
+        // Where the slots go.
+        std::vector<Vector4> rects;
+        std::vector<bool> kept;
+        const std::vector<int> mixed{2, 1, -1, 2, 1, 1, 3, 3};
+        check(LightTextureAtlas::placeLevels(mixed, {}, rects, kept), "levels within the atlas's area are placed");
+        for (size_t i = 0; i < mixed.size(); ++i) {
+            if (mixed[i] < 0) {
+                check(rects[i].getZ() == 0.0f, "a light without a level gets an empty rect");
+                continue;
+            }
+            const float side = 1.0f / static_cast<float>(1 << mixed[i]);
+            check(rects[i].getZ() == side && rects[i].getW() == side, "a slot has its level's size");
+            check(rectInside(rects[i], Vector4(0.0f, 0.0f, 1.0f, 1.0f)), "and lies inside the atlas");
+            check(std::fmod(rects[i].getX(), side) == 0.0f && std::fmod(rects[i].getY(), side) == 0.0f,
+                "at a multiple of its side");
+            for (size_t j = i + 1; j < mixed.size(); ++j) {
+                check(mixed[j] < 0 || !rectsOverlap(rects[i], rects[j]), "two importance slots never overlap");
+            }
+        }
+        check(!LightTextureAtlas::placeLevels({0, 3}, {}, rects, kept), "levels beyond the atlas's area are refused");
+
+        // A light that keeps its level keeps its place, whatever happens around it.
+        const std::vector<int> before{1, 2, 2};
+        std::vector<Vector4> first;
+        LightTextureAtlas::placeLevels(before, {}, first, kept);
+        const std::vector<int> after{1, 2, 1};
+        check(LightTextureAtlas::placeLevels(after, first, rects, kept), "a changed layout is placed over the one held");
+        check(kept[0] && kept[1] && !kept[2] && rects[0].getX() == first[0].getX() && rects[1].getY() == first[1].getY(),
+            "the lights whose level stands stay where they were; the one that grew moves");
+        check(!rectsOverlap(rects[2], rects[0]) && !rectsOverlap(rects[2], rects[1]), "and lands clear of them");
+
+        // Held slots scattered so that no half is whole: everything is laid out again.
+        const std::vector<Vector4> scattered{Vector4(0.0f, 0.0f, 0.25f, 0.25f), Vector4(0.5f, 0.0f, 0.25f, 0.25f),
+            Vector4(0.0f, 0.5f, 0.25f, 0.25f), Vector4(0.5f, 0.5f, 0.25f, 0.25f), Vector4(0.0f, 0.0f, 0.0f, 0.0f)};
+        const std::vector<int> grown{2, 2, 2, 2, 1};
+        check(LightTextureAtlas::placeLevels(grown, scattered, rects, kept), "held slots in the way do not stop a layout that fits");
+        check(!kept[0] && !kept[1] && !kept[2] && !kept[3] && rects[4].getZ() == 0.5f,
+            "they are given up, and the larger slot placed");
+    }
+}
+
 int main()
 {
     quietPasses();
+    checkImportance();
     checkSplit();
     checkTiles();
     checkFaceLookupAgainstCameras();
