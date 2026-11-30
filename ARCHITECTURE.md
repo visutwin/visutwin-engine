@@ -1913,6 +1913,23 @@ shared by a composition) as `Texture2D`s through `quadSampler`.
   its output while one is shown and the slot-less chunk shows the scene (a compose chunk took
   no texture when it was ported). `anti-aliasing` compares it with TAA and MSAA
   (`VISUTWIN_AA_METHOD` / `VISUTWIN_AA_DEBUG` pick the start for a capture).
+- **Motion blur** (`MotionBlurEffect`, `scene/graphics/motionBlurEffect.h`, opt-in through
+  `addFrameEffect`; `shutter` 0.5, `samples` 16, `maxBlur` 0.03 of the scene's height): at the
+  resolve stage, after TAA, five passes of `programs/motion-blur.slang`. `velocity` (RGBA16F,
+  the render's size) writes each pixel's HALF blur in scene pixels, clamped to the tile size,
+  and its linear depth: the motion-vector map's value where the map is marked, otherwise the
+  camera's motion from the depth and one matrix (`previousClipFromClip`).
+  `tile-rows` and `tile` reduce it to the longest velocity per tile of `tileSize(maxBlur,
+  height)` pixels (4-64), `neighbour` takes the longest of each tile's 3 x 3, and `gather`
+  samples the scene along that velocity with the reconstruction filter of McGuire et al.
+  (2012): a tap counts when it is in front and its own blur reaches the pixel, when the pixel
+  is in front and reaches the tap, or when both move alike, each tap at a pixel centre and the
+  set offset per pixel by interleaved gradient noise. It requires `FrameResource::Depth` and
+  `FrameResource::MotionVectors`; the latter renders the map (`CameraFrameOptions::
+  motionVectors`) and hands nothing over, since the map is asked of the camera per frame.
+  The targets follow the scene by hand (`resolveScene` for the resolved size, `frameUpdate`
+  for the render size), the passes having no resize source. Debug view `motionblur`, written
+  by the gather as SMAA's are. The design note is design direction 5, phase 3.
 - **The colour-only alias follows the shared scene texture by hand**: its own `width()`
   reads the already-resized texture, so `resize` would do nothing, and Vulkan caches the
   image views at `createFrameBuffers`. `frameUpdate` compares the size the alias was built
@@ -2943,7 +2960,7 @@ main bulk-data client); whether `EntityId`s must survive a save and reload; how 
 properties (a `Script::properties()` registration through the same table); and whether a Makie
 backend over the C API is worth more to Julia users than a package of its own.
 
-### 5. A motion-vector pass (design 2026-11-29; phase 1 built the same day, see its result below)
+### 5. A motion-vector pass (design 2026-11-29; phases 1-3 built, see their results below)
 
 **The gap.** TAA reprojects a pixel through the scene depth and the camera's previous
 view-projection (`taa.slang :: reproject`), which is exact for a surface that did not move
@@ -3160,6 +3177,34 @@ Measured on Metal at 900x700, runs alternated, medians over 180 frames: `camera-
 `animation/crowd` under TAA (18 skinned movers drawn) 1.21 -> 1.45 ms, of which 0.12 shows up
 in the FORWARD pass's interval and is not explained; `camera-frame/ambient-occlusion` under
 TAA (no mover) no difference outside the run-to-run noise, the map pass reading 0.000 ms.
+
+**Phase 3 result (2026-11-30).** Motion blur: `MotionBlurEffect` and the program `motion-blur`
+(camera frame effects, above, for how it works). Where it left the design: it is a RESOLVE-stage
+effect, not a postResolve one (only a resolving effect can replace the scene the depth of field,
+bloom and composition read); `FrameResource::MotionVectors` exists and turns the map on, but
+there is still no `vtmotion` reader, the effect's velocity pass being the one place the map and
+the depth reprojection are joined; and the camera's motion is one CPU-built matrix, not TAA's
+two.
+Checked at a fixed step, frame 45, 900x700, shutter 4 unless said: `animation/tween` (rigid
+movers, still camera) blurs its movers along their paths and Metal and Vulkan agree to 2
+counts; `graphics/area-picker` (an orbiting camera, no mover) blurs near objects more than far
+ones, and the two backends differ on 414 pixels above 8 counts, exactly as they do without the
+effect; the same under `VISUTWIN_TAA=2` (TAA upscaling, velocities at half the scene's size),
+399 with and without. `camera-frame/ambient-occlusion`, frozen, is bit-identical with the
+effect on, and `camera-frame/taa` (one mover, shutter 0.5) changes 2,666 pixels, all around the
+mover. A precompiled first frame builds its five pipelines. Unit: `tests/
+cameraFrameEffectTests.cpp` (passes, sizes, the map turned on and off with the effect, the
+still frame). The unit suite (143) and the Metal golden set pass.
+Cost on Metal, `graphics/area-picker`, medians over 240 frames, runs alternated: 1.25 ms of GPU
+without, 1.43 at shutter 0.5 (velocity 0.030, tile rows 0.050, tiles 0.029, neighbours 0.014,
+gather 0.035, most pixels leaving early), 1.82 at shutter 4 (gather 0.44).
+Two things found on the way, both now rules in AGENTS.md: the tile maximum as ONE pass cost
+3.86 ms, and Vulkan filtered the velocity taps under upscaling until the velocity targets were
+made nearest-filtered (9.5k pixels apart from Metal).
+Not checked: the `motionblur` debug view (no harness switch selects a compose debug view), a
+skinned mover's blur as a picture, MSAA scenes, an orthographic camera, the Vulkan validation
+layer (the Debug Vulkan tree still does not configure), and the Vulkan golden set. Not built:
+a closed-form `gpu` test of the gather.
 
 **Open.** Whether the bias survives MSAA, where the prepass depth is one sample per pixel
 and the scene's coverage is four; whether Slang's `precise` on the clip position makes the

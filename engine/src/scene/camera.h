@@ -182,6 +182,9 @@ namespace visutwin::canvas
          */
         std::array<float, 2> jitterOffset(int renderVersion, int viewportWidth, int viewportHeight) const;
 
+        /// The view-projection the shaders were given the last time the camera rendered
+        /// (storeShaderMatrices), jitter included, and the one of the frame before it.
+        const Matrix4& viewProjectionCurrent() const { return _viewProjCurrent; }
         const Matrix4& viewProjectionPrevious() const { return _viewProjPrevious; }
         const Matrix4& viewProjectionInverse() const { return _viewProjInverse; }
         const std::array<float, 4>& jitters() const { return _jitters; }

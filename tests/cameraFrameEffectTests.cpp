@@ -30,10 +30,12 @@
 #include "platform/graphics/texture.h"
 #include "scene/camera.h"
 #include "scene/graphics/cameraFrameEffect.h"
+#include "scene/graphics/motionBlurEffect.h"
 #include "scene/graphics/renderPassCameraFrame.h"
 #include "scene/graphics/renderPassColorGrab.h"
 #include "scene/graphics/renderPassCompose.h"
 #include "scene/graphics/renderPassDownsample.h"
+#include "scene/graphics/renderPassMotionVectors.h"
 #include "scene/graphics/renderPassPrepass.h"
 #include "scene/graphics/renderPassTAA.h"
 #include "scene/graphics/smaaEffect.h"
@@ -526,6 +528,58 @@ int main()
         camera->removeFrameEffect(smaa);
         frame();
         check(smaa->outputTexture() == nullptr, "removed, its passes are let go of at the next frame");
+        keepFrame.bloomIntensity = 0.0f;
+        camera->setRendering(keepFrame);
+        frame();
+
+        std::cout << "motion blur\n";
+        check(MotionBlurEffect::tileSize(0.03f, 1080) == 32 && MotionBlurEffect::tileSize(0.03f, 100) == 4 &&
+              MotionBlurEffect::tileSize(1.0f, 1000) == 64,
+            "the longest blur is a fraction of the scene's height, kept between 4 and 64 pixels");
+        auto blur = std::make_shared<MotionBlurEffect>();
+        camera->addFrameEffect(blur);
+        frame();
+        const auto& withBlur = camera->cameraFrame()->beforePasses();
+        const auto blurIndex = [&](const std::string& name) {
+            for (int i = 0; i < static_cast<int>(withBlur.size()); ++i) {
+                if (withBlur[i] && withBlur[i]->name() == name) {
+                    return i;
+                }
+            }
+            return -1;
+        };
+        const int velocity = blurIndex("RenderPassMotionBlur-velocity");
+        const int gather = blurIndex("RenderPassMotionBlur-gather");
+        check(velocity >= 0 && blurIndex("RenderPassMotionBlur-tile-rows") == velocity + 1 &&
+              blurIndex("RenderPassMotionBlur-tile") == velocity + 2 &&
+              blurIndex("RenderPassMotionBlur-neighbour") == velocity + 3 && gather == velocity + 4,
+            "five passes, in order");
+        const int motionMap = indexOfType<RenderPassMotionVectors>(withBlur);
+        check(motionMap >= 0 && motionMap < velocity, "requiring the motion vectors renders their map, before the blur");
+        const int blurCompose = indexOfType<RenderPassCompose>(withBlur);
+        check(gather < blurCompose, "at the resolve stage, before compose");
+        const auto* composeAfterBlur = dynamic_cast<RenderPassCompose*>(withBlur[blurCompose].get());
+        check(composeAfterBlur && blur->outputTexture() && composeAfterBlur->sceneTexture() == blur->outputTexture(),
+            "the composition reads the blurred scene");
+        check(blur->velocityTexture()->width() == 64 && blur->velocityTexture()->height() == 48 &&
+              blur->outputTexture()->width() == 64, "the velocities and the output have the scene's size");
+        check(blur->tileTexture()->width() == 16 && blur->tileTexture()->height() == 12 &&
+              blur->neighbourTexture()->width() == 16, "the tiles are 4 pixels of a 48-pixel-high scene");
+        frame();
+        check(blur->still(), "a frame in which the camera did not move copies the scene");
+        cameraEntity->setLocalPosition(cameraEntity->localPosition() + Vector3(0.5f, 0.0f, 0.0f));
+        frame();
+        check(!blur->still(), "moved, the camera blurs it");
+        frame();
+        check(blur->still(), "and stopped, copies it again");
+        keepFrame.bloomIntensity = 0.02f;   // keeps the frame when the effect goes
+        camera->setRendering(keepFrame);
+        blur->shutter = 0.0f;
+        frame();
+        check(blur->outputTexture() == nullptr && indexOfType<RenderPassMotionVectors>(
+                  camera->cameraFrame()->beforePasses()) < 0,
+            "a closed shutter turns the effect off, and the motion vectors it asked for with it");
+        camera->removeFrameEffect(blur);
         keepFrame.bloomIntensity = 0.0f;
         camera->setRendering(keepFrame);
         frame();

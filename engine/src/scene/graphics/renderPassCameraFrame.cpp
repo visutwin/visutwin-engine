@@ -246,6 +246,9 @@ namespace visutwin::canvas
                 case FrameResource::SceneTarget:
                     options.effectSceneTarget = true;
                     break;
+                case FrameResource::MotionVectors:
+                    options.motionVectors = true;
+                    break;
                 }
             }
             if (effect->ownsPasses()) {
@@ -737,6 +740,9 @@ namespace visutwin::canvas
                 case FrameResource::SceneTarget:
                     resources.sceneTarget = options.samples == 1 && _sceneColorTarget ? _sceneColorTarget
                         : _sceneRenderTarget;
+                    break;
+                case FrameResource::MotionVectors:
+                    // Asked of the camera when the pass draws (Camera::motionVectorMap).
                     break;
                 }
             }

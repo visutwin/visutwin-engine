@@ -3949,6 +3949,34 @@ present, but the rule below never depends on reading it.
   map must publish its draw count or TAA never reads it. `VISUTWIN_TAA=1` turns TAA on for any
   example. Design and what
   is not built: ARCHITECTURE.md, design directions, item 5.
+- **Motion blur is a resolve-stage effect reading two sources of motion, and a frame in which
+  nothing moved is a copy.** `MotionBlurEffect` (`scene/graphics/motionBlurEffect.h`, opt-in
+  through `addFrameEffect`, the program `motion-blur`, five passes) requires
+  `FrameResource::MotionVectors`, which turns the motion-vector pass on for the frame as TAA's
+  setting does. A pixel the map marks takes the map's motion; every other one the camera's,
+  from the depth and `previousClipFromClip` (the previous view-projection with both jitters
+  out, times this frame's inverse). So anything the map does not hold (transparents,
+  particles, splats, hardware instances moving in their buffer) blurs as the opaque surface
+  behind it. The first pass decides once the camera has rendered whether anything moved
+  (`beginFrame`: no map draws, and the de-jittered previous view-projection equal to this
+  frame's); if not, the velocity passes draw nothing and the gather returns the scene texel,
+  bit-identical to the effect off. The gather takes its taps at PIXEL CENTRES: a tap between
+  two pixels mixes them, and the taps nearest the centre then soften every still surface in a
+  tile next to a mover (92k pixels of `animation/tween` changed, 7k once snapped). Its output
+  takes the format of the scene it READS, not the scene target's: TAA's history is a half
+  float over an RG11B10F scene, and a narrower copy rounds the whole frame. A new resolving
+  effect after TAA owes the same. `VISUTWIN_MOTION_BLUR=<shutter>[,samples]` drives any
+  example; `VISUTWIN_TAA=2` adds TAA upscaling from half resolution, where the velocities are
+  smaller than the scene. `tests/cameraFrameEffectTests.cpp` holds the passes and the still
+  frame. Its four velocity targets are NEAREST-filtered textures: Vulkan reads a quad input
+  through the texture's own sampler, so a `VT_DECLARE_QUAD_POINT_INPUT` is a point read on
+  Metal only, and with linear targets the two backends were 9.5k pixels apart under upscaling,
+  where taps fall between velocity texels. Any texture a program reads by point owes the same.
+- **A fragment loop is serial: many taps in FEW fragments is slow whatever the tap count per
+  frame.** The motion blur's tile maximum as one pass (a 21 x 21 loop in each of 1,462
+  fragments, 645k taps) took 3.86 ms on Metal at 900x700; as a row pass and a column pass of
+  21 taps each, 0.08 ms for the same bytes. A reduction over a large footprint into a small
+  target goes in separable or pyramid steps.
 - **Leftover instance bindings follow the next draw.** The backends pick the
   instancing vertex layout by scanning bound slots, so shadow passes must unbind
   slot 5 after an instanced caster.
@@ -4523,6 +4551,11 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
     phase): the A/B of it in one binary. Compare frames of the two with a near-zero step
     (`VISUTWIN_FIXED_DT=1e-12`): the program phase runs hundreds of update frames, and at 1e-7 s
     those still move a settling camera by a few counts.
+
+22. `VISUTWIN_MOTION_BLUR=<shutter>[,samples]` gives every camera a `MotionBlurEffect` (0.5 is
+    a 180-degree shutter; 4 makes a slow motion plain), and `VISUTWIN_TAA=1` turns TAA on for
+    every camera, `=2` with upscaling from half resolution. Run them under `VISUTWIN_FIXED_DT`:
+    the blur's length is the motion per frame.
 
 Animated examples cannot be screenshot-diffed across shader changes unless they run
 under `VISUTWIN_FIXED_DT`.

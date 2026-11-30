@@ -18,6 +18,7 @@
 
 #include "exampleApp.h"
 #include "motionVectorPreview.h"
+#include "scene/graphics/motionBlurEffect.h"
 
 #ifdef VISUTWIN_HAS_METAL
 #include <QuartzCore/QuartzCore.hpp>
@@ -240,16 +241,47 @@ namespace visutwin::canvas
         }
 
         // VISUTWIN_TAA=1 turns temporal anti-aliasing on for every camera, for an example that
-        // does not use it: with VISUTWIN_MOTION_VECTORS, how a moving object resolves.
-        if (const char* taa = std::getenv("VISUTWIN_TAA"); taa && *taa == '1') {
+        // does not use it: with VISUTWIN_MOTION_VECTORS, how a moving object resolves. 2 also
+        // renders the scene at half resolution and has TAA upscale it.
+        if (const char* taa = std::getenv("VISUTWIN_TAA"); taa && (*taa == '1' || *taa == '2')) {
             int cameras = 0;
             for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
                     auto* e = dynamic_cast<Entity*>(n);
                     return e && e->findComponent<CameraComponent>() != nullptr; })) {
-                static_cast<Entity*>(node)->findComponent<CameraComponent>()->taa().enabled = true;
+                auto* camera = static_cast<Entity*>(node)->findComponent<CameraComponent>();
+                camera->taa().enabled = true;
+                if (*taa == '2') {
+                    camera->taa().upscale = true;
+                    camera->rendering().renderTargetScale = 0.5f;
+                }
                 ++cameras;
             }
-            spdlog::info("TAA on {} camera(s) from VISUTWIN_TAA", cameras);
+            spdlog::info("TAA{} on {} camera(s) from VISUTWIN_TAA", *taa == '2' ? " upscaling from half resolution" : "",
+                cameras);
+        }
+
+        // VISUTWIN_MOTION_BLUR=<shutter>[,samples] gives every camera a MotionBlurEffect with
+        // that shutter (0.5 is the usual; 0 or unset adds none) and, when given, sample count.
+        if (const char* blur = std::getenv("VISUTWIN_MOTION_BLUR"); blur && *blur) {
+            float shutter = 0.0f;
+            int samples = 0;
+            std::sscanf(blur, "%f,%d", &shutter, &samples);
+            int cameras = 0;
+            if (shutter > 0.0f) {
+                for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
+                        auto* e = dynamic_cast<Entity*>(n);
+                        return e && e->findComponent<CameraComponent>() != nullptr; })) {
+                    auto effect = std::make_shared<MotionBlurEffect>();
+                    effect->shutter = shutter;
+                    if (samples > 0) {
+                        effect->samples = samples;
+                    }
+                    if (static_cast<Entity*>(node)->findComponent<CameraComponent>()->addFrameEffect(effect)) {
+                        ++cameras;
+                    }
+                }
+            }
+            spdlog::info("Motion blur (shutter {}) on {} camera(s) from VISUTWIN_MOTION_BLUR", shutter, cameras);
         }
 
         // VISUTWIN_BLOOM_HIGH_QUALITY=1 blooms every camera from its full-resolution scene.

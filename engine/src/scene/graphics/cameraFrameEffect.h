@@ -87,6 +87,11 @@ namespace visutwin::canvas
         SceneColorGrab,
         /// A render target onto the scene colour, for a pass that draws into the scene.
         SceneTarget,
+        /// The camera's motion-vector map (Camera::motionVectorMap, asked of the camera each
+        /// frame the pass draws: it is recreated with the scene): where the mesh instances
+        /// that moved or deformed since the previous frame were, a frame ago. Requiring it
+        /// renders the map (RenderPassMotionVectors). Valid from the resolve stage on.
+        MotionVectors,
     };
 
     /// Where in the compose pass an effect's chunk is called. In chain order: Scene right after
