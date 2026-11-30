@@ -51,6 +51,7 @@
 #include "core/log.h"
 #include "framework/components/componentRegistry.h"
 #include "framework/components/render/renderComponent.h"
+#include "framework/components/gsplat/gsplatComponent.h"
 #include "framework/properties/propertyTable.h"
 #include "scene/mesh.h"
 #include "platform/graphics/instanceCuller.h"
@@ -268,6 +269,19 @@ namespace visutwin::canvas
             lighting.atlasImportanceSizing = true;
             lighting.atlasSplit.clear();
             spdlog::info("Importance-sized shadow atlas from VISUTWIN_ATLAS_IMPORTANCE");
+        }
+
+        // VISUTWIN_GSPLAT_GPU_SORT=1 sorts and culls every gaussian splat component on the GPU
+        // (GSplatComponent::setGpuSort) instead of on its sorting thread.
+        if (const char* gpuSort = std::getenv("VISUTWIN_GSPLAT_GPU_SORT"); gpuSort && *gpuSort == '1') {
+            int components = 0;
+            for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
+                    auto* e = dynamic_cast<Entity*>(n);
+                    return e && e->findComponent<GSplatComponent>() != nullptr; })) {
+                static_cast<Entity*>(node)->findComponent<GSplatComponent>()->setGpuSort(true);
+                ++components;
+            }
+            spdlog::info("GPU splat sorting on {} component(s) from VISUTWIN_GSPLAT_GPU_SORT", components);
         }
 
         // VISUTWIN_CONTACT_SHADOWS=<length>[,thickness[,steps]] turns screen-space contact

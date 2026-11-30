@@ -6,6 +6,7 @@
 #include "gsplatInstance.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 
 #include "gsplatResource.h"
@@ -46,9 +47,50 @@ namespace visutwin::canvas
         _visibleCount = static_cast<uint32_t>(numSplats);
     }
 
+    namespace
+    {
+        std::atomic<int> gpuSortInstances{0};
+    }
+
+    GSplatInstance::~GSplatInstance()
+    {
+        if (_gpuSort) {
+            --gpuSortInstances;
+        }
+    }
+
+    void GSplatInstance::setGpuSort(const bool value)
+    {
+        if (value == _gpuSort) {
+            return;
+        }
+        _gpuSort = value;
+        gpuSortInstances += value ? 1 : -1;
+        if (!value) {
+            _gpuSorter.reset();
+        }
+    }
+
+    GSplatGpuSorter* GSplatInstance::gpuSorter()
+    {
+        if (!_gpuSort) {
+            return nullptr;
+        }
+        if (!_gpuSorter) {
+            _gpuSorter = std::make_unique<GSplatGpuSorter>(_resource->device().get(),
+                static_cast<uint32_t>(_resource->numSplats()));
+        }
+        return _gpuSorter->available() ? _gpuSorter.get() : nullptr;
+    }
+
+    int GSplatInstance::gpuSortInstanceCount()
+    {
+        return gpuSortInstances.load();
+    }
+
     void GSplatInstance::update(const Vector3& cameraPosition, const Vector3& cameraForward,
         const Matrix4& model, const Matrix4& view, const Matrix4& projection,
-        const float viewportWidth, const float viewportHeight)
+        const float viewportWidth, const float viewportHeight, const bool sortOnThread)
     {
         // Sort in splat model space: transform the camera into local coordinates.
         const Matrix4 invModel = model.inverse();
@@ -66,7 +108,9 @@ namespace visutwin::canvas
         // sorts wrongly against the rest of the scene at some camera angles and not
         // others, with camera distance making no difference.
         const Vector3 localDirection = sortDirection(model, cameraForward);
-        _sorter->setCamera(localPosition, localDirection);
+        if (sortOnThread) {
+            _sorter->setCamera(localPosition, localDirection);
+        }
 
         // Adopt a finished sort: upload into the next buffer of the cycle and make
         // it active. The buffer being written is the one furthest back in the
@@ -77,7 +121,7 @@ namespace visutwin::canvas
         // ones immediately before this write and the cycle stops being long enough.
         const int renderVersion = _resource->device()->renderVersion();
         uint32_t visibleCount = 0;
-        if (renderVersion != _lastUploadVersion &&
+        if (sortOnThread && renderVersion != _lastUploadVersion &&
             _sorter->fetchResult(_fetchScratch, visibleCount)) {
             const size_t next = (_activeOrderBuffer + 1) % _orderBuffers.size();
             std::vector<uint8_t> bytes(_fetchScratch.size() * sizeof(uint32_t));

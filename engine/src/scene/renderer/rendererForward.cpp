@@ -504,12 +504,20 @@ namespace visutwin::canvas
             GraphicsDevice& device = *ctx.device;
             const ForwardView& view = ctx.view;
             const Matrix4 modelMatrix = nodeWorldTransform(entry.meshInstance);
+            // The order and count sorted on the GPU for this camera this frame, when there is
+            // one (Renderer::dispatchGSplatSorts); otherwise the sorting thread's.
+            GSplatGpuSorter* gpuSorter = gsplat.gpuSorter();
+            const GSplatGpuSorter::View* gpuView = gpuSorter
+                ? gpuSorter->viewFor(view.camera, device.renderVersion()) : nullptr;
             gsplat.update(view.position, view.forward, modelMatrix, view.viewMatrix, view.projMatrix,
-                static_cast<float>(view.viewport.w), static_cast<float>(view.viewport.h));
-            if (gsplat.visibleCount() == 0) {
+                static_cast<float>(view.viewport.w), static_cast<float>(view.viewport.h), gpuView == nullptr);
+            // A GPU sort draws however many splats its kernels kept, which the CPU never
+            // learns: the statistics count them all.
+            const uint32_t drawCount = gpuView ? gsplat.gpuParams().splatCount : gsplat.visibleCount();
+            if (drawCount == 0) {
                 return;
             }
-            device.frameCounters().gsplats += static_cast<int>(gsplat.visibleCount());
+            device.frameCounters().gsplats += static_cast<int>(drawCount);
 #ifndef NDEBUG
             // Splats blend into EVERY sample of a multisampled target, which makes
             // them several times more expensive (Debug only).
@@ -546,17 +554,18 @@ namespace visutwin::canvas
             splatParams.output[0] = ctx.scene ? ctx.scene->exposureFor(view.camera) : 1.0f;
             splatParams.output[1] = static_cast<float>(view.toneMapping);
             splatParams.output[2] = device.hdrPass() ? 1.0f : 0.0f;
-            for (const auto* buffer : {&gsplat.resource()->splatBuffer(), &gsplat.orderBuffer(),
+            const std::shared_ptr<VertexBuffer>& orderBuffer = gpuView ? gpuView->order : gsplat.orderBuffer();
+            for (const auto* buffer : {&gsplat.resource()->splatBuffer(), &orderBuffer,
                                        &gsplat.resource()->shBuffer()}) {
                 if (*buffer) {
                     (*buffer)->markStorageUse();   // counts as vram.sb
                 }
             }
-            device.setGSplatState(gsplat.resource()->splatBuffer(), gsplat.orderBuffer(),
+            device.setGSplatState(gsplat.resource()->splatBuffer(), orderBuffer,
                 gsplat.resource()->shBuffer(), &splatParams, sizeof(GpuGSplatParams));
             device.setTransformUniforms(view.viewProjection, modelMatrix);
             device.draw(entry.primitive, entry.indexBuffer,
-                static_cast<int>(gsplat.visibleCount()), -1, true, true);
+                static_cast<int>(drawCount), gpuView ? gpuView->slot : -1, true, true);
         }
 
         /// Binds the draw's geometry-kind state and issues the draw: GPU-culled or

@@ -361,6 +361,42 @@ namespace visutwin::canvas
         cullGpuInstances(views);
     }
 
+    void Renderer::dispatchGSplatSorts(const std::vector<RenderAction*>& actions)
+    {
+        if (!_device || GSplatInstance::gpuSortInstanceCount() == 0) {
+            return;
+        }
+        for (auto* component : instancesOf<RenderComponent>(componentRegistry())) {
+            if (!component || !component->active()) {
+                continue;
+            }
+            for (MeshInstance* meshInstance : component->meshInstances()) {
+                GSplatInstance* gsplat = meshInstance ? meshInstance->gsplatInstance() : nullptr;
+                GSplatGpuSorter* sorter = gsplat ? gsplat->gpuSorter() : nullptr;
+                if (!sorter || !meshInstance->visible() || !meshInstance->node()) {
+                    continue;
+                }
+                const Matrix4 model = meshInstance->node()->worldTransform();
+                const auto& layers = component->layers();
+                for (const RenderAction* action : actions) {
+                    Camera* camera = action && action->camera ? action->camera->camera() : nullptr;
+                    // A multi-view camera has no one direction to sort along: its draws keep
+                    // the sorting thread's order.
+                    if (!camera || !camera->node() || camera->multiView() || !action->layer ||
+                        std::find(layers.begin(), layers.end(), action->layer->id()) == layers.end()) {
+                        continue;
+                    }
+                    const Matrix4& cameraWorld = camera->node()->worldTransform();
+                    const Vector3 forward = Vector3(cameraWorld.getColumn(2)).normalized() * -1.0f;
+                    const Matrix4 clipFromLocal = camera->projectionMatrix() * cameraWorld.inverse() * model;
+                    sorter->sort(camera, gsplat->resource()->splatBuffer(), clipFromLocal,
+                        GSplatInstance::sortDirection(model, forward), gsplat->resource()->data().aabb(),
+                        meshInstance->getIndirectMetaData());
+                }
+            }
+        }
+    }
+
     void Renderer::cullGpuInstancesInFrame(Camera* camera, const Matrix4& depthViewProjection)
     {
         if (!_device || !camera || !camera->node() || MeshInstance::gpuCulledInstanceCount() == 0) {

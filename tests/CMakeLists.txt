@@ -49,6 +49,8 @@ visutwin_add_unit_test(visutwin-hiz-pyramid-gpu-tests hiz-pyramid-gpu hiZPyramid
 # (tests/motionVectorsGpuTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-motion-vectors-gpu-tests motion-vectors-gpu motionVectorsGpuTests.cpp
     LABELS gpu TIMEOUT 60)
+# The gaussian splat GPU sort on a real device (tests/gsplatGpuSortTests.cpp); `gpu` label for the same reason.
+visutwin_add_unit_test(visutwin-gsplat-gpu-sort-tests gsplat-gpu-sort gsplatGpuSortTests.cpp LABELS gpu TIMEOUT 60)
 # The Gaussian mipmap chain on a real device (tests/gaussianMipmapsGpuTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-gaussian-mipmaps-gpu-tests gaussian-mipmaps-gpu gaussianMipmapsGpuTests.cpp LABELS gpu TIMEOUT 60)
 # GraphicsDevice::multiDraw on a real device (tests/multiDrawGpuTests.cpp); `gpu` label for the same reason.

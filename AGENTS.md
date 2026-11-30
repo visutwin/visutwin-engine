@@ -3302,6 +3302,28 @@ present, but the rule below never depends on reading it.
   target stacked at full weight. No render shows it unless a morph carries a mesh across
   a frustum edge (`mesh-morph` is bit-identical); `tests/morphBoundsTests.cpp` holds the
   numbers.
+- **A gaussian splat may be sorted and culled on the GPU, per camera and per frame**
+  (`GSplatComponent::setGpuSort`, off by default; `scene/gsplat/gsplatGpuSorter.h`, the
+  program `gsplat-sort`). Before any pass draws, `Renderer::dispatchGSplatSorts` runs six
+  kernels for each camera whose render actions draw the splat's layer: a counting sort over
+  65,536 depth bins (clear, keys, block sums, offsets, scatter, per-bin tidy) into that
+  camera's order buffer, with the kept count written as the instance count of a device
+  indirect draw slot; `submitGSplatDraw` then draws that camera's order through the slot
+  (`GSplatGpuSorter::viewFor(camera, renderVersion)`) and leaves the sorting thread alone. A
+  camera with no result of the frame (a multi-view camera, a path that draws without the
+  dispatch, a device without compute) takes the thread's order as before. What binds:
+  (1) the scatter takes its places by an atomic add, so the order inside a bin is whichever
+  thread ran first; the last kernel puts every bin of up to 128 splats in index order, which
+  is what makes two frames of one view identical. A bin longer than that is left as scattered.
+  (2) Every kernel binds ALL seven buffers: compute parameters bind in name order, so a
+  kernel given a subset would number them differently from the declarations.
+  (3) The kernel culls only what the vertex stage would drop anyway (a centre behind the
+  camera or more than 3 NDC units out, a footprint being capped at 2): the cull changes the
+  count, never the picture. (4) The order buffer needs no ring: the kernels write it in the
+  frame's command stream ahead of the draw that reads it, on both backends. (5) The frame
+  statistics count every splat of a GPU-sorted draw, the kept count living only on the GPU.
+  `tests/gsplatGpuSortTests.cpp` (`gpu`) reads the order and the arguments back against a
+  stable CPU sort; `VISUTWIN_GSPLAT_GPU_SORT=1` drives any example.
 - **A splat cloud's bounds carry each splat's EXTENT, taken from the covariance
   DIAGONAL.** A splat is an ellipsoid, so the cloud reaches past the hull of its
   centres by the size of whatever sits on its rim; bounding the centres alone culls
@@ -4605,6 +4627,8 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
 
 24. `VISUTWIN_ATLAS_IMPORTANCE=1` sizes the clustered shadow atlas's slots by each light's
     coverage of the view on any example, dropping a split the example gave.
+
+25. `VISUTWIN_GSPLAT_GPU_SORT=1` sorts and culls every gaussian splat component on the GPU.
 
 Animated examples cannot be screenshot-diffed across shader changes unless they run
 under `VISUTWIN_FIXED_DT`.

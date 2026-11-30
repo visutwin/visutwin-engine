@@ -716,6 +716,29 @@ footprint's shadow is oriented like the splat, and `gaussian-splatting-fx/shadow
 `gaussian-splatting-fx/shadows`, two Tamiya captures in place of its bikers) casts onto a shadow
 catcher under turning lights. NOT ported: WebP SOG, unified octree streaming/LOD (~13k upstream lines).
 
+- **GPU sort** (`GSplatComponent::setGpuSort(true)`, off by default, 2026-11-30;
+  `GSplatGpuSorter`, the program `gsplat-sort`): in place of the sorting thread and its
+  uploaded order, six compute kernels per camera and frame, dispatched before any pass draws.
+  `keys` takes each centre's distance along the sort direction to one of 65,536 uniform bins
+  over the cloud's bounds (farthest first) and culls the centres the vertex stage would drop;
+  `blocks` and `offsets` turn the bin counts into each bin's first place (a two-level sum:
+  256 block totals, then at most 510 reads a bin) and write the kept count as the instance
+  count of a device indirect draw slot; `scatter` places each kept splat with an atomic add;
+  `bins` puts every bin of up to 128 splats in index order, so the result does not depend on
+  thread timing. The draw binds that camera's order buffer and draws through the slot. Per
+  camera it holds two words a splat (keys, order) and about 800 KB of bin tables.
+  Checked at a fixed step, 900x700: `gaussian-splatting/simple` (500,000 splats) differs from
+  the thread's order on 18 pixels above 8 counts and `simple-sh` on 29, the bins being uniform
+  where the thread's are density-shaped; two consecutive frames are bit-identical; Metal and
+  Vulkan agree to 1 and 3 counts, as they do with the thread's order. `tests/
+  gsplatGpuSortTests.cpp` (`gpu`) holds the count and the exact order on both backends.
+  Cost on Metal: the render thread spends 0.2-0.3 ms more a frame setting up the six
+  dispatches, and the forward pass is unchanged within the noise; the kernels' own GPU time
+  is NOT measured, the profiler timing render passes only. Not checked: a moving camera's
+  picture against the thread's lagging order, clouds of millions of splats (where more bins
+  exceed 128 and stay as scattered), several cameras on one cloud, and the saving from the
+  cull when most of a cloud is off screen.
+
 ### Spec-Gloss / Oren-Nayar / Detail Normals / Displacement / Clearcoat
 Four `VT_FEATURE_*` material shader features, plus clearcoat:
 - **Spec-gloss** (`VT_FEATURE_SPEC_GLOSS`, KHR_materials_pbrSpecularGlossiness): upstream's specular workflow, which is the DEFAULT (`useMetalness` false, as upstream). `setSpecular` (sRGB-authored, linearised into `specGlossParams.rgb`) + `setGloss` (+ `setGlossInvert`) + `setSpecGlossMap` (both backends) — F0 = specular colour, roughness = 1-gloss, diffuse NOT scaled by the specular (upstream's combine adds albedo × diffuse light untouched). A material whose specular is black and has no spec-gloss map, clearcoat or metalness renders NO specular at all (`StandardMaterial::rendersSpecular`, upstream's `useSpecular` rule → `VT_FEATURE_NO_SPECULAR`), which is what a code-created `StandardMaterial` gets by default; call `setUseMetalness(true)` for the metal-rough workflow. The spec-gloss texture reuses the metal-rough binding (slot 3, rgb=sRGB specular, a=glossiness). The GLB parser sets `useMetalness` on every metal-rough material and applies KHR_materials_pbrSpecularGlossiness through `setSpecular`/`setGloss`, as upstream's extension handler does. The AMBIENT diffuse is scaled by `1 - specularity` under specular, as upstream's `LIT_SPECULAR` does (both chunks); the DIRECT diffuse is not. GOTCHA: the texture sample MUST be gated on the `hasSpecGlossMap` flags bit (21) — an unbound Metal texture on Apple GPUs reports nonzero `get_width()` but samples zero, silently zeroing specular/gloss for factor-only materials (same trap as the env-atlas bug).

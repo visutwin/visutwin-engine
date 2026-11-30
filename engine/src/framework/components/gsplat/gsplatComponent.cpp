@@ -76,6 +76,12 @@ namespace visutwin::canvas
         applySettings();
     }
 
+    void GSplatComponent::setGpuSort(const bool value)
+    {
+        _gpuSort = value;
+        applySettings();
+    }
+
     void GSplatComponent::applySettings()
     {
         if (!_meshInstance) {
@@ -84,6 +90,7 @@ namespace visutwin::canvas
         _meshInstance->setCastShadows(_castShadows);
         if (auto* gsplat = _meshInstance->gsplatInstance()) {
             gsplat->setAlphaClip(_alphaClip);
+            gsplat->setGpuSort(_gpuSort);
         }
     }
 
@@ -93,6 +100,7 @@ namespace visutwin::canvas
         if (const auto* src = dynamic_cast<const GSplatComponent*>(source)) {
             _castShadows = src->_castShadows;
             _alphaClip = src->_alphaClip;
+            _gpuSort = src->_gpuSort;
             if (src->_resource) {
                 setResource(src->_resource);
             }

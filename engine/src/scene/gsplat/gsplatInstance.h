@@ -12,6 +12,7 @@
 #include <core/math/matrix4.h>
 #include <core/math/vector3.h>
 
+#include "gsplatGpuSorter.h"
 #include "gsplatSorter.h"
 
 namespace visutwin::canvas
@@ -50,6 +51,21 @@ namespace visutwin::canvas
     {
     public:
         explicit GSplatInstance(const std::shared_ptr<GSplatResource>& resource);
+        ~GSplatInstance();
+
+        /// Sorts the splats on the GPU for each camera that draws them, in the frame it draws
+        /// them (GSplatGpuSorter), instead of on the sorting thread: no order lagging the
+        /// camera, the splats outside the frustum not drawn, nothing uploaded. Off by default;
+        /// ignored, with the thread's order used, on a device without compute.
+        bool gpuSort() const { return _gpuSort; }
+        void setGpuSort(bool value);
+
+        /// The GPU sorter while gpuSort is on and the device can run it, otherwise null.
+        GSplatGpuSorter* gpuSorter();
+
+        /// How many splat instances have gpuSort on: what lets a frame without any skip the
+        /// sweep that looks for them.
+        static int gpuSortInstanceCount();
 
         GSplatResource* resource() const { return _resource.get(); }
 
@@ -58,9 +74,10 @@ namespace visutwin::canvas
          * cameraPosition/cameraForward are world-space; model is the splat node's
          * world transform (the sort runs in splat model space).
          */
+        /// `sortOnThread` false leaves the sorting thread alone: the draw has a GPU order.
         void update(const Vector3& cameraPosition, const Vector3& cameraForward,
                     const Matrix4& model, const Matrix4& view, const Matrix4& projection,
-                    float viewportWidth, float viewportHeight);
+                    float viewportWidth, float viewportHeight, bool sortOnThread = true);
 
         /**
          * The model-space direction the sorter projects splat centres onto, so that
@@ -93,6 +110,8 @@ namespace visutwin::canvas
     private:
         std::shared_ptr<GSplatResource> _resource;
         std::unique_ptr<GSplatSorter> _sorter;
+        std::unique_ptr<GSplatGpuSorter> _gpuSorter;
+        bool _gpuSort = false;
 
         // One order buffer per frame the CPU may run ahead of the GPU
         // (GraphicsDevice::maxFramesInFlight), cycled on each adopted sort.

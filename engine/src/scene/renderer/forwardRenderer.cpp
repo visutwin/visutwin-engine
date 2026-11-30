@@ -439,6 +439,7 @@ namespace visutwin::canvas
         // GPU instance culling, once for every camera that draws this frame, each into
         // its own output, before any pass draws.
         dispatchGpuInstanceCulling(cameras);
+        dispatchGSplatSorts(actions);
     }
 
     void ForwardRenderer::addRenderActionPasses(FrameGraph* frameGraph, LayerComposition* layerComposition)

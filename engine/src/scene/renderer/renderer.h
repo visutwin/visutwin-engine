@@ -246,6 +246,10 @@ namespace visutwin::canvas
         // in the list takes the whole instance buffer.
         void dispatchGpuInstanceCulling(const std::vector<Camera*>& cameras);
 
+        /// Sorts the gaussian splats with GPU sorting on (GSplatInstance::setGpuSort) for each
+        /// camera whose render actions draw their layer, before any pass draws.
+        void dispatchGSplatSorts(const std::vector<RenderAction*>& actions);
+
         /// The cull of `camera`'s GPU-culled instances inside its frame, after its depth prepass
         /// (RenderPassOcclusionCull): the frustum, and for an occlusion-culled mesh instance its
         /// Hi-Z pyramid of THIS frame, built from that prepass, projected with

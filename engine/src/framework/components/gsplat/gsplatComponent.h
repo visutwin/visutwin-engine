@@ -42,12 +42,18 @@ namespace visutwin::canvas
         float alphaClip() const { return _alphaClip; }
         void setAlphaClip(float value);
 
+        /// Sorts and culls the splats on the GPU, per camera and per frame, instead of on the
+        /// sorting thread (GSplatInstance::setGpuSort; default false).
+        bool gpuSort() const { return _gpuSort; }
+        void setGpuSort(bool value);
+
     private:
         void applySettings();
 
         std::shared_ptr<GSplatResource> _resource;
         bool _castShadows = false;
         float _alphaClip = 0.3f;
+        bool _gpuSort = false;
         // The splat instance this component attached to the entity's render component,
         // removed again when the resource is replaced or cleared.
         MeshInstance* _meshInstance = nullptr;
