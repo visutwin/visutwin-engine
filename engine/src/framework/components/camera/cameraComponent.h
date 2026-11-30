@@ -53,6 +53,15 @@ namespace visutwin::canvas
         /// loses. Moving objects can blur or ghost more than under TAA alone, the history being
         /// relied on for longer.
         bool upscale = false;
+        /// Follow moving and deforming surfaces by their own motion: the camera renders a
+        /// motion-vector map while TAA is on (as RenderingSettings::motionVectors does on its
+        /// own) and the resolve finds a moved surface's history through it, where the scene
+        /// depth only knows how the camera moved. Off, a moving object fetches the history of
+        /// what was behind it and smears. A frame in which nothing moved resolves exactly as
+        /// with this off.
+        /// DEVIATION: upstream reprojects through the depth alone; turn this off to compare
+        /// a scene with moving objects against it.
+        bool motionVectors = true;
     };
 
     // SSAO settings
@@ -183,7 +192,8 @@ namespace visutwin::canvas
         bool bloomHighQuality = false;
         /// Renders a motion-vector map each frame (RenderPassMotionVectors): how far the
         /// surfaces of the mesh instances that moved or deformed since the previous frame moved
-        /// on screen. Read through Camera::motionVectorMap. Off, nothing is rendered.
+        /// on screen. Read through Camera::motionVectorMap. Off, nothing is rendered unless
+        /// TAA asks for the map itself (TaaSettings::motionVectors).
         bool motionVectors = false;
 
         // Render through a camera frame even when no effect or setting here asks for one: the

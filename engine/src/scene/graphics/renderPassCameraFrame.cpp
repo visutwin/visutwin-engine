@@ -206,7 +206,9 @@ namespace visutwin::canvas
         options.bloomBlurLevel = std::max(rendering.bloomBlurLevel, 1);
         options.bloomThreshold = std::max(rendering.bloomThreshold, 0.0f);
         options.bloomHighQuality = rendering.bloomHighQuality;
-        options.motionVectors = rendering.motionVectors;
+        // Asked for on its own, or by TAA for its resolve.
+        options.motionVectors = rendering.motionVectors ||
+            (options.taaEnabled && _cameraComponent->taa().motionVectors);
         options.sharpness = rendering.sharpness;
         static_cast<ComposeColorSettings&>(options) = rendering;
 

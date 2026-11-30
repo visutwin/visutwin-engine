@@ -3145,6 +3145,22 @@ not proved). Both golden sets pass. Not checked: `upscale-motion` at run time (i
 no example reaches it without a key press), a mover's SHADOW on a static receiver (it still
 trails: the receiver did not move), and the cost of the nine depth taps.
 
+**The default (decided 2026-11-30): TAA asks for the map itself.** `TaaSettings::motionVectors`
+is ON by default, so a camera with TAA renders the map and resolves with it;
+`RenderingSettings::motionVectors` remains the way to have the map without TAA. A DEVIATION:
+upstream reprojects through the depth alone, and a scene with moving objects is compared
+against it with the setting off (`VISUTWIN_MOTION_VECTORS=0` on any example). What made the
+default affordable is that a frame in which nothing moved costs nothing in the resolve: the
+pass publishes how many instances it drew (`Camera::motionVectorDraws`) and `RenderPassTAA`
+takes the motion variant only when that is not 0, so such a frame runs the plain program and
+is bit-identical to the setting off. The search is the pixel and its four diagonal neighbours
+(five depth taps, not nine: the same 4.84 counts on `animation/tween`, a little cheaper).
+Measured on Metal at 900x700, runs alternated, medians over 180 frames: `camera-frame/taa`
+(one mover) 1.06 -> 1.20 ms of GPU, the map 0.03 and the resolve 0.18 -> 0.245;
+`animation/crowd` under TAA (18 skinned movers drawn) 1.21 -> 1.45 ms, of which 0.12 shows up
+in the FORWARD pass's interval and is not explained; `camera-frame/ambient-occlusion` under
+TAA (no mover) no difference outside the run-to-run noise, the map pass reading 0.000 ms.
+
 **Open.** Whether the bias survives MSAA, where the prepass depth is one sample per pixel
 and the scene's coverage is four; whether Slang's `precise` on the clip position makes the
 two programs agree and the bias unnecessary; and whether an object that teleports needs an

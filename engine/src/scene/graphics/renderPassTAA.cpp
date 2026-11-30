@@ -137,7 +137,9 @@ namespace visutwin::canvas
         }
         // The map the motion-vector pass rendered for this camera this frame, held for the draw.
         std::shared_ptr<Texture> motion;
-        if (_useMotionVectors && _motionShader) {
+        // A frame in which nothing moved has a map of the clear alone: the plain variant gives
+        // the same pixels without the motion variant's taps.
+        if (_useMotionVectors && _motionShader && camera->motionVectorDraws(gd->renderVersion()) > 0) {
             motion = camera->motionVectorMap(gd->renderVersion());
             if (motion && (motion->width() != _sourceTexture->width() || motion->height() != _sourceTexture->height())) {
                 motion.reset();

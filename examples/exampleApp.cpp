@@ -207,8 +207,19 @@ namespace visutwin::canvas
 
         // VISUTWIN_MOTION_VECTORS=1 renders a motion-vector map for every camera (through a
         // camera frame, which a camera without one then gets); 2 also shows the first camera's
-        // map over the window. No ported example turns it on.
-        if (const char* motion = std::getenv("VISUTWIN_MOTION_VECTORS"); motion && (*motion == '1' || *motion == '2')) {
+        // map over the window; 0 turns it off everywhere. A camera with TAA renders one by default.
+        if (const char* motion = std::getenv("VISUTWIN_MOTION_VECTORS"); motion && *motion == '0') {
+            // 0: no camera renders one, TAA's own request included, which is how a scene with
+            // moving objects is compared against upstream's depth-only reprojection.
+            for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
+                    auto* e = dynamic_cast<Entity*>(n);
+                    return e && e->findComponent<CameraComponent>() != nullptr; })) {
+                auto* camera = static_cast<Entity*>(node)->findComponent<CameraComponent>();
+                camera->rendering().motionVectors = false;
+                camera->taa().motionVectors = false;
+            }
+            spdlog::info("Motion vectors off on every camera from VISUTWIN_MOTION_VECTORS");
+        } else if (motion && (*motion == '1' || *motion == '2')) {
             int cameras = 0;
             CameraComponent* first = nullptr;
             for (GraphNode* node : _engine->root()->find([](GraphNode* n) {

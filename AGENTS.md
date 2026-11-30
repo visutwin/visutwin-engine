@@ -3942,8 +3942,12 @@ present, but the rule below never depends on reading it.
   TAA reads it (`taa`'s `resolve-motion` / `upscale-motion` variants, picked per frame by
   `RenderPassTAA` when the camera has a map of the source's size): the history of a pixel
   whose nearest surface in its 3x3 moved is found at `uv - motion`, every other pixel by the
-  depth as before, so a scene with no mover resolves bit-identically. The setting is opt-in:
-  TAA alone does not turn it on. `VISUTWIN_TAA=1` turns TAA on for any example. Design and what
+  depth as before. TAA asks for the map by DEFAULT (`TaaSettings::motionVectors`, a DEVIATION:
+  upstream reprojects by depth alone; `VISUTWIN_MOTION_VECTORS=0` turns every camera's off for a
+  comparison with it), and a frame in which the pass drew nothing (`Camera::motionVectorDraws`)
+  resolves with the plain variant, bit-identically to the setting off, so a new producer of the
+  map must publish its draw count or TAA never reads it. `VISUTWIN_TAA=1` turns TAA on for any
+  example. Design and what
   is not built: ARCHITECTURE.md, design directions, item 5.
 - **Leftover instance bindings follow the next draw.** The backends pick the
   instancing vertex layout by scanning bound slots, so shadow passes must unbind

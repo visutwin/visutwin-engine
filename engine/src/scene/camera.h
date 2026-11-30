@@ -452,10 +452,19 @@ namespace visutwin::canvas
         /// Records the motion-vector map rendered for this camera in frame `renderVersion`
         /// (RenderPassMotionVectors): xy = uv - historyUv of the surface at a texel that
         /// moved or deformed since the previous frame, alpha 1 there and 0 where nothing did.
-        void publishMotionVectorMap(const std::shared_ptr<Texture>& texture, const int renderVersion)
+        /// `drawn` is how many instances the pass drew into it: 0 is a map of the clear alone.
+        void publishMotionVectorMap(const std::shared_ptr<Texture>& texture, const int renderVersion,
+            const int drawn)
         {
             _motionVectorMap = texture;
             _motionVectorVersion = renderVersion;
+            _motionVectorDraws = drawn;
+        }
+        /// How many instances were drawn into the map of frame `renderVersion`; 0 without one.
+        /// A reader with a cheaper path for a frame in which nothing moved takes it on 0.
+        int motionVectorDraws(const int renderVersion) const
+        {
+            return _motionVectorVersion == renderVersion ? _motionVectorDraws : 0;
         }
         /// The map rendered for this camera in frame `renderVersion`, or null: held weakly, so
         /// a camera frame that was rebuilt or went away leaves nothing behind.
@@ -558,6 +567,7 @@ namespace visutwin::canvas
         Matrix4 _viewProjPrevious = Matrix4::identity();
         std::weak_ptr<Texture> _motionVectorMap;
         int _motionVectorVersion = -1;
+        int _motionVectorDraws = 0;
         std::array<float, 4> _jitters = {0.0f, 0.0f, 0.0f, 0.0f};
         bool _hasViewProjCurrent = false;
 

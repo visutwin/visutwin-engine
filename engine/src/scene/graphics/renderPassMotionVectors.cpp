@@ -148,7 +148,7 @@ namespace visutwin::canvas
     {
         RenderPass::after();
         if (const auto gd = device(); gd && _cameraComponent && _cameraComponent->camera() && _texture) {
-            _cameraComponent->camera()->publishMotionVectorMap(_texture, gd->renderVersion());
+            _cameraComponent->camera()->publishMotionVectorMap(_texture, gd->renderVersion(), _drawCount);
         }
     }
 }

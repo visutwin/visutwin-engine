@@ -88,21 +88,23 @@ float2 reproject(float2 uv, float depth)
 }
 
 #if defined(TAA_MOTION)
-// The motion of the surface nearest the camera among the pixel and its eight neighbours: an
-// edge pixel partly covered by a moving object has to follow the object, whose own texels
-// stop at its silhouette. xy = uv - historyUv, a 0 or 1 = whether anything moved there.
+// The motion of the surface nearest the camera among the pixel and its four diagonal
+// neighbours: an edge pixel partly covered by a moving object has to follow the object, whose
+// own texels stop at its silhouette. Five taps in an X reach every neighbour's corner, at a
+// little over half the cost of all nine. xy = uv - historyUv, a 0 or 1 = whether anything
+// moved there.
 float4 nearestMotion(float2 uv, float2 texSize)
 {
+    static const float2 kTaps[5] = {float2(0.0, 0.0), float2(-1.0, -1.0), float2(1.0, -1.0),
+        float2(-1.0, 1.0), float2(1.0, 1.0)};
     float nearestDepth = 2.0;
     float2 nearestUv = uv;
-    for (int y = -1; y <= 1; ++y) {
-        for (int x = -1; x <= 1; ++x) {
-            const float2 tapUv = uv + float2(float(x), float(y)) / texSize;
-            const float tapDepth = depthTexture.SampleLevel(tapUv, 0.0);
-            if (tapDepth < nearestDepth) {
-                nearestDepth = tapDepth;
-                nearestUv = tapUv;
-            }
+    for (int i = 0; i < 5; ++i) {
+        const float2 tapUv = uv + kTaps[i] / texSize;
+        const float tapDepth = depthTexture.SampleLevel(tapUv, 0.0);
+        if (tapDepth < nearestDepth) {
+            nearestDepth = tapDepth;
+            nearestUv = tapUv;
         }
     }
     return motionTexture.SampleLevel(nearestUv, 0.0);
