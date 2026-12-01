@@ -3359,6 +3359,42 @@ Verified:
   count everywhere, dither patterns included. `VISUTWIN_CULL_CHECK=1` over 600 frames of the
   dolly: no mismatch between reused and fresh cull sets.
 
+**Clustered decals (landed 2026-12-01).** Projected decals as entries of the clustered lighting
+grid, applied to a surface's albedo and normal before it is lit (the scheme of a forward+ engine's
+"clustered decals"; DEVIATION: upstream's decals are meshes). A `DecalComponent`
+(`framework/components/decal/`, system `DecalComponentSystem`) is a box, the unit cube under its
+entity's world transform, projecting its image down the box's local -Y with the image's top row
+at local -Z. Its settings: the image (rgb sRGB colour, alpha coverage), a tangent-space normal map
+and its strength, a colour and an opacity, an angle fade (full where the cosine between the
+surface's geometric normal and the box's +Y is at least the fade, nothing at 90 degrees or from
+behind), an edge fade (the fraction of the box's depth over which it fades toward its top and
+bottom faces), a priority and the layers it reaches (World by default).
+
+Per (camera, layer), `gatherClusterDecals` (`rendererForwardLights.cpp`) takes the active decals
+on the layer whose box's bounding sphere is in the view frustum, sorts them by priority (stable,
+so creation order breaks ties) and adds them to the layer's grid after its lights and to the
+grid's member set (`lightSetHash`). `WorldClusters` bounds each box by its world AABB, which joins
+the grid bounds and the cell assignment like a light's, and packs it into the same 176-byte entry
+(`packDecal`): the centre with range -1, the box's unit +Y and the edge fade, the linear colour and
+the opacity, the image's and normal map's bindless lanes as float bits with the normal strength and
+the angle fade, the inverse world transform where a light keeps its shadow matrix, the box's unit
++X, and mask bits 0. In the forward fragment, `applyClusterDecals` walks the fragment's cell after
+normal mapping: each decal entry whose box holds the fragment and whose angle and edge fades leave
+something is sampled at its box coordinates with explicit gradients (the world position's screen
+derivatives taken through the inverse transform, before the loop), its colour mixed over the albedo
+by coverage, and its normal map, in a frame of the box's +X projected onto the surface and the
+bitangent toward the image's top row, bends the shading normal by strength times coverage. Later
+entries lie on top. The decal is then lit, shadowed, occluded and reflected with the surface.
+
+Checked on `graphics/clustered-decals` (an original scene: paint splats, scorch marks with crater
+normal maps on a brick wall and the floor, a heart on a sphere, a splat sweeping over a sphere and
+a box), 900x700, fixed step: Metal and Vulkan agree to 1 count; the crater normal maps move 4,164
+pixels inside the two wall scorches (up to 50 counts) against a strength of 0; both golden sets are
+bit-identical (no golden scene has a decal, and without one no variant changes).
+`tests/clusterDecalTests.cpp`: 26 checks. Not done: decals on transparent surfaces in a camera
+frame's OIT accumulation are applied (nothing excludes them) but untested; no roughness or
+emissive channel; no decal under non-clustered lighting; no GPU timing yet.
+
 **Generated levels of detail (landed 2026-12-01).** The levels visibility ranges choose
 between, made from a mesh by meshoptimizer's simplifier (`scene/geometry/meshLod.h`). A level is
 an index buffer of its own over the SOURCE's vertex buffer and bounds (`generateMeshLods`), so

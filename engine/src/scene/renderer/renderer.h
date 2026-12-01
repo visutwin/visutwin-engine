@@ -338,8 +338,10 @@ namespace visutwin::canvas
         bool _clusterConfigResolved = false;
 
         /// The grid for this light set, updated once per frame per distinct set.
+        /// Decals (DecalComponent) share the grid as entries after the lights, and are members
+        /// of the set like them.
         WorldClusters* clustersForLightSet(uint64_t lightSetHash,
-            const std::vector<ClusterLightData>& lights);
+            const std::vector<ClusterLightData>& lights, const std::vector<ClusterDecalData>& decals = {});
 
         /// The key clustersForLightSet shares grids on: independent of the order the
         /// lights were gathered in, so two layers that see the same lights agree.
@@ -352,7 +354,7 @@ namespace visutwin::canvas
         /// Builds (or shares) the grid for this layer's clustered lights and binds it
         /// with the clustered shadow atlas.
         void bindLayerClusterLights(const std::vector<ClusterLightData>& lights,
-            const std::vector<const void*>& lightSetMembers);
+            const std::vector<const void*>& lightSetMembers, const std::vector<ClusterDecalData>& decals = {});
 
         // renderForwardLayer's stages that need the renderer's own state; the rest
         // are free functions in rendererForward.cpp and rendererForwardLights.cpp.

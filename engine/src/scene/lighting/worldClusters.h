@@ -114,6 +114,27 @@ namespace visutwin::canvas
         Vector3 areaHalfHeight = Vector3(0.0f);
     };
 
+    /**
+     * A projected decal for the grid (DecalComponent): an entry of the same light list, which
+     * the light loop skips (its mask bits are 0) and the surface's decal loop applies. Packed
+     * into a GpuClusteredLight as: positionRange (the box's centre, -1: a NEGATIVE range marks a
+     * decal), directionSpot (the box's unit +Y, toward the projector; w the edge fade),
+     * colorIntensity (the linear colour, w the opacity), params (the image's and the normal
+     * map's bindless lanes as uint bits, the normal strength, the angle fade), shadowMatrix (world
+     * to the box's unit cube), areaHalfWidth (the box's unit +X, the image's u axis).
+     */
+    struct ClusterDecalData
+    {
+        Matrix4 world = Matrix4::identity();   // the unit box [-0.5, 0.5]^3 to world
+        Color linearColor = Color(1.0f, 1.0f, 1.0f, 1.0f);
+        float opacity = 1.0f;
+        uint32_t textureLane = 0;   // packBindlessLane; 0 reads the white placeholder
+        uint32_t normalLane = 0;    // 0: no normal map
+        float normalStrength = 1.0f;
+        float angleFade = 0.25f;
+        float edgeFade = 0.1f;
+    };
+
     /// Whether a light with this mask is lit at runtime, and so belongs in a cluster grid:
     /// it must affect dynamic or lightmapped meshes. A bake-only light (MASK_BAKE) lights
     /// nothing at runtime.
@@ -146,7 +167,11 @@ namespace visutwin::canvas
          * the viewer and coarsened every cell; the camera has nothing to say about
          * where the lights are.
          */
-        void update(const std::vector<ClusterLightData>& localLights);
+        void update(const std::vector<ClusterLightData>& localLights,
+            const std::vector<ClusterDecalData>& decals = {});
+
+        /// How many of the entries are decals (they follow the lights).
+        int decalCount() const { return _decalCount; }
 
         // CPU data arrays for GPU upload by the renderer/device.
         const GpuClusteredLight* lightData() const { return _gpuLights.data(); }
@@ -164,10 +189,12 @@ namespace visutwin::canvas
         const ClusterConfig& config() const { return _config; }
 
     private:
-        void collectLights(const std::vector<ClusterLightData>& localLights);
+        void collectLights(const std::vector<ClusterLightData>& localLights,
+            const std::vector<ClusterDecalData>& decals);
         void computeGridBounds();
         void assignLightsToCells();
         void packGpuLights();
+        static void packDecal(const ClusterDecalData& decal, GpuClusteredLight& gpu);
 
         ClusterConfig _config;
 
@@ -178,7 +205,10 @@ namespace visutwin::canvas
             float outerConeCos = 1.0f;
             float innerConeCos = 1.0f;
             BoundingBox aabb;
+            bool decal = false;
+            ClusterDecalData decalData;
         };
+        int _decalCount = 0;
 
         std::vector<LightEntry> _lights;
         std::vector<GpuClusteredLight> _gpuLights;

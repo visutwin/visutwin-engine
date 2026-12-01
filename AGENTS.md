@@ -46,7 +46,7 @@ visutwin-engine/
     src/framework/ # ECS (Engine, Entity, Components), asset loading, parsers, gizmos, input
     shaders/slang/  # every engine shader, once, in Slang: programs/, modules/, forward/ (the forward chunks)
   capi/            # The C API: include/visutwin/visutwin.h (C99), the visutwin_engine_c shared library, a C example
-  examples/        # 201 example applications derived from ExampleApp, in src/<category>/<name>.cpp named as upstream's: upstream ports + four original scenes (camera-frame/ambient-occlusion-davinci, graphics/order-independent-transparency, graphics/visibility-range, graphics/mesh-lod)
+  examples/        # 202 example applications derived from ExampleApp, in src/<category>/<name>.cpp named as upstream's: upstream ports + five original scenes (camera-frame/ambient-occlusion-davinci, graphics/order-independent-transparency, graphics/visibility-range, graphics/mesh-lod, graphics/clustered-decals)
   tests/           # Unit tests + Vulkan validation smoke test
   assets/          # Shared assets (models, textures, HDR environments)
   tools/           # Build/utility scripts
@@ -3325,6 +3325,27 @@ present, but the rule below never depends on reading it.
   a `MeshLodCache` keyed on `Mesh::id` shares one chain between the entities drawing a mesh.
   `graphics/mesh-lod` shows it, `tests/meshLodTests.cpp` holds the chain, the distances, the
   meshes, the cache and a render component.
+- **A projected decal is an ENTRY of the cluster grid, not a draw** (`DecalComponent`, an
+  original feature; register `DecalComponentSystem`). `renderForwardLayer` gathers the layer's
+  decals (`gatherClusterDecals`: active, on the layer, in the view frustum, by `priority` then
+  creation) into the layer's grid AFTER its lights (`WorldClusters::update(lights, decals)`), and
+  the surface chunk lays them on the albedo and the normal right after normal mapping
+  (`applyClusterDecals`, `forward/common-decals.slang`), under `VT_FEATURE_CLUSTER_DECALS`, a frame
+  switch set per layer (`ProgramLibrary::setClusterDecalsEnabled`, in `forwardFrameBits`) and
+  dropped for a material with `StandardMaterial::setReceiveDecals(false)`. Five things bind.
+  (1) A decal entry has a NEGATIVE range and mask bits 0: the light loop skips it by the mask,
+  the decal loop skips everything with a range of 0 or more. A new reader of the cluster entries
+  owes the same test, or it lights the scene with a decal's packing (layout in
+  `WorldClusters::ClusterDecalData`). (2) Lights and decals share the 255 entries a cell's byte
+  indices can name, lights first. (3) The images are read with EXPLICIT gradients taken before
+  the cell loop (`SampleGrad`): an implicit-LOD read inside it takes undefined derivatives. (4) A
+  decal is applied only under clustered lighting, and only where a grid is bound: a layer with
+  decals and no clustered light binds one for them, with the light loop compiled out. (5) The
+  shader preparation guesses the switch from `layerMayHaveDecals`, as it does the cluster loop's.
+  The textures are borrowed (raw, through their bindless lanes): keep them alive while the decal
+  draws, and clamp their addressing, or an image wraps in from its opposite edge.
+  `graphics/clustered-decals` shows it, `tests/clusterDecalTests.cpp` holds the packing, the
+  cells, the variants and the order.
 - **Screen-space reflections may trace the camera's Hi-Z pyramid instead of marching the
   depth** (`CameraComponent::setSsrHiZ`, off by default; `VT_FEATURE_SSR_HIZ`, a frame switch
   in `forwardFrameBits`). The ray is a straight line in (uv, depth buffer value), walked

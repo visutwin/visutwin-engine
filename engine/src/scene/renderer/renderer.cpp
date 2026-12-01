@@ -195,7 +195,7 @@ namespace visutwin::canvas
     }
 
     WorldClusters* Renderer::clustersForLightSet(const uint64_t lightSetHash,
-        const std::vector<ClusterLightData>& lights)
+        const std::vector<ClusterLightData>& lights, const std::vector<ClusterDecalData>& decals)
     {
         // Two layers that see the same lights share a grid — the content depends on
         // the lights and nothing else, so building it twice would produce the same
@@ -214,7 +214,7 @@ namespace visutwin::canvas
         {
             FrameCounters& counters = _device->frameCounters();
             const ScopedMilliseconds clusterTimer(counters.lightClustersTime);
-            clusters->update(lights);
+            clusters->update(lights, decals);
             counters.lightClusters = static_cast<int>(_clustersUsedThisFrame);
         }
         _clustersByLightSet[lightSetHash] = clusters;

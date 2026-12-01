@@ -225,6 +225,11 @@ namespace visutwin::canvas
         // (GraphicsDevice::hiZForwardMap): a material with screen-space reflections traces
         // them through the pyramid (VT_FEATURE_SSR_HIZ) instead of marching the depth.
         void setSsrHiZEnabled(bool value) { _ssrHiZEnabled = value; }
+        // Set while the layer being drawn has projected decals in its cluster grid
+        // (DecalComponent): forward shaders compile with VT_FEATURE_CLUSTER_DECALS and lay them
+        // on the surface, unless the material opts out (StandardMaterial::setReceiveDecals).
+        void setClusterDecalsEnabled(bool value) { _clusterDecalsEnabled = value; }
+        bool clusterDecalsEnabled() const { return _clusterDecalsEnabled; }
 
         // Set when atmosphere scattering is enabled on the scene.
         // When true, skybox shaders compile with VT_FEATURE_ATMOSPHERE.
@@ -341,6 +346,8 @@ namespace visutwin::canvas
             bool ssao = false;
             bool contactShadows = false;
             bool ssrHiZ = false;
+            bool receiveDecals = true;
+            bool clusterDecals = false;
             bool lightProbes = false;
             // The ambient from the probe volume (Material::setProbeVolume), and the debug view
             // showing the probe of the cell (Material::setProbeVolumeDebug).
@@ -557,6 +564,7 @@ namespace visutwin::canvas
         bool _ssaoEnabled = false;
         bool _contactShadowsEnabled = false;
         bool _ssrHiZEnabled = false;
+        bool _clusterDecalsEnabled = false;
         bool _atmosphereEnabled = false;
         bool _lightProbesEnabled = false;
         bool _envAtlasEnabled = true;

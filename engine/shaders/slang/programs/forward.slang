@@ -30,6 +30,7 @@ import vtsrgb;   // srgbToLinear / linearToSrgb, the exact sRGB transfer, for ev
 #include "forward/forward-fragment-user.slang"
 #include "forward/forward-fragment-ambient-modifier.slang"
 #include "forward/common-probe-bake.slang"
+#include "forward/common-decals.slang"
 #include "forward/forward-fragment-surface.slang"
 #include "forward/forward-fragment-lights.slang"
 #include "forward/forward-fragment-clustered.slang"

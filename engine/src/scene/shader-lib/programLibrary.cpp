@@ -195,6 +195,7 @@ namespace visutwin::canvas
         // Dynamic grab-pass refraction: an opt-in that requires transmission.
         options.dynamicRefraction = options.transmission && stdMat.useDynamicRefraction();
         options.ssr = stdMat.useScreenSpaceReflection();
+        options.receiveDecals = stdMat.receiveDecals();
         // Opacity dither: Bayer8 dithered transparency in the opaque pass.
         options.opacityDither = stdMat.opacityDither();
         options.lightmap = stdMat.lightMap() != nullptr;
@@ -324,6 +325,7 @@ namespace visutwin::canvas
         // front of them would read the shadow of what is behind it.
         options.contactShadows = _contactShadowsEnabled && !options.transparentPass;
         options.ssrHiZ = _ssrHiZEnabled;
+        options.clusterDecals = _clusterDecalsEnabled && options.receiveDecals;
         options.lightProbes = _lightProbesEnabled || variantBit(variantBits, 20);
         options.atmosphere = (_atmosphereEnabled && options.skybox) || variantBit(variantBits, 28);
 
@@ -438,6 +440,7 @@ namespace visutwin::canvas
         set(ShaderFeature::Ssao, options.ssao);
         set(ShaderFeature::ContactShadows, options.contactShadows);
         set(ShaderFeature::SsrHiZ, options.ssrHiZ && options.ssr);
+        set(ShaderFeature::ClusterDecals, options.clusterDecals);
         set(ShaderFeature::LightProbes, options.lightProbes);
         set(ShaderFeature::ProbeVolume, options.probeVolume);
         set(ShaderFeature::ProbeVolumeDebug, options.probeVolumeDebug);
@@ -803,6 +806,7 @@ namespace visutwin::canvas
         add(_ssaoEnabled);
         add(_contactShadowsEnabled);
         add(_ssrHiZEnabled);
+        add(_clusterDecalsEnabled);
         add(_lightProbesEnabled);
         add(_atmosphereEnabled);
         add(_skyCubemapAvailable);

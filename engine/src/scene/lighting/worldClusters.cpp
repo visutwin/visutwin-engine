@@ -39,19 +39,22 @@ namespace visutwin::canvas
         return {rx, ry, rz};
     }
 
-    void WorldClusters::update(const std::vector<ClusterLightData>& localLights)
+    void WorldClusters::update(const std::vector<ClusterLightData>& localLights,
+        const std::vector<ClusterDecalData>& decals)
     {
         _warnedOverflow = false;
 
-        collectLights(localLights);
+        collectLights(localLights, decals);
         computeGridBounds();
         assignLightsToCells();
         packGpuLights();
     }
 
-    void WorldClusters::collectLights(const std::vector<ClusterLightData>& localLights)
+    void WorldClusters::collectLights(const std::vector<ClusterLightData>& localLights,
+        const std::vector<ClusterDecalData>& decals)
     {
         _lights.clear();
+        _decalCount = 0;
         _lights.reserve(std::min(localLights.size(), static_cast<size_t>(255)));
 
         const auto toRadians = [](const float degrees) {
@@ -83,6 +86,25 @@ namespace visutwin::canvas
                 : omniAabb(ld.position, ld.range);
 
             _lights.push_back(entry);
+        }
+
+        // The decals after the lights, in the order given (the order they are applied in),
+        // within the same 255 entries a cell's byte indices can name.
+        for (size_t i = 0; i < decals.size() && _lights.size() < 255; ++i) {
+            LightEntry entry;
+            entry.decal = true;
+            entry.decalData = decals[i];
+            // The world bound of the unit box: each axis reaches half the absolute sum of the
+            // three basis vectors' components on it.
+            const Matrix4& world = decals[i].world;
+            const Vector3 reach = (Vector3(world.getColumn(0)).abs() + Vector3(world.getColumn(1)).abs() +
+                Vector3(world.getColumn(2)).abs()) * 0.5f;
+            entry.aabb = BoundingBox(Vector3(world.getColumn(3)), reach);
+            _lights.push_back(entry);
+            ++_decalCount;
+        }
+        if (_lights.size() == 255 && localLights.size() + decals.size() > 255 && !_warnedOverflow) {
+            spdlog::warn("WorldClusters: more than 255 clustered lights and decals; the rest are dropped");
         }
     }
 
@@ -201,6 +223,32 @@ namespace visutwin::canvas
         }
     }
 
+    void WorldClusters::packDecal(const ClusterDecalData& decal, GpuClusteredLight& gpu)
+    {
+        gpu = GpuClusteredLight{};
+        const Matrix4& world = decal.world;
+        Vector3(world.getColumn(3)).store(gpu.positionRange);
+        gpu.positionRange[3] = -1.0f;
+        const Vector3 up = Vector3(world.getColumn(1)).normalized();
+        up.store(gpu.directionSpot);
+        gpu.directionSpot[3] = decal.edgeFade;
+        gpu.colorIntensity[0] = decal.linearColor.r;
+        gpu.colorIntensity[1] = decal.linearColor.g;
+        gpu.colorIntensity[2] = decal.linearColor.b;
+        gpu.colorIntensity[3] = decal.opacity;
+        // The lanes travel as the bits of the floats they sit in; the shader reads them back
+        // with asuint, and no arithmetic touches them on the way.
+        std::memcpy(&gpu.params[0], &decal.textureLane, sizeof(float));
+        std::memcpy(&gpu.params[1], &decal.normalLane, sizeof(float));
+        gpu.params[2] = decal.normalStrength;
+        gpu.params[3] = decal.angleFade;
+        world.inverse().store(gpu.shadowMatrix);
+        Vector3(world.getColumn(0)).normalized().store(gpu.areaHalfWidth);
+        gpu.areaHalfWidth[3] = 0.0f;
+        // Mask bits 0: the light loop skips the entry for every draw.
+        gpu.areaHalfHeight[3] = 0.0f;
+    }
+
     void WorldClusters::packGpuLights()
     {
         _gpuLights.resize(_lights.size());
@@ -209,6 +257,10 @@ namespace visutwin::canvas
             const auto& entry = _lights[i];
             const auto& ld = entry.data;
             auto& gpu = _gpuLights[i];
+            if (entry.decal) {
+                packDecal(entry.decalData, gpu);
+                continue;
+            }
 
             ld.position.store(gpu.positionRange);
             gpu.positionRange[3] = ld.range;

@@ -7,6 +7,10 @@
 // slots, the clustered lights and the layer's environment.
 #include "rendererInternal.h"
 
+#include "platform/graphics/bindlessResidency.h"
+#include "platform/graphics/texture.h"
+#include "platform/graphics/textureSamplerState.h"
+
 namespace visutwin::canvas
 {
     using namespace renderer_internal;
@@ -321,6 +325,65 @@ namespace visutwin::canvas
                 }
             }
             return false;
+        }
+
+        bool layerMayHaveDecals(const Layer& layer, const Scene* scene)
+        {
+            for (const auto* decal : instancesOf<DecalComponent>(scene ? scene->componentRegistry() : nullptr)) {
+                if (decal && decal->active() && decal->opacity() > 0.0f && decal->rendersLayer(layer.id())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void gatherClusterDecals(const ForwardView& view, const Layer& layer, const Scene* scene,
+            std::vector<ClusterDecalData>& decals, std::vector<const void*>& members)
+        {
+            decals.clear();
+            static thread_local std::vector<DecalComponent*> found;
+            found.clear();
+            for (auto* decal : instancesOf<DecalComponent>(scene ? scene->componentRegistry() : nullptr)) {
+                if (!decal || !decal->active() || decal->opacity() <= 0.0f || !decal->rendersLayer(layer.id())) {
+                    continue;
+                }
+                if (view.hasFrustum) {
+                    // The box's bounding sphere: its centre and half its diagonal.
+                    const Matrix4& world = decal->entity()->worldTransform();
+                    const Vector3 diagonal = Vector3(world.getColumn(0)).abs() + Vector3(world.getColumn(1)).abs() +
+                        Vector3(world.getColumn(2)).abs();
+                    if (!view.frustum.checkSphere(Vector3(world.getColumn(3)), diagonal.length() * 0.5f)) {
+                        continue;
+                    }
+                }
+                found.push_back(decal);
+            }
+            // The list is in creation order; a stable sort keeps it where the orders tie.
+            std::stable_sort(found.begin(), found.end(),
+                [](const DecalComponent* a, const DecalComponent* b) { return a->priority() < b->priority(); });
+
+            const auto laneOf = [](const Texture* texture) -> uint32_t {
+                if (!texture) {
+                    return 0u;
+                }
+                return packBindlessLane(texture->bindlessIndex(),
+                    BindlessSamplers::indexOf(textureSamplerState(*texture, BindlessSamplers::kAnisotropy)));
+            };
+            for (DecalComponent* decal : found) {
+                ClusterDecalData data;
+                data.world = decal->entity()->worldTransform();
+                Color color = decal->color();
+                color.linear();
+                data.linearColor = color;
+                data.opacity = decal->opacity();
+                data.textureLane = laneOf(decal->texture());
+                data.normalLane = laneOf(decal->normalMap());
+                data.normalStrength = decal->normalStrength();
+                data.angleFade = decal->angleFade();
+                data.edgeFade = decal->edgeFade();
+                decals.push_back(data);
+                members.push_back(decal);
+            }
         }
 
         void gatherForwardLights(const ForwardView& view, const Layer& layer, const Scene* scene,

@@ -115,6 +115,10 @@ namespace visutwin::canvas
         // reflection probe / env atlas where the ray leaves the screen.
         bool useScreenSpaceReflection() const { return _useSSR; }
         void setUseScreenSpaceReflection(const bool value) { _useSSR = value; markUniformsDirty(); }
+        // Whether the projected decals of the cluster grid (DecalComponent) are laid on this
+        // material's surfaces (true). Off, its variants leave the decal loop out.
+        bool receiveDecals() const { return _receiveDecals; }
+        void setReceiveDecals(const bool value) { _receiveDecals = value; markUniformsDirty(); }
         // Opacity dithering: render partial opacity in the OPAQUE pass
         // by discarding fragments against an ordered Bayer threshold — no sorting artifacts and
         // depth writes stay valid. Leave the material non-transparent when using this.
@@ -641,6 +645,7 @@ namespace visutwin::canvas
         bool _glossInvert = false;
         bool _useDynamicRefraction = false;
         bool _useSSR = false;
+        bool _receiveDecals = true;
         DitherMode _opacityDitherMode = DitherMode::DITHER_NONE;
         DitherMode _opacityShadowDitherMode = DitherMode::DITHER_NONE;
         float _alphaDither = ALPHA_DITHER_UNSET;

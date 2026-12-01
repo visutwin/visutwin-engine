@@ -1028,7 +1028,7 @@ namespace visutwin::canvas
     }
 
     void Renderer::bindLayerClusterLights(const std::vector<ClusterLightData>& lights,
-        const std::vector<const void*>& lightSetMembers)
+        const std::vector<const void*>& lightSetMembers, const std::vector<ClusterDecalData>& decals)
     {
         // The light list is per (camera, layer) — the gather filters on
         // LightComponent::rendersLayer — so the grid has to be too. One grid for the
@@ -1038,7 +1038,7 @@ namespace visutwin::canvas
         // Grids are keyed on the light set, so two layers that see the same lights
         // still share one and it is built once. The grid is sized from the lights
         // alone (see WorldClusters::computeGridBounds).
-        WorldClusters* clusters = clustersForLightSet(lightSetHash(lightSetMembers), lights);
+        WorldClusters* clusters = clustersForLightSet(lightSetHash(lightSetMembers), lights, decals);
 
         // Bind the clustered shadow atlas for this frame.
         if (_lightTextureAtlas) {
@@ -1085,6 +1085,8 @@ namespace visutwin::canvas
         configureForwardShaderFeatures(*programLibrary, *camera, renderTarget, _scene && _scene->clusteredLightingEnabled());
         programLibrary->setClusteredLightingEnabled(_scene && _scene->clusteredLightingEnabled() &&
             layerMayHaveClusteredLights(*layer, _scene.get()));
+        programLibrary->setClusterDecalsEnabled(_scene && _scene->clusteredLightingEnabled() &&
+            layerMayHaveDecals(*layer, _scene.get()));
         const CulledInstances& visible = culledInstances(camera, camera->node(), layer);
         const auto defaultMaterial = getDefaultMaterial(_device);
         resolveNewForwardShaders(*programLibrary, defaultMaterial.get(), transparent, !camera->clipping().empty(),
@@ -1242,11 +1244,16 @@ namespace visutwin::canvas
             const bool clusteredShadows = !_scene || _scene->lighting().shadowsEnabled;
             buildClusterLightInput(lights.local, clusteredShadows, clusteredCookies, clusteredAreaShapes, clusterLights,
                 lightSetMembers);
-            bindLayerClusterLights(clusterLights, lightSetMembers);
+            static thread_local std::vector<ClusterDecalData> clusterDecals;
+            gatherClusterDecals(view, *layer, _scene.get(), clusterDecals, lightSetMembers);
+            bindLayerClusterLights(clusterLights, lightSetMembers, clusterDecals);
             // A layer with no clustered light draws without the cluster loop: compiled in, the
             // loop costs every fragment its registers though no light is ever found
             // (anti-aliasing's forward pass: 0.416 -> 0.376 ms).
             programLibrary->setClusteredLightingEnabled(!clusterLights.empty());
+            programLibrary->setClusterDecalsEnabled(!clusterDecals.empty());
+        } else {
+            programLibrary->setClusterDecalsEnabled(false);
         }
 
         drawForwardEntries(ForwardDrawContext{

@@ -38,6 +38,7 @@
 #include "framework/components/camera/cameraComponent.h"
 #include "framework/components/render/renderComponent.h"
 #include "framework/components/light/lightComponent.h"
+#include "framework/components/decal/decalComponent.h"
 #include "platform/graphics/blendState.h"
 #include "platform/graphics/instanceCuller.h"
 #include "scene/frustumUtils.h"
@@ -136,6 +137,16 @@ namespace visutwin::canvas::renderer_internal
         };
 
         bool layerMayHaveClusteredLights(const Layer& layer, const Scene* scene);
+
+        // Whether a layer may have projected decals: an active decal component taking it. The
+        // shader preparation's guess at what gatherClusterDecals finds.
+        bool layerMayHaveDecals(const Layer& layer, const Scene* scene);
+
+        // The decals the layer's surfaces take from this view (active, on the layer, in the view
+        // frustum), in their order (DecalComponent::priority, then creation), for the layer's cluster
+        // grid; each decal is appended to the grid's members too.
+        void gatherClusterDecals(const ForwardView& view, const Layer& layer, const Scene* scene,
+            std::vector<ClusterDecalData>& decals, std::vector<const void*>& members);
 
         void gatherForwardLights(const ForwardView& view, const Layer& layer, const Scene* scene,
             const bool clusteredEnabled, Camera* camera, ForwardLights& out);

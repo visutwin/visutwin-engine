@@ -495,6 +495,14 @@ float4 forwardShade(ForwardVarying input, bool isFrontFace)
         }
     }
 
+    // Projected decals (common-decals.slang): over the base colour and the mapped normal, before
+    // anything below reads either, so the decal is lit, shadowed and reflected with the surface.
+    if (vtFeatureEnabled(VT_FEATURE_CLUSTER_DECALS_BIT)) {
+        float3 decalAlbedo = albedo.rgb;
+        applyClusterDecals(fragWorldPos, faceNormal, decalAlbedo, N);
+        albedo.rgb = decalAlbedo;
+    }
+
     // A probe volume bake capturing the geometry its probes see (common-probe-bake.slang): the
     // diffuse albedo and a hit flag, and for the attachments after it the back face flag, the
     // distance to the probe and the octahedral normal, and the emission.
