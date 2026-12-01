@@ -288,47 +288,149 @@
         float ssrHit = 0.0;
         float ssrHitT = 0.0;   // distance along the ray to the hit
         float ssrHitW = 1.0;   // the hit's view depth
-        float tPrev = 0.0;
-        for (int i = 1; i <= SSR_STEPS; ++i) {
-            float t = ssrStep * float(i);
-            float3 samplePos = fragWorldPos + ssrR * t;
-            float4 clip = mul(float4(samplePos, 1.0), lighting.viewProjection);
-            if (clip.w <= 0.0) break;                     // behind the camera
-            // The Vulkan backend rasterises through a NEGATED-height viewport so that
-            // projection matrices written for Metal work unchanged, which puts
-            // NDC +Y at the TOP row of every target, back buffer and offscreen
-            // alike. A projected point therefore maps to a texture coordinate
-            // exactly as it does on Metal, Y included.
-            float2 uv = clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
-            if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
-            float rawDepth = sceneDepthGrab.SampleLevel(nearestClampSampler, uv, 0.0).r;
-            float sceneZ = (ssrNear * ssrFar) / max(ssrFar - rawDepth * (ssrFar - ssrNear), 1e-6);
-            float diff = clip.w - sceneZ;                 // >0 = behind the surface
-            if (diff > 0.0) {
-                // Any crossing is a candidate; bisect to it and judge the thickness there,
-                // since a hit accepted at the coarse sample sits up to a step past the
-                // intersection. A rejected silhouette jump does not end the march.
-                float lo = tPrev, hi = t;
-                float2 hitUv = uv;
-                float hitDiff = diff;
-                float hitT = t, hitW = clip.w;
-                for (int k = 0; k < SSR_REFINE; ++k) {
-                    float mid = 0.5 * (lo + hi);
-                    float4 c = mul(float4(fragWorldPos + ssrR * mid, 1.0), lighting.viewProjection);
-                    float2 u = c.xy / c.w * float2(0.5, -0.5) + 0.5;
-                    float rd = sceneDepthGrab.SampleLevel(nearestClampSampler, u, 0.0).r;
-                    float d = c.w - (ssrNear * ssrFar) / max(ssrFar - rd * (ssrFar - ssrNear), 1e-6);
-                    if (d > 0.0) { hi = mid; hitUv = u; hitDiff = d; hitT = mid; hitW = c.w; } else { lo = mid; }
-                }
-                if (hitDiff < ssrThickness) {
-                    ssrHitUv = hitUv;
-                    ssrHit = 1.0;
-                    ssrHitT = hitT;
-                    ssrHitW = hitW;
-                    break;
+        if (vtFeatureEnabled(VT_FEATURE_SSR_HIZ_BIT)) {
+            // The Hi-Z trace: the ray as a straight line in (uv, depth buffer value), which a
+            // line in the world projects to, walked through the camera's depth pyramid
+            // (nearest depth in r; level 0 is half the depth map, each level half the one
+            // above). Where the piece of the ray inside a cell stays in front of the cell's
+            // nearest depth nothing in the cell can be hit: the ray moves to the cell's edge
+            // and tries a coarser level. Otherwise it descends, and at the finest level the
+            // depth map itself decides, with the thickness of the march it replaces. Empty
+            // space costs a few coarse cells instead of a step each, and a thin object is not
+            // stepped over.
+            const uint hiZLane = lighting.flagsAndPad[3];
+            const float4 clipStart = mul(float4(fragWorldPos, 1.0), lighting.viewProjection);
+            float4 clipEnd = mul(float4(fragWorldPos + ssrR * ssrMaxDist, 1.0), lighting.viewProjection);
+            const float wTravel = clipEnd.w - clipStart.w;   // view depth gained over ssrMaxDist
+            // A ray toward the camera stops short of the eye's plane.
+            const float wFloor = 0.5 * ssrNear;
+            if (clipEnd.w < wFloor) {
+                clipEnd = lerp(clipStart, clipEnd, (clipStart.w - wFloor) / max(clipStart.w - clipEnd.w, 1e-6));
+            }
+            if (clipStart.w > wFloor) {
+                const float3 ndcStart = clipStart.xyz / clipStart.w;
+                const float3 ndcEnd = clipEnd.xyz / clipEnd.w;
+                const float3 rayStart = float3(ndcStart.xy * float2(0.5, -0.5) + 0.5, ndcStart.z * 0.5 + 0.5);
+                const float3 rayDelta = float3(ndcEnd.xy * float2(0.5, -0.5) + 0.5, ndcEnd.z * 0.5 + 0.5) - rayStart;
+
+                const float2 depthSize = float2(vtTextureSize(sceneDepthGrab, 0));
+                uint hiZWidth, hiZHeight, hiZLevels;
+                VT_BINDLESS_TEXTURE(hiZLane).GetDimensions(0u, hiZWidth, hiZHeight, hiZLevels);
+                const int2 hiZSize = int2(int(hiZWidth), int(hiZHeight));
+                const int topLevel = int(hiZLevels) - 1;
+
+                // Where the ray leaves the screen, and a start two depth texels along it, clear
+                // of the surface it reflects off.
+                const float2 pixels = abs(rayDelta.xy) * depthSize;
+                const float pixelLength = max(max(pixels.x, pixels.y), 1e-4);
+                float sEnd = 1.0;
+                if (rayDelta.x > 0.0) { sEnd = min(sEnd, (1.0 - rayStart.x) / rayDelta.x); }
+                if (rayDelta.x < 0.0) { sEnd = min(sEnd, -rayStart.x / rayDelta.x); }
+                if (rayDelta.y > 0.0) { sEnd = min(sEnd, (1.0 - rayStart.y) / rayDelta.y); }
+                if (rayDelta.y < 0.0) { sEnd = min(sEnd, -rayStart.y / rayDelta.y); }
+                const float sTexel = 1.0 / pixelLength;       // one depth texel along the ray
+                float s = 2.0 * sTexel;
+                int level = min(1, topLevel);
+
+                const int SSR_HIZ_STEPS = 64;
+                for (int i = 0; i < SSR_HIZ_STEPS && s < sEnd && topLevel >= 0; ++i) {
+                    const float3 at = rayStart + rayDelta * s;
+                    // The pyramid cell holding the point: 2^(level + 1) depth texels wide.
+                    const int span = 1 << (level + 1);
+                    const int2 levelSize = max(hiZSize >> level, int2(1, 1));
+                    const int2 cell = min(int2(at.xy * depthSize) / span, levelSize - 1);
+                    const float nearest = VT_BINDLESS_TEXTURE(hiZLane).Load(int3(cell, level)).r;
+
+                    // Where the ray leaves the cell, a quarter texel into the next.
+                    const float2 cellLow = float2(cell * span) / depthSize;
+                    const float2 cellHigh = float2((cell + 1) * span) / depthSize;
+                    float sExit = sEnd;
+                    if (rayDelta.x > 0.0) { sExit = min(sExit, (cellHigh.x - rayStart.x) / rayDelta.x); }
+                    if (rayDelta.x < 0.0) { sExit = min(sExit, (cellLow.x - rayStart.x) / rayDelta.x); }
+                    if (rayDelta.y > 0.0) { sExit = min(sExit, (cellHigh.y - rayStart.y) / rayDelta.y); }
+                    if (rayDelta.y < 0.0) { sExit = min(sExit, (cellLow.y - rayStart.y) / rayDelta.y); }
+                    sExit = max(sExit, s) + 0.25 * sTexel;
+
+                    const float depthExit = rayStart.z + rayDelta.z * min(sExit, sEnd);
+                    if (max(at.z, depthExit) < nearest) {
+                        s = sExit;
+                        level = min(level + 1, topLevel);
+                        continue;
+                    }
+                    if (level > 0) {
+                        --level;
+                        continue;
+                    }
+                    // The finest cell, two depth texels wide: the depth map, from where the ray
+                    // first reaches the cell's nearest depth to where it leaves the cell.
+                    const float sReach = rayDelta.z > 0.0 ? clamp((nearest - rayStart.z) / rayDelta.z, s, sExit) : s;
+                    const float sLeave = min(sExit, sEnd);
+                    for (int k = 0; k < 3 && ssrHit < 0.5; ++k) {
+                        const float sTest = lerp(sReach, sLeave, 0.5 * float(k));
+                        const float3 test = rayStart + rayDelta * sTest;
+                        const float rawDepth = sceneDepthGrab.SampleLevel(nearestClampSampler, test.xy, 0.0).r;
+                        const float sceneZ = (ssrNear * ssrFar) / max(ssrFar - rawDepth * (ssrFar - ssrNear), 1e-6);
+                        const float rayZ = (ssrNear * ssrFar) / max(ssrFar - test.z * (ssrFar - ssrNear), 1e-6);
+                        const float diff = rayZ - sceneZ;   // > 0: behind the surface
+                        if (diff > 0.0 && diff < ssrThickness) {
+                            ssrHitUv = test.xy;
+                            ssrHit = 1.0;
+                            ssrHitW = rayZ;
+                            // The view depth grows evenly along the ray in the world.
+                            ssrHitT = abs(wTravel) > 1e-5
+                                ? clamp((rayZ - clipStart.w) / wTravel, 0.0, 1.0) * ssrMaxDist
+                                : sTest * ssrMaxDist;
+                        }
+                    }
+                    if (ssrHit > 0.5) {
+                        break;
+                    }
+                    s = sExit;
                 }
             }
-            tPrev = t;
+        } else {
+            float tPrev = 0.0;
+            for (int i = 1; i <= SSR_STEPS; ++i) {
+                float t = ssrStep * float(i);
+                float3 samplePos = fragWorldPos + ssrR * t;
+                float4 clip = mul(float4(samplePos, 1.0), lighting.viewProjection);
+                if (clip.w <= 0.0) break;                     // behind the camera
+                // The Vulkan backend rasterises through a NEGATED-height viewport so that
+                // projection matrices written for Metal work unchanged, which puts
+                // NDC +Y at the TOP row of every target, back buffer and offscreen
+                // alike. A projected point therefore maps to a texture coordinate
+                // exactly as it does on Metal, Y included.
+                float2 uv = clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
+                if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
+                float rawDepth = sceneDepthGrab.SampleLevel(nearestClampSampler, uv, 0.0).r;
+                float sceneZ = (ssrNear * ssrFar) / max(ssrFar - rawDepth * (ssrFar - ssrNear), 1e-6);
+                float diff = clip.w - sceneZ;                 // >0 = behind the surface
+                if (diff > 0.0) {
+                    // Any crossing is a candidate; bisect to it and judge the thickness there,
+                    // since a hit accepted at the coarse sample sits up to a step past the
+                    // intersection. A rejected silhouette jump does not end the march.
+                    float lo = tPrev, hi = t;
+                    float2 hitUv = uv;
+                    float hitDiff = diff;
+                    float hitT = t, hitW = clip.w;
+                    for (int k = 0; k < SSR_REFINE; ++k) {
+                        float mid = 0.5 * (lo + hi);
+                        float4 c = mul(float4(fragWorldPos + ssrR * mid, 1.0), lighting.viewProjection);
+                        float2 u = c.xy / c.w * float2(0.5, -0.5) + 0.5;
+                        float rd = sceneDepthGrab.SampleLevel(nearestClampSampler, u, 0.0).r;
+                        float d = c.w - (ssrNear * ssrFar) / max(ssrFar - rd * (ssrFar - ssrNear), 1e-6);
+                        if (d > 0.0) { hi = mid; hitUv = u; hitDiff = d; hitT = mid; hitW = c.w; } else { lo = mid; }
+                    }
+                    if (hitDiff < ssrThickness) {
+                        ssrHitUv = hitUv;
+                        ssrHit = 1.0;
+                        ssrHitT = hitT;
+                        ssrHitW = hitW;
+                        break;
+                    }
+                }
+                tPrev = t;
+            }
         }
 
         if (ssrHit > 0.0) {

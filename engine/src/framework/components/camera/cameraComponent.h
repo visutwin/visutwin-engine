@@ -280,6 +280,16 @@ namespace visutwin::canvas
         /// camera renders and ahead of its after-passes, and published to hiZMapHandle() for a
         /// compute kernel (Compute::setHiZMap). It requests the scene depth map too.
         void requestHiZ(bool enabled);
+
+        /// Traces the screen-space reflections this camera draws through its Hi-Z pyramid
+        /// instead of marching the scene depth in fixed steps (off by default): the ray skips
+        /// empty space in large cells and stops at the exact crossing, so a thin object is not
+        /// stepped over and a reflection has no step seam. It requests the pyramid
+        /// (requestHiZ) and works only where the pyramid is of this frame's depth, which is
+        /// under a camera frame; elsewhere the fixed-step march is used. It costs more than
+        /// that march on a small reflecting surface.
+        [[nodiscard]] bool ssrHiZ() const { return _ssrHiZ; }
+        void setSsrHiZ(bool enabled);
         bool renderHiZ() const { return _renderHiZ > 0; }
         const std::shared_ptr<HiZMapHandle>& hiZMapHandle() const { return _camera->hiZMapHandle(); }
 
@@ -445,6 +455,7 @@ namespace visutwin::canvas
         int _renderSceneDepthMap = 0;
         bool _oitDepthRequested = false;
         int _renderHiZ = 0;
+        bool _ssrHiZ = false;
 
         DofSettings _dof;
         TaaSettings _taa;

@@ -977,6 +977,16 @@ namespace visutwin::canvas
         // Contact shadows: only the camera whose frame rendered the mask has lights reading it.
         programLibrary.setContactShadowsEnabled(_device->contactShadowMask() != nullptr &&
             camera.hasContactShadowLights());
+        // Hi-Z screen-space reflections, for a camera that asks (CameraComponent::setSsrHiZ):
+        // the camera's pyramid, while it is of the depth this frame shows (built in the camera frame, after its prepass). The pyramid a camera
+        // without a frame builds is the previous frame's, which the reflections do not take.
+        {
+            const auto& hiZ = camera.hiZMapHandle();
+            const std::shared_ptr<Texture> pyramid = camera.ssrHiZ() && hiZ &&
+                hiZ->renderVersion == _device->renderVersion() ? hiZ->texture.lock() : nullptr;
+            _device->setHiZForwardMap(pyramid.get());
+            programLibrary.setSsrHiZEnabled(pyramid != nullptr);
+        }
         programLibrary.setLightProbesEnabled(_scene && _scene->hasAmbientSH());
         programLibrary.setEnvAtlasEnabled(_scene && _scene->envAtlas() != nullptr);
         programLibrary.setEnvAtlasEncoding(

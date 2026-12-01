@@ -271,6 +271,21 @@ namespace visutwin::canvas
             spdlog::info("Importance-sized shadow atlas from VISUTWIN_ATLAS_IMPORTANCE");
         }
 
+        // VISUTWIN_SSR_HIZ=1 has every camera trace its screen-space reflections through its
+        // Hi-Z pyramid (CameraComponent::setSsrHiZ), which a camera frame builds from this
+        // frame's depth. With VISUTWIN_SSR_FLOOR, on an example with a
+        // camera frame.
+        if (const char* hiZ = std::getenv("VISUTWIN_SSR_HIZ"); hiZ && *hiZ == '1') {
+            int cameras = 0;
+            for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
+                    auto* e = dynamic_cast<Entity*>(n);
+                    return e && e->findComponent<CameraComponent>() != nullptr; })) {
+                static_cast<Entity*>(node)->findComponent<CameraComponent>()->setSsrHiZ(true);
+                ++cameras;
+            }
+            spdlog::info("Hi-Z screen-space reflections on {} camera(s) from VISUTWIN_SSR_HIZ", cameras);
+        }
+
         // VISUTWIN_GSPLAT_GPU_SORT=1 sorts and culls every gaussian splat component on the GPU
         // (GSplatComponent::setGpuSort) instead of on its sorting thread.
         if (const char* gpuSort = std::getenv("VISUTWIN_GSPLAT_GPU_SORT"); gpuSort && *gpuSort == '1') {

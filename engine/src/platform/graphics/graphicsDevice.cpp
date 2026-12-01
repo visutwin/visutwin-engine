@@ -319,6 +319,15 @@ namespace visutwin::canvas
             BindlessSamplers::indexOf(textureSamplerState(*texture, 1.0f))) : 0u;
     }
 
+    void GraphicsDevice::setHiZForwardMap(Texture* texture)
+    {
+        // Worked out afresh each time: a pyramid recreated at the address of a freed one has
+        // another place in the table.
+        _hiZForwardMap = texture;
+        _hiZForwardLane = texture ? packBindlessLane(texture->bindlessIndex(),
+            BindlessSamplers::indexOf(textureSamplerState(*texture, 1.0f))) : 0u;
+    }
+
     void GraphicsDevice::setMaxPixelRatio(const float value)
     {
         if (!(value > 0.0f)) {

@@ -221,6 +221,10 @@ namespace visutwin::canvas
         // (GraphicsDevice::contactShadowMask): forward shaders compile with
         // VT_FEATURE_CONTACT_SHADOWS and multiply a marked directional light by the mask.
         void setContactShadowsEnabled(bool value) { _contactShadowsEnabled = value; }
+        // Set while the device has the drawing camera's Hi-Z pyramid of this frame
+        // (GraphicsDevice::hiZForwardMap): a material with screen-space reflections traces
+        // them through the pyramid (VT_FEATURE_SSR_HIZ) instead of marching the depth.
+        void setSsrHiZEnabled(bool value) { _ssrHiZEnabled = value; }
 
         // Set when atmosphere scattering is enabled on the scene.
         // When true, skybox shaders compile with VT_FEATURE_ATMOSPHERE.
@@ -336,6 +340,7 @@ namespace visutwin::canvas
             bool lightClustering = false;
             bool ssao = false;
             bool contactShadows = false;
+            bool ssrHiZ = false;
             bool lightProbes = false;
             // The ambient from the probe volume (Material::setProbeVolume), and the debug view
             // showing the probe of the cell (Material::setProbeVolumeDebug).
@@ -551,6 +556,7 @@ namespace visutwin::canvas
         uint32_t _clusterAreaLightShapes = 0xEu;
         bool _ssaoEnabled = false;
         bool _contactShadowsEnabled = false;
+        bool _ssrHiZEnabled = false;
         bool _atmosphereEnabled = false;
         bool _lightProbesEnabled = false;
         bool _envAtlasEnabled = true;

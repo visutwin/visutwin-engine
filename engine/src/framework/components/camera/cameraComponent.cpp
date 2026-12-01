@@ -117,6 +117,18 @@ namespace visutwin::canvas
         }
     }
 
+    void CameraComponent::setSsrHiZ(const bool enabled)
+    {
+        if (enabled == _ssrHiZ) {
+            return;
+        }
+        _ssrHiZ = enabled;
+        if (_camera) {
+            _camera->setSsrHiZ(enabled);
+        }
+        requestHiZ(enabled);
+    }
+
     void CameraComponent::requestHiZ(const bool enabled)
     {
         if (!enabled && _renderHiZ == 0) {

@@ -955,6 +955,10 @@ namespace visutwin::canvas
             _lightingUbo.flagsAndPad[2] = contactShadowLane();
             _lightingNeedsUpload = true;
         }
+        if (hiZForwardLane() != _lightingUbo.flagsAndPad[3]) {
+            _lightingUbo.flagsAndPad[3] = hiZForwardLane();
+            _lightingNeedsUpload = true;
+        }
     }
 
     bool VulkanGraphicsDevice::bindLightingSet(VkCommandBuffer cmd)

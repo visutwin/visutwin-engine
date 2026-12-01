@@ -323,6 +323,7 @@ namespace visutwin::canvas
         // The mask holds the opaque surfaces the depth prepass drew: a blended surface in
         // front of them would read the shadow of what is behind it.
         options.contactShadows = _contactShadowsEnabled && !options.transparentPass;
+        options.ssrHiZ = _ssrHiZEnabled;
         options.lightProbes = _lightProbesEnabled || variantBit(variantBits, 20);
         options.atmosphere = (_atmosphereEnabled && options.skybox) || variantBit(variantBits, 28);
 
@@ -436,6 +437,7 @@ namespace visutwin::canvas
         set(ShaderFeature::LightClustering, options.lightClustering);
         set(ShaderFeature::Ssao, options.ssao);
         set(ShaderFeature::ContactShadows, options.contactShadows);
+        set(ShaderFeature::SsrHiZ, options.ssrHiZ && options.ssr);
         set(ShaderFeature::LightProbes, options.lightProbes);
         set(ShaderFeature::ProbeVolume, options.probeVolume);
         set(ShaderFeature::ProbeVolumeDebug, options.probeVolumeDebug);
@@ -800,6 +802,7 @@ namespace visutwin::canvas
         add(_clusteredLightingEnabled);
         add(_ssaoEnabled);
         add(_contactShadowsEnabled);
+        add(_ssrHiZEnabled);
         add(_lightProbesEnabled);
         add(_atmosphereEnabled);
         add(_skyCubemapAvailable);

@@ -187,6 +187,11 @@ namespace visutwin::canvas
         const Matrix4& viewProjectionCurrent() const { return _viewProjCurrent; }
         const Matrix4& viewProjectionPrevious() const { return _viewProjPrevious; }
 
+        /// Whether screen-space reflections drawn for this camera trace its Hi-Z pyramid of the
+        /// frame, when it has one (CameraComponent::setSsrHiZ).
+        [[nodiscard]] bool ssrHiZ() const { return _ssrHiZ; }
+        void setSsrHiZ(const bool value) { _ssrHiZ = value; }
+
         /// The directional lights the camera's frame renders screen-space contact shadows for
         /// (RenderPassContactShadows), one per channel of its mask; null where a channel is
         /// free. Only compared, never read through.
@@ -590,6 +595,7 @@ namespace visutwin::canvas
         Matrix4 _viewProjCurrent = Matrix4::identity();
         Matrix4 _viewProjPrevious = Matrix4::identity();
         std::array<const class Light*, 2> _contactShadowLights{};
+        bool _ssrHiZ = false;
         std::weak_ptr<Texture> _motionVectorMap;
         int _motionVectorVersion = -1;
         int _motionVectorDraws = 0;

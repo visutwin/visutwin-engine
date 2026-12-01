@@ -131,7 +131,8 @@
     X(ProbeGBuffer,              "VT_FEATURE_PROBE_GBUFFER") \
     X(ProbeLighting,             "VT_FEATURE_PROBE_LIGHTING") \
     X(MotionVectors,             "VT_FEATURE_MOTION_VECTORS") \
-    X(ContactShadows,            "VT_FEATURE_CONTACT_SHADOWS")
+    X(ContactShadows,            "VT_FEATURE_CONTACT_SHADOWS") \
+    X(SsrHiZ,                    "VT_FEATURE_SSR_HIZ")
 
 namespace visutwin::canvas
 {

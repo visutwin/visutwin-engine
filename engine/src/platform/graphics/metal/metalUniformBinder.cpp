@@ -275,7 +275,7 @@ namespace visutwin::canvas
         const uint64_t materialVersion,
         const void* uniformData,
         const size_t uniformSize,
-        const bool hdrPass, const uint32_t contactShadowLane)
+        const bool hdrPass, const uint32_t contactShadowLane, const uint32_t hiZLane)
     {
         // Material-slot block at slot 3 — skip the ring allocation when the block is the
         // one the previous draw uploaded (consecutive draws sharing a material carry
@@ -334,6 +334,10 @@ namespace visutwin::canvas
         // The bindless lane of the contact shadow mask, the device's for the pass being drawn.
         if (contactShadowLane != _lightingUniforms.flagsAndPad[2]) {
             _lightingUniforms.flagsAndPad[2] = contactShadowLane;
+            markLightingChanged();
+        }
+        if (hiZLane != _lightingUniforms.flagsAndPad[3]) {
+            _lightingUniforms.flagsAndPad[3] = hiZLane;
             markLightingChanged();
         }
 

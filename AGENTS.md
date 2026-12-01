@@ -3302,6 +3302,25 @@ present, but the rule below never depends on reading it.
   target stacked at full weight. No render shows it unless a morph carries a mesh across
   a frustum edge (`mesh-morph` is bit-identical); `tests/morphBoundsTests.cpp` holds the
   numbers.
+- **Screen-space reflections may trace the camera's Hi-Z pyramid instead of marching the
+  depth** (`CameraComponent::setSsrHiZ`, off by default; `VT_FEATURE_SSR_HIZ`, a frame switch
+  in `forwardFrameBits`). The ray is a straight line in (uv, depth buffer value), walked
+  through the pyramid's nearest-depth channel: a cell the ray's piece stays in front of is
+  skipped and a coarser level tried, otherwise the ray descends, and at the finest level
+  (two depth texels) the depth GRAB decides at three points with the linear march's
+  thickness. It replaces only the march in `forward-fragment-ambient`: the colour fetch, the
+  roughness cone and the fades are shared. What binds: (1) the pyramid must be of THIS
+  frame's depth, which only a camera frame builds (after its prepass); a camera without a
+  frame has last frame's and keeps the linear march, silently. (2) The pyramid reaches the
+  shader as a bindless lane in `LightingBlock::flagsAndPad[3]`, set per layer in
+  `configureForwardShaderFeatures` (`GraphicsDevice::setHiZForwardMap`) and written by BOTH
+  binders beside the contact shadow lane. (3) Its cells are indexed from DEPTH texels
+  (`int2(uv * depthSize) / 2^(level + 1)`), the pyramid's levels being floor-halved from
+  the depth map. (4) It is not a speed-up by itself: on a small mirror
+  (`clustered-lighting` with `VISUTWIN_SSR_FLOOR`) the forward pass went from 0.51 to 0.72
+  ms and the frame, with the pyramid build, up 0.69 ms. It buys exact crossings and thin
+  objects, not time. `VISUTWIN_SSR_HIZ=1` drives it (with `VISUTWIN_SSR_FLOOR`, on a camera
+  with a frame).
 - **A gaussian splat may be sorted and culled on the GPU, per camera and per frame**
   (`GSplatComponent::setGpuSort`, off by default; `scene/gsplat/gsplatGpuSorter.h`, the
   program `gsplat-sort`). Before any pass draws, `Renderer::dispatchGSplatSorts` runs six
@@ -4629,6 +4648,10 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
     coverage of the view on any example, dropping a split the example gave.
 
 25. `VISUTWIN_GSPLAT_GPU_SORT=1` sorts and culls every gaussian splat component on the GPU.
+
+26. `VISUTWIN_SSR_HIZ=1` traces every camera's screen-space reflections through its Hi-Z
+    pyramid; with `VISUTWIN_SSR_FLOOR`, and a camera frame (an example that has one, or
+    `VISUTWIN_CONTACT_SHADOWS=0.00001` to give it one).
 
 Animated examples cannot be screenshot-diffed across shader changes unless they run
 under `VISUTWIN_FIXED_DT`.

@@ -1286,6 +1286,14 @@ namespace visutwin::canvas
         void setContactShadowMask(Texture* texture);
         [[nodiscard]] uint32_t contactShadowLane() const { return _contactShadowLane; }
 
+        /// The Hi-Z pyramid of the camera being drawn, built this frame from the depth its
+        /// scene shows (HiZMapHandle): what a material's screen-space reflections trace
+        /// through. Read through the bindless table by the lane both backends write into
+        /// the lighting block (flagsAndPad[3]); null, the lane is 0.
+        Texture* hiZForwardMap() const { return _hiZForwardMap; }
+        void setHiZForwardMap(Texture* texture);
+        [[nodiscard]] uint32_t hiZForwardLane() const { return _hiZForwardLane; }
+
         /// Create a VertexBuffer that adopts a pre-existing GPU buffer (zero-copy).
         /// The nativeBuffer pointer is backend-specific (MTL::Buffer*, VkBuffer, etc.).
         /// Used for GPU compute output paths where the buffer is already filled.
@@ -1692,6 +1700,8 @@ namespace visutwin::canvas
         Texture* _reflectionDepthMap = nullptr;
         Texture* _ssaoForwardTexture = nullptr;
         Texture* _contactShadowMask = nullptr;
+        Texture* _hiZForwardMap = nullptr;
+        uint32_t _hiZForwardLane = 0;
         uint32_t _contactShadowLane = 0;
         ReflectionBlurParams _reflectionBlurParams;
 

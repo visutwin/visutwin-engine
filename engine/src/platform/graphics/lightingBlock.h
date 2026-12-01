@@ -186,7 +186,8 @@ namespace visutwin::canvas
         // [0] is a bitfield: bit 5 = the forward pass writes linear HDR for a camera
         // frame (compose applies exposure, tone mapping and gamma). [1] carries the
         // DebugShaderPass mode as a plain value — one compiled variant serves every mode. [2] is
-        // the bindless lane of the contact shadow mask (GraphicsDevice::contactShadowLane).
+        // the bindless lane of the contact shadow mask (GraphicsDevice::contactShadowLane), [3]
+        // that of the drawing camera's Hi-Z pyramid (GraphicsDevice::hiZForwardLane).
         uint32_t flagsAndPad[4] = {};
 
         // Second directional shadow slot: the slot-0 fields above for the light whose

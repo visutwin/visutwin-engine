@@ -100,6 +100,32 @@ falling back to the geometric normal).
 
 Example: `graphics/dithered-transparency.cpp` (port of upstream `graphics/dithered-transparency`).
 
+### Hi-Z screen-space reflections
+
+`CameraComponent::setSsrHiZ(true)` (off; 2026-11-30) swaps the fixed-step march of a
+material's screen-space reflections for a trace through the camera's Hi-Z pyramid
+(`forward/forward-fragment-ambient.slang`, under `VT_FEATURE_SSR_HIZ`). The reflection ray,
+clipped short of the eye's plane, is projected to (uv, depth buffer value), where a line in
+the world is a line again. Starting two depth texels along it at pyramid level 1, each of up
+to 64 iterations reads the nearest depth of the cell holding the point: if the ray's piece up
+to the cell's edge stays in front of it, the ray moves to the edge and goes up a level;
+otherwise it goes down a level, and at level 0 the depth grab is tested at three points
+between where the ray reaches the cell's nearest depth and where it leaves the cell, a hit
+being a ray behind the surface by less than the linear march's thickness. The hit's distance
+along the ray, which the roughness cone needs, comes from its view depth, linear along the
+ray. The setting requests the pyramid; the trace runs only while the pyramid is this frame's
+(a camera frame builds it after the prepass), and the linear march otherwise.
+
+Checked on `clustered-lighting` with `VISUTWIN_SSR_FLOOR=0.2,60,1,12` and a camera frame,
+900x700, frozen: the reflection changes 4,329 pixels above 8 counts against 4,050 for the
+linear march, the two differing on 1,046, and the linear march's seam across the reflected
+cylinder base is gone; Metal and Vulkan agree to 2 counts in both modes. Cost on Metal, two
+alternated pairs: the forward pass 0.51 -> 0.72 ms and the frame 1.17 -> 1.85 ms with the
+pyramid's build, on a mirror covering little of the frame. Not checked: the pillar oracle's
+collinearity numbers (the pillar was out of this view), a large reflecting floor, where the
+skipping should pay, rough surfaces, MSAA scenes, and striping seen on one reflected cone
+before the third test point was added and not looked at again afterwards.
+
 ### Screen-space contact shadows
 
 `CameraComponent::contactShadows()` (`ContactShadowSettings`: `enabled`, `length` 0.3 and
