@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2025-2026 Arnis Lektauers
+//
+// Created by Arnis Lektauers on 01.12.2026
+//
+// Generated levels of detail for the mesh instances of a render component: each instance's
+// mesh is simplified into a chain (generateMeshLods), every level after the first is added to
+// the component as a mesh instance of its own (MeshInstance::cloneWithMesh: same node, material,
+// settings, skin and morph state), and the levels are given visibility ranges that hand over
+// from one to the next where the next one's error falls under the pixel error
+// (lodVisibilityRanges), with a dithered crossfade over each band. Shadows follow: a shadow pass
+// draws the level the camera it is fitted for sees.
+//
+// The distances are worked out from the entity's world scale when this runs: rescaling the
+// entity afterwards keeps the old distances. A mesh instance that already has a limiting
+// visibility range (a hand-made level, or a call before) is left alone, as are splats,
+// particles and screen-space instances. A level's instance is batched by no batch group (an
+// instance with a visibility range never is).
+//
+#pragma once
+
+#include <vector>
+
+#include "scene/geometry/meshLod.h"
+
+namespace visutwin::canvas
+{
+    class MeshInstance;
+    class RenderComponent;
+
+    struct RenderLodOptions
+    {
+        MeshLodOptions simplify;
+        LodDistanceOptions distances;
+    };
+
+    /// What generateRenderLods did.
+    struct RenderLods
+    {
+        /// The mesh instances it gave levels to (whose ranges it set), and the levels it added,
+        /// which the component owns.
+        std::vector<MeshInstance*> sources;
+        std::vector<MeshInstance*> levels;
+        /// The level number of each of `levels` (1 the first after its source).
+        std::vector<int> levelNumbers;
+    };
+
+    /**
+     * Gives the mesh instances of `render` generated levels of detail. `cache`, when given,
+     * shares the chains between components drawing the same mesh (MeshLodCache). An instance
+     * whose mesh yields no level keeps drawing as before.
+     */
+    RenderLods generateRenderLods(RenderComponent& render, const RenderLodOptions& options = {},
+        MeshLodCache* cache = nullptr);
+
+    /// Undoes generateRenderLods: removes the levels it added and gives the sources back an
+    /// unlimited range.
+    void removeRenderLods(RenderComponent& render, const RenderLods& lods);
+}

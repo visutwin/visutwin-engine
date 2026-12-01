@@ -331,13 +331,15 @@ namespace visutwin::canvas
             // packed layout with its deltas in a separate buffer — it would merge
             // cleanly and then simply stop moving, with nothing reporting why.
             // A clipped mesh instance is excluded the same way: its planes are its own,
-            // and a batch draws its sources with one block.
+            // and a batch draws its sources with one block. So is one with a visibility
+            // range: a batch has one distance, and merged levels of detail would all draw.
             std::vector<bool> deforms;
             deforms.reserve(rc->meshInstances().size());
             bool clipped = false;
             for (auto* mi : rc->meshInstances()) {
-                deforms.push_back(mi && (mi->skinInstance() || mi->morphInstance() || mi->clipped()));
-                clipped = clipped || (mi && mi->clipped());
+                const bool ownDraw = mi && (mi->clipped() || mi->visibilityRange().limits());
+                deforms.push_back(mi && (mi->skinInstance() || mi->morphInstance() || ownDraw));
+                clipped = clipped || ownDraw;
             }
             if (!entityIsBatchable(deforms)) {
                 if (!clipped) {

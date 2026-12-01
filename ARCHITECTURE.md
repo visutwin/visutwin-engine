@@ -3359,6 +3359,37 @@ Verified:
   count everywhere, dither patterns included. `VISUTWIN_CULL_CHECK=1` over 600 frames of the
   dolly: no mismatch between reused and fresh cull sets.
 
+**Generated levels of detail (landed 2026-12-01).** The levels visibility ranges choose
+between, made from a mesh by meshoptimizer's simplifier (`scene/geometry/meshLod.h`). A level is
+an index buffer of its own over the SOURCE's vertex buffer and bounds (`generateMeshLods`), so
+every attribute, a skin, morph targets and a lightmap work on it unchanged and a level costs only
+its indices (16-bit where the vertices allow). Each level is simplified from the source with a
+target of `reduction` (0.5) to the power of its number and an error ceiling of `maxError` (10%
+of the mesh's size), normals weighted 0.5 in the error, and the vertex cache order optimised; the
+chain ends at a level that keeps more than `minReduction` (85%) of the triangles before it.
+`lodVisibilityRanges` turns the errors into ranges: level i is drawn from where `errorScale` (2)
+times its error, at the node's world scale, projects to `pixelError` (1) pixels on a viewport of
+`viewportHeight` (1080) at `verticalFovDegrees`, plus the bounds' radius (the surface can be that
+much nearer than the centre the range measures to); the crossfade band is the 15% beyond each
+switch, so a level never shows where its scaled error passes the budget, and a switch that would
+fall inside the band before it is pushed past it. `generateRenderLods`
+(`framework/components/render/renderLods.h`) does it for each mesh instance of a render
+component, adding the levels as mesh instances on the same node (`MeshInstance::cloneWithMesh`,
+which shares the skin and morph instances) and returning them with their level numbers for
+`removeRenderLods`; a `MeshLodCache` keyed on `Mesh::id` shares a chain between components. An
+instance with a limiting range is no longer batched.
+
+Checked on `graphics/mesh-lod` (an original scene: 32 Stanford dragons of 201,031 triangles; the
+chain 100k / 50k / 25k / 12.5k / 6.3k, made in 0.8 s), 900x700, fixed step: with normals
+weighted, the first level's world normals match the source's with fewer outlier specks than the
+source (positions alone spread dozens of blotches); Metal and Vulkan agree to 2 counts with the
+levels on, tinted and off. Metal GPU time 4.3-4.8 ms -> 2.4-2.7 ms (forward 2.6-2.9 -> 1.6-1.7,
+shadow 1.6-1.9 -> 0.8), at a CPU cost of about 0.2 ms by the phase timers (cull +0.25 for six
+times the instances). `tests/meshLodTests.cpp`: 31 checks. Not done: generation off the main
+thread, a wireframe style on the levels (they carry the solid one; `drawStyle` falls back), the GPU
+instance culler testing a range, and per-instance world scales of an instanced mesh (the node's
+is used).
+
 **Order-independent transparency (landed 2026-11-08).** Weighted blended (McGuire and Bavoil,
 JCGT 2013), not per-pixel linked lists: one accumulation pass and one composite, no storage
 buffers or fragment atomics, the same on both backends, approximate where many layers of similar

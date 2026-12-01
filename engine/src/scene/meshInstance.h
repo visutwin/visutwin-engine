@@ -107,6 +107,13 @@ namespace visutwin::canvas
         /// (world-space) AABB and batch membership.
         [[nodiscard]] std::unique_ptr<MeshInstance> cloneFor(GraphNode* node) const;
 
+        /// The same clone drawing `mesh` instead, which it co-owns: a level of detail of this
+        /// instance's mesh over the same vertices (generateMeshLods). It SHARES the source's skin
+        /// and morph instances rather than copying them, so what animates the source animates
+        /// the level, and keeps what the plain clone leaves out where it belongs to the vertices,
+        /// not to where the source sits: the lightmap (the same UV1) and the instancing buffer.
+        [[nodiscard]] std::unique_ptr<MeshInstance> cloneWithMesh(GraphNode* node, const std::shared_ptr<Mesh>& mesh) const;
+
         /**
          * Replaces the material of this instance,
          * e.g. to render a loaded model with a custom ShaderMaterial. Drops any
@@ -632,6 +639,8 @@ namespace visutwin::canvas
         }
 
     private:
+        std::unique_ptr<MeshInstance> cloneFor(GraphNode* node, Mesh* mesh, const std::shared_ptr<Mesh>& meshOwned) const;
+
         static void bumpCullVersionIf(const bool changed)
         {
             if (changed) {

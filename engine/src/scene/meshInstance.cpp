@@ -192,10 +192,39 @@ namespace visutwin::canvas
         _clip.setIntersection(clip.intersection());
     }
 
+    std::unique_ptr<MeshInstance> MeshInstance::cloneWithMesh(GraphNode* node, const std::shared_ptr<Mesh>& mesh) const
+    {
+        if (!mesh) {
+            return nullptr;
+        }
+        auto clone = cloneFor(node, mesh.get(), mesh);
+        // A level draws the same vertices with the same deformation: it shares the source's
+        // skin and morph state, so whatever animates the source animates every level (and a
+        // skin's palette is computed once for all of them).
+        if (_skinInstance) {
+            clone->setSkinInstance(_skinInstance);
+            clone->_cull = _cull;
+        }
+        if (_morphInstance) {
+            clone->setMorphInstance(_morphInstance);
+        }
+        clone->setLightMap(_lightMap);
+        if (_instancingData.vertexBuffer) {
+            clone->setInstancing(_instancingData.vertexBuffer, _instancingData.count);
+        }
+        return clone;
+    }
+
     std::unique_ptr<MeshInstance> MeshInstance::cloneFor(GraphNode* node) const
     {
-        auto clone = std::make_unique<MeshInstance>(_mesh, _material, node);
-        clone->_meshOwned = _meshOwned;
+        return cloneFor(node, _mesh, _meshOwned);
+    }
+
+    std::unique_ptr<MeshInstance> MeshInstance::cloneFor(GraphNode* node, Mesh* mesh,
+        const std::shared_ptr<Mesh>& meshOwned) const
+    {
+        auto clone = std::make_unique<MeshInstance>(mesh, _material, node);
+        clone->_meshOwned = meshOwned;
         clone->_materialOwned = _materialOwned;
         clone->_castShadows = _castShadows;
         if (_hasLocalCustomAabb) {

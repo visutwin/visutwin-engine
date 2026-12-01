@@ -46,7 +46,7 @@ visutwin-engine/
     src/framework/ # ECS (Engine, Entity, Components), asset loading, parsers, gizmos, input
     shaders/slang/  # every engine shader, once, in Slang: programs/, modules/, forward/ (the forward chunks)
   capi/            # The C API: include/visutwin/visutwin.h (C99), the visutwin_engine_c shared library, a C example
-  examples/        # 200 example applications derived from ExampleApp, in src/<category>/<name>.cpp named as upstream's: upstream ports + three original scenes (camera-frame/ambient-occlusion-davinci, graphics/order-independent-transparency, graphics/visibility-range)
+  examples/        # 201 example applications derived from ExampleApp, in src/<category>/<name>.cpp named as upstream's: upstream ports + four original scenes (camera-frame/ambient-occlusion-davinci, graphics/order-independent-transparency, graphics/visibility-range, graphics/mesh-lod)
   tests/           # Unit tests + Vulkan validation smoke test
   assets/          # Shared assets (models, textures, HDR environments)
   tools/           # Build/utility scripts
@@ -3302,6 +3302,29 @@ present, but the rule below never depends on reading it.
   target stacked at full weight. No render shows it unless a morph carries a mesh across
   a frustum edge (`mesh-morph` is bit-identical); `tests/morphBoundsTests.cpp` holds the
   numbers.
+- **Generated levels of detail are INDEX buffers over the source's own vertices**
+  (`generateMeshLods`, `scene/geometry/meshLod.h`, over meshoptimizer's simplifier; a render
+  component's in one call with `generateRenderLods`, `framework/components/render/renderLods.h`;
+  an original feature, no upstream counterpart). Each level is simplified from the source, keeps
+  the simplifier's error, and is drawn through a visibility range from the distance where that
+  error projects to `pixelError` pixels (`lodVisibilityRanges`), crossfading over a band beyond
+  each switch. Five things bind. (1) Every level keeps the SOURCE's bounds: a visibility range
+  measures to the bounds' centre, and two levels measuring different distances would leave
+  their complementary dithers out of step. (2) The simplifier's error is how far the KEPT
+  vertices lie from the replaced faces' planes, not a bound on the surface: between them a level
+  sank up to 1.8 times it on a dense sphere, so the distances take it twice
+  (`LodDistanceOptions::errorScale`), which `tests/meshLodTests.cpp` holds against the sphere.
+  (3) The normals are weighted in the simplifier's error (0.5): at 0, a scan's vertices with
+  outlier normals are kept and the larger triangles fanned onto them spread each into a blotch
+  (dozens on the Stanford dragon's first level, none with the weight). (4) A level's instance
+  SHARES its source's skin and morph instances (`MeshInstance::cloneWithMesh`), so what animates
+  the source animates every level, and takes its lightmap and instancing buffer (the same UV1
+  and instances). (5) A mesh instance with a limiting visibility range is never BATCHED (the
+  batch manager excludes its entity as it does a clipped one): merged, every level would draw.
+  The chain is made on the calling thread (0.8 s for the 201k-triangle dragon's five levels);
+  a `MeshLodCache` keyed on `Mesh::id` shares one chain between the entities drawing a mesh.
+  `graphics/mesh-lod` shows it, `tests/meshLodTests.cpp` holds the chain, the distances, the
+  meshes, the cache and a render component.
 - **Screen-space reflections may trace the camera's Hi-Z pyramid instead of marching the
   depth** (`CameraComponent::setSsrHiZ`, off by default; `VT_FEATURE_SSR_HIZ`, a frame switch
   in `forwardFrameBits`). The ray is a straight line in (uv, depth buffer value), walked
