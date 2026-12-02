@@ -52,6 +52,32 @@ namespace visutwin::canvas
             }
             return count > 0 ? largest : 1.0f;
         }
+
+        // The ranges of `source`'s levels for a chain with `errors`, at the scale its node and
+        // instances are drawn at NOW.
+        std::vector<VisibilityRange> sourceRanges(MeshInstance& source, GraphNode* fallbackNode,
+            const std::vector<float>& errors, const LodDistanceOptions& options)
+        {
+            // The largest axis scale of the node the instance is drawn on, which scales a
+            // level's error on screen.
+            GraphNode* node = source.node() ? source.node() : fallbackNode;
+            float worldScale = node ? largestAxisScale(node->worldTransform()) : 1.0f;
+            const BoundingBox& bounds = source.mesh()->aabb();
+            float radius = bounds.halfExtents().length();
+            // A hardware-instanced mesh measures each instance from its own ORIGIN, not the
+            // centre of its bounds, so the surface can be nearer by the bounds' offset too; and
+            // each instance's own scale magnifies the error.
+            const bool perInstance = source.instancingData().vertexBuffer != nullptr;
+            if (perInstance) {
+                radius += bounds.center().length();
+                worldScale *= largestInstanceScale(source);
+            }
+            std::vector<VisibilityRange> ranges = lodVisibilityRanges(errors, worldScale, radius, options);
+            for (VisibilityRange& range : ranges) {
+                range.perInstance = perInstance;
+            }
+            return ranges;
+        }
     }
 
     RenderLods generateRenderLods(RenderComponent& render, const RenderLodOptions& options, MeshLodCache* cache)
@@ -81,28 +107,12 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // The largest axis scale of the node the instance is drawn on, which scales a
-            // level's error on screen.
-            GraphNode* node = source->node() ? source->node() : entity;
-            float worldScale = largestAxisScale(node->worldTransform());
-            const BoundingBox& bounds = mesh->aabb();
-            float radius = bounds.halfExtents().length();
-            // A hardware-instanced mesh measures each instance from its own ORIGIN, not the
-            // centre of its bounds, so the surface can be nearer by the bounds' offset too; and
-            // each instance's own scale magnifies the error.
-            const bool perInstance = source->instancingData().vertexBuffer != nullptr;
-            if (perInstance) {
-                radius += bounds.center().length();
-                worldScale *= largestInstanceScale(*source);
-            }
-            std::vector<VisibilityRange> ranges = lodVisibilityRanges(chain.errors, worldScale, radius,
+            const std::vector<VisibilityRange> ranges = sourceRanges(*source, entity, chain.errors,
                 options.distances);
-            for (VisibilityRange& range : ranges) {
-                range.perInstance = perInstance;
-            }
-
+            const auto sourceIndex = static_cast<int>(result.sources.size());
             source->setVisibilityRange(ranges[0]);
             result.sources.push_back(source);
+            result.errors.push_back(chain.errors);
             for (size_t level = 1; level < chain.levelCount(); ++level) {
                 auto instance = source->cloneWithMesh(source->node(), chain.meshes[level]);
                 if (!instance) {
@@ -117,10 +127,37 @@ namespace visutwin::canvas
                     added->setRenderStyle(source->renderStyle());
                     result.levels.push_back(added);
                     result.levelNumbers.push_back(static_cast<int>(level));
+                    result.levelSources.push_back(sourceIndex);
                 }
             }
         }
         return result;
+    }
+
+    void updateRenderLodDistances(RenderComponent& render, const RenderLods& lods, const LodDistanceOptions& options)
+    {
+        // Only what is still the component's: a level or source removed since is not touched.
+        const auto& current = render.meshInstances();
+        const auto owned = [&current](const MeshInstance* instance) {
+            return std::find(current.begin(), current.end(), instance) != current.end();
+        };
+        std::vector<std::vector<VisibilityRange>> ranges(lods.sources.size());
+        for (size_t i = 0; i < lods.sources.size() && i < lods.errors.size(); ++i) {
+            MeshInstance* source = lods.sources[i];
+            if (!source || !source->mesh() || !owned(source)) {
+                continue;
+            }
+            ranges[i] = sourceRanges(*source, render.entity(), lods.errors[i], options);
+            source->setVisibilityRange(ranges[i][0]);
+        }
+        for (size_t j = 0; j < lods.levels.size() && j < lods.levelSources.size() && j < lods.levelNumbers.size(); ++j) {
+            const auto sourceIndex = static_cast<size_t>(lods.levelSources[j]);
+            const auto number = static_cast<size_t>(lods.levelNumbers[j]);
+            if (sourceIndex >= ranges.size() || number >= ranges[sourceIndex].size() || !owned(lods.levels[j])) {
+                continue;
+            }
+            lods.levels[j]->setVisibilityRange(ranges[sourceIndex][number]);
+        }
     }
 
     void removeRenderLods(RenderComponent& render, const RenderLods& lods)

@@ -16,7 +16,8 @@
 //   - the cache: one chain per mesh and options, the source never kept, erase;
 //   - a primitive with a base past 0, a negative base, a partial triangle, 32-bit indices;
 //   - a render component: one instance per level on the entity's node with complementary
-//     ranges, a second call adding nothing, the undo, levels sharing the source's skin and
+//     ranges, the distances worked out again for a new scale or pixel error, a second call
+//     adding nothing, the undo, levels sharing the source's skin and
 //     keeping its clipping and render style, and an entity clone sharing one skin of its own.
 #include <algorithm>
 #include <cmath>
@@ -366,6 +367,34 @@ namespace
         check(unscaled.size() == 1 + lods.levels.size() &&
                   near(source->visibilityRange().fadeOutStart, 2.0f * unscaled[0].fadeOutStart, 1e-3f),
             "the distances follow the entity's world scale");
+
+        // Rescaled, the distances are worked out again without simplifying: a scale of 4 doubles
+        // every switch of a scale of 2, and the levels still hand over to one another.
+        check(lods.errors.size() == 1 && lods.errors[0] == chain.errors &&
+                  lods.levelSources.size() == lods.levels.size(),
+            "the result keeps each source's errors and which source each level belongs to");
+        const VisibilityRange atTwo = source->visibilityRange();
+        const VisibilityRange lastAtTwo = lods.levels.back()->visibilityRange();
+        entity->setLocalScale(4.0f, 4.0f, 4.0f);
+        updateRenderLodDistances(*render, lods, LodDistanceOptions{});
+        bool rescaled = near(source->visibilityRange().fadeOutStart, 2.0f * atTwo.fadeOutStart, 1e-3f) &&
+            near(lods.levels.back()->visibilityRange().fadeInStart, 2.0f * lastAtTwo.fadeInStart, 1e-3f);
+        before = source;
+        for (const MeshInstance* level : lods.levels) {
+            rescaled = rescaled && level->visibilityRange().fadeInStart == before->visibilityRange().fadeOutStart;
+            before = level;
+        }
+        check(rescaled && render->meshInstances().size() == 1 + lods.levels.size(),
+            "updateRenderLodDistances follows a new scale, adding no instance");
+        LodDistanceOptions coarser;
+        coarser.pixelError = 4.0f;
+        updateRenderLodDistances(*render, lods, coarser);
+        check(source->visibilityRange().fadeOutStart < 2.0f * atTwo.fadeOutStart,
+            "a larger pixel error brings every switch nearer");
+        entity->setLocalScale(2.0f, 2.0f, 2.0f);
+        updateRenderLodDistances(*render, lods, LodDistanceOptions{});
+        check(source->visibilityRange() == atTwo && lods.levels.back()->visibilityRange() == lastAtTwo,
+            "back at the first scale and options, the first distances come back exactly");
 
         const RenderLods again = generateRenderLods(*render);
         check(again.sources.empty() && again.levels.empty(), "a second call leaves the ranged instances alone");

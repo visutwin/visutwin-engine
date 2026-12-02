@@ -13,7 +13,8 @@
 //
 // The distances are worked out from the world scale of each instance's node when this runs (and,
 // for a hardware-instanced mesh, the largest scale among its instance matrices, measured from
-// each instance's origin): rescaling afterwards keeps the old distances. A level keeps its
+// each instance's origin): rescaling afterwards keeps the old distances until
+// updateRenderLodDistances works them out again, which simplifies nothing. A level keeps its
 // source's clipping planes and render style. A mesh instance that already has a limiting
 // visibility range (a hand-made level, or a call before) is left alone, as are splats,
 // particles, storage draws and screen-space instances. A level's instance is batched by no batch
@@ -43,8 +44,13 @@ namespace visutwin::canvas
         /// which the component owns.
         std::vector<MeshInstance*> sources;
         std::vector<MeshInstance*> levels;
-        /// The level number of each of `levels` (1 the first after its source).
+        /// The level number of each of `levels` (1 the first after its source), and the index
+        /// in `sources` of the source it is a level of.
         std::vector<int> levelNumbers;
+        std::vector<int> levelSources;
+        /// Each source's chain errors ([0] the source's own, 0), what updateRenderLodDistances
+        /// works the distances out from again.
+        std::vector<std::vector<float>> errors;
     };
 
     /**
@@ -54,6 +60,14 @@ namespace visutwin::canvas
      */
     RenderLods generateRenderLods(RenderComponent& render, const RenderLodOptions& options = {},
         MeshLodCache* cache = nullptr);
+
+    /**
+     * Works the switch distances of `lods` out again for `options`, at the scale each source's
+     * node (and instances) are drawn at now: for a rescaled entity, another field of view or
+     * viewport height, or another pixel error. Nothing is simplified again; only the visibility
+     * ranges change. Instances no longer in `render` are left alone.
+     */
+    void updateRenderLodDistances(RenderComponent& render, const RenderLods& lods, const LodDistanceOptions& options);
 
     /// Undoes generateRenderLods: removes the levels it added and gives the sources back an
     /// unlimited range.
