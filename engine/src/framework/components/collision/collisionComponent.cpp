@@ -102,11 +102,8 @@ namespace visutwin::canvas
             return PhysicsShapeType::Box;
         }
 
-        // The compound's child shapes beneath `node`, each placed in the compound's space by
-        // composing the LOCAL transforms down from it (`position`, `rotation` and `scale` are
-        // `node`'s there). Taken from world transforms instead, the offsets would carry their
-        // rounding, and a Debug and a Release build would drop a pile of compounds differently.
-        // The compound's own scale is not in them, as it is in no single shape's size.
+        // Placed in the compound's space by composing LOCAL transforms down from it: world transforms
+        // carry rounding that differs between builds. The compound's own scale is left out.
         void collectCompoundChildren(GraphNode* node, const Vector3& position, const Quaternion& rotation,
             const Vector3& scale, const bool dynamic, std::vector<PhysicsShapeDesc>& children)
         {
@@ -173,9 +170,8 @@ namespace visutwin::canvas
             return BoundingSphere(Vector3(0.0f, 0.0f, 0.0f), _radius);
         }
 
-        // A conservative sphere for the CPU raycast fallback, used only for shape types it
-        // cannot intersect analytically (anything but box, sphere and capsule); the physics
-        // world builds its own shapes. Taken from the render bounds where there are some.
+        // For the CPU raycast fallback's shape types other than box, sphere and capsule; from the
+        // render bounds where there are some.
         if (const auto* render = entity()->findComponent<RenderComponent>(); render && !render->meshInstances().empty()) {
             bool hasBounds = false;
             BoundingBox merged;
@@ -218,10 +214,8 @@ namespace visutwin::canvas
 
     namespace
     {
-        // Appends one mesh's triangles, each position through `transform` and then
-        // `scale`. Reads float positions (the parsers' packed layout puts them first; a
-        // format with an element list says where). Non-triangle primitives contribute
-        // nothing.
+        // Each position through `transform`, then `scale`; float positions only, non-triangle
+        // primitives contribute nothing.
         void appendMesh(const Mesh& mesh, const Matrix4& transform, const Vector3& scale,
             std::vector<Vector3>& points, std::vector<uint32_t>& indices)
         {
@@ -308,8 +302,7 @@ namespace visutwin::canvas
         if (!render) {
             return;
         }
-        // Each mesh instance's node relative to the entity, without the entity's own
-        // scale (which `scale` applies).
+        // Relative to the entity, without its own scale (which `scale` applies).
         const Matrix4 ownerInverse = Matrix4::trs(owner->position(), owner->rotation(), Vector3(1.0f)).inverse();
         for (const auto* meshInstance : render->meshInstances()) {
             if (!meshInstance || !meshInstance->mesh()) {
@@ -317,7 +310,6 @@ namespace visutwin::canvas
             }
             const Matrix4 nodeWorld = meshInstance->node() ? meshInstance->node()->worldTransform() : owner->worldTransform();
             Matrix4 relative = ownerInverse * nodeWorld;
-            // relative carries the owner's scale; take it out so it is applied once.
             const Vector3 inverseScale(scale.getX() != 0.0f ? 1.0f / scale.getX() : 0.0f,
                 scale.getY() != 0.0f ? 1.0f / scale.getY() : 0.0f,
                 scale.getZ() != 0.0f ? 1.0f / scale.getZ() : 0.0f);

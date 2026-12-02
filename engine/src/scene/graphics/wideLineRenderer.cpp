@@ -28,7 +28,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        /// One instance record, matching the `Segment` struct in both shaders.
+        /// One instance record, matching `Segment` in wide-line.slang.
         struct SegmentRecord
         {
             float prevWidth[4];     // prev.xyz,  startWidth
@@ -74,12 +74,10 @@ namespace visutwin::canvas
 
         _material = std::make_shared<ShaderMaterial>("WideLineShader",
             getOrCreateSlangShader(_device.get(), "wide-line"));
-        // A screen-space expansion has no meaningful winding, and both faces of a
-        // dashed line have to survive.
+        // A screen-space expansion has no meaningful winding.
         _material->setCullMode(CullMode::CULLFACE_NONE);
 
-        // The template geometry comes from the vertex id, so the buffer exists only
-        // to give the draw its vertex count.
+        // The template geometry comes from the vertex id; the buffer only gives the draw its count.
         auto format = std::make_shared<VertexFormat>(
             14 * static_cast<int>(sizeof(float)), VertexFormat::standardElements(), true, false);
         VertexBufferOptions options;
@@ -164,10 +162,7 @@ namespace visutwin::canvas
         _params.screenSize[2] = width > 0.0f ? 1.0f / width : 1.0f;
         _params.screenSize[3] = height > 0.0f ? 1.0f / height : 1.0f;
 
-        // The draw carries its own COPY of the params, taken at rebuild time, so
-        // touching them here reaches nothing until the next one. Without this a
-        // size set after the lines were built is silently ignored, and every width
-        // stays measured against the default one-pixel screen.
+        // The draw holds a copy of the params taken at rebuild, so a size change must rebuild.
         _dirty = true;
     }
 
@@ -195,8 +190,7 @@ namespace visutwin::canvas
             const size_t segments = line->segmentCount();
             const bool closed = line->closed();
 
-            // Distance travelled along the line, so a dash pattern is continuous
-            // across segments rather than restarting at each one.
+            // Distance along the line, so a dash pattern continues across segments.
             float travelled = 0.0f;
             for (size_t i = 0; i < segments; ++i) {
                 const size_t startIndex = i;
@@ -206,9 +200,8 @@ namespace visutwin::canvas
                 const Vector3 start = readPoint(*line, startIndex);
                 const Vector3 end = readPoint(*line, endIndex);
 
-                // The neighbours the shader needs for its joins. On an open line the
-                // ends have no neighbour, so they repeat the segment's own point and
-                // the shader falls back to the segment direction.
+                // An open line's ends repeat the segment's own point; the shader then uses the segment's
+                // direction.
                 const bool startConnected = closed || i > 0;
                 const bool endConnected = closed || i + 1 < segments;
                 const Vector3 prev = readPoint(*line, startConnected ? (startIndex + points - 1) % points : startIndex);
@@ -256,11 +249,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // Each frame's records go into that frame's buffer of the ring, never one a frame in
-        // flight still draws from. A buffer is recreated only when it has to grow, so a line
-        // whose points move every frame does not reallocate; a smaller set is written into
-        // the front and the draw count below says how much of it is live (see
-        // wideLineSegmentBuffer.h for why the payload is full-size).
+        // Into this frame's slot of the ring (frames-in-flight rule), reallocated only to grow; the draw
+        // count says how much is live.
         const int count = static_cast<int>(records.size());
         const std::shared_ptr<VertexBuffer> segmentBuffer = _segmentBuffers.upload(*_device,
             reinterpret_cast<const uint8_t*>(records.data()), count, static_cast<int>(sizeof(SegmentRecord)),
@@ -287,7 +277,7 @@ namespace visutwin::canvas
         render->clearMeshInstances();
         auto instance = std::make_unique<MeshInstance>(_mesh, _material, _entity);
         instance->setStorageDraw(segmentBuffer, count, &_params, sizeof(_params));
-        // Lines are given in world space and reach wherever their points do.
+        // World-space lines reach wherever their points do.
         instance->setCull(false);
         instance->setCastShadows(false);
         render->addMeshInstance(std::move(instance));

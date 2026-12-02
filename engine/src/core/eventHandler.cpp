@@ -72,8 +72,7 @@ namespace visutwin::canvas
             _callbacks[name] = std::vector<EventHandle*>();
         }
 
-        // if we are adding a callback to the list that is executing right now,
-        // ensure we preserve an initial list before modifications
+        // Adding to a list being dispatched: preserve the initial list first.
         auto activeIt = _callbackActive.find(name);
         if (activeIt != _callbackActive.end()) {
             auto callbackIt = _callbacks.find(name);
@@ -92,8 +91,8 @@ namespace visutwin::canvas
     EventHandler* EventHandler::off(const std::string& name, const HandleEventCallback& callback, void* scope)
     {
         const EventCallbackIdentity identity = identityOf(callback);
-        // A non-empty std::function that is not a plain handler pointer names no function,
-        // so it can find nothing; that is a caller's mistake, not a request to remove all.
+        // A non-empty std::function that is not a plain handler pointer finds nothing; it is a
+        // caller's mistake, not a request to remove all.
         assert((!callback || identity) && "off(name, callback): this std::function cannot be compared; "
             "keep the EventHandlePtr that on() returned, or remove by scope");
         return removeCallbacks(name, identity, !callback, scope);
@@ -249,9 +248,8 @@ namespace visutwin::canvas
 
     void EventHandler::compactRemovedHandles()
     {
-        // Callback lists (including clone-path snapshots that never appear in
-        // _callbackActive) can hold removed handles while any fire() is on the
-        // stack — releasing them now would dangle the pointers those loops read.
+        // Released only with no fire() on the stack: the lists those loops read (clone snapshots
+        // included) may still hold removed handles.
         if (_dispatchDepth > 0 || !_callbackActive.empty()) {
             return;
         }

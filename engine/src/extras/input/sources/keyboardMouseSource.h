@@ -12,15 +12,13 @@
 namespace visutwin::canvas
 {
     /**
-     * Fills `key` (one lane per KeyCode: +1 the frame a key went down, -1 the frame it
-     * went up), `button` (left, middle, right: +1 on press, -1 on release), `mouse`
-     * (movement in canvas points while a button is held) and `wheel` (in browser
-     * wheel pixels, positive toward the user).
+     * Fills `key` (one lane per KeyCode, +1 the frame it went down, -1 up), `button` (left, middle,
+     * right, likewise), `mouse` (movement in canvas points while a button is held) and `wheel`
+     * (browser wheel pixels, positive toward the user).
      *
-     * DEVIATION: listens to the engine's Mouse and Keyboard rather than DOM pointer
-     * events. A mouse event SDL synthesized from a touch is ignored, as upstream ignores
-     * a pointer whose type is not 'mouse'; the wheel arrives in notches and is scaled
-     * to a browser's 100 pixels a notch. There is no pointer lock.
+     * DEVIATION: listens to the engine's Mouse and Keyboard, not DOM pointer events; mouse events
+     * synthesized from touches are ignored, the wheel's notches are scaled to 100 pixels each, and
+     * there is no pointer lock.
      */
     class KeyboardMouseSource : public InputSource
     {
@@ -44,8 +42,7 @@ namespace visutwin::canvas
         void detach() override;
         InputValues read() override;
 
-        /// While set, presses and the wheel are ignored, as if the pointer were over
-        /// something drawn on top of the canvas (a HUD). Drags already under way go on.
+        /// Ignores presses and the wheel (a HUD has the pointer); drags under way go on.
         void setPointerBlocked(const bool blocked) { _pointerBlocked = blocked; }
 
     private:

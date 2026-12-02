@@ -3,12 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Metal compute pass for GPU Marching Cubes -- implementation.
-//
-// Contains the embedded MSL compute kernels (classifyCells + generateVertices)
-// and CPU-side dispatch logic for the two-pass atomic pipeline.
-//
-// Custom shader -- no GLSL equivalent exists.
+// GPU marching cubes: the embedded MSL kernels and their dispatch. Metal only.
 //
 #include "metalMarchingCubesPass.h"
 
@@ -23,18 +18,8 @@ namespace visutwin::canvas
     namespace
     {
         // ── Embedded Metal Shading Language ─────────────────────────────
-        //
-        // Two compute kernels for GPU Marching Cubes isosurface extraction.
-        //
-        // Pass 1 (classifyCells): Classify each cell and count total vertices.
-        // Pass 2 (generateVertices): Generate vertex data with atomic allocation.
-        //
-        // The output vertex format matches the engine's standard VertexData
-        // layout (56 bytes): position(3) + normal(3) + uv0(2) + tangent(4) + uv1(2).
-        //
-        // Lookup tables (edgeTable, triTable) match the CPU implementation
-        // in viz/algorithms/marchingCubes.h (Lorensen & Cline convention).
-        //
+        // Writes the engine's 56-byte packed vertex. The tables match visutwin-viz's CPU
+        // implementation (viz/algorithms/marchingCubes.h).
         constexpr const char* MC_COMPUTE_SOURCE = R"(
 #include <metal_stdlib>
 using namespace metal;
@@ -342,7 +327,6 @@ kernel void generateVertices(
         constexpr uint32_t THREADGROUP_SIZE_Z = 4;
 
         // ── Marching Cubes Lookup Tables ────────────────────────────────
-        // Identical to viz/algorithms/marchingCubes.h (Lorensen & Cline convention).
 
         constexpr uint16_t kEdgeTable[256] = {
             0x000, 0x109, 0x203, 0x30A, 0x406, 0x50F, 0x605, 0x70C,
@@ -696,7 +680,6 @@ kernel void generateVertices(
                 return;
             }
 
-            // Classify pipeline
             if (!classifyPipeline_) {
                 auto* funcName = NS::String::string("classifyCells", NS::UTF8StringEncoding);
                 auto* function = library->newFunction(funcName);
@@ -715,7 +698,6 @@ kernel void generateVertices(
                 }
             }
 
-            // Generate pipeline
             if (!generatePipeline_) {
                 auto* funcName = NS::String::string("generateVertices", NS::UTF8StringEncoding);
                 auto* function = library->newFunction(funcName);
@@ -831,21 +813,18 @@ kernel void generateVertices(
         ensureResources();
         if (!resourcesReady_) return result;
 
-        // Get the underlying Metal texture
         auto* hwTexture = dynamic_cast<gpu::MetalTexture*>(volumeTexture->impl());
         if (!hwTexture || !hwTexture->raw()) {
             spdlog::warn("[MetalMarchingCubesPass] Volume texture has no Metal backing");
             return result;
         }
 
-        // Upload uniforms
         std::memcpy(uniformBuffer_->contents(), &params, sizeof(MCComputeParams));
 
-        // Reset atomic counter to 0
         uint32_t zero = 0;
         std::memcpy(counterBuffer_->contents(), &zero, sizeof(uint32_t));
 
-        // Grid dimensions for dispatch (one thread per cell)
+        // One thread per cell.
         uint32_t cellsX = params.dimsX - 1;
         uint32_t cellsY = params.dimsY - 1;
         uint32_t cellsZ = params.dimsZ - 1;
@@ -858,7 +837,6 @@ kernel void generateVertices(
         MTL::Size threadsPerGroup(THREADGROUP_SIZE_X, THREADGROUP_SIZE_Y, THREADGROUP_SIZE_Z);
 
         // ── Pass 1: Classify cells and count vertices ────────────
-        // No vertex buffer needed — only counts via atomic counter.
         {
             auto* commandBuffer = device_->_commandQueue->commandBuffer();
             if (!commandBuffer) {
@@ -891,7 +869,6 @@ kernel void generateVertices(
             commandBuffer->waitUntilCompleted();
         }
 
-        // Read back vertex count from atomic counter
         uint32_t totalVertices = 0;
         std::memcpy(&totalVertices, counterBuffer_->contents(), sizeof(uint32_t));
 
@@ -906,12 +883,11 @@ kernel void generateVertices(
         spdlog::debug("[MetalMarchingCubesPass] Pass 1: {} vertices ({} triangles)",
             totalVertices, totalVertices / 3);
 
-        // ── Allocate a fresh vertex buffer for this extraction ────
-        // Each extract() call produces its own buffer — caller takes ownership.
+        // ── Allocate this extraction's vertex buffer (the caller's) ──
         auto* vbuffer = allocateVertexBuffer(totalVertices);
         if (!vbuffer) return result;
 
-        // Update maxVertices in uniforms to actual count (for safety check in shader)
+        // The shader's bound on writes.
         MCComputeParams pass2Params = params;
         pass2Params.maxVertices = totalVertices;
         auto* generationCounter = device_->raw()->newBuffer(
@@ -962,7 +938,6 @@ kernel void generateVertices(
         // Command buffers retain encoded resources until completion.
         generationCounter->release();
 
-        // Transfer ownership to caller — they must release or adopt this buffer.
         result.vertexBuffer = vbuffer;
         result.vertexCount = totalVertices;
         result.success = true;
@@ -994,7 +969,6 @@ kernel void generateVertices(
             return batchResult;
         }
 
-        // Grid dimensions (shared across all layers)
         const uint32_t cellsX = baseParams.dimsX - 1;
         const uint32_t cellsY = baseParams.dimsY - 1;
         const uint32_t cellsZ = baseParams.dimsZ - 1;
@@ -1010,9 +984,7 @@ kernel void generateVertices(
         batchResult.layers.resize(numLayers);
 
         // ── Pass 1: Count vertices for all layers ────────────────
-        // Parameters use encoder-owned bytes and each dispatch gets a distinct
-        // counter. All layer counts therefore need only one command buffer and
-        // the single CPU wait required for readback.
+        // A counter per layer, so one command buffer and one wait serve every layer.
         std::vector<uint32_t> vertexCounts(numLayers, 0);
         std::vector<MTL::Buffer*> layerCounters(numLayers, nullptr);
         auto releaseCounters = [&]() {

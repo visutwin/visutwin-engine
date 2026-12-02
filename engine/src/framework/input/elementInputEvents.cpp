@@ -3,7 +3,7 @@
 //
 // Created by Arnis Lektauers on 29.09.2026
 //
-// ElementInput's input half, from the event handlers down to the hit test. The drawing half is elementInput.cpp.
+// ElementInput's input half: event handlers and the hit test.
 //
 #include "elementInput.h"
 
@@ -47,8 +47,7 @@ namespace visutwin::canvas
 
         float scalarTriple(const Vector3& a, const Vector3& b, const Vector3& c) { return a.cross(b).dot(c); }
 
-        /// After Real-Time Collision Detection: the squared distance
-        /// from p to where line pq crosses the quad with counter-clockwise `corners`, or -1.
+        /// The squared distance from p to where line pq crosses the counter-clockwise quad, or -1.
         float intersectLineQuad(const Vector3& p, const Vector3& q, const std::array<Vector3, 4>& corners)
         {
             const Vector3 pq = q - p;
@@ -112,8 +111,7 @@ namespace visutwin::canvas
             return entity ? dynamic_cast<Entity*>(entity->parent()) : nullptr;
         }
 
-        /// The screen's scale times the local scales up to
-        /// the screen entity.
+        /// The screen's scale times the local scales up to the screen entity.
         Vector3 scaleToScreen(const ElementComponent* element)
         {
             const float s = element->screenComponent() ? element->screenComponent()->scale() : 1.0f;
@@ -162,8 +160,7 @@ namespace visutwin::canvas
         const ButtonComponent* button = element && element->entity()
             ? element->entity()->findComponent<ButtonComponent>() : nullptr;
         if (button) {
-            // Padding goes along the entity's own up and right, so a rotated button grows
-            // along its sides (left, bottom, right, top).
+            // Along the entity's own axes, so a rotated button grows along its sides.
             const Matrix4& world = element->entity()->worldTransform();
             const Vector3 up = Vector3(world.getColumn(1)).normalized();
             const Vector3 right = Vector3(world.getColumn(0)).normalized();
@@ -384,8 +381,7 @@ namespace visutwin::canvas
         }
         std::erase_if(_touchedElements, [element](const auto& entry) { return entry.second.element == element; });
         _clickedElements.erase(element);
-        // The handle is dropped, not switched off: this runs inside its own dispatch, and
-        // the element that owns it is about to go.
+        // Dropped, not switched off: this runs inside its own dispatch.
         _watched.erase(element);
     }
 
@@ -600,9 +596,7 @@ namespace visutwin::canvas
         if (!_enabled) {
             return;
         }
-        // DEVIATION: upstream routes touchcancel through its touchend handler, which fires a
-        // click when the finger is still over the element and names the event after the DOM
-        // event's type. A cancelled touch is not a click here; it fires `touchcancel` alone.
+        // DEVIATION: upstream's touchcancel can fire a click; here it fires `touchcancel` alone.
         const auto it = _touchedElements.find(id);
         if (it == _touchedElements.end()) {
             return;
@@ -648,10 +642,8 @@ namespace visutwin::canvas
             if (event.wheel.which == SDL_TOUCH_MOUSEID) {
                 break;
             }
-            // The deltas are taken as given, whatever `direction` says: SDL reports them
-            // already adjusted for the system's natural-scrolling setting and only FLAGS a
-            // flipped device, as a browser's wheel deltas are adjusted. Undoing the flip
-            // would scroll content against the user's setting, and against the Mouse device.
+            // Taken as given, whatever `direction` says: SDL already applied natural scrolling;
+            // undoing the flip would scroll against the user's setting.
             onMouseWheel(event.wheel.mouse_x, event.wheel.mouse_y, event.wheel.y, currentKeyModifiers(),
                          event.wheel.x);
             break;

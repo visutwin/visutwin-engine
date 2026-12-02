@@ -11,29 +11,21 @@
 namespace visutwin::canvas
 {
     /**
-     * Holds batch group settings: which mesh instances belong together, layer assignments,
-     * dynamic flag, and maximum AABB size for spatial splitting.
-     *
-     * A batch group acts as a recipe — at prepare() time, BatchManager collects all
-     * MeshInstances tagged with a group's id, groups them by material, and merges
-     * each sub-group into a single draw call.
+     * A batch group's recipe: prepare() merges the mesh instances tagged with its id, per material.
      */
     struct BatchGroup
     {
-        /** Sentinel value: mesh instance does not belong to any batch group. */
         static constexpr int NOID = -1;
 
         int id = NOID;
         std::string name;
 
-        /** When true, transforms may change per frame (uses SkinBatchInstance trick).
-         *  Phase 1: always false — only static batching is supported. */
+        /** Transforms may change per frame (a dynamic batch with a matrix palette). */
         bool dynamic = false;
 
-        /** Maximum AABB dimension for spatial splitting. 0 = no limit. */
+        /** Largest dimension of a batch's bounds; 0 = no limit. */
         float maxAabbSize = 0.0f;
 
-        /** Layer IDs this batch group applies to. */
         std::vector<int> layers;
 
         BatchGroup() = default;

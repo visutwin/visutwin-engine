@@ -3,14 +3,11 @@
 //
 // Created by Arnis Lektauers on 06.11.2026
 //
-// The process-wide side of the bindless table (bindlessTable.h, ARCHITECTURE.md "Phase 1
-// design"): which texture sits at which index, and which sampler state at which sampler
-// index. A Texture takes an index the first time a material packs it (Texture::bindlessIndex)
-// and gives it back in its destructor; its entry's VERSION moves on assignment, release and
-// every recreation of its GPU object (Texture::noteGpuObjectChanged), which is what each
-// device's per-frame table sync follows. The index space is global on purpose: a material's
-// packed block carries indices and stays device-independent, and a device's table simply
-// holds a white placeholder at an index whose texture is another device's.
+// The process-wide side of the bindless table: texture and sampler-state indices. A Texture takes
+// an index when a material first packs it and gives it back when destroyed; the entry's VERSION
+// moves on assignment, release and GPU object recreation, which each device's sync follows. One
+// global index space keeps packed material blocks device-independent; a device holds a white
+// placeholder where the texture is another device's.
 #pragma once
 
 #include <cstdint>
@@ -53,14 +50,12 @@ namespace visutwin::canvas
 
         /// A copy of a kind's entries (index -> entry; entry 0 unused), taken under the lock.
         static void snapshot(std::vector<Entry>& out, BindlessKind kind);
-        /// Moves with every acquire, release and touch: a sync that saw the same value can
-        /// skip the snapshot.
+        /// Moves with every acquire, release and touch, so an unchanged sync skips the snapshot.
         static uint64_t generation();
     };
 
-    /// The sampler STATES a material map may be read with, by index; index 0 is the default
-    /// state (repeat, trilinear, anisotropic). Keyed without a device: a state is registered
-    /// with kAnisotropy, and each device creates its sampler clamped to its own maximum.
+    /// Sampler STATES by index (0: repeat, trilinear, anisotropic), registered at kAnisotropy;
+    /// each device clamps its sampler to its own maximum.
     class BindlessSamplers
     {
     public:

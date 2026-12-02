@@ -33,8 +33,7 @@ namespace visutwin::canvas
     {
         _resource = resource;
 
-        // A replaced or cleared resource takes its splats with it; otherwise both
-        // clouds would go on drawing.
+        // Otherwise both clouds would go on drawing.
         if (_meshInstance && _entity) {
             if (auto* render = _entity->findComponent<RenderComponent>()) {
                 render->removeMeshInstance(_meshInstance);
@@ -48,8 +47,7 @@ namespace visutwin::canvas
 
         auto meshInstance = _resource->createMeshInstance(_entity);
 
-        // Attach to the entity's render component (created on demand) — the
-        // forward renderer picks splat instances up from the transparent bucket.
+        // The forward renderer picks splat instances up from the transparent bucket.
         if (auto* render = _entity->findComponent<RenderComponent>()) {
             _meshInstance = render->addMeshInstance(std::move(meshInstance));
         } else {
@@ -96,7 +94,7 @@ namespace visutwin::canvas
 
     void GSplatComponent::cloneFrom(const Component* source)
     {
-        // The resource is shared; the splat instance (and its sort) is the clone's own.
+        // The resource is shared; the splat instance and its sort are the clone's own.
         if (const auto* src = dynamic_cast<const GSplatComponent*>(source)) {
             _castShadows = src->_castShadows;
             _alphaClip = src->_alphaClip;

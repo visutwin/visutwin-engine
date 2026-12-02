@@ -26,12 +26,10 @@ namespace visutwin::canvas
         std::unique_ptr<MeshInstance> createNodeMeshInstance(const GlbMeshPayload& meshPayload,
             const GlbNodePayload& nodePayload, Entity* nodeEntity)
         {
-            // Shared ownership: instantiated entities must survive Asset::unload()
-            // deleting this container.
+            // Co-owned: instantiated entities survive Asset::unload().
             auto meshInstance = std::make_unique<MeshInstance>(meshPayload.mesh, meshPayload.material, nodeEntity);
             meshInstance->setCastShadows(meshPayload.castShadow);
 
-            // Morph targets: each mesh instance gets its own weight set.
             if (meshPayload.morph) {
                 auto morphInstance = std::make_shared<MorphInstance>(meshPayload.morph);
                 for (size_t w = 0; w < meshPayload.morphInitialWeights.size(); ++w) {
@@ -40,17 +38,14 @@ namespace visutwin::canvas
                 meshInstance->setMorphInstance(morphInstance);
             }
 
-            // EXT_mesh_gpu_instancing: every primitive of the node draws once per
-            // instance matrix, each composed with the node's own transform.
+            // EXT_mesh_gpu_instancing: each instance matrix composes with the node's transform.
             if (nodePayload.instanceBuffer && nodePayload.instanceCount > 0) {
                 meshInstance->setInstancing(nodePayload.instanceBuffer, nodePayload.instanceCount);
             }
             return meshInstance;
         }
 
-        // A camera goes on the node itself: glTF and this engine both look down -Z.
-        // Imported DISABLED — a model does not
-        // get to take over the view; the app enables the one it wants.
+        // On the node itself (both look down -Z), imported DISABLED: the app enables the one it wants.
         void addNodeCamera(Entity* nodeEntity, const GlbCameraPayload& payload)
         {
             auto cameraComponent = std::make_unique<CameraComponent>(nullptr, nodeEntity);
@@ -71,9 +66,8 @@ namespace visutwin::canvas
             nodeEntity->addComponentInstance(std::move(cameraComponent), componentTypeID<CameraComponent>());
         }
 
-        // A light goes on a CHILD turned 90 degrees about X: a glTF light shines down
-        // its node's -Z, a light here down -Y (the extra entity is
-        // named after the node). Imported DISABLED.
+        // On a CHILD named after the node, turned 90 degrees about X (glTF lights shine down -Z, ours
+        // down -Y). Imported DISABLED.
         void addNodeLight(Entity* nodeEntity, const GlbLightPayload& payload)
         {
             auto* lightEntity = new Entity();
@@ -122,14 +116,11 @@ namespace visutwin::canvas
 
     Entity* GlbContainerResource::instantiateRenderEntity()
     {
-        // container resource instantiateRenderEntity() produces an entity hierarchy
-        // with render components / mesh instances populated from parsed glTF payload and node transforms.
         if (_nodePayloads.empty()) {
             return instantiateWithoutNodes();
         }
 
-        // One entity per node (null for a skipped node), and the mesh instances each
-        // node got, for the skin pass.
+        // Null for a skipped node; the mesh instances per node are kept for the skin pass.
         std::vector<Entity*> nodeEntities(_nodePayloads.size(), nullptr);
         std::vector<std::vector<MeshInstance*>> nodeMeshInstances(_nodePayloads.size());
         for (size_t i = 0; i < _nodePayloads.size(); ++i) {
@@ -140,18 +131,13 @@ namespace visutwin::canvas
 
         const std::vector<Entity*> sceneRoots = collectSceneRoots(nodeEntities);
 
-        // A scene with a single root node IS the returned hierarchy root — no wrapper
-        // entity. This matters to callers:
-        // setLocalScale() on the result then REPLACES the root node's own scale,
-        // instead of multiplying with it. Only multi-root scenes (and
-        // the node-less fallback above) get a wrapper.
+        // A single root node IS the result (setLocalScale on it replaces the node's own scale); only
+        // multi-root scenes and the node-less fallback get a wrapper.
         Entity* root = sceneRoots.size() == 1 ? sceneRoots.front() : new Entity();
 
         bindSkins(nodeEntities, nodeMeshInstances, root);
         parentNodeEntities(nodeEntities);
 
-        // Multi-root scenes hang every root node off the wrapper; a single-root scene
-        // already IS `root`.
         if (sceneRoots.size() != 1) {
             for (auto* sceneRoot : sceneRoots) {
                 root->addChild(sceneRoot);
@@ -174,8 +160,7 @@ namespace visutwin::canvas
             if (!payload.mesh) {
                 continue;
             }
-            // Shared ownership: instantiated entities must survive Asset::unload()
-            // deleting this container.
+            // Co-owned: instantiated entities survive Asset::unload().
             renderComponent->addMeshInstance(std::make_unique<MeshInstance>(payload.mesh, payload.material, root));
         }
         root->addComponentInstance(std::move(renderComponent), componentTypeID<RenderComponent>());
@@ -222,8 +207,7 @@ namespace visutwin::canvas
 
     std::vector<Entity*> GlbContainerResource::collectSceneRoots(const std::vector<Entity*>& nodeEntities) const
     {
-        // The explicit list when the parser recorded one, otherwise every node
-        // nothing else parents.
+        // The parser's explicit list, otherwise every unparented node.
         std::vector<Entity*> sceneRoots;
         if (!_rootNodeIndices.empty()) {
             for (const auto rootIndex : _rootNodeIndices) {
@@ -253,9 +237,8 @@ namespace visutwin::canvas
     void GlbContainerResource::bindSkins(const std::vector<Entity*>& nodeEntities,
         const std::vector<std::vector<MeshInstance*>>& nodeMeshInstances, Entity* root) const
     {
-        // One SkinInstance per skin, shared by every mesh instance of every node that
-        // references it. Bones resolve by glTF node index directly
-        // (DEVIATION: upstream resolves by bone name via findByName).
+        // One SkinInstance per skin, shared by every mesh instance using it.
+        // DEVIATION: bones resolve by glTF node index, not by name.
         std::vector<std::shared_ptr<SkinInstance>> skinInstances(_skinPayloads.size());
         for (size_t i = 0; i < _nodePayloads.size(); ++i) {
             const int skinIndex = _nodePayloads[i].skinIndex;
@@ -342,8 +325,7 @@ namespace visutwin::canvas
                 continue;   // not built from this container
             }
             if (variant < 0) {
-                // DEVIATION: upstream's reset (a null variant) assigns the engine's
-                // default material; this puts the primitive's OWN material back.
+                // DEVIATION: a reset puts the primitive's OWN material back, not the engine default.
                 instance->setMaterial(payload->material);
             } else if (const auto mapped = payload->variantMaterials.find(variant);
                        mapped != payload->variantMaterials.end() && mapped->second) {

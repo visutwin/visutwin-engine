@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// DEVIATION (all shapes): the unit primitives come from the engine's render primitives
-// (primitiveGeometry.h), whose sphere has 48 bands where upstream's gizmo sphere has 32
-// (render) and 16 (picking), and whose plane is one quad where upstream's has 5 x 5.
-// Both are the same surfaces to within the tessellation.
+// DEVIATION: the unit primitives are the engine's render primitives (primitiveGeometry.h), the
+// same surfaces at a different tessellation.
 //
 #include "shapes.h"
 
@@ -184,9 +182,7 @@ namespace visutwin::canvas
 
     namespace
     {
-        // Upstream's PlaneShape declares `_cull = CULLFACE_NONE` as a class field, which
-        // JavaScript initialises after the base constructor has read `args.cull`: a plane
-        // is always double sided.
+        // A plane is always double sided, whatever `args.cull` says (a reproduced upstream quirk).
         ShapeArgs doubleSided(ShapeArgs args)
         {
             args.cull = CullMode::CULLFACE_NONE;

@@ -23,13 +23,9 @@ namespace visutwin::canvas
     class Material;
 
     /**
-     * Lines drawn for ONE frame, for debugging and visualisation (the scene's `drawLine`
-     * family and WireRenderer). Lines go into a batch per (layer, depth test), are uploaded
-     * when the frame starts (`prepareFrame`, called by the engine after the `prerender` event)
-     * and discarded once it has been rendered (`clear`, after `postrender`), so they must be
-     * issued again every frame they should be seen. Colours are gamma encoded, as material
-     * colours are; a line is alpha-blended in its layer's transparent sublayer and drawn by
-     * every camera that renders the layer.
+     * Lines drawn for ONE frame (Scene::drawLine, WireRenderer): batched per (layer, depth
+     * test), uploaded once a frame after `prerender` (`prepareFrame`) and discarded after
+     * `postrender` (`clear`), so they are issued every frame. Colours are gamma encoded.
      */
     class Immediate
     {
@@ -41,8 +37,7 @@ namespace visutwin::canvas
         Immediate& operator=(const Immediate&) = delete;
 
         /**
-         * Room for `vertexCount` vertices (two per segment) in the batch for `layerId` and
-         * `depthTest`, as a cursor that writes `color` until told otherwise. The cursor is the
+         * Room for `vertexCount` vertices in the batch for `layerId` and `depthTest`, as the
          * Immediate's one LineWriter: fill it before the next allocation.
          */
         LineWriter& allocateLines(size_t vertexCount, const Color& color, bool depthTest = true,

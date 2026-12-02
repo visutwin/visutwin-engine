@@ -33,11 +33,10 @@ namespace visutwin::canvas
         constexpr int FLOATS_PER_LINE = 16;
         constexpr int MIN_CAPACITY = 16;
 
-        // The fraction of its view distance a line is pulled toward the camera, past the
-        // surface it lies on.
+        // The fraction of its view distance a line is pulled toward the camera.
         constexpr float LINE_PULL = 0.004f;
 
-        // Feature word 0 of the gizmo-line program (programs/gizmo-line.slang).
+        // Feature word 0 of programs/gizmo-line.slang.
         constexpr uint32_t kOccluded = 1u << 0u;
 
         // Two 8-bit channels as high * 256 + low, exact in a float.

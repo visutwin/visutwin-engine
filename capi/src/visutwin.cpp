@@ -3,15 +3,10 @@
 //
 // Created by Arnis Lektauers on 09.11.2026
 //
-// The C API over the engine. Every entry point clears the thread's error, checks its
-// arguments and the engine's thread, and catches whatever the engine throws, so no exception
-// crosses the boundary. Entities are found by id on each call; properties go through the
-// property table (framework/properties), so a property registered there is reachable here
-// without a line of this file.
-// 
-// This file holds the version, the errors, the engine and its frame, and the extension entry
-// points; the other sections of visutwin.h are in capi*.cpp, the shared helpers in
-// capiSupport.cpp (capiInternal.h).
+// The C API over the engine: every entry point clears the thread's error, checks its arguments
+// and thread, and catches whatever the engine throws. Properties go through the property table,
+// so a property registered there is reachable without code here. This file holds the version,
+// errors, engine, frame and extension entry points; the rest are in capi*.cpp.
 #include "capiInternal.h"
 
 using namespace visutwin::canvas;

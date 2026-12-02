@@ -27,7 +27,6 @@ namespace visutwin::canvas
         if (!_geometryData) {
             _geometryData = std::make_unique<GeometryData>();
 
-            // Store existing sizes if buffers exist
             if (_vertexBuffer) {
                 _geometryData->vertexCount = _vertexBuffer->numVertices();
                 _geometryData->maxVertices = _vertexBuffer->numVertices();

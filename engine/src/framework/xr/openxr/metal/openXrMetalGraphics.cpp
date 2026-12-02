@@ -65,8 +65,7 @@ namespace visutwin::canvas
                     error = "the runtime did not state its Metal requirements";
                     return false;
                 }
-                // The runtime names the device its compositor runs on; the session's command
-                // queue has to belong to it.
+                // The session's queue must be on the device the compositor runs on.
                 if (requirements.metalDevice && requirements.metalDevice != _device.raw()) {
                     error = "the OpenXR runtime composites on another Metal device than the engine renders with";
                     return false;
@@ -78,8 +77,7 @@ namespace visutwin::canvas
 
             [[nodiscard]] int64_t chooseColorFormat(const std::vector<int64_t>& runtimeFormats) const override
             {
-                // An sRGB format first (see OpenXrGraphics::chooseColorFormat); a linear one is
-                // shown too dark or too bright by a compositor that takes its values as linear.
+                // sRGB first (OpenXrGraphics::chooseColorFormat): a compositor reads a linear one wrongly.
                 static constexpr MTL::PixelFormat kPreferred[] = {
                     MTL::PixelFormatRGBA8Unorm_sRGB, MTL::PixelFormatBGRA8Unorm_sRGB,
                     MTL::PixelFormatRGBA8Unorm, MTL::PixelFormatBGRA8Unorm,
@@ -121,8 +119,7 @@ namespace visutwin::canvas
                         error = "the runtime handed out a null swapchain texture";
                         return false;
                     }
-                    // The texture the engine draws through: a linear view of an sRGB image,
-                    // where the image allows views, or the image itself.
+                    // A linear view of an sRGB image where it allows views, else the image itself.
                     MTL::Texture* view = nullptr;
                     if (drawFormat != runtimeFormat && (runtimeTexture->usage() & MTL::TextureUsagePixelFormatView)) {
                         view = runtimeTexture->newTextureView(drawFormat);
@@ -160,9 +157,8 @@ namespace visutwin::canvas
                     targetOptions.name = textureOptions.name;
                     image.target = _device.createRenderTarget(targetOptions);
 
-                    // After the target exists: building it recreates the texture's own GPU
-                    // image, which the runtime's then replaces. The target finds the new
-                    // texture when its next pass begins.
+                    // After the target exists (building it recreates the texture's image, which the runtime's then
+                    // replaces); the target finds the new texture at its next pass.
                     auto* hardware = dynamic_cast<gpu::MetalTexture*>(image.texture->impl());
                     if (!image.target || !hardware) {
                         error = "the device could not create a target over a swapchain image";

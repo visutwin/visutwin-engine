@@ -26,14 +26,8 @@ namespace visutwin::canvas
     enum class LineWidthUnits { Pixels, World };
 
     /**
-     * Renders every WideLine it owns in one instanced draw: one instance per
-     * SEGMENT, expanded to a quad plus caps and joins in the vertex shader, so
-     * lines of different widths, colours, caps, joins and dash patterns stay in the
-     * same batch.
-     *
-     * The renderer owns an entity in the scene. Add lines, then call `update()`
-     * whenever their data changes — nothing is uploaded until then, so building a
-     * line point by point costs nothing per point.
+     * Renders every WideLine it owns in one instanced draw, one instance per SEGMENT expanded in the
+     * vertex shader, so lines of any style share the batch. Nothing is uploaded until update().
      */
     class WideLineRenderer
     {
@@ -45,9 +39,7 @@ namespace visutwin::canvas
         void remove(WideLine* line);
         [[nodiscard]] const std::vector<WideLine*>& lines() const { return _lines; }
 
-        /// The scene entity the batch draws through, owned by the engine root.
-        /// Disabling it hides every line the renderer holds without giving up the
-        /// uploaded instance data.
+        /// Owned by the engine root; disabling it hides the lines and keeps their data.
         [[nodiscard]] Entity* entity() const { return _entity; }
 
         LineWidthUnits widthUnits() const { return _widthUnits; }
@@ -65,8 +57,7 @@ namespace visutwin::canvas
         /// The render target size in pixels, needed to expand a screen-space width.
         void setScreenSize(float width, float height);
 
-        /// Rebuilds the instance data from every line that changed. Cheap when
-        /// nothing did.
+        /// Rebuilds the instance data of every line that changed; cheap when none did.
         void update();
 
     private:

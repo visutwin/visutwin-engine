@@ -5,21 +5,14 @@
 //
 // What a probe volume bake (ProbeVolumeBaker) needs of the forward program.
 //
-// The probes capture into atlases of tiles: each probe a block of 3 x 2 square faces of
-// bakeAtlas.x texels, in rows of bakeAtlas.y probes, the first row at the top. The texel (x, y) of
-// a face, y counted from the face's top row, sees along probeFaceDirection(face, u, v), u and v its
-// centre in -1..1 with v up (the camera of the face renders NDC +y into the top row). The same
-// layout is the projection's (programs/probe-volume-project.slang).
-//
-// Under VT_FEATURE_PROBE_GBUFFER (a frame switch, set while a bake's cameras capture the geometry)
-// a surface writes what it is instead of its colour: the diffuse albedo and a hit flag, the back
-// face flag, the distance to the probe and the octahedral normal, and the emission.
-//
-// Under VT_FEATURE_PROBE_LIGHTING (the material of the bake's lighting quad, drawn over the whole
-// radiance atlas) a fragment takes the surface its texel of the atlas saw: probeBakeSurface.
+// Atlas layout: each probe a block of 3 x 2 faces of bakeAtlas.x texels, bakeAtlas.y probes a
+// row, the first row at the top; texel (x, y) of a face (y from its top row) looks along
+// probeFaceDirection(face, u, v), v up. programs/probe-volume-project.slang shares it.
+// VT_FEATURE_PROBE_GBUFFER (a frame switch while capturing geometry): a surface writes what it is
+// instead of its colour. VT_FEATURE_PROBE_LIGHTING (the lighting quad's material): a fragment
+// takes the surface its atlas texel saw (probeBakeSurface).
 
-// The direction through the point (u, v) of a face; the faces' cameras are turned as
-// ProbeVolumeBaker's face rotations turn them.
+// The direction through (u, v) of a face, turned as ProbeVolumeBaker's face rotations.
 float3 probeFaceDirection(int face, float u, float v)
 {
     if (face == 0) return float3(-1.0, v, -u);

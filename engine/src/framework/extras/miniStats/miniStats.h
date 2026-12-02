@@ -57,8 +57,7 @@ namespace visutwin::canvas
             {176.0f, 20.0f, 0.0f, false, true, false},
             {224.0f, 22.0f, 0.0f, true, true, true}};
         int startSizeIndex = 0;
-        /// Text update interval and averaging window: each update shows the mean and peak
-        /// of the frames since the last one. History samples every frame.
+        /// Text update interval and averaging window; history samples every frame.
         float textRefreshMs = 500.0f;
         bool resourcesEnabled = true;
         bool resourcesCollapsed = true;
@@ -66,11 +65,8 @@ namespace visutwin::canvas
         float cpuWatermark = 33.0f;
         bool gpuEnabled = true;
         float gpuWatermark = 33.0f;
-        /// Predefined counters, added after Draw calls, Frame and VRAM and before `stats`:
-        /// "gsplats", the gaussian splats drawn this frame, in millions (Engine section,
-        /// budget 10 M); "compute", the frame's compute dispatches and compute passes (Engine
-        /// section, budget 100 each), on a device that supports compute and nowhere else. An
-        /// unknown name adds nothing and logs a warning.
+        /// Predefined counters: "gsplats" (millions drawn) and "compute" (dispatches and passes,
+        /// only on a device with compute). An unknown name logs a warning.
         std::vector<std::string> statPresets;
         /// Further counters after Draw calls, Frame, VRAM and the presets.
         std::vector<MiniStatsGraphOptions> stats;
@@ -78,9 +74,7 @@ namespace visutwin::canvas
         int gpuTimingMinSize = 1;
         int cpuTimingMinSize = 1;
         int vramTimingMinSize = 1;
-        /// Where the per-pass GPU timings come from: null for none this frame. Empty, the
-        /// device's GPU profiler. Any other source is for a caller with timings of its own
-        /// (a test, which has no profiler).
+        /// The per-pass GPU timings (null for none this frame); empty means the device's profiler.
         std::function<const std::vector<GpuProfiler::PassTiming>*()> gpuPassTimings;
         /// MSDF fonts for labels and figures; the HUD draws nothing without both.
         const FontResource* regularFont = nullptr;
@@ -88,39 +82,17 @@ namespace visutwin::canvas
     };
 
     /**
-     * A small realtime performance overlay in the bottom-left corner of the window: CPU and
-     * GPU time, frame interval, draw calls and VRAM, then per-pass GPU timings, CPU phases,
-     * VRAM parts and live resource counts in the detailed sizes.
+     * A realtime performance overlay in the window's bottom-left corner. A click steps through
+     * the sizes, or in a detailed size collapses a section; the wheel scrolls a tall panel.
      *
-     * Three sizes by default: compact counters, grouped averages, and grouped averages with
-     * peaks and history graphs. A click on the panel goes to the next size; in a detailed
-     * size a click on a heading collapses or expands its section instead, and the wheel
-     * scrolls a panel taller than the window. Collapsing keeps a section's sampling and
-     * history. Figures are the mean over the last textRefreshMs. The first frame after the
-     * HUD is created or shown has no interval to measure, so it refreshes the panel and
-     * samples nothing: no zero frame time in the averages or the history.
+     * Drawn as one draw on the UI layer by the first camera rendering it (ARCHITECTURE.md,
+     * examples harness); samples on "postrender". While shown it keeps the GPU profiler on,
+     * and hiding or destroying it restores the profiler's previous state. The CPU row is ONE
+     * frame's update plus render, the update held back a frame to pair with its render.
      *
-     * It is drawn with Render2d on the UI layer, as one draw, by the first camera rendering
-     * that layer; someone has to render it (the examples host adds a camera when no camera of
-     * the example does). It samples on the engine's "postrender" event and its geometry is
-     * rebuilt only when a figure it shows changes. Input reaches it through handleEvent().
-     *
-     * While shown the HUD keeps the device's GPU profiler enabled (it is off by default because
-     * sampling has a small cost). Hiding or destroying the HUD puts the profiler back in the
-     * state it was in when the HUD was created or last shown, so a caller that enabled it
-     * for its own use keeps it.
-     *
-     * The CPU row is ONE frame's update plus render. The engine writes the render figure after
-     * this hook, so the update figure is held back a frame to pair with it; the Update,
-     * Render and Physics rows show the same frame and add up to the CPU row.
-     *
-     * DEVIATIONS: the input comes from handleEvent() (no keyboard focus, no Enter or Space to
-     * change size, no touch drag); the CPU section's rows are Update, Render and Physics,
-     * which are the CPU phases this engine measures; the VRAM parts are always all three;
-     * the Resources rows count this device's live textures, render targets, vertex, storage
-     * and index buffers, shaders, and render and compute pipelines on both backends (no
-     * uniform-buffer row: the uniform rings are not separate objects). Frame time is measured at the hook itself, at the
-     * performance counter's resolution.
+     * DEVIATIONS: input only through handleEvent() (no keyboard, no touch drag); the CPU rows
+     * are the phases this engine measures; the Resources rows have no uniform-buffer row (the
+     * rings are not separate objects).
      */
     class MiniStats
     {
@@ -147,8 +119,8 @@ namespace visutwin::canvas
         [[nodiscard]] bool groupCollapsed(int group) const { return _collapsedGroups.contains(group); }
 
         /**
-         * Mouse events in window points. Returns true for an event the panel takes (a press,
-         * its release, a wheel step it scrolls with); the caller should not act on those.
+         * Mouse events in window points. True for an event the panel takes, which the caller
+         * should not act on.
          */
         bool handleEvent(const SDL_Event& event);
         /// The pointer is over the panel, or a press that began on it is still held.
@@ -234,9 +206,7 @@ namespace visutwin::canvas
         // Frame interval, measured at the hook.
         uint64_t _lastCounter = 0;
         float _frameMs = 0.0f;
-        // The CPU figures the rows show, all of one frame: the engine's render time at the
-        // hook is the previous frame's, so the update and physics times seen at the previous
-        // hook are held (pending) to pair with it.
+        // All of one frame: the update and physics times wait (pending) for their render time.
         float _cpuUpdateMs = 0.0f;
         float _cpuRenderMs = 0.0f;
         float _cpuPhysicsMs = 0.0f;

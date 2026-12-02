@@ -26,8 +26,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // A float3 attribute of a vertex format: where its first vertex starts and how far apart
-        // vertices are, or null when the format has none.
+        // A float3 attribute's first vertex and stride, or null when the format has none.
         struct Float3Stream
         {
             const uint8_t* data = nullptr;
@@ -62,9 +61,8 @@ namespace visutwin::canvas
             return {};
         }
 
-        // A float3 stream the simplifier can read in place: 4-byte aligned, at a stride that is
-        // a multiple of 4 from 12 to 256 (meshoptimizer asserts it). Any other stream is copied
-        // into `packed` as tight float3s, which never reinterprets unaligned bytes as floats.
+        // A float3 stream the simplifier can read in place (4-byte aligned, stride a multiple of
+        // 4 from 12 to 256); any other is copied into `packed` as tight float3s.
         const float* simplifierStream(const Float3Stream& stream, const size_t vertexCount, std::vector<float>& packed,
             size_t& stride)
         {
@@ -143,8 +141,8 @@ namespace visutwin::canvas
                 : meshopt_simplify(scratch.data(), indices.data(), indices.size(), positions, vertexCount,
                       positionStride, targetIndices, maxError, flags, &relativeError);
 
-            // A level that removes too little is not worth its draw, and the ones after it would
-            // stop at the same place: the error bound or the topology holds them.
+            // A level removing too little is not worth its draw, and later ones would stop
+            // at the same place.
             const size_t previous = chain.back().indices.size();
             if (count == 0 || static_cast<double>(count) > minReduction * static_cast<double>(previous)) {
                 break;
@@ -268,8 +266,8 @@ namespace visutwin::canvas
             levelPrimitive.count = static_cast<int>(levelIndices.size());
             levelPrimitive.indexed = true;
             mesh->setPrimitive(levelPrimitive, 0);
-            // The source's bounds: a visibility range measures to their centre, and every level
-            // must measure the same distance for the crossfade's two halves to meet.
+            // The source's bounds, so every level measures the same distance and the crossfade
+            // halves meet.
             mesh->setAabb(source->aabb());
             chain.meshes.push_back(std::move(mesh));
             chain.errors.push_back(levels[level].error);
@@ -318,8 +316,7 @@ namespace visutwin::canvas
         if (errors.empty()) {
             return ranges;
         }
-        // Pixels per world unit at distance 1.
-        // Clamped: at 180 degrees or more the tangent is infinite or negative.
+        // Pixels per world unit at distance 1; clamped, since the tangent blows up at 180 degrees.
         const float fov = std::clamp(options.verticalFovDegrees, 0.01f, 179.9f);
         const float halfFov = 0.5f * fov * std::numbers::pi_v<float> / 180.0f;
         const float focal = 0.5f * std::max(options.viewportHeight, 1.0f) / std::tan(halfFov);
@@ -334,8 +331,7 @@ namespace visutwin::canvas
             const float projected = errors[level] * std::max(options.errorScale, 0.0f) * std::max(worldScale, 0.0f) *
                 focal / pixelError + radius;
             const float earliest = switches[level - 1] * (1.0f + band);
-            // Never 0: a switch at 0 would give the source a range that hides it everywhere and
-            // the last level one that limits nothing, which a second call would simplify again.
+            // Never 0: a second call would see a range that limits nothing and simplify again.
             switches[level] = std::max({projected, level == 1 ? projected : earliest,
                 std::numeric_limits<float>::min()});
             if (level > 1 && band == 0.0f) {

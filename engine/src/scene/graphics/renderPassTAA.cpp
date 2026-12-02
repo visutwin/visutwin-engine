@@ -30,9 +30,8 @@ namespace visutwin::canvas
 
     void RenderPassTAA::setup()
     {
-        // The history accumulates each frame with a small weight, so it needs at least half
-        // float precision: in a lower one the small steps towards the converged value round
-        // away and the history stops converging.
+        // At least half float: at the small accumulation weight a lower precision rounds the steps away
+        // and the history stops converging.
         const auto gd = device();
         PixelFormat historyFormat = _sourceTexture ? _sourceTexture->format() : PixelFormat::PIXELFORMAT_RGBA8;
         if (gd && gd->textureHalfFloatRenderable()) {
@@ -40,11 +39,8 @@ namespace visutwin::canvas
         } else if (gd && gd->textureFloatRenderable()) {
             historyFormat = PixelFormat::PIXELFORMAT_RGBA32F;
         }
-        // Start at the source size, not 4x4: resizeSource corrects the history on the
-        // first frameUpdate either way, but until then the resolved texture is what
-        // downstream passes size themselves from, and a placeholder propagates — the
-        // half-res scene texture lands at 2x2 and the bloom chain builds a one-pass
-        // version it throws away a frame later.
+        // Starts at the source size, not a placeholder: downstream passes size themselves from it
+        // before the first frameUpdate.
         const int historyWidth = _sourceTexture ? std::max(static_cast<int>(_sourceTexture->width()), 1) : 4;
         const int historyHeight = _sourceTexture ? std::max(static_cast<int>(_sourceTexture->height()), 1) : 4;
         for (int i = 0; i < 2; ++i) {
@@ -56,8 +52,7 @@ namespace visutwin::canvas
 
         _historyTexture = _historyTextures[0];
 
-        // Upscaling, no options: with no resize source a pass follows the back buffer, which is
-        // not what a camera rendering into a texture of its own composes into.
+        // Upscaling: no resize source, or the pass would follow the back buffer rather than the output.
         std::shared_ptr<RenderPassOptions> options;
         if (!_upscale) {
             options = std::make_shared<RenderPassOptions>();
@@ -70,8 +65,7 @@ namespace visutwin::canvas
 
     void RenderPassTAA::setOutputSize(const int width, const int height)
     {
-        // Both histories: the one read this frame is resized too, a frame of history lost at a
-        // resize as the source-sized history loses it.
+        // Both histories, losing a frame of history at a resize.
         for (const auto& target : _historyRenderTargets) {
             if (target && (static_cast<int>(target->width()) != width || static_cast<int>(target->height()) != height)) {
                 target->resize(std::max(width, 1), std::max(height, 1));
@@ -86,7 +80,6 @@ namespace visutwin::canvas
             return;
         }
 
-        // Keep RT sizing in sync if source changed.
         auto options = std::make_shared<RenderPassOptions>();
         options->resizeSource = std::shared_ptr<Texture>(_sourceTexture, [](Texture*) {});
         setOptions(options);
@@ -130,15 +123,14 @@ namespace visutwin::canvas
             camera->projection() == ProjectionType::Orthographic ? 1.0f : 0.0f
         };
 
-        // Normally there already: the frame graph prepares every pass's shaders first.
+        // Normally prepared already by the frame graph.
         prepareShaders();
         if (!_plainShader) {
             return;
         }
-        // The map the motion-vector pass rendered for this camera this frame, held for the draw.
+        // This frame's motion-vector map, held for the draw.
         std::shared_ptr<Texture> motion;
-        // A frame in which nothing moved has a map of the clear alone: the plain variant gives
-        // the same pixels without the motion variant's taps.
+        // A frame where nothing moved: the plain variant gives the same pixels cheaper.
         if (_useMotionVectors && _motionShader && camera->motionVectorDraws(gd->renderVersion()) > 0) {
             motion = camera->motionVectorMap(gd->renderVersion());
             if (motion && (motion->width() != _sourceTexture->width() || motion->height() != _sourceTexture->height())) {
@@ -150,7 +142,6 @@ namespace visutwin::canvas
         Texture* history = _historyTextures[1 - _historyIndex].get();
 
         taa_shaders::TaaUniforms uniforms{};
-        // MSL float4x4 and GLSL mat4 are both column-major, which is what Matrix4::store writes.
         camera->viewProjectionPrevious().store(uniforms.viewProjectionPrevious);
         camera->viewProjectionInverse().store(uniforms.viewProjectionInverse);
         const auto& jitters = camera->jitters();
@@ -165,8 +156,7 @@ namespace visutwin::canvas
         uniforms.texSizeFlags[2] = _highQuality ? 1.0f : 0.0f;
         uniforms.texSizeFlags[3] = _historyValid ? 1.0f : 0.0f;
         uniforms.blendParams[0] = _displayExposure;
-        // The size of the history read, which differs from the source's when upscaling (and
-        // from the one written on a frame that resizes it).
+        // The size of the history read (differs from the source's when upscaling or resizing).
         uniforms.blendParams[1] = history ? static_cast<float>(history->width()) : uniforms.texSizeFlags[0];
         uniforms.blendParams[2] = history ? static_cast<float>(history->height()) : uniforms.texSizeFlags[1];
 

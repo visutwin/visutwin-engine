@@ -34,10 +34,8 @@ namespace visutwin::canvas
         : RenderPassShaderQuad(device), _sourceTexture(sourceTexture), _premultiplyTexture(options.premultiplyTexture),
           _options(options), _prefilter(options.prefilter && !options.boxFilter)
     {
-        // engine/shaders/slang/programs/downsample.slang, one variant per filter, cached at
-        // the device level so the many bloom passes share one compiled program each. The
-        // premultiplied box variant is only meaningful with a box filter, and is built for
-        // the one channel the engine uses (the depth-of-field far pass reads r).
+        // One variant per filter, cached on the device. The premultiplied box variant reads the channel
+        // the DOF far pass uses (r).
         const bool premultiply = options.boxFilter && options.premultiplyTexture != nullptr;
         if (premultiply && options.premultiplySrcChannel != 'r') {
             spdlog::error("RenderPassDownsample: no premultiply variant for channel '{}' (only 'r' is built)",

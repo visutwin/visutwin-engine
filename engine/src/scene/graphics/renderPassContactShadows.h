@@ -18,18 +18,10 @@ namespace visutwin::canvas
     class Texture;
 
     /**
-     * Screen-space contact shadows: a mask of how much of up to two directional lights reaches
-     * each visible opaque surface, found by marching the scene depth from the surface toward
-     * the light (the program `contact-shadows`).
-     *
-     * A camera frame owns it and runs it between its depth prepass and its scene pass, whose
-     * opaque draws multiply the lights by the mask (VT_FEATURE_CONTACT_SHADOWS): the frame
-     * gives the device the mask (GraphicsDevice::setContactShadowMask) and the pass gives the
-     * camera its lights (Camera::setContactShadowLights), by which the renderer names each
-     * light's channel. The lights are the first two active, shadow-casting directional lights
-     * that light one of the camera's layers; the settings are CameraComponent::contactShadows.
-     *
-     * The mask is RG8 at the size of the scene depth and persists across frames.
+     * Screen-space contact shadows: an RG8 mask, one channel per light, of how much of up to two
+     * directional lights reaches each opaque surface, marched through the scene depth
+     * (`contact-shadows`). A camera frame runs it between the prepass and the scene pass.
+     * AGENTS.md, contact shadows.
      */
     class RenderPassContactShadows final : public RenderPassShaderQuad
     {
@@ -38,16 +30,14 @@ namespace visutwin::canvas
             CameraComponent* cameraComponent);
         ~RenderPassContactShadows() override;
 
-        /// The scene depth marched (the prepass's), and the target the scene renders into,
-        /// which gives the camera's jitter its size. Again whenever the frame recreates them.
+        /// The scene depth marched and the scene target (its size sizes the jitter). Set again whenever
+        /// the frame recreates them.
         void setSceneDepth(Texture* sceneDepth);
         void setSceneTarget(const RenderTarget* target) { _sceneTarget = target; }
 
-        /// Chooses this frame's lights and hands them to the camera. Called every frame
-        /// before the frame's passes render.
+        /// Chooses this frame's lights and hands them to the camera; every frame before the passes render.
         void selectLights();
 
-        /// How many lights the pass marches this frame (0-2).
         [[nodiscard]] int lightCount() const;
 
         [[nodiscard]] Texture* maskTexture() const { return _mask.get(); }
@@ -55,7 +45,7 @@ namespace visutwin::canvas
         void prepareShaders() override;
         void execute() override;
 
-        /// The uniform block of the program (ContactShadowUniforms).
+        /// ContactShadowUniforms in the program.
         struct Uniforms
         {
             float viewProjection[16];

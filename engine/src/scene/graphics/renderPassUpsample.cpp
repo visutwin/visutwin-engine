@@ -15,9 +15,7 @@ namespace visutwin::canvas
     RenderPassUpsample::RenderPassUpsample(const std::shared_ptr<GraphicsDevice>& device, Texture* sourceTexture)
         : RenderPassShaderQuad(device), _sourceTexture(sourceTexture)
     {
-        // The first single-source program: engine/shaders/slang/programs/upsample.slang,
-        // compiled for this device's backend by the build (or at run time for an
-        // override) and cached on the device under its name.
+        // engine/shaders/slang/programs/upsample.slang, cached on the device.
         setShader(getOrCreateSlangShader(device.get(), "upsample"));
     }
 

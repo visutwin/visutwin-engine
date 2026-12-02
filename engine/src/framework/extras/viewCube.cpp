@@ -57,8 +57,7 @@ namespace visutwin::canvas
         material->setName("view-cube-handle");
         material->setUnlit(true);
         material->setDiffuse(color);
-        // Drawn on the Immediate layer with depth testing off so the gizmo always
-        // stays visible on top of the scene.
+        // Depth testing off, so the gizmo stays on top.
         auto depthState = std::make_shared<DepthState>();
         depthState->setDepthTest(false);
         depthState->setDepthWrite(false);
@@ -119,8 +118,6 @@ namespace visutwin::canvas
 
     void ViewCube::setColors(const Color& x, const Color& y, const Color& z, const Color& negative)
     {
-        // Rebuild the gnomon: 3 positive handles (filled axis color), 3 negative
-        // handles (neutral fill), 3 axis rods from the center to the positive handles.
         for (auto*& handle : _handles) {
             if (handle) {
                 auto removed = _root->removeChild(handle);
@@ -175,8 +172,7 @@ namespace visutwin::canvas
         const Vector3 up = Vector3(0.0f, 1.0f, 0.0f).transformNormal(wt).normalized();
         const Vector3 forward = Vector3(0.0f, 0.0f, -1.0f).transformNormal(wt).normalized();
 
-        // Place the gnomon in the top-right corner at a fixed distance in front of
-        // the camera, sized as a fraction of the vertical field of view.
+        // At a fixed distance in front of the camera, sized by the vertical field of view.
         const float distance = 10.0f;
         const float fovRad = camera->fov() * (std::numbers::pi_v<float> / 180.0f);
         const float halfHeight = distance * std::tan(fovRad * 0.5f);
@@ -205,8 +201,7 @@ namespace visutwin::canvas
             return std::nullopt;
         }
 
-        // Build a picking ray through the click point (engine standard-Z clip space,
-        // near plane at clip z = 0).
+        // Near plane at clip z = 0.
         const Matrix4& wt = cameraEntity->worldTransform();
         const Vector3 camPos = wt.getTranslation();
         const Matrix4 viewProjection = const_cast<Camera*>(camera)->projectionMatrix() * wt.inverse();

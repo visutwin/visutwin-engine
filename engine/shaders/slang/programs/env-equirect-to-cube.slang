@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// One face of a cube map from an equirect (input 0), decoded from gamma and written as RGBP on
-// request (a skybox in an 8-bit cube). The
-// face mapping (cubeFaceUvToDir) is the one the hardware lookup uses, so the cube holds the
-// equirect's texel for every direction: sampling it along d returns equirect(d). The
-// reproject and convolve bakes rely on that.
+// One cube face from an equirect (input 0), decoded and RGBP-packed on request. The face mapping
+// is the hardware's, so sampling along d returns equirect(d); the bakes rely on it.
 import vtquad;
 import vtenv;
 #include "bindings.slang"

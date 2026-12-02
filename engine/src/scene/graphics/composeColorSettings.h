@@ -3,11 +3,9 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The compose pass's colour settings — vignette, fringing, grading, colour enhance and
-// the 3D LUTs — declared once. CameraComponent::RenderingSettings and CameraFrameOptions
-// both derive from it, so the camera's settings reach the compose pass by one assignment
-// instead of a field-by-field copy at every hop, and a new setting is one line here plus
-// its line in RenderPassCompose::execute.
+// The compose pass's colour settings, declared once; the camera's settings and
+// CameraFrameOptions derive from it. A new setting also needs its line in
+// RenderPassCompose::packUniforms.
 //
 #pragma once
 
@@ -23,12 +21,9 @@ namespace visutwin::canvas
         float vignetteOuter = 1.0f;
         float vignetteCurvature = 0.5f;
         float vignetteIntensity = 0.3f;
-        // Darkening colour. Black is the usual choice; it exists for a tinted
-        // vignette.
         float vignetteColor[3] = {0.0f, 0.0f, 0.0f};
 
-        // Fringing (chromatic aberration): user units 0..~100, 0 = disabled. The
-        // shader takes intensity / 1024.
+        // Fringing (chromatic aberration): 0 disables; the shader takes intensity / 1024.
         float fringingIntensity = 0.0f;
 
         // Color grading (HDR, pre-tonemap); 1.0 = no change
@@ -37,11 +32,8 @@ namespace visutwin::canvas
         float gradingContrast = 1.0f;
         float gradingSaturation = 1.0f;
         float gradingTint[3] = {1.0f, 1.0f, 1.0f};
-        // The channel mixer: the weights of the red, green and blue INPUT channels in each
-        // output channel, -2 to 2 per weight (the identity is no change). Applied first, in
-        // linear HDR, with the tint folded into its rows; being linear its result does not
-        // depend on the exposure, so it works the same under auto exposure. Black and white
-        // with custom weights, swapped channels, colour vision deficiencies.
+        // The channel mixer: each output channel's weights of the input channels, -2 to 2. Applied
+        // first, in linear HDR.
         float gradingMixerRed[3] = {1.0f, 0.0f, 0.0f};
         float gradingMixerGreen[3] = {0.0f, 1.0f, 0.0f};
         float gradingMixerBlue[3] = {0.0f, 0.0f, 1.0f};
@@ -60,8 +52,7 @@ namespace visutwin::canvas
         float colorLUTIntensity2 = 1.0f;
         float colorLUTBlend = 0.0f;
 
-        /// True when any setting here changes the composed image, which therefore needs
-        /// the scene rendered through a camera frame for the compose pass to apply it.
+        /// True when any setting changes the image, so the scene needs a camera frame.
         bool changesImage() const
         {
             return vignetteEnabled || fringingIntensity > 0.0f || gradingEnabled ||

@@ -11,13 +11,13 @@
 namespace visutwin::canvas
 {
     /**
-     * A cache for assigning unique numerical ids to strings
+     * Unique numerical ids for strings.
      */
     class StringIds
     {
     public:
         /**
-         * Get the id for the given name. If the name has not been seen before, it will be assigned a new id.
+         * A new id for a name not seen before.
          */
         int get(const std::string& name);
 

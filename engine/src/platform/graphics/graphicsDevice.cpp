@@ -86,11 +86,9 @@ namespace visutwin::canvas
     }
 
     GraphicsDevice::~GraphicsDevice() {
-        // A backend detaches its resources at the top of its own destructor, where it can
-        // still free their GPU objects; this catches a device that did not (a test stub).
+        // Backends detach at the top of their own destructors; this catches one that did not.
         detachResources();
 
-        // Clean up resources
         if (_quadVertexBuffer) {
             _quadVertexBuffer.reset();
         }
@@ -130,9 +128,8 @@ namespace visutwin::canvas
 
     void GraphicsDevice::detachResources()
     {
-        // Taken out of the registries first: a resource's destructor (which detaching does
-        // not run) and these loops must not both walk them. Targets go before textures,
-        // because a target's attachments are textures.
+        // Out of the registries first, so a destructor and these loops never both walk them.
+        // Targets before textures: a target's attachments are textures.
         std::unordered_set<RenderTarget*> targets;
         std::unordered_set<VertexBuffer*> vertexBuffers;
         std::unordered_set<IndexBuffer*> indexBuffers;
@@ -216,15 +213,12 @@ namespace visutwin::canvas
         _indirectDispatchNext = 0;
         ++_indirectFrame;
 
-        // Clear all maps scheduled for end-of-frame clearing
         for (auto* map : _mapsToClear) {
             map->clear();
         }
         _mapsToClear.clear();
 
-        // Env-var driven capture, so any example can be screenshotted without
-        // being modified. Resolved once; the request is raised on the target
-        // frame and cleared by the backend once written.
+        // VISUTWIN_SCREENSHOT capture, resolved once; the backend clears the request once written.
         if (!_screenshotEnvChecked) {
             _screenshotEnvChecked = true;
             if (const char* path = std::getenv("VISUTWIN_SCREENSHOT"); path && *path) {
@@ -253,7 +247,7 @@ namespace visutwin::canvas
             : _frameCounter >= _screenshotEnvFrame;
         if (!_screenshotEnvPath.empty() && armedNow) {
             if (_screenshotEnvCount > 1) {
-                // A burst: number each frame so consecutive frames of one run can be diffed.
+                // A burst: number each frame.
                 const size_t dot = _screenshotEnvPath.rfind('.');
                 const std::string stem = dot == std::string::npos ? _screenshotEnvPath : _screenshotEnvPath.substr(0, dot);
                 const std::string ext = dot == std::string::npos ? std::string() : _screenshotEnvPath.substr(dot);
@@ -301,8 +295,7 @@ namespace visutwin::canvas
         const float ratio = pixelRatio();
         const int w = static_cast<int>(std::floor(static_cast<float>(width) * ratio));
         const int h = static_cast<int>(std::floor(static_cast<float>(height) * ratio));
-        // A zero size (a minimised window, or a size below one pixel at this ratio) keeps
-        // the current resolution: there is nothing to render into until it comes back.
+        // A zero size (minimised window) keeps the current resolution.
         if (w <= 0 || h <= 0) {
             return;
         }
@@ -321,8 +314,7 @@ namespace visutwin::canvas
 
     void GraphicsDevice::setHiZForwardMap(Texture* texture)
     {
-        // Worked out afresh each time: a pyramid recreated at the address of a freed one has
-        // another place in the table.
+        // Recomputed each time: a pyramid recreated at a freed one's address has another slot.
         _hiZForwardMap = texture;
         _hiZForwardLane = texture ? packBindlessLane(texture->bindlessIndex(),
             BindlessSamplers::indexOf(textureSamplerState(*texture, 1.0f))) : 0u;
@@ -357,18 +349,8 @@ namespace visutwin::canvas
             return _quadVertexBuffer;
         }
 
-        // DEVIATION: Metal/WebGPU texture UV origin is top-left (V=0 at top).
-        // Upstream flips Y in the shader instead.
-        // We flip UV.y here in the vertex data so all post-processing fragment
-        // shaders receive Metal-convention UVs matching texture layout.
-        //
-        // An oversized fullscreen TRIANGLE, not a quad: covering the screen with
-        // one triangle avoids the diagonal seam where a two-triangle quad's
-        // barycentric interpolation meets, and it is what every dedicated post
-        // pass class used before those effects moved onto QuadRender. Keeping the
-        // same geometry keeps their output bit-identical — with a quad, kernels
-        // that key off small UV differences (the bilateral depth-aware blur most
-        // of all) drifted in the low bits along depth discontinuities.
+        // DEVIATION: the UVs are flipped here (v = 0 at the top) where upstream flips in the
+        // shader. One oversized TRIANGLE, not a quad: no diagonal seam in the interpolation.
         static constexpr QuadVertex quadVertices[3] = {
             {{-1.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f,  1.0f}, {1.0f, 0.0f, 0.0f, 1.0f}, {0.0f,  1.0f}},
             {{ 3.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {2.0f,  1.0f}, {1.0f, 0.0f, 0.0f, 1.0f}, {0.0f,  1.0f}},

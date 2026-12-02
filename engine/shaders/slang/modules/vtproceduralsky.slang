@@ -3,13 +3,10 @@
 //
 // Created by Arnis Lektauers on 12.10.2026
 //
-// The procedural sky: an analytic Preetham daylight model, the three.js `Sky` shader
-// (MIT) — A. J. Preetham, P. Shirley, B. Smits, "A Practical Analytic Model for Daylight"
-// (1999); shader by Simon Wallner, Martin Upitis and Joshua Koo — plus a night sky of a
-// gradient, a twilight band, hashed stars and a moon disk. Every direction here is in SKY
-// space, the world with X negated: the space the environment atlas is looked up in, so the
-// visible sun and its reflections line up. The view-independent scattering terms come
-// precomputed from the CPU (ProceduralSky::update).
+// The procedural sky: the three.js `Sky` shader (MIT; Simon Wallner, Martin Upitis, Joshua Koo),
+// the Preetham et al. daylight model (1999), plus a night sky (gradient, twilight band, hashed
+// stars, moon). Directions are in SKY space (world with X negated, the atlas's space). The
+// view-independent terms come from the CPU (ProceduralSky::update).
 module vtproceduralsky;
 
 /// The one uniform block both sky programs read (ProceduralSkyBlock on the C++ side).
@@ -93,8 +90,8 @@ float skyHash13(float3 p3)
     return frac((p3.x + p3.y) * p3.z);
 }
 
-/// Linear night radiance along `dirIn`: the stars and the moon disk are anti-aliased
-/// against the pixel footprint, so this is for a fragment stage only.
+/// Linear night radiance along `dirIn`; anti-aliased against the pixel footprint, so fragment
+/// stage only.
 public float3 proceduralNightSky(ProceduralSkyData sky, float3 dirIn)
 {
     const float3 dir = normalize(dirIn);
@@ -103,15 +100,13 @@ public float3 proceduralNightSky(ProceduralSkyData sky, float3 dirIn)
     // A base gradient, darker overhead.
     float3 col = sky.nightColor.xyz * sky.night.y * lerp(1.1, 0.4, max(dir.y, 0.0));
 
-    // Twilight: a warm afterglow on the horizon point below the sun, fading out as the sun
-    // sinks well below the horizon.
+    // Twilight: a warm afterglow below the sun, fading as it sinks well below the horizon.
     const float3 sunH = normalize(float3(sunDir.x, 0.0, sunDir.z) + float3(1e-5, 0.0, 0.0));
     const float toSun = max(dot(dir, sunH), 0.0);
     const float belowFade = clamp(1.0 + sunDir.y * 4.0, 0.0, 1.0);
     col += float3(1.0, 0.45, 0.15) * (pow(toSun, 5.0) * belowFade * sky.extra.x);
 
-    // Stars: one candidate per grid cell along the view direction, each of a random size
-    // and brightness, with its edge anti-aliased so it stays a stable dot as the view turns.
+    // Stars: one candidate per grid cell along the view, edges anti-aliased so they stay stable.
     const float3 p = dir * 70.0;
     const float3 cell = floor(p);
     const float present = step(1.0 - sky.night.w, skyHash13(cell));

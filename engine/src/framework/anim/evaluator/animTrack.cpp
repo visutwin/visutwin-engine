@@ -13,8 +13,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // The four cubic Hermite basis weights at t, the same polynomials AnimTrack::hermite
-        // evaluates per component, computed once so a whole Vector3 / Quaternion can be blended.
+        // The cubic Hermite basis at t, once, to blend a whole Vector3 / Quaternion.
         struct HermiteBasis
         {
             float h00, h10, h01, h11;
@@ -125,7 +124,6 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // Binary search for bracketing keyframe pair.
             size_t i0 = 0;
             float alpha = 0.0f;
 
@@ -154,8 +152,7 @@ namespace visutwin::canvas
             touched[curve.targetIndex] = 1;
             const int comp = output.components;
 
-            // Euler angles and component values interpolate their components (cubic keys as their
-            // values: the curves these come from are linear or stepped).
+            // Euler angles and component values interpolate per component (their keys are linear or stepped).
             if (curve.property == AnimProperty::EulerAngles || curve.property == AnimProperty::Value) {
                 const int stride = curve.interpolation == AnimInterpolation::CUBIC ? comp * 3 : comp;
                 const int offset = curve.interpolation == AnimInterpolation::CUBIC ? comp : 0;
@@ -179,7 +176,6 @@ namespace visutwin::canvas
             }
 
             if (curve.interpolation == AnimInterpolation::STEP) {
-                // STEP: use value at i0 directly (no interpolation).
                 const float* v = &output.data[i0 * static_cast<size_t>(comp)];
 
                 if (curve.property == AnimProperty::Position) {
@@ -219,8 +215,7 @@ namespace visutwin::canvas
                 }
 
             } else if (curve.interpolation == AnimInterpolation::CUBIC) {
-                // glTF CUBICSPLINE: output has 3 values per keyframe (in-tangent, value, out-tangent).
-                // Each group = comp * 3 floats.
+                // glTF CUBICSPLINE: (in-tangent, value, out-tangent) per keyframe.
                 const size_t i1 = std::min(i0 + 1, keyCount - 1);
                 const float timeDelta = input.data[std::min(i0 + 1, keyCount - 1)] - input.data[i0];
                 const int stride3 = comp * 3;
@@ -231,8 +226,7 @@ namespace visutwin::canvas
                 const float* val1 = g1 + comp;           // value at i1
                 const float* inTan1 = g1;                // in-tangent at i1
 
-                // Hermite spline. Weights channels can have arbitrarily many components (one per
-                // morph target); transform channels use at most 4.
+                // Weights may have any number of components (one per morph target); transforms at most 4.
                 if (curve.property == AnimProperty::Weights) {
                     transform.weights.resize(static_cast<size_t>(comp));
                     for (int c = 0; c < comp; ++c) {

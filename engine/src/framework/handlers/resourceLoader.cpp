@@ -52,8 +52,7 @@ namespace visutwin::canvas
     void ResourceLoader::load(const std::string& url, const std::string& type,
                               LoadSuccessCallback onSuccess, LoadErrorCallback onError)
     {
-        // After shutdown no worker will ever take the request: fail it now rather than
-        // leave the caller waiting on a load that cannot finish.
+        // After shutdown no worker takes the request: fail it now.
         if (!_running.load()) {
             const std::string error = "ResourceLoader is shut down; '" + url + "' was not loaded";
             if (onError) {
@@ -73,17 +72,13 @@ namespace visutwin::canvas
 
     void ResourceLoader::processCompletions(int maxCompletions)
     {
-        // Move up to `maxCompletions` items out of the shared queue (0 = all).
-        // Processing one heavy callback per frame (maxCompletions == 1) prevents
-        // long main-thread stalls when several large assets finish on the same
-        // frame (e.g. a 70 MB GLB whose parseFromMemory blocks for seconds).
+        // Up to `maxCompletions` (0: all); 1 spreads several heavy completions over frames.
         std::deque<Completion> batch;
         {
             std::lock_guard lock(_completionMutex);
             if (maxCompletions <= 0 || static_cast<int>(_completions.size()) <= maxCompletions) {
                 batch.swap(_completions);
             } else {
-                // Move only the first N completions into the local batch.
                 auto end = _completions.begin() + maxCompletions;
                 batch.assign(std::make_move_iterator(_completions.begin()),
                              std::make_move_iterator(end));
@@ -118,11 +113,8 @@ namespace visutwin::canvas
             _worker.join();
         }
 
-        // The worker drains the request queue before it exits, but the completions it
-        // produced wait for a processCompletions() that will never come — and an Asset
-        // stays `_loading` for good, so a later loadAsync coalesces onto it. Hand every
-        // one back as an ERROR: nothing parses a result while the engine goes down, and
-        // each caller learns its load ended. The callbacks guard their own lifetime.
+        // Undelivered completions go back as ERRORS, or an Asset would stay `_loading` and a later
+        // loadAsync coalesce onto it. The callbacks guard their own lifetime.
         std::deque<Completion> leftover;
         {
             std::lock_guard lock(_completionMutex);
@@ -167,9 +159,7 @@ namespace visutwin::canvas
             completion.onSuccess = std::move(req.onSuccess);
             completion.onError   = std::move(req.onError);
 
-            // Look up the handler under the lock, then load outside it — the
-            // shared_ptr copy keeps the handler alive even if the main thread
-            // removes it mid-load.
+            // Looked up under the lock, loaded outside it: the shared_ptr survives a removeHandler().
             std::shared_ptr<ResourceHandler> handler;
             {
                 std::lock_guard lock(_handlersMutex);
@@ -199,9 +189,8 @@ namespace visutwin::canvas
                 std::lock_guard lock(_completionMutex);
                 _completions.push_back(std::move(completion));
             }
-            // _pendingCount is decremented in processCompletions() after the
-            // callback runs, so hasPending() stays true while completions
-            // (and their heavy main-thread parsing) are still queued.
+            // _pendingCount drops in processCompletions() after the callback, so hasPending() stays true
+            // while completions are queued.
         }
     }
 
@@ -209,7 +198,7 @@ namespace visutwin::canvas
 
     std::unique_ptr<LoadedData> TextureResourceHandler::load(const std::string& url)
     {
-        // Per-thread flip state, restored on return (see stbImageFlip.h).
+        // Per-thread flip state, restored on return (stbImageFlip.h).
         const StbVerticalFlipScope flipScope(false);
 
         const bool isHdr = url.size() >= 4 &&
@@ -224,8 +213,7 @@ namespace visutwin::canvas
         pd.isHdr = isHdr;
 
         if (isKtx2) {
-            // ── KTX2 path: transcode Basis Universal to a GPU compressed format
-            //    (ASTC 4x4 on Apple GPUs) on this background thread. ──
+            // ── KTX2: transcode Basis Universal to a GPU block format on this thread ──
             std::ifstream file(url, std::ios::binary | std::ios::ate);
             if (!file) {
                 spdlog::error("TextureResourceHandler: cannot open '{}'", url);
@@ -347,17 +335,14 @@ namespace visutwin::canvas
         spdlog::info("ContainerResourceHandler: read {} bytes from '{}'", result->bytes.size(), url);
 
         // ── Pre-parse GLB on the background thread ──────────────────────
-        // GlbParser::loadModel parses the JSON and resolves the buffer
-        // views; the images stay encoded until prepareFromModel (below) decodes them,
-        // all at once. With both run here, on the I/O thread, only the fast GPU
-        // resource creation remains for the main-thread callback.
+        // loadModel and prepareFromModel both run here, leaving only GPU creation to the main thread.
         const bool isGlb = hasExtension(url, ".glb");
         const bool isGltf = hasExtension(url, ".gltf");
 
         if ((isGlb || isGltf) && !result->bytes.empty()) {
             auto model = std::make_shared<tinygltf::Model>();
             std::string warn, err;
-            // Base dir for resolving relative URIs (external .bin/.png).
+            // Base dir for relative URIs.
             std::string baseDir;
             if (auto pos = url.find_last_of("/\\"); pos != std::string::npos) {
                 baseDir = url.substr(0, pos + 1);
@@ -369,9 +354,7 @@ namespace visutwin::canvas
                 spdlog::warn("ContainerResourceHandler: tinygltf warning [{}]: {}", url, warn);
             }
             if (ok) {
-                // Phase 2: pre-process all CPU-heavy work on the bg thread
-                // (image decoding, Draco decompression, vertex extraction, tangent
-                //  generation, animation parsing).
+                // All the CPU-heavy work on this thread.
                 auto prepared = std::make_shared<PreparedGlbData>(
                     GlbParser::prepareFromModel(*model, _ktx2TargetFormat, url));
                 result->preparsed = std::move(model);
@@ -379,7 +362,7 @@ namespace visutwin::canvas
                 spdlog::info("ContainerResourceHandler: pre-parsed + prepared {} on bg thread [{}]",
                     isGlb ? "GLB" : "GLTF", url);
             } else {
-                // Pre-parse failed — fall back to main-thread parse.
+                // Failed: the main thread parses instead.
                 spdlog::warn("ContainerResourceHandler: bg pre-parse failed [{}]: {}", url, err);
             }
         }

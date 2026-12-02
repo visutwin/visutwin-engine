@@ -44,8 +44,7 @@ namespace visutwin::canvas
         constexpr float SECTOR_TOLERANCE = 0.5f;
         constexpr float PEAK_TOLERANCE = 1e-3f;
 
-        // placements count up from the start of their band, so a frame draws in placement
-        // order with the fills first, whatever order the layer added the shapes in
+        // placements count up from their band's start: fills first, then placement order
         constexpr uint32_t FILL_DRAW_ORDER = 0;
         constexpr uint32_t SHAPE_DRAW_ORDER = 1u << 20u;
 
@@ -141,8 +140,8 @@ namespace visutwin::canvas
             const ConeKind& disk = CONES[static_cast<size_t>(OverlayCone::Disk)];
             auto disc = std::make_unique<ConeShape>(engine, args(base, occluded),
                 ConeShapeArgs{disk.peakRadius, disk.segments, disk.twist});
-            // icons face the camera a pixel or so apart, finer than the depth buffer resolves far
-            // away, so they don't write depth and draw in placement order instead
+            // icons are too close in depth for the depth buffer far away, so they draw in
+            // placement order without writing depth
             disc->setDepthWrite(false);
             gizmo->addIntersectShape(disc.get());
             return std::unique_ptr<Shape>(std::move(disc));
@@ -406,8 +405,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // dashes are spaced on screen from the start, so moving the end only changes the last
-        // dash; screen fraction s maps to line fraction s d0 / (d1 - s (d1 - d0))
+        // spaced on screen from the start, so moving the end changes only the last dash; screen
+        // fraction s is line fraction s d0 / (d1 - s (d1 - d0))
         const float period = std::max(DASH_PERIOD * lineThickness, length / MAX_LINE_DASHES) / length;
         const int dashes = static_cast<int>(std::ceil(1.0f / period));
         colors(alpha, false, color);

@@ -47,9 +47,8 @@ namespace visutwin::canvas
         Kinematic   ///< moved by the application, pushes dynamic bodies
     };
 
-    /// One collision shape. The fields are read according to `shape`: Box uses
-    /// halfExtents, Sphere uses radius, Capsule and Cylinder use radius and height (height is
-    /// the FULL height, cylinder part included for a capsule, matching CollisionComponent).
+    /// One collision shape, its fields read by `shape`. Height is the FULL height (a capsule's caps
+    /// included), as CollisionComponent's.
     struct PhysicsShapeDesc
     {
         PhysicsShapeType shape = PhysicsShapeType::Box;
@@ -58,20 +57,17 @@ namespace visutwin::canvas
         float radius = 0.5f;
         float height = 1.0f;
 
-        /// Mesh and ConvexHull: the geometry in the shape's own space, the entity's world
-        /// scale already applied. Mesh reads `indices` as triangles.
+        /// Mesh and ConvexHull geometry in the shape's space, world scale applied.
         std::vector<Vector3> points;
         std::vector<uint32_t> indices;
 
-        /// Where the shape sits in the body's space: the body's position is the entity's,
-        /// and an offset shape (a head collider on a character whose origin is at its feet)
-        /// is moved off it. Zero and identity put the shape at the body's origin.
+        /// The shape's place in the body's space (the body sits at the entity); zero and identity put
+        /// it at the origin.
         Vector3 offsetPosition = Vector3(0.0f, 0.0f, 0.0f);
         Quaternion offsetRotation = Quaternion();
     };
 
-    /// Everything the backend needs to create one body: its shape (the base), and for a
-    /// Compound shape the child shapes, each placed by its own offset.
+    /// A body: its shape, and for a Compound the child shapes at their offsets.
     struct PhysicsBodyDesc : PhysicsShapeDesc
     {
         PhysicsMotionType motion = PhysicsMotionType::Static;
@@ -88,13 +84,11 @@ namespace visutwin::canvas
         float linearDamping = 0.0f;
         float angularDamping = 0.0f;
 
-        /// Owner, so a raycast can report which entity it hit. Never dereferenced
-        /// by the backend.
+        /// For raycast results; never dereferenced by the backend.
         Entity* entity = nullptr;
     };
 
-    /// One simulated body. Created and destroyed through PhysicsWorld; the handle
-    /// stays valid until PhysicsWorld::destroyBody is called on it.
+    /// Owned by the world; valid until PhysicsWorld::destroyBody.
     class PhysicsBody
     {
     public:
@@ -103,9 +97,7 @@ namespace visutwin::canvas
         virtual Vector3 position() const = 0;
         virtual Quaternion rotation() const = 0;
 
-        /// Move the body outright, ignoring the simulation. For a dynamic body this
-        /// is a teleport and clears nothing, so callers usually want to zero the
-        /// velocities as well.
+        /// Teleports, clearing nothing: callers usually zero the velocities too.
         virtual void setTransform(const Vector3& position, const Quaternion& rotation) = 0;
 
         virtual Vector3 linearVelocity() const = 0;
@@ -121,22 +113,17 @@ namespace visutwin::canvas
         /// Instantaneous change of angular momentum, in newton-metre-seconds.
         virtual void applyTorqueImpulse(const Vector3& impulse) = 0;
 
-        /// Material and damping of a live body. Each takes effect from the next step and
-        /// keeps the body's pose, velocities and joints; a static body ignores damping.
+        /// Take effect from the next step, keeping pose, velocities and joints; a static body ignores
+        /// damping.
         virtual void setFriction(float value) = 0;
         virtual void setRestitution(float value) = 0;
         virtual void setDamping(float linear, float angular) = 0;
 
-        /// Rescales a DYNAMIC body's mass, scaling its inertia by the same factor and
-        /// keeping its velocities. A body of another motion type ignores mass and answers
-        /// true. Returns false when the backend cannot change the mass in place (a mass of
-        /// 0, which asks for the mass derived from the shape, say); the caller then
-        /// rebuilds the body from its description.
+        /// Rescales a DYNAMIC body's mass and inertia, keeping its velocities; other motion types
+        /// answer true. False when the backend cannot (mass 0, "from the shape"): rebuild the body.
         virtual bool setMass(float mass) = 0;
 
-        /// A body the solver has put to sleep costs nothing until something touches
-        /// it. Setting a velocity or applying an impulse wakes it; moving it with
-        /// setTransform does not, so do this after a teleport.
+        /// Wakes a sleeping body. setTransform does not, so call it after a teleport.
         virtual void activate() = 0;
         [[nodiscard]] virtual bool isActive() const = 0;
     };
@@ -151,42 +138,34 @@ namespace visutwin::canvas
         SixDof   ///< per-axis motion with optional springs
     };
 
-    /// One constraint, described in the JOINT FRAME rather than as a pair of
-    /// anchors: `framePosition` / `frameRotation` are the world pose of the joint
-    /// itself, and its local **X axis is the primary axis** — the hinge's rotation
-    /// axis, the slider's travel axis, the ball joint's twist axis. That is
-    /// why a joint lives on its own entity: the entity's transform IS the frame.
+    /// A constraint described in the JOINT FRAME: the world pose of the joint, whose local X axis
+    /// is the primary axis (hinge rotation, slider travel, ball twist).
     struct PhysicsJointDesc
     {
         PhysicsJointType type = PhysicsJointType::Ball;
 
-        /// End A. Required.
         PhysicsBody* bodyA = nullptr;
-        /// End B. Null anchors that end to the world.
+        /// Null anchors end B to the world.
         PhysicsBody* bodyB = nullptr;
 
         Vector3 framePosition = Vector3(0.0f, 0.0f, 0.0f);
         Quaternion frameRotation = Quaternion();
 
-        /// Hinge angle in RADIANS or slider offset in metres, about/along the
-        /// primary axis.
+        /// Hinge angle in RADIANS or slider offset in metres.
         bool enableLimits = false;
         float minLimit = 0.0f;
         float maxLimit = 0.0f;
 
-        /// Hinge (radians/second) or slider (metres/second). The motor is only
-        /// active when `maxMotorForce` is above zero.
+        /// Hinge (rad/s) or slider (m/s); active only when `maxMotorForce` > 0.
         float motorSpeed = 0.0f;
         float maxMotorForce = 0.0f;
 
-        /// Ball joint cone, in radians. Y and Z are the two swing half-angles
-        /// about the axes perpendicular to the primary one.
+        /// Ball joint swing half-angles in radians, about the two axes perpendicular to the primary.
         float swingLimitY = 0.0f;
         float swingLimitZ = 0.0f;
         float twistLimit = 0.0f;
 
-        /// Above zero, the joint breaks once the impulse it carries exceeds this,
-        /// and reports it through `isBroken()`.
+        /// Above zero, the joint breaks (`isBroken()`) past this impulse.
         float breakImpulse = 0.0f;
 
         /// SixDof only: which linear axes are free, and an optional spring on each.
@@ -195,7 +174,6 @@ namespace visutwin::canvas
         Vector3 linearEquilibrium = Vector3(0.0f, 0.0f, 0.0f);
     };
 
-    /// One constraint. Owned by the world; valid until destroyJoint.
     class PhysicsJoint
     {
     public:
@@ -209,7 +187,6 @@ namespace visutwin::canvas
         virtual void setMotorSpeed(float speed) = 0;
         [[nodiscard]] virtual float motorSpeed() const = 0;
 
-        /// True once the joint has carried more impulse than its break threshold.
         /// A broken joint disables itself and stays broken.
         [[nodiscard]] virtual bool isBroken() const = 0;
 
@@ -228,22 +205,18 @@ namespace visutwin::canvas
     public:
         virtual ~PhysicsWorld() = default;
 
-        /// Advance the simulation. `dt` is the frame's delta in seconds; a backend
-        /// is free to substep internally.
+        /// `dt` in seconds; a backend may substep.
         virtual void step(float dt) = 0;
 
         virtual void setGravity(const Vector3& gravity) = 0;
         [[nodiscard]] virtual Vector3 gravity() const = 0;
 
-        /// The returned body is owned by the world. Returns null when the
-        /// description cannot be realised (a zero-extent shape, say).
+        /// Owned by the world; null when the description cannot be realised.
         virtual PhysicsBody* createBody(const PhysicsBodyDesc& desc) = 0;
-        /// Destroys the body AND any joint still attached to it — a constraint
-        /// outliving one of its ends is a dangling reference inside the solver.
+        /// Also destroys every joint attached to the body.
         virtual void destroyBody(PhysicsBody* body) = 0;
 
-        /// The returned joint is owned by the world. Returns null when the
-        /// description names no real body at either end.
+        /// Owned by the world; null when neither end is a real body.
         virtual PhysicsJoint* createJoint(const PhysicsJointDesc& desc) = 0;
         virtual void destroyJoint(PhysicsJoint* joint) = 0;
 

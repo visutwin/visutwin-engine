@@ -3,26 +3,17 @@
 //
 // Created by Arnis Lektauers on 02.09.2026
 //
-// THE per-draw material uniform block, declared once.
+// THE per-draw material uniform block, declared once: the C++ struct and the Slang
+// `MaterialData` (written by tools/generate_shader_bindings.py) both expand from this list.
 //
-// Two declarations have to agree on this block, the C++ struct and the shaders'
-// `MaterialData`, and a mismatch shifts every field after it, which shows up as silent
-// corruption rather than a compile error. So there is one list: the C++ struct expands
-// from it, and tools/generate_shader_bindings.py writes the Slang `MaterialData` into
-// bindings.slang from it at build time (the shader bundle's reflected block size is
-// asserted against the struct's).
-//
-// Field types are SHADER types (vec4 / float / uint, and vec4x8 for an array of eight
-// vec4); the C++ side maps vec4 to float[4], vec4x8 to float[8][4] and uint to uint32_t. Scalars pack at 4-byte offsets in both MSL and
-// std140, and every vec4 here is already 16-byte aligned by construction, so one
-// layout serves both targets.
+// Field types are SHADER types (vec4 / float / uint, vec4x8 for eight vec4); every vec4 is
+// 16-byte aligned by construction, so one layout serves Metal and std140.
 //
 #pragma once
 
 #include <cstdint>
 
-// Shader type -> C++ storage. A vec4 is four floats (element type + dimension,
-// since the dimension has to follow the member name in C++); scalars map directly.
+// Shader type -> C++ storage (a vec4's dimension follows the member name in C++).
 #define VT_MATERIAL_CPP_vec4  float
 #define VT_MATERIAL_CPP_vec4x8 float
 #define VT_MATERIAL_CPP_float float
@@ -32,8 +23,7 @@
 #define VT_MATERIAL_DIM_float
 #define VT_MATERIAL_DIM_uint
 
-// X(shaderType, name, default...) — variadic so a braced initialiser's commas
-// stay inside one argument.
+// X(shaderType, name, default...): variadic so a braced initialiser stays one argument.
 #define VT_MATERIAL_UNIFORM_FIELDS(X) \
     X(vec4, baseColor, {1.0f, 1.0f, 1.0f, 1.0f}) \
     X(vec4, emissiveColor, {0.0f, 0.0f, 0.0f, 1.0f}) \
@@ -186,9 +176,9 @@
     /* of the colour map (rgb, sRGB), w = pad. */ \
     X(vec4, diffuseTransmissionMapParams, {0, 1, 0, 0}) \
     /* --- Planar reflection map, read only under VT_FEATURE_PLANAR_REFLECTION_MAP --- */ \
-    /* The view-projection of the camera that rendered it, by columns, and x = log2 of its width */ \
-    /* (the coarsest mip a rough surface reads), y = 1 when it stores linear colours (a float */ \
-    /* format), 0 when gamma encoded. */ \
+    /* The rendering camera's view-projection by columns; params: x = log2 of the width, */ \
+    /* y = 1 for a float (linear) map, z = the last mip level (0 without mipmaps). */ \
+    /* w = pad. */ \
     X(vec4, planarReflectionMatrix0, {1, 0, 0, 0}) \
     X(vec4, planarReflectionMatrix1, {0, 1, 0, 0}) \
     X(vec4, planarReflectionMatrix2, {0, 0, 1, 0}) \

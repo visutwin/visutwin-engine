@@ -106,7 +106,7 @@ namespace visutwin::canvas
                 const auto getRequirements = runtimeFunction<PFN_xrGetVulkanGraphicsRequirementsKHR>(instance,
                     "xrGetVulkanGraphicsRequirementsKHR");
                 XrGraphicsRequirementsVulkanKHR requirements{XR_TYPE_GRAPHICS_REQUIREMENTS_VULKAN_KHR};
-                // The call is owed before a session is created, whatever it answers.
+                // Owed before a session is created, whatever it answers.
                 if (!getRequirements || XR_FAILED(getRequirements(instance, systemId, &requirements))) {
                     error = "the runtime did not state its Vulkan requirements";
                     return false;
@@ -116,8 +116,7 @@ namespace visutwin::canvas
                     error = "the OpenXR runtime needs a newer Vulkan than the engine's 1.3";
                     return false;
                 }
-                // The session's device has to be the one the runtime composites on, with the
-                // extensions it asked for: both are settled when the device is created.
+                // The device must be the runtime's, with its extensions: both settled at device creation.
                 const VkPhysicalDevice required = runtimePhysicalDevice(instance, systemId, _device.instance());
                 if (required != VK_NULL_HANDLE && required != _device.physicalDevice()) {
                     error = "the OpenXR runtime composites on another GPU than the engine's device: create the "
@@ -156,8 +155,7 @@ namespace visutwin::canvas
 
             [[nodiscard]] int64_t chooseColorFormat(const std::vector<int64_t>& runtimeFormats) const override
             {
-                // An sRGB format first (see OpenXrGraphics::chooseColorFormat), where its
-                // linear view can be asked for; otherwise a linear format, which needs none.
+                // sRGB first, where its linear view can be asked for; otherwise a linear format.
                 static constexpr VkFormat kWithView[] = {
                     VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_B8G8R8A8_SRGB,
                     VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8A8_UNORM,
@@ -213,8 +211,7 @@ namespace visutwin::canvas
 
             void prepareRelease(OpenXrSwapchainImage& image) override
             {
-                // ... and goes back as one. The frame's passes and the window mirror left it
-                // in whatever layout they last used it in.
+                // ... and goes back as one, from whatever layout the passes and the mirror left.
                 auto* hardware = image.texture ? dynamic_cast<gpu::VulkanTexture*>(image.texture->impl()) : nullptr;
                 if (hardware && _device.recording()) {
                     hardware->transitionLayout(_device.currentCommandBuffer(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
@@ -223,8 +220,7 @@ namespace visutwin::canvas
 
             void releaseImages(std::vector<OpenXrSwapchainImage>& images) override
             {
-                // The views die with the wrappers, through the device's deferred destroys:
-                // nothing draws into a swapchain that is about to go.
+                // The views die with the wrappers through deferred destroys.
                 images.clear();
             }
 
@@ -244,8 +240,7 @@ namespace visutwin::canvas
         if (!vulkan || !image) {
             return {};
         }
-        // Drawn through the linear twin of an sRGB format: the swapchain is created for
-        // mutable formats, so the view is legal and the bytes are stored as written.
+        // The linear twin of an sRGB format: legal on a mutable-format swapchain.
         const VkFormat viewFormat = linearTwin(static_cast<VkFormat>(format));
         TextureOptions textureOptions;
         textureOptions.name = name;
@@ -269,9 +264,8 @@ namespace visutwin::canvas
         targetOptions.name = name;
         wrapped.target = vulkan->createRenderTarget(targetOptions);
 
-        // After the target exists: building it recreates the texture's own image, which the
-        // runtime's then replaces, and the target takes new views of it. The layout is set
-        // for real each time the image is acquired.
+        // After the target exists (building it recreates the texture's image, which the runtime's then
+        // replaces; the target takes new views). The layout is set at each acquire.
         auto* hardware = dynamic_cast<gpu::VulkanTexture*>(wrapped.texture->impl());
         if (!wrapped.target || !hardware ||
             !hardware->adoptExternalImage(vulkan, static_cast<VkImage>(image), viewFormat, VK_IMAGE_LAYOUT_UNDEFINED)) {

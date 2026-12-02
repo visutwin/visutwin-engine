@@ -27,9 +27,8 @@ public float2 dirToUvEquirect(float3 dir)
     return float2(phi / (2.0 * ENV_PI) + 0.5, 1.0 - (theta / ENV_PI + 0.5));
 }
 
-/// The direction through `uv` on cube face `face` (0..5: +X, -X, +Y, -Y, +Z, -Z), the
-/// standard cube convention the hardware lookup uses, so a face rendered through it holds
-/// f(d) wherever a lookup along d lands.
+/// The direction through `uv` on cube face `face` (+X, -X, +Y, -Y, +Z, -Z), the hardware's
+/// convention.
 public float3 cubeFaceUvToDir(uint face, float2 uv)
 {
     const float sc = uv.x * 2.0 - 1.0;

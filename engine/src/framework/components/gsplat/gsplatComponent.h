@@ -14,9 +14,8 @@
 namespace visutwin::canvas
 {
     /**
-     * Renders a 3D Gaussian splat set (classic path). Assign a GSplatResource
-     * (loaded from a 3DGS PLY) and the component attaches a splat MeshInstance —
-     * with its background depth sorter — to the entity's RenderComponent.
+     * Renders a Gaussian splat set: assign a GSplatResource and the component attaches a splat
+     * mesh instance, with its depth sorter, to the entity's RenderComponent.
      */
     class GSplatComponent : public Component
     {
@@ -31,19 +30,16 @@ namespace visutwin::canvas
         void setResource(const std::shared_ptr<GSplatResource>& resource);
         const std::shared_ptr<GSplatResource>& resource() const { return _resource; }
 
-        /// Whether the splats cast shadows for the lights that cast them (default false). A
-        /// shadow draws every splat as an opaque footprint, clipped where its gaussian falls
-        /// below alphaClip().
+        /// Each splat casts as an opaque footprint clipped below alphaClip().
         bool castShadows() const { return _castShadows; }
         void setCastShadows(bool value);
 
-        /// The gaussian alpha below which a splat's footprint casts no shadow (default 0.3).
-        /// Higher values thin the shadow to the splats' dense cores.
+        /// Higher thins the shadow to the splats' dense cores.
         float alphaClip() const { return _alphaClip; }
         void setAlphaClip(float value);
 
-        /// Sorts and culls the splats on the GPU, per camera and per frame, instead of on the
-        /// sorting thread (GSplatInstance::setGpuSort; default false).
+        /// GPU sort and cull per camera and frame instead of the sorting thread
+        /// (GSplatInstance::setGpuSort).
         bool gpuSort() const { return _gpuSort; }
         void setGpuSort(bool value);
 
@@ -54,8 +50,7 @@ namespace visutwin::canvas
         bool _castShadows = false;
         float _alphaClip = 0.3f;
         bool _gpuSort = false;
-        // The splat instance this component attached to the entity's render component,
-        // removed again when the resource is replaced or cleared.
+        // Removed again when the resource is replaced or cleared.
         MeshInstance* _meshInstance = nullptr;
     };
 }

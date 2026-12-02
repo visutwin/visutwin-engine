@@ -3,13 +3,12 @@
 //
 // Created by Arnis Lektauers on 30.10.2026
 //
-// AgX tone mapping (TONEMAP_AGX, TONEMAP_AGX_PUNCHY), shared by the forward tail and the
-// compose pass. Filament's implementation with Blender's AgX matrices
-// (https://github.com/google/filament/blob/0880ea059b9f62f135bd5f5446c9b514326c435d/filament/src/ToneMapper.cpp#L691-L787);
-// Filament's conversion from linear sRGB to Rec.2020 is folded into the inset matrix. The sigmoid
-// is the 6th order polynomial fit from https://iolite-engine.com/blog_posts/minimal_agx_implementation,
-// which reaches white at the top of the curve (Filament's 7th order fit stops at 0.98). The Punchy
-// look is Filament's, with the saturation luminance taken after the power.
+// AgX tone mapping (TONEMAP_AGX, TONEMAP_AGX_PUNCHY) for the forward tail and compose: Filament's
+// implementation with Blender's matrices
+// (https://github.com/google/filament/blob/0880ea059b9f62f135bd5f5446c9b514326c435d/filament/src/ToneMapper.cpp#L691-L787),
+// the Rec.2020 conversion folded into the inset matrix, and the 6th order sigmoid of
+// https://iolite-engine.com/blog_posts/minimal_agx_implementation (reaches white). Punchy is
+// Filament's, saturation luminance taken after the power.
 module vttonemapagx;
 
 // log2 range of the curve: middle grey (0.18) from 10 stops below to 6.5 stops above
@@ -32,9 +31,8 @@ float3 agxContrastApprox(float3 x)
 // Exposure-scaled linear sRGB in, display-referred linear sRGB in [0, 1] out.
 public float3 toneMapAgx(float3 color, bool punchy)
 {
-    // Slang float3x3 constructors take ROWS and mul(v, M) multiplies a row vector, so each
-    // line below is a COLUMN of the published matrix (M * v).
-    // linear sRGB to Rec.2020, followed by the AgX inset matrix
+    // Constructors take ROWS and mul(v, M) a row vector: each line is a COLUMN of the matrix.
+    // Linear sRGB to Rec.2020, then the AgX inset.
     const float3x3 insetMatrix = float3x3(
         0.5449046634, 0.1404396285, 0.0888268956,
         0.3737799450, 0.7541105648, 0.1788773492,

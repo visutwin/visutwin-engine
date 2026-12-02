@@ -16,7 +16,7 @@
 
 namespace visutwin::canvas {
     /*
-     * A render pass used to update clustered lighting data - shadows, cookies, world clusters
+     * Updates clustered lighting data: shadows, cookies, world clusters.
      */
     class RenderPassUpdateClustered : public RenderPass
     {
@@ -24,17 +24,15 @@ namespace visutwin::canvas {
         RenderPassUpdateClustered(const std::shared_ptr<GraphicsDevice>& device, Renderer* renderer, ShadowRenderer* shadowRenderer,
             ShadowRendererLocal* shadowRendererLocal, LightTextureAtlas* lightTextureAtlas);
 
-        // Updates the render pass with current lighting data
         void update(FrameGraph* frameGraph, bool shadowsEnabled, bool cookiesEnabled,
             const std::vector<Light*>& lights, const std::vector<Light*>& localLights);
 
     private:
         FrameGraph* _frameGraph;
 
-        // Render cookies for all local visible lights
         std::shared_ptr<RenderPassCookieRenderer> _cookiesRenderPass;
 
-        // Local shadows - these are shared by all cameras
+        // Local shadows, shared by all cameras.
         std::shared_ptr<RenderPassShadowLocalClustered> _shadowRenderPass;
     };
 }

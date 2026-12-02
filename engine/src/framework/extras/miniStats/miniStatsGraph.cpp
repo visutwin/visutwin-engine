@@ -165,8 +165,7 @@ namespace visutwin::canvas
             std::memset(data, 0, static_cast<size_t>(width) * 4);
             needsClear = false;
         } else if (countOnly && range > historyRange) {
-            // A count has no fixed budget: its scale grows as needed, and what the row already
-            // holds is rescaled, so a change of scale does not look like resources destroyed.
+            // A count's scale grows as needed, rescaling the history so it does not look like a drop.
             const float scale = historyRange / range;
             for (int i = 0; i < width; ++i) {
                 data[i * 4] = static_cast<uint8_t>(std::lround(static_cast<float>(data[i * 4]) * scale));

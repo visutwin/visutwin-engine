@@ -73,7 +73,6 @@ namespace visutwin::canvas
 
     void ParticleEmitter::createParticleBuffer()
     {
-        // Initial pool: all particles unborn, staggered births handled in reset().
         std::vector<uint8_t> bytes(_options.numParticles * sizeof(GpuParticle), 0);
         auto format = std::make_shared<VertexFormat>(static_cast<int>(sizeof(GpuParticle)), true, false);
         VertexBufferOptions bufferOptions;
@@ -83,8 +82,7 @@ namespace visutwin::canvas
 
     void ParticleEmitter::createQuadMesh()
     {
-        // 4 dummy vertices, one triangle-strip quad per instance — the vertex
-        // shader is [[vertex_id]]-driven (same trick as the gsplat quad).
+        // 4 dummy vertices: the vertex stage is driven by the vertex id.
         auto quadFormat = std::make_shared<VertexFormat>(
             14 * static_cast<int>(sizeof(float)), VertexFormat::standardElements(), true, false);
         VertexBufferOptions quadOptions;
@@ -104,8 +102,7 @@ namespace visutwin::canvas
     void ParticleEmitter::createMaterial()
     {
         if (!_shader) {
-            // The Slang program particle-render, whose fragment stage carries the forward
-            // pass's tone mapping operators.
+            // Its fragment stage carries the forward pass's tone mapping operators.
             _shader = getOrCreateSlangShader(_device.get(), "particle-render");
         }
         if (!_material) {
@@ -116,12 +113,9 @@ namespace visutwin::canvas
             _material->setCullMode(CullMode::CULLFACE_NONE);
         }
 
-        // Color map binds at fragment texture 0 through the standard material
-        // texture path.
         _material->setBaseColorTexture(_options.colorMap);
         _material->setHasBaseColorTexture(_options.colorMap != nullptr);
-        // A lit particle's normal map, at the material's normal slot (bound only
-        // with lighting on).
+        // Bound only with lighting on.
         Texture* normalMap = _options.lighting ? _options.normalMap : nullptr;
         _material->setNormalTexture(normalMap);
         _material->setHasNormalTexture(normalMap != nullptr);
@@ -163,8 +157,7 @@ namespace visutwin::canvas
         _material->setBlendState(blendState);
 
         auto depthState = std::make_shared<DepthState>();
-        // Screen-space particles draw in the UI's order, like the screen-space elements
-        // around them, which do not depth test either.
+        // Screen-space particles draw in the UI's order, like the elements around them.
         depthState->setDepthTest(!_options.screenSpace);
         depthState->setDepthWrite(_options.depthWrite);
         _material->setDepthState(depthState);
@@ -186,11 +179,8 @@ namespace visutwin::canvas
                 g = color[i * colorChannels + 1];
                 b = color[i * colorChannels + 2];
             }
-            // The colour graph is authored in gamma space, like the colour map it
-            // multiplies, and the shaders work in linear: decode the rgb here, each
-            // sample clamped to [0, 1] first. The shader interpolates between decoded
-            // samples, so the ramp is blended in linear space. Alpha is coverage and is
-            // not decoded.
+            // The colour graph is authored in gamma space: decode its rgb (clamped to [0, 1]) so
+            // the ramp blends in linear. Alpha is coverage and stays as is.
             _renderParams.colorLut[i][0] = gammaToLinear(std::clamp(r, 0.0f, 1.0f));
             _renderParams.colorLut[i][1] = gammaToLinear(std::clamp(g, 0.0f, 1.0f));
             _renderParams.colorLut[i][2] = gammaToLinear(std::clamp(b, 0.0f, 1.0f));
@@ -200,10 +190,8 @@ namespace visutwin::canvas
             _renderParams.scaleLut[i][2] = std::clamp(alpha2[i], 0.0f, 1.0f);
         }
 
-        // The velocity and rotation-speed graphs go to the simulation. A missing graph2 is
-        // the graph itself, and a missing graph contributes zero. "Missing" means
-        // no curve has a key: a default CurveSet holds one EMPTY curve, and reading that as a
-        // zero graph2 halved every velocity graph on average (a random point between it and 0).
+        // A missing graph2 is the graph itself and a missing graph contributes zero. "Missing"
+        // means no curve has a key: a default CurveSet holds one EMPTY curve.
         const auto quantizeSet = [](CurveSet& graph, float (*lut)[4]) {
             const size_t channels = graph.curves.size();
             const bool hasKeys = std::any_of(graph.curves.begin(), graph.curves.end(),
@@ -279,8 +267,7 @@ namespace visutwin::canvas
 
     void ParticleEmitter::reset()
     {
-        // Start times: particle i is born at i * rate, so rate 0 is a burst.
-        // A life <= 0 is unborn; the kernel places the particle when it is born.
+        // Particle i is born at i * rate; a life <= 0 is unborn, placed by the kernel at birth.
         const float rate = std::max(_options.rate, 0.0f);
         std::vector<GpuParticle> particles(_options.numParticles);
         for (uint32_t i = 0; i < _options.numParticles; ++i) {
@@ -294,8 +281,7 @@ namespace visutwin::canvas
         _particleBuffer->setData(bytes);
         _time = 0.0f;
         _stopPending = false;
-        // The pre-warm dispatches the simulation, which has to happen inside a frame's
-        // update like any other step, so it waits for the next one.
+        // The pre-warm dispatches the simulation, so it waits for the next update.
         _prewarmPending = _options.preWarm;
     }
 
@@ -330,8 +316,7 @@ namespace visutwin::canvas
 
         GpuParticleSimParams& params = _simParams;
         params.emitterTransform = _options.localSpace ? Matrix4::identity() : emitterTransform;
-        // A world velocity graph is carried into the emitter's space for local particles.
-        // (The kernel applies it with w = 0, so its translation never enters.)
+        // A world velocity graph is carried into the emitter's space for local particles (w = 0).
         params.worldToEmitter = _options.localSpace ? emitterTransform.inverse() : Matrix4::identity();
         _options.gravity.store(params.gravityDamping);
         params.gravityDamping[3] = std::clamp(_options.damping, 0.0f, 1.0f);
@@ -351,8 +336,7 @@ namespace visutwin::canvas
         params.velocityBase[3] = _options.localSpace ? 1.0f : 0.0f;
         _options.velocitySpread.store(params.velocitySpread);
         params.velocitySpread[3] = _loop ? 1.0f : 0.0f;
-        // A frame's step is clamped against huge hitches; the pre-warm's steps are not,
-        // since together they have to cover a whole lifetime.
+        // A frame's step is clamped against hitches; the pre-warm's are not (they cover a lifetime).
         params.timeParams[0] = clampDt ? std::min(dt, 0.1f) : dt;
         params.timeParams[1] = _time;
         params.timeParams[2] = static_cast<float>(_options.numParticles) * std::max(_options.rate, 0.0f);
@@ -372,9 +356,7 @@ namespace visutwin::canvas
         simulate(params);
     }
 
-    // One simulation step over the generic Compute seam. The kernel's bindings
-    // follow Compute's name-order contract: the single "particles" storage buffer
-    // takes binding 0 and the parameter block follows at binding 1.
+    // One simulation step. Bindings by Compute's name order: "particles" at 0, the block at 1.
     void ParticleEmitter::simulate(const GpuParticleSimParams& params)
     {
         if (_simUnavailable || !_device || !_particleBuffer) {
@@ -396,8 +378,7 @@ namespace visutwin::canvas
 
         _simCompute->setUniformBlock(&params, sizeof(params));
         const uint32_t count = _options.numParticles;
-        // A thread per particle. The kernel indexes one dimension, which the dispatch keeps
-        // below 65535 x 256 threads: the count travels as a float, exact to 2^24 only.
+        // One-dimensional dispatch: the count travels as a float, exact to 2^24 only.
         _simCompute->setupDispatchThreads(count);
 
         Compute* dispatch = _simCompute.get();
@@ -408,13 +389,11 @@ namespace visutwin::canvas
         const Matrix4& model, const float viewportWidth, const float viewportHeight)
     {
         if (_options.screenSpace) {
-            // Screen space: the node's world transform lands in clip
-            // space already, so neither the camera's view nor its projection applies.
+            // Screen space: the world transform is clip space already.
             _renderParams.modelView = _options.localSpace ? model : Matrix4::identity();
             _renderParams.projection = Matrix4::identity();
         } else {
-            // Local-space emitters bake the node transform into modelView; world-space
-            // particles already live in world coordinates.
+            // A local-space emitter bakes the node transform into modelView.
             _renderParams.modelView = _options.localSpace ? (view * model) : view;
             _renderParams.projection = projection;
         }
@@ -435,8 +414,8 @@ namespace visutwin::canvas
         _renderParams.view = view;
         _renderParams.outputParams[3] = orderBuffer() ? 1.0f : 0.0f;
 
-        // A WORLD or EMITTER oriented quad lies in the
-        // plane of particleNormal (turned by the emitter for EMITTER).
+        // A WORLD or EMITTER quad lies in the plane of particleNormal (turned by the emitter
+        // for EMITTER).
         const bool useMesh = meshVertexBuffer() != nullptr;
         if (_options.orientation != ParticleOrientation::SCREEN && !_options.screenSpace) {
             Vector3 n = _options.orientation == ParticleOrientation::WORLD
@@ -498,8 +477,7 @@ namespace visutwin::canvas
             return nullptr;
         }
         auto vertexBuffer = _options.mesh->getVertexBuffer();
-        // The shader reads the engine's packed vertex: position, normal, uv0 in the first
-        // eight of 14 floats.
+        // The shader reads position, normal and uv0 from the first eight of the packed 14 floats.
         if (!vertexBuffer || !vertexBuffer->format() ||
             vertexBuffer->format()->size() != 14 * static_cast<int>(sizeof(float))) {
             return nullptr;
@@ -584,8 +562,7 @@ namespace visutwin::canvas
 
     std::unique_ptr<MeshInstance> ParticleEmitter::createMeshInstance(GraphNode* node)
     {
-        // A mesh emitter draws its mesh once per particle; its vertices are
-        // also read as storage, by index.
+        // A mesh emitter draws its mesh once per particle, its vertices also read as storage.
         const bool useMesh = meshVertexBuffer() != nullptr;
         if (_options.mesh && !useMesh) {
             spdlog::warn("ParticleEmitter: the particle mesh is not the packed 14-float vertex layout; drawing quads");
@@ -593,12 +570,10 @@ namespace visutwin::canvas
         auto meshInstance = std::make_unique<MeshInstance>(useMesh ? _options.mesh : _quadMesh, _material, node);
         meshInstance->setCastShadows(false);
         meshInstance->setReceiveShadows(false);
-        // Particles move freely (world-space mode ignores the node transform
-        // entirely) — skip frustum culling rather than track a moving AABB.
+        // Particles move freely: skip frustum culling rather than track a moving AABB.
         meshInstance->setCull(false);
         meshInstance->setParticleEmitter(shared_from_this());
-        // Screen space skips culling, shadows and depth passes and draws on any camera,
-        // like a screen-space element.
+        // Screen space skips culling, shadows and depth passes and draws on any camera.
         meshInstance->setScreenSpace(_options.screenSpace);
         return meshInstance;
     }

@@ -57,9 +57,7 @@ namespace visutwin::canvas
 #endif
         }
 
-        /// Every component `s`, as Vector2 and Vector3 have. Without it Vector4(0.0f) compiled
-        /// only under Apple SIMD (the float converted to a splatted simd_float4) and failed on
-        /// every other backend.
+        /// Every component `s`, as Vector2 and Vector3 have.
         explicit Vector4(const float s)
         {
 #if defined(USE_SIMD_SSE)
@@ -76,7 +74,7 @@ namespace visutwin::canvas
         Vector4(const float x, const float y, const float z, const float w)
         {
 #if defined(USE_SIMD_SSE)
-            m128 = _mm_set_ps(w, z, y, x); // Note: reversed order
+            m128 = _mm_set_ps(w, z, y, x); // reversed order
 #elif defined(USE_SIMD_APPLE)
             m128 = simd_make_float4(x, y, z, w);
 #elif defined(USE_SIMD_NEON)
@@ -105,13 +103,13 @@ namespace visutwin::canvas
         [[nodiscard]] float getX() const
         {
 #if defined(USE_SIMD_SSE)
-            return _mm_cvtss_f32(m128); // extracts the lowest float from __m128
+            return _mm_cvtss_f32(m128);
 #elif defined(USE_SIMD_APPLE)
             return m128.x;
 #elif defined(USE_SIMD_NEON)
-            return vgetq_lane_f32(m128, 0); // extract lane 0
+            return vgetq_lane_f32(m128, 0);
 #else
-            return x; // fallback scalar path
+            return x;
 #endif
         }
 
@@ -157,14 +155,12 @@ namespace visutwin::canvas
         [[nodiscard]] float dot(const Vector4& other) const
         {
 #if defined(USE_SIMD_SSE)
-            // Multiply the vectors
             __m128 mul = _mm_mul_ps(m128, other.m128);
-            // SSE2-compatible horizontal sum
             __m128 shuf = _mm_shuffle_ps(mul, mul, _MM_SHUFFLE(2, 3, 0, 1));
             __m128 sums = _mm_add_ps(mul, shuf);
             shuf = _mm_shuffle_ps(sums, sums, _MM_SHUFFLE(1, 0, 3, 2));
             sums = _mm_add_ps(sums, shuf);
-            return _mm_cvtss_f32(sums); // extract the lowest float
+            return _mm_cvtss_f32(sums);
 #elif defined(USE_SIMD_APPLE)
             return simd_dot(m128, other.m128);
 #elif defined(USE_SIMD_NEON)
@@ -193,7 +189,7 @@ namespace visutwin::canvas
             result.m128 = _mm_add_ps(this->m128, other.m128);
             return result;
 #elif defined(USE_SIMD_APPLE)
-            return Vector4(this->m128 + other.m128); // simd_float4 supports operator+
+            return Vector4(this->m128 + other.m128);
 #elif defined(USE_SIMD_NEON)
             return Vector4(vaddq_f32(this->m128, other.m128));
 #else
@@ -208,7 +204,7 @@ namespace visutwin::canvas
             result.m128 = _mm_sub_ps(this->m128, other.m128);
             return result;
 #elif defined(USE_SIMD_APPLE)
-            return Vector4(this->m128 - other.m128); // simd_float4 supports operator+
+            return Vector4(this->m128 - other.m128);
 #elif defined(USE_SIMD_NEON)
             return Vector4(vsubq_f32(this->m128, other.m128));
 #else
@@ -220,34 +216,30 @@ namespace visutwin::canvas
         {
 #if defined(USE_SIMD_SSE)
             Vector4 result;
-            __m128 scalarVec = _mm_set1_ps(scalar); // Broadcast scalar to all 4 lanes
-            result.m128 = _mm_mul_ps(this->m128, scalarVec); // Multiply vectors
+            __m128 scalarVec = _mm_set1_ps(scalar);
+            result.m128 = _mm_mul_ps(this->m128, scalarVec);
             return result;
 #elif defined(USE_SIMD_APPLE)
-            return Vector4(m128 * scalar); // simd_float4 supports scalar multiplication
+            return Vector4(m128 * scalar);
 #elif defined(USE_SIMD_NEON)
             Vector4 result;
-            float32x4_t scalarVec = vdupq_n_f32(scalar); // Broadcast scalar to all 4 lanes
-            result.m128 = vmulq_f32(this->m128, scalarVec); // Multiply vectors
+            float32x4_t scalarVec = vdupq_n_f32(scalar);
+            result.m128 = vmulq_f32(this->m128, scalarVec);
             return result;
 #else
             return Vector4(x * scalar, y * scalar, z * scalar, w * scalar);
 #endif
         }
 
-        // Normalize the plane (A, B, C, D) such that the normal vector (A, B, C) has unit length, and D is scaled accordingly
+        // Scales the plane (A, B, C, D) so the normal (A, B, C) has unit length.
         [[nodiscard]] Vector4 planeNormalize() const
         {
 #if defined(USE_SIMD_SSE)
-            // Dot product of (x, y, z) only
-            __m128 xyz = _mm_set_ps(0.0f, getZ(), getY(), getX()); // w = 0
+            __m128 xyz = _mm_set_ps(0.0f, getZ(), getY(), getX());
             __m128 dot = _mm_mul_ps(xyz, xyz);
 
-            // SSE2 reduction over xyz. The second step must bring lane 2 (z*z) down into
-            // lane 0 — shuffle(1,0,3,2) — exactly as Vector4::dot does. Broadcasting
-            // lane 1 instead would re-add x*x + y*y and drop z*z, giving 2*(x*x + y*y):
-            // a plane whose normal is close to world Z would normalise to (0,0,0,0) and
-            // cull nothing. Frustum::create is the only caller.
+            // SSE2 reduction over xyz: the second step must bring lane 2 (z*z) down into lane 0,
+            // as Vector4::dot does, or a normal near world Z normalises to zero and culls nothing.
             __m128 shuf = _mm_shuffle_ps(dot, dot, _MM_SHUFFLE(2, 3, 0, 1));
             __m128 sums = _mm_add_ps(dot, shuf);
             __m128 lengthSq = _mm_add_ss(sums, _mm_shuffle_ps(sums, sums, _MM_SHUFFLE(1, 0, 3, 2)));
@@ -274,7 +266,7 @@ namespace visutwin::canvas
             return {};
 #elif defined(USE_SIMD_NEON)
             float32x4_t xyz = m128;
-            xyz = vsetq_lane_f32(0.0f, xyz, 3); // zero out w
+            xyz = vsetq_lane_f32(0.0f, xyz, 3);
 
             float32x4_t dot = vmulq_f32(xyz, xyz);
             const float32x2_t sum2 = vadd_f32(vget_low_f32(dot), vget_high_f32(dot));
@@ -289,8 +281,7 @@ namespace visutwin::canvas
             }
             return {};
 #else
-            // Plane normalization: normalize by the 3D normal length (x,y,z only), NOT the 4D vector length.
-            // The w component (distance) is scaled by the same factor but must not contribute to the length.
+            // By the 3D normal's length; w is scaled but must not contribute to it.
             const float lenSq = x * x + y * y + z * z;
             if (lenSq > 0) {
                 const float invLength = 1.0f / std::sqrt(lenSq);
@@ -301,7 +292,7 @@ namespace visutwin::canvas
                     w * invLength
                 };
             }
-            // Return a zero plane if the normal vector is degenerate
+            // A degenerate normal gives a zero plane.
             return {};
 #endif
         }
@@ -320,12 +311,11 @@ namespace visutwin::canvas
 #endif
         }
 
-        /** Linear interpolation a + (b - a) * t, through the backend's arithmetic. */
+        /** a + (b - a) * t, through the backend's arithmetic. */
         static Vector4 lerp(const Vector4& a, const Vector4& b, const float t) { return a + (b - a) * t; }
 
         /**
-         * Exact equality of all four components, as `==` on each float would answer:
-         * -0 equals +0 and a NaN equals nothing, itself included.
+         * As `==` on each float: -0 equals +0 and a NaN equals nothing, itself included.
          */
         bool operator==(const Vector4& other) const
         {
@@ -342,7 +332,7 @@ namespace visutwin::canvas
 
         bool operator!=(const Vector4& other) const { return !(*this == other); }
 
-        /** Component-wise minimum, std::min's semantics on every backend (see Vector3::min). */
+        /** std::min's semantics on every backend (see Vector3::min). */
         static Vector4 min(const Vector4& a, const Vector4& b)
         {
 #if defined(USE_SIMD_SSE)
@@ -356,7 +346,7 @@ namespace visutwin::canvas
 #endif
         }
 
-        /** Component-wise maximum, std::max's semantics on every backend (see Vector3::max). */
+        /** std::max's semantics on every backend (see Vector3::max). */
         static Vector4 max(const Vector4& a, const Vector4& b)
         {
 #if defined(USE_SIMD_SSE)
@@ -370,7 +360,6 @@ namespace visutwin::canvas
 #endif
         }
 
-        /** Component-wise absolute value. */
         [[nodiscard]] Vector4 abs() const
         {
 #if defined(USE_SIMD_SSE)
@@ -385,12 +374,11 @@ namespace visutwin::canvas
         }
 
         /**
-         * (x, y, z) / w — the perspective divide of a clip-space position. Divides each
-         * component, so it rounds exactly as x / w does; the caller owns the w == 0 case.
+         * (x, y, z) / w by true division, rounding as x / w does; the caller owns w == 0.
          */
         [[nodiscard]] Vector3 perspectiveDivide() const;
 
-        /** Reads four consecutive floats. No alignment is required. */
+        /** Four consecutive floats; no alignment required. */
         static Vector4 load(const float* p)
         {
 #if defined(USE_SIMD_SSE)
@@ -402,7 +390,7 @@ namespace visutwin::canvas
 #endif
         }
 
-        /** Writes the four components to consecutive floats. No alignment is required. */
+        /** Four consecutive floats; no alignment required. */
         void store(float* p) const
         {
 #if defined(USE_SIMD_SSE)
@@ -419,12 +407,12 @@ namespace visutwin::canvas
 #endif
         }
 
-        // result=x⋅A+y⋅B+z⋅C+1⋅D
+        // x*A + y*B + z*C + D
         [[nodiscard]] float planeDotCoord(const Vector4& point) const
         {
 #if defined(USE_SIMD_SSE)
-            __m128 vec = _mm_insert_ps(point.m128, _mm_set_ss(1.0f), 0x30); // insert 1.0f into lane 3 (w) → [x, y, z, 1]
-            __m128 result = _mm_dp_ps(this->m128, vec, 0xF1); // 0xF1: dot all 4 floats, store in lane 0
+            __m128 vec = _mm_insert_ps(point.m128, _mm_set_ss(1.0f), 0x30); // [x, y, z, 1]
+            __m128 result = _mm_dp_ps(this->m128, vec, 0xF1); // 0xF1: all 4 lanes, into lane 0
             return _mm_cvtss_f32(result);
 #elif defined(USE_SIMD_APPLE)
             simd_float4 vec = point.m128;
@@ -432,13 +420,13 @@ namespace visutwin::canvas
             return simd_dot(m128, vec);
 #elif defined(USE_SIMD_NEON)
             float32x4_t vec = point.m128;
-            vec = vsetq_lane_f32(1.0f, vec, 3); // set w = 1
+            vec = vsetq_lane_f32(1.0f, vec, 3);
             const float32x4_t mul = vmulq_f32(this->m128, vec);
             const float32x2_t sum1 = vadd_f32(vget_low_f32(mul), vget_high_f32(mul));
             const float32x2_t sum2 = vpadd_f32(sum1, sum1);
             return vget_lane_f32(sum2, 0);
 #else
-            return x * point.x + y * point.y + z * point.z + w; // use 1.0 for w
+            return x * point.x + y * point.y + z * point.z + w;
 #endif
         }
     };

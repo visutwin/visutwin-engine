@@ -19,8 +19,8 @@ namespace visutwin::canvas
 #elif defined(USE_SIMD_APPLE)
         simd = simd_quaternion(0.0f, 0.0f, 0.0f, 1.0f); // x, y, z, w
 #elif defined(USE_SIMD_NEON)
-        simd = vdupq_n_f32(0.0f); // Set all lanes to 0.0
-        simd = vsetq_lane_f32(1.0f, simd, 3); // Set w (lane 3) to 1.0f
+        simd = vdupq_n_f32(0.0f);
+        simd = vsetq_lane_f32(1.0f, simd, 3);
 #else
         x = 0.0f;
         y = 0.0f;
@@ -32,7 +32,7 @@ namespace visutwin::canvas
     inline Quaternion::Quaternion(const float x, const float y, const float z, const float w)
     {
 #if defined(USE_SIMD_SSE)
-        simd = _mm_set_ps(w, z, y, x); // _mm_set_ps: high to low = w, z, y, x
+        simd = _mm_set_ps(w, z, y, x); // high to low
 #elif defined(USE_SIMD_APPLE)
         simd = simd_quaternion(x, y, z, w);
 #elif defined(USE_SIMD_NEON)
@@ -194,23 +194,20 @@ namespace visutwin::canvas
 
     inline Quaternion Quaternion::normalized() const
     {
-        // A zero quaternion normalises to identity on every backend. Without this guard the SSE and Apple paths divide by zero and
-        // return NaN, and since invert() routes through here, the NaN would spread to
-        // anything inverting a degenerate rotation.
+        // A zero quaternion normalises to identity on every backend, so invert() of a degenerate
+        // rotation does not spread NaN.
         if (lengthSquared() == 0.0f) {
             return Quaternion();
         }
 #if defined(USE_SIMD_SSE)
-        // An exact reciprocal square root, not _mm_rsqrt_ps: that approximation carries
-        // ~12 bits of mantissa, and repeatedly renormalised rotations (skinning,
-        // accumulated deltas) drift visibly at that precision.
-        __m128 dot = _mm_dp_ps(simd, simd, 0xFF); // Dot product of all 4 parts
+        // An exact reciprocal square root: _mm_rsqrt_ps's ~12 bits make renormalised rotations drift.
+        __m128 dot = _mm_dp_ps(simd, simd, 0xFF);
         __m128 invSqrt = _mm_div_ps(_mm_set1_ps(1.0f), _mm_sqrt_ps(dot));
-        return Quaternion(_mm_mul_ps(simd, invSqrt)); // Normalize
+        return Quaternion(_mm_mul_ps(simd, invSqrt));
 #elif defined(USE_SIMD_APPLE)
         return Quaternion(simd_normalize(simd));
 #elif defined(USE_SIMD_NEON)
-        float32x4_t mul = vmulq_f32(simd, simd); // Element-wise square
+        float32x4_t mul = vmulq_f32(simd, simd);
         float sum = vgetq_lane_f32(mul, 0) +
             vgetq_lane_f32(mul, 1) +
             vgetq_lane_f32(mul, 2) +
@@ -523,10 +520,8 @@ namespace visutwin::canvas
             }
         }
 
-        // Instead of scaling by 0.5 / Math.sqrt(t) (to match the original implementation),
-        // instead we normalize the result. It costs 3 more adds and muls, but we get
-        // a stable result and in some cases normalization is required anyway, see
-        // https://github.com/blender/blender/blob/v4.1.1/source/blender/blenlib/intern/math_rotation.c#L368
+        // Normalized rather than scaled by 0.5 / sqrt(t): a few more operations for a stable result
+        // (as Blender's math_rotation.c).
         return q * (1.0 / q.length());
     }
 

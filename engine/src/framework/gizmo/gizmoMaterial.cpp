@@ -26,8 +26,7 @@ namespace visutwin::canvas
         : _device(device)
     {
         setName("gizmo-unlit");
-        // blendType BLEND_NORMAL, depth test and write left at their defaults,
-        // back faces culled (the plane shape turns culling off).
+        // the plane shape turns back-face culling off
         setBlendState(std::make_shared<BlendState>(BlendState::alphaBlend()));
         updateDepthState();
         setCullMode(CullMode::CULLFACE_BACK);

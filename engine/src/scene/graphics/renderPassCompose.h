@@ -28,10 +28,8 @@ namespace visutwin::canvas
         Texture* sceneTexture() const { return _sceneTexture; }
         void setSceneTexture(Texture* value) { _sceneTexture = value; }
 
-        /// How many source texels across map to one output pixel, i.e. the camera
-        /// frame's render target scale. The compose fetch reduces over that
-        /// footprint; without it a supersampled scene is point-sampled back down
-        /// and the extra resolution is wasted.
+        /// Source texels per output pixel (the render target scale): the fetch reduces over that
+        /// footprint.
         float sceneDownscale() const { return _sceneDownscale; }
         void setSceneDownscale(const float value) { _sceneDownscale = value; }
 
@@ -90,31 +88,26 @@ namespace visutwin::canvas
         float dofCameraFar() const { return _dofCameraFar; }
         void setDofCameraFar(const float value) { _dofCameraFar = value; }
 
-        /// Vignette, fringing, grading, colour enhance and the LUTs, in the camera's units
-        /// (execute() converts fringing to shader units).
+        /// In the camera's units (fringing is converted when packed).
         const ComposeColorSettings& colorSettings() const { return _color; }
         void setColorSettings(const ComposeColorSettings& value) { _color = value; }
 
-        /// The camera's frame effects; those active with a compose slot are composed
-        /// (buildComposeEffects), each time the shader is prepared, so an effect's update()
-        /// running after this is set is what the frame composes.
+        /// Those active with a compose slot are composed each time the shader is prepared, so an
+        /// effect's update() after this call is what the frame composes.
         void setEffects(const std::vector<std::shared_ptr<CameraFrameEffect>>& effects) { _effects = effects; }
-        /// The composition as last built: the effects composed, their views, what they need.
         const ComposeEffectsBuild& effectsBuild() const { return _effectsBuild; }
 
-        /// The debug view to show instead of the composition (composeDebugMode), empty for none.
+        /// The debug view shown instead of the composition (composeDebugMode); empty for none.
         const std::string& debugView() const { return _debugView; }
         void setDebugView(const std::string& value) { _debugView = value; }
 
-        /// For getLinearScreenDepth: whether the camera is orthographic. Its clip planes are the
-        /// DOF camera planes, set whatever the effects.
+        /// For getLinearScreenDepth; its clip planes are the DOF camera planes.
         void setCameraOrthographic(const bool value) { _cameraOrthographic = value; }
 
         void execute() override;
         void prepareShaders() override;
 
     private:
-        /// The uniform block for this frame's settings and the effects last built.
         compose_shaders::ComposeUniforms packUniforms() const;
         /// The shader for these switches (compose_shaders::composeSwitches) and the effects.
         void selectShader(uint32_t switches);

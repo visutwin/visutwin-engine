@@ -12,23 +12,18 @@ namespace visutwin::canvas
     inline Matrix4 Matrix4::inverse() const
     {
 #if defined(USE_SIMD_APPLE)
-        // Use the Accelerate framework for optimal general inverse. simd_inverse of a
-        // singular matrix returns infinities/NaN, so the determinant is checked first and
-        // identity returned instead — matching the scalar branch below.
-        // A node with a zero component in its local scale is the ordinary way
-        // to reach this, and the NaN would otherwise reach the view matrix through
-        // GraphNode and poison every frustum plane and draw derived from it.
+        // simd_inverse of a singular matrix returns inf / NaN, so the determinant is checked first
+        // and identity returned, as the scalar branch does: a zero local scale would otherwise
+        // poison the view matrix and every frustum plane.
         if (simd_determinant(cm) == 0.0f) {
-            return Matrix4(); // fallback: identity
+            return Matrix4();
         }
         return Matrix4(simd_inverse(cm));
 #else
-        // General 4x4 inverse using cofactors + determinant (GLM / MESA implementation).
-        // Works correctly for all matrices (affine, projective, arbitrary).
+        // General 4x4 inverse by cofactors and determinant (GLM / Mesa).
         alignas(16) float a[16];
         alignas(16) float invOut[16];
 
-        // Store column-major data to flat array
 #if defined(USE_SIMD_SSE)
         _mm_store_ps(a,      c[0]);
         _mm_store_ps(a + 4,  c[1]);
@@ -159,7 +154,7 @@ namespace visutwin::canvas
 
         if (det == 0)
         {
-            return Matrix4(); // fallback: identity
+            return Matrix4();
         }
 
         det = 1.0f / det;
@@ -167,7 +162,6 @@ namespace visutwin::canvas
         for (int i = 0; i < 16; ++i)
             invOut[i] *= det;
 
-        // Load result back from flat array
         Matrix4 result;
 #if defined(USE_SIMD_SSE)
         result.c[0] = _mm_load_ps(invOut);

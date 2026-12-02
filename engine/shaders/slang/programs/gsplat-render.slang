@@ -3,22 +3,14 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The gaussian splat render shader: one instance per splat, in the order the sort wrote,
-// a quad (four vertices of a triangle strip) generated from the vertex id around the
-// splat's projected centre and sized by its 2D covariance. The colour is GAMMA space and
-// owes the target an output stage (gsplatPrepareOutput).
+// Gaussian splats: one instance per splat in sorted order, a quad from the vertex id around the
+// projected centre, sized by the 2D covariance. The colour is GAMMA space and owes the target
+// an output stage (gsplatPrepareOutput). Bindings: splats (10 words) Metal 7 / set 6 binding 0,
+// order 8 / 1, SH coefficients 12 / 2, parameters 11 / 3.
 //
-// Bindings, a splat draw's: the packed splats (10 words each: centre, RGBA8 colour, the
-// covariance's upper triangle) at Metal buffer 7 / Vulkan set 6 binding 0, the order at 8 /
-// binding 1, the spherical-harmonic coefficients (45 floats a splat) at 12 / binding 2, the
-// parameters at 11 / binding 3.
-//
-// The SHADOW variants draw every splat as an opaque caster, instance i being splat i (the
-// depth test resolves them, so no order is needed): a fragment whose gaussian alpha falls
-// below the alpha clip is discarded, every other one writes the depth of the splat's centre
-// or, for a VSM light, its EVSM moments. There `outputParams` is (alpha clip, VSM mode, far
-// clip, unused): mode 1 stores the depth, mode 2 the distance from the light over the far
-// clip, which is what a perspective (spot) pass's moments hold.
+// SHADOW variants draw every splat as an opaque caster (no order): below the alpha clip a
+// fragment is discarded, otherwise it writes the centre's depth or EVSM moments. `outputParams`
+// is then (alpha clip, VSM mode, far clip, unused): mode 1 depth, mode 2 distance over far.
 // @variant color: VT_GSPLAT_COLOR=1
 // @variant shadow: VT_GSPLAT_SHADOW=1
 // @variant shadow-vsm: VT_GSPLAT_SHADOW=1 VT_GSPLAT_SHADOW_VSM=1
@@ -56,16 +48,14 @@ struct GSplatVaryings
     [[vk::location(1)]] float4 color : COLOR0;
 };
 
-// The output stage for a gamma-space splat colour: a camera frame's scene pass is linear
-// HDR with tone mapping left to compose, anything else is a gamma target that is tone
-// mapped and encoded here, as the forward tail does. `depth` is the view depth, as the
-// forward fog uses. Exposure scales before the curve and is skipped with it for NONE.
+// The output stage for a gamma colour: linear on a camera frame's HDR target, otherwise tone
+// mapped and encoded as the forward tail does. `depth` is the view depth (fog).
 float3 gsplatPrepareOutput(float3 gammaColor, float depth)
 {
     const bool linearTarget = params.outputParams.z > 0.5;
     const uint fogType = uint(params.fogParams.w + 0.5);
     const bool fog = fogType != 0u;
-    // TONEMAP_NONE (6) skips tone mapping, and a linear target leaves it to compose.
+    // TONEMAP_NONE (6) skips tone mapping; a linear target leaves it to compose.
     const bool tonemap = !linearTarget && params.outputParams.y < 5.5;
 
     float3 color = gammaColor;
@@ -95,20 +85,16 @@ float3 gsplatPrepareOutput(float3 gammaColor, float depth)
     return color;
 }
 
-// Screen-space low-pass filter added to the projected 2D covariance. The covariance is built
-// with focal = viewport size * projection scale, twice the focal length in pixels, so it is in
-// (half pixel)^2 units and the 0.3 px^2 filter splats are trained with is 1.2 here.
+// Low-pass filter on the 2D covariance, in (half pixel)^2 units (focal = viewport x projection
+// scale): the trained 0.3 px^2 is 1.2 here.
 static const float GSPLAT_LOWPASS = 1.2;
 
-// The filter the size cull measures the footprint with: 0.075 px^2 (0.3 here). With the full
-// filter every splat is at least 3.1 px wide and the cull would stop firing on distant content.
+// The size cull's smaller filter (0.075 px^2); with the full one it would stop firing on distant
+// content.
 static const float GSPLAT_CULL_LOWPASS = 0.3;
 
-// True when a splat with screen covariance [a b; b c] (in the units above) is drawn smaller
-// than `size` pixels. The drawn ellipse reaches 2 * sqrt(2) standard deviations, a major-axis
-// diameter of 2 * sqrt(2 * lambda1) pixels, so the test is lambda1 < size^2 / 8, without
-// square roots: t exceeds lambda1 exactly when it lies above the mean of the eigenvalues and
-// the characteristic polynomial (t - a)(t - c) - b^2 is positive there.
+// True when a covariance [a b; b c] is drawn smaller than `size` pixels: lambda1 < size^2 / 8,
+// tested without square roots via the characteristic polynomial.
 bool gsplatFootprintSmallerThan(float a, float b, float c, float size)
 {
     const float t = size * size * 0.125;
@@ -131,8 +117,7 @@ float3 shCoefficient(uint base, uint coefficient)
     return float3(shCoefficients[offset], shCoefficients[offset + 1u], shCoefficients[offset + 2u]);
 }
 
-// The view-dependent colour of bands 1-4, added to the DC term in gamma space. The
-// coefficients are interleaved per coefficient (rgb of coefficient k at base + 3k).
+// View-dependent colour of bands 1-4, added in gamma space; rgb of coefficient k at base + 3k.
 float3 evaluateSH(uint base, uint bands, float3 d)
 {
     const float x = d.x, y = d.y, z = d.z;
@@ -211,14 +196,9 @@ GSplatVaryings gsplatVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstan
                                          float3(covA.y, covB.x, covB.y),
                                          float3(covA.z, covB.y, covB.z));
 
-    // The perspective Jacobian at the splat centre. The focal length in pixels is taken PER
-    // AXIS: one focal from the width for both axes squashes every splat when the viewport's
-    // pixel aspect differs from the projection's (a manual aspect ratio, a side-by-side
-    // stereo target). Signs are kept: the footprint is added to the centre in clip space, so
-    // a projection that flips an axis must flip the footprint with it.
-    //
-    // An orthographic projection has no perspective divide, so its Jacobian is the focal
-    // length alone: the same expression evaluated at view position (0, 0, 1).
+    // Perspective Jacobian at the centre, focal PER AXIS (one focal squashes splats when pixel
+    // and projection aspect differ) and signed (the footprint is added in clip space). Under
+    // ortho it is the same expression at view position (0, 0, 1).
     const float2 focal = params.viewport.xy * float2(params.projection[0][0], params.projection[1][1]);
     const float3 v = params.cameraOrtho != 0u ? float3(0.0, 0.0, 1.0) : view.xyz;
     const float2 j1 = focal / v.z;
@@ -232,9 +212,7 @@ GSplatVaryings gsplatVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstan
     const float3x3 t = mul(jacobian, w);
     const float3x3 cov = mul(t, mul(covariance, transpose(t)));
 
-    // Cull sub-pixel gaussians before paying for the eigen decomposition. The cull measures the
-    // footprint with the smaller GSPLAT_CULL_LOWPASS, so it culls the splats it did before the
-    // low-pass filter was corrected (the vmin cap below only matters on a viewport under a pixel).
+    // Cull sub-pixel gaussians before the eigen decomposition, with the smaller cull filter.
     if (gsplatFootprintSmallerThan(cov[0][0] + GSPLAT_CULL_LOWPASS, cov[0][1],
                                    cov[1][1] + GSPLAT_CULL_LOWPASS, 0.5)) {
         return o;
@@ -249,10 +227,8 @@ GSplatVaryings gsplatVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstan
     const float lambda1 = mid + radius;
     const float lambda2 = max(mid - radius, 0.1);
 
-    // The kernel is limited to the smaller viewport dimension. Without it the perspective
-    // Jacobian, which divides by view.z, blows the footprint up without bound as a splat
-    // centre approaches the camera; clamping clip.z below keeps such a splat instead of
-    // clipping its whole quad away, so this clamp is what stops it covering the screen.
+    // Limit the kernel to the viewport: the Jacobian grows without bound near the camera, and the
+    // z clamp below keeps such splats instead of clipping them. Keep the two together.
     const float vmin = min(1024.0, min(params.viewport.x, params.viewport.y));
     const float l1 = 2.0 * min(sqrt(2.0 * lambda1), vmin);
     const float l2 = 2.0 * min(sqrt(2.0 * lambda2), vmin);
@@ -263,12 +239,8 @@ GSplatVaryings gsplatVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstan
         return o;
     }
 
-    // The major axis is the eigenvector of lambda1, which either row of (cov - lambda1 I)
-    // gives: (offDiagonal, lambda1 - diagonal1) or (lambda1 - diagonal2, offDiagonal). The
-    // longer one is taken. A footprint aligned with x (offDiagonal near 0, lambda1 near
-    // diagonal1) makes the first a vector of rounding noise whose direction differed between
-    // the backends, while the second is well conditioned there. The epsilon keeps a circular
-    // footprint, where both vanish, from normalizing to NaN; it then takes the x axis.
+    // The major axis from the better-conditioned row of (cov - lambda1 I); the other is rounding
+    // noise near x alignment. The epsilon keeps a circular footprint off NaN.
     const float2 axisA = float2(offDiagonal, lambda1 - diagonal1);
     const float2 axisB = float2(lambda1 - diagonal2, offDiagonal);
     const float2 axis = normalize((dot(axisA, axisA) >= dot(axisB, axisB) ? axisA : axisB) + float2(1e-8, 0.0));
@@ -276,20 +248,14 @@ GSplatVaryings gsplatVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstan
     const float2 uv = cornerUV[vid];
     clip.xy += (uv.x * l1 * axis + uv.y * l2 * float2(axis.y, -axis.x)) * c;
 
-    // GL-style projection (NDC z in [-1,1]) to the [0,1] depth both backends use, then the
-    // splat is kept off the near and far planes. A splat is a footprint built around ONE
-    // projected centre, so the whole quad shares that centre's depth: unclamped, a centre
-    // crossing the near plane clips the entire splat away while its footprint still covers
-    // visible pixels. A clamped splat depth-tests as though it sat on the plane, which only
-    // affects its occlusion against opaque geometry (splats blend in sorted order).
-    // clip.w > 0 here, the behind-camera case having returned.
+    // GL z to [0, 1], clamped to [0, w]: the quad shares its centre's depth, so an unclamped
+    // centre crossing the near plane clips the whole splat away.
     clip.z = clamp(0.5 * (clip.z + clip.w), 0.0, clip.w);
 
     const float4 color = unpackColor(splats[base + 3u]);
 #if defined(VT_GSPLAT_SHADOW)
-    // The caster needs only the alpha, and a VSM pass the depth its moments warp: the
-    // centre's, which the whole quad shares. The alpha clip rides along too: Metal hands the
-    // parameter block to the vertex stage alone.
+    // A caster needs the alpha and the centre's depth; the alpha clip rides along because Metal
+    // binds the parameter block to the vertex stage alone.
     float shadowDepth = clip.z / clip.w;
     if (params.outputParams.y > 1.5) {
         shadowDepth = min(length(view.xyz) / max(params.outputParams.z, 1e-6), 0.99999);
@@ -301,8 +267,7 @@ GSplatVaryings gsplatVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstan
 #else
     float3 displayColor = color.rgb;
     if (params.shBands > 0u) {
-        // The model-space view direction. An orthographic camera's rays all run along its
-        // forward, (0, 0, -1) in view space, not from its position to the splat.
+        // An orthographic camera's rays run along its forward, not from its position.
         const float3 viewDir = params.cameraOrtho != 0u ? float3(0.0, 0.0, -1.0) : view.xyz;
         const float3 direction = normalize(mul(viewDir, transpose((float3x3)params.modelView)));
         // A splat's row is 45 floats for bands 1-3 and 72 for band 4 (shFloatsPerSplat).
@@ -312,8 +277,7 @@ GSplatVaryings gsplatVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstan
 
     o.position = clip;
     o.uv = uv;
-    // Fogged at the view depth, -view.z, the depth the forward fog uses: not clip.w, which
-    // is 1 for every splat under an orthographic projection.
+    // Fogged at -view.z, not clip.w (1 for every splat under ortho).
     o.color = float4(gsplatPrepareOutput(max(displayColor, float3(0.0)), -view.z), color.a);
     return o;
 #endif

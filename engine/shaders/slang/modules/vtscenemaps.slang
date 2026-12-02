@@ -3,12 +3,10 @@
 //
 // Created by Arnis Lektauers on 21.10.2026
 //
-// A camera's scene depth and colour maps and its Hi-Z pyramid in a compute kernel, attached to
-// the Compute with setSceneDepthMap / setSceneColorMap / setHiZMap (`import vtscenemaps;`). The
-// Compute fills these resources itself at every dispatch, at FIXED slots outside its
-// name-ordered table (the constants beside ComputeSceneMapsBlock in compute.h; change both):
-// Metal texture 30 / 31 / 32, sampler 15 and buffer 30, Vulkan set 1 bindings 0-4.
-//
+// A camera's scene depth, colour and Hi-Z maps in a compute kernel (`import vtscenemaps;`),
+// attached with setSceneDepthMap / setSceneColorMap / setHiZMap and bound at FIXED slots outside
+// the name-ordered table (constants in compute.h; change both): Metal texture 30 / 31 / 32,
+// sampler 15, buffer 30; Vulkan set 1 bindings 0-4.
 // Depth:
 //   sceneDepthSize() -> uint2                  the size of the depth map
 //   sceneDepthViewport() -> uint4              the viewport the camera rendered it with, in
@@ -33,10 +31,8 @@
 //                                              with (GL clip: NDC z in [-1, 1]); a point p
 //                                              projects as mul(float4(p, 1), m)
 //
-// DEVIATION: one module for both maps where upstream has a chunk each, and the storage
-// (linear, reciprocal, gamma) is read from the block's flags rather than compiled into a
-// variant; every producer in this engine stores depth buffer values. A float map is always
-// sampled filtered (both backends filter 32-bit float).
+// DEVIATION: one module for both maps where upstream has a chunk each, and the storage is read
+// from the block's flags rather than compiled into a variant.
 module vtscenemaps;
 
 import vtsrgb;
@@ -91,8 +87,7 @@ public float sceneDepthLinear(int2 texel)
     const float4 params = computeSceneMaps.depthCameraParams;
     if (computeSceneMaps.flags.x != 0u) {
         if (computeSceneMaps.flags.y != 0u) {
-            // a coverage-weighted average of the reciprocal depths; zero is a texel nothing
-            // was rendered to, which reads as the far clip
+            // A coverage-weighted average of reciprocals; zero (nothing rendered) is the far clip.
             return value > 0.0 ? 1.0 / value : params.y;
         }
         return value;
@@ -118,15 +113,13 @@ public float3 sceneDepthWorldPosition(int2 texel)
     const float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
 
     if (computeSceneMaps.flags.x != 0u) {
-        // the linear depth places the surface between the texel's points on the near and the
-        // far plane, along which the depth changes linearly
+        // Orthographic: the linear depth places the surface between the near and far points.
         const float4 params = computeSceneMaps.depthCameraParams;
         const float3 nearPoint = sceneDepthUnproject(float3(ndc, -1.0));
         const float3 farPoint = sceneDepthUnproject(float3(ndc, 1.0));
         return lerp(nearPoint, farPoint, (sceneDepthLinear(texel) - params.z) / (params.y - params.z));
     }
-    // the depth buffer's value is where the surface was projected to, remapped from [0, 1]
-    // to the GL clip range the matrix expects
+    // Remapped from [0, 1] to the GL clip range the matrix expects.
     const float depth = computeSceneDepthMap.Load(int3(texel, 0)).r;
     return sceneDepthUnproject(float3(ndc, depth * 2.0 - 1.0));
 }

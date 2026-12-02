@@ -3,21 +3,16 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The GPU lightmapper's post-bake passes, one per variant:
-//   dilate      an unbaked texel takes the first baked one of its eight neighbours, so
-//               bilinear filtering across a chart edge does not pull in the black outside
-//               the unwrap;
-//   denoise     a 15 x 15 bilateral filter over the baked texels only, its spatial kernel
-//               and range normaliser computed on the CPU (lightmapFilters.h);
-//   ambient-ao  the accumulated ambient visibility (input 0) shaped by the occlusion
-//               contrast and brightness, saturated, multiplying the ambient light baked for
-//               the same texel (input 1);
-//   copy        a plain copy, moving a result back into the lightmap's own target.
-// A texel is BAKED when its alpha is above zero. DEVIATION: this port's lightmaps are
-// RGBA16F, upstream's HDR mode, whose test reads the colour instead and so takes a baked
-// texel that came out black (fully shadowed, no ambient) for an empty one. The bake clears
-// its targets to alpha 0 and writes alpha 1, which makes alpha the coverage, as in
-// upstream's default RGBM mode. Every tap lands on a texel centre, read nearest.
+// The GPU lightmapper's post-bake passes:
+//   dilate      an unbaked texel takes its first baked neighbour, so bilinear filtering at a
+//               chart edge does not pull in black;
+//   denoise     15 x 15 bilateral over baked texels, kernel from the CPU (lightmapFilters.h);
+//   ambient-ao  the ambient visibility (input 0), shaped and saturated, times the baked ambient
+//               (input 1);
+//   copy        a plain copy back into the lightmap's target.
+// A texel is BAKED when its alpha is above zero. DEVIATION: upstream's HDR mode tests the colour,
+// taking a black baked texel for empty; here the bake writes alpha 1 over a cleared 0. Every tap
+// lands on a texel centre, read nearest.
 //
 // @variant copy: LM_COPY=1
 // @variant dilate: LM_DILATE=1

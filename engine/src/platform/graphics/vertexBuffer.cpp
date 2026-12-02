@@ -23,12 +23,11 @@ namespace visutwin::canvas
         assert(format != nullptr && "VertexFormat cannot be null");
         assert(numVertices > 0 && "Number of vertices must be greater than 0");
 
-        // Calculate the size. If format contains verticesByteSize (non-interleaved format), use it
+        // A non-interleaved format carries its own byte size.
         _numBytes = format->verticesByteSize() ? format->verticesByteSize() : format->size() * numVertices;
 
         attachToDevice();
 
-        // Allocate the storage
         if (!options.data.empty()) {
             if (options.data.size() != static_cast<size_t>(_numBytes)) {
                 spdlog::error("VertexBuffer: wrong initial data size: expected {}, got {}", _numBytes, options.data.size());
@@ -37,7 +36,7 @@ namespace visutwin::canvas
                 _storage = options.data;
             }
         } else {
-            _storage.resize(_numBytes, 0); // Initialize with zeros
+            _storage.resize(_numBytes, 0);
         }
     }
 
@@ -45,13 +44,13 @@ namespace visutwin::canvas
         int numVertices, int numBytes)
     : _device(device), _format(std::move(format)), _numVertices(numVertices),
       _numBytes(numBytes), _usage(BUFFER_STATIC), _id(_nextId++) {
-        // Zero-copy: _storage intentionally left empty — GPU buffer provided externally.
+        // Zero-copy: the GPU buffer is provided externally.
         attachToDevice();
     }
 
     VertexBuffer::~VertexBuffer()
     {
-        // A buffer the device already detached has nothing left to give back.
+        // A detached buffer has nothing left to give back.
         if (!_device) {
             return;
         }
@@ -59,14 +58,13 @@ namespace visutwin::canvas
             std::lock_guard lock(_device->_liveResourcesMutex);
             _device->_liveVertexBuffers.erase(this);
         }
-        // Use _numBytes (not _storage.size()) — correct for both regular and zero-copy paths.
+        // _numBytes, not _storage.size(): right for zero-copy too.
         adjustVramSizeTracking(_device->_vram, -_numBytes);
     }
 
     void VertexBuffer::attachToDevice()
     {
-        // Registered with the device, so its teardown can detach this buffer should it
-        // outlive the device.
+        // Registered so the device's teardown can detach a buffer that outlives it.
         {
             std::lock_guard lock(_device->_liveResourcesMutex);
             _device->_liveVertexBuffers.insert(this);
@@ -76,7 +74,7 @@ namespace visutwin::canvas
 
     void VertexBuffer::detachFromDevice()
     {
-        // The registry entry is already gone (detachResources took the whole set).
+        // detachResources already took the registry entry.
         releaseGpuBuffer();
         adjustVramSizeTracking(_device->_vram, -_numBytes);
         _device = nullptr;

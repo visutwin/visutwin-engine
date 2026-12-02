@@ -46,9 +46,7 @@ namespace visutwin::canvas
 
     inline float32x4_t vcrossq_f32(float32x4_t a, float32x4_t b)
     {
-        // yzxw permutation via byte-level table lookup (AArch64)
-        // Maps: lane 0←lane1, lane 1←lane2, lane 2←lane0, lane 3←lane3
-        // vextq_f32(v,v,1) does circular rotation [1,2,3,0] which is WRONG for cross product
+        // yzxw by table lookup; vextq_f32(v, v, 1) rotates [1,2,3,0], which is wrong here.
         static const uint8x16_t yzxw = {4,5,6,7, 8,9,10,11, 0,1,2,3, 12,13,14,15};
 
         const float32x4_t a_yzx = vreinterpretq_f32_u8(vqtbl1q_u8(vreinterpretq_u8_f32(a), yzxw));
@@ -79,13 +77,11 @@ namespace visutwin::canvas
         const float32x4_t row0, const float32x4_t row1, const float32x4_t row2, const float32x4_t row3,
         float32x4_t& col0, float32x4_t& col1, float32x4_t& col2, float32x4_t& col3)
     {
-        // Step 1: Pairwise interleave at 32-bit granularity
-        // vtrnq_f32({a,b,c,d}, {e,f,g,h}) → val[0]={a,e,c,g}, val[1]={b,f,d,h}
+        // vtrnq_f32({a,b,c,d}, {e,f,g,h}) -> val[0]={a,e,c,g}, val[1]={b,f,d,h}
         const float32x4x2_t t01 = vtrnq_f32(row0, row1);
         const float32x4x2_t t23 = vtrnq_f32(row2, row3);
 
-        // Step 2: Combine low/high halves to complete the transpose
-        // No second vtrn_f32 needed — just vcombine the correct halves
+        // Combining the right halves completes the transpose; no second vtrn needed.
         col0 = vcombine_f32(vget_low_f32(t01.val[0]),  vget_low_f32(t23.val[0]));
         col1 = vcombine_f32(vget_low_f32(t01.val[1]),  vget_low_f32(t23.val[1]));
         col2 = vcombine_f32(vget_high_f32(t01.val[0]), vget_high_f32(t23.val[0]));

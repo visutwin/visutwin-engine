@@ -24,8 +24,7 @@ namespace visutwin::canvas
 
         _numBytes = indexFormatBytes(format) * numIndices;
 
-        // Track VRAM usage, as VertexBuffer does, and register with the device, so its
-        // teardown can detach this buffer should it outlive the device.
+        // Count VRAM and register so the device's teardown can detach a buffer that outlives it.
         if (_device) {
             {
                 std::lock_guard lock(_device->_liveResourcesMutex);
@@ -37,9 +36,7 @@ namespace visutwin::canvas
 
     IndexBuffer::~IndexBuffer()
     {
-        // Guarded rather than asserted: the constructor's assert is compiled out in
-        // a release build, so a null device must not take the destructor with it.
-        // A detached buffer has none left to give back.
+        // Guarded, not asserted: a release build has no assert, and a detached buffer has no device.
         if (_device) {
             {
                 std::lock_guard lock(_device->_liveResourcesMutex);
@@ -51,7 +48,7 @@ namespace visutwin::canvas
 
     void IndexBuffer::detachFromDevice()
     {
-        // The registry entry is already gone (detachResources took the whole set).
+        // detachResources already took the registry entry.
         releaseGpuBuffer();
         adjustVramSizeTracking(_device->_vram, -_numBytes);
         _device = nullptr;

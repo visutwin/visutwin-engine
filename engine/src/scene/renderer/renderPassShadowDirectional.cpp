@@ -45,7 +45,7 @@ namespace visutwin::canvas
     void RenderPassShadowDirectional::prepareShaders()
     {
         if (_graphicsDevice && _light) {
-            // As execute() asks for them: a VSM light's pass writes moments.
+            // As execute() asks for them.
             prepareDepthOnlyShaders(_graphicsDevice, _light->shadowType() == SHADOW_VSM_16F);
         }
     }
@@ -67,16 +67,12 @@ namespace visutwin::canvas
             return;
         }
 
-        // A VSM light's pass writes EVSM moments; the light decides, not a scene flag.
+            // The light decides VSM, not a scene flag.
         const bool vsm = _light->shadowType() == SHADOW_VSM_16F;
         auto shadowShader = programLibrary->getShadowShader(nullptr, false, false, false, false, false, vsm);
         auto shadowShaderDynBatch = programLibrary->getShadowShader(nullptr, true, false, false, false, false, vsm);
         if (!shadowShader) {
-            // Returning here draws NOTHING into the shadow map, which then reads as
-            // its cleared 1.0 and lights every fragment: a total, silent loss of
-            // shadows that looks like a shading bug rather than a missing shader (a
-            // program-registration mismatch, for one), so say it out loud once instead
-            // of failing quietly.
+            // Without a shader the map stays cleared and every shadow silently vanishes: say so once.
             static bool warned = false;
             if (!warned) {
                 warned = true;
@@ -85,49 +81,37 @@ namespace visutwin::canvas
             }
             return;
         }
-        // The remaining variants are fetched lazily on first use by drawDepthOnly —
-        // most scenes have no skinned or instanced casters and should not compile them.
+        // The other variants are fetched lazily by drawDepthOnly.
         DepthOnlyShaders shaders;
         shaders.plain = shadowShader;
         shaders.dynamicBatch = shadowShaderDynBatch;
         shaders.vsm = vsm;
-        // The casters' levels of detail as the camera this shadow is fitted to sees them, or
-        // the frame's shadow-fit camera for a fit shared by every camera (shadow bounds).
+        // Levels of detail as the camera this shadow is fitted to sees them (shadow bounds: the
+        // frame's shadow-fit camera).
         GraphNode* viewNode = _camera ? _camera->node() : nullptr;
         const Vector3 viewPosition = viewNode ? viewNode->position() : Vector3();
         shaders.lodViewer = viewNode ? &viewPosition : (_shadowRenderer ? _shadowRenderer->lodViewer() : nullptr);
 
         _graphicsDevice->setShader(shadowShader);
 
-        // Shadow pass needs blend/depth state set on the device — the forward pass
-        // sets these per-material, but the shadow pass bypasses materials entirely.
+        // The shadow pass bypasses materials, so it sets blend and depth itself.
         static auto shadowBlendState = std::make_shared<BlendState>();   // default: no blend, color writes on
         static auto shadowDepthState = std::make_shared<DepthState>();   // default: depth test+write enabled
         _graphicsDevice->setBlendState(shadowBlendState);
         _graphicsDevice->setDepthState(shadowDepthState);
 
-        // hardware polygon-offset depth bias during shadow rendering.
-        // bias = shadowBias * -1000.0,
-        // applied via device.setDepthState(light.shadowDepthState).
-        // The slope-based bias automatically adds more offset on steep geometry, preventing
-        // acne without requiring excessive fixed bias that would erase self-shadows.
+        // Hardware polygon-offset bias, slope-scaled.
         {
-            // Light::shadowBias() is the NEGATIVE internal value (LightComponent
-            // remaps its 0..1 authoring value with -0.01 * clamp), so this product is
-            // POSITIVE: it offsets casters away from the light, which is the direction
-            // that removes acne.
-            //
-            // PCSS applies its own bias in the shader; a hardware offset on top of it eats valid contact shadows.
+            // Light::shadowBias() is negative, so this is positive (away from the light). PCSS
+            // biases in the shader; an offset on top eats contact shadows.
             const float bias = (_light->shadowType() == SHADOW_PCSS_32F)
                 ? 0.0f : _light->shadowBias() * -1000.0f;
             _graphicsDevice->setDepthBias(bias, bias, 0.0f);
         }
 
-        // Get shadow map texture dimensions for viewport mapping.
         const int texSize = _light->shadowResolution();
 
-        // Loop over all cascades, rendering each with its own viewport/scissor.
-        // loops faces.
+        // Each cascade with its own viewport and scissor.
         const int faceCount = _light->numShadowFaces();
         for (int face = 0; face < faceCount; ++face) {
             LightRenderData* rd = _light->getRenderData(_camera, face);
@@ -137,7 +121,6 @@ namespace visutwin::canvas
 
             Camera* shadowCam = rd->shadowCamera.get();
 
-            // Map normalized viewport rect to pixel coordinates.
             const Vector4& vpRect = rd->shadowViewport;
             const float vpX = vpRect.getX() * static_cast<float>(texSize);
             const float vpY = vpRect.getY() * static_cast<float>(texSize);
@@ -149,17 +132,11 @@ namespace visutwin::canvas
                 static_cast<int>(vpX), static_cast<int>(vpY),
                 static_cast<int>(vpW), static_cast<int>(vpH));
 
-            // Compute this cascade's VP matrix from its shadow camera.
             const Matrix4 viewProjection = shadowCam->projectionMatrix()
                 * shadowCam->node()->worldTransform().inverse();
 
-            // The cascade's casters, prepared this frame by the fit
-            // (ShadowRendererDirectional::cull), which already holds the scene's casters
-            // and tests them against this same fitted frustum, so the pass does not
-            // collect and test the whole scene again for the same answer. The list is this
-            // frame's or it is not used — it holds raw pointers — and then the pass
-            // collects and culls for itself, with the same collector the fit uses, so
-            // the two cannot disagree about what a caster is.
+            // The list the fit prepared against this fitted frustum, if this frame's (it holds
+            // raw pointers); otherwise collect and cull here with the same collector.
             if (rd->visibleCastersFrame == _graphicsDevice->renderVersion()) {
                 for (auto* meshInstance : rd->visibleCasters) {
                     if (drawDepthOnly(_graphicsDevice.get(), programLibrary.get(), meshInstance,

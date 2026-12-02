@@ -12,8 +12,7 @@ namespace visutwin::canvas
 {
     ScriptComponent::~ScriptComponent()
     {
-        // `destroy` fires on each script as its component removes it. The entity
-        // is alive; this component is not, which is why it is said here and not later.
+        // The entity is alive but this component is not, hence here and not later.
         for (const auto& entry : _scripts) {
             if (entry.instance) {
                 entry.instance->fire("destroy");
@@ -22,10 +21,8 @@ namespace visutwin::canvas
         if (auto* scriptSystem = dynamic_cast<ScriptComponentSystem*>(system())) {
             scriptSystem->unregisterComponent(this);
         }
-        // Destroyed from inside one of our own loops — a script destroyed its
-        // entity. Keep every script alive until that loop has unwound out of the
-        // running one; the loop sees `alive` false and touches nothing of ours, and
-        // frees the state (forEachScript) when it is done with it.
+        // A script destroyed its entity from inside one of our loops: keep the scripts alive until
+        // that loop unwinds; it frees the state (RunState).
         _run->alive = false;
         if (_run->depth > 0) {
             for (auto& entry : _scripts) {
@@ -38,12 +35,11 @@ namespace visutwin::canvas
     template <typename Call>
     void ScriptComponent::forEachScript(Call&& call)
     {
-        // The state by its own address: if `this` is destroyed below, the destructor
-        // leaves it to this loop (see RunState).
+        // By its own address: if `this` is destroyed below, the destructor leaves it to this loop.
         RunState* run = _run.get();
         ++run->depth;
         for (size_t i = 0;; ++i) {
-            // `alive` first: once it is false, `this` is gone and so is _scripts.
+            // `alive` first: once false, `this` and _scripts are gone.
             if (!run->alive || i >= _scripts.size()) {
                 break;
             }
@@ -59,15 +55,12 @@ namespace visutwin::canvas
     template <typename Call>
     void ScriptComponent::runPhase(const uint8_t phase, Call&& call)
     {
-        // Before anything else, and without reading the entity: most components have
-        // no script in most phases.
+        // Before reading the entity: most components have no script in most phases.
         if ((_phases & phase) == 0 || !active()) {
             return;
         }
         forEachScript([this, phase, &call](Script* script) {
-            // The script's own flag and the component's active state, which is what
-            // Script::enabled() is — re-read for each script, since the one before may
-            // have disabled the entity.
+            // Re-read per script: the one before may have disabled the entity.
             if ((script->_phases & phase) != 0 && script->_initialized && script->_enabled && active()) {
                 call(script);
             }
@@ -76,12 +69,11 @@ namespace visutwin::canvas
 
     Script* ScriptComponent::create(const std::string& name, const ScriptCreateOptions& options)
     {
-        // 1. Enforce uniqueness (one instance per type)
+        // One instance per name.
         if (_scriptsIndex.contains(name)) {
             return nullptr;
         }
 
-        // 2. Create an instance via registry
         auto* engine = _entity ? _entity->engine() : nullptr;
         if (!engine || !engine->scripts()) {
             return nullptr;
@@ -94,12 +86,10 @@ namespace visutwin::canvas
 
         Script* script = instance.get();
 
-        // 3. Bind ownership context
         script->_entity = _entity;
         script->_enabled = options.enabled;
         script->_enabledOld = options.enabled && active();
 
-        // 4. Store the script instance
         if (const uint8_t gained = script->_phases & ~_phases) {
             _phases |= gained;
             if (auto* scripts = dynamic_cast<ScriptComponentSystem*>(system())) {
@@ -109,10 +99,7 @@ namespace visutwin::canvas
         _scripts.push_back({ name, std::move(instance) });
         _scriptsIndex[name] = _scripts.size() - 1;
 
-        // 5. Initialize attributes / reflected fields (hook point)
-        // initializeAttributes(raw);
-
-        // 6. Initialize lifecycle for non-preloading path only.
+        // Initialize now unless preloading.
         if (!options.preloading) {
             initializeScriptInstance(script);
         }
@@ -126,9 +113,8 @@ namespace visutwin::canvas
         if (!src) {
             return;
         }
-        // Each script by NAME, in the source's order and with its enabled flag. The clone is not in a hierarchy yet, so none
-        // of them initializes here: that waits for the clone to be enabled, after
-        // Script::cloneFrom has copied what the script chooses to share.
+        // By NAME, in order, with the enabled flag. None initializes here: that waits until the clone
+        // is enabled, after Script::cloneFrom.
         _executionOrder = src->_executionOrder;
         for (const auto& entry : src->_scripts) {
             if (!entry.instance) {
@@ -167,15 +153,8 @@ namespace visutwin::canvas
 
     void ScriptComponent::onEnable()
     {
-        // A script created while this component was inactive — disabled, or on a
-        // disabled entity — has not initialized yet. Becoming active is when it
-        // does.
-        //
-        // This lives in the lifecycle hook rather than in setEnabled because the
-        // component becomes active two ways: its own flag, and its ENTITY's. The
-        // hook fires for both; setEnabled saw only the first, so a script on an
-        // entity that was enabled later never initialized at all.
-        // `enable` before initialize.
+        // Initialize scripts created while inactive, `enable` first. Here and not in setEnabled, which
+        // misses the entity becoming active.
         forEachScript([this](Script* script) {
             script->syncState(true);
             initializeScriptInstance(script);

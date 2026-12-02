@@ -3,9 +3,9 @@
 //
 // Created by Arnis Lektauers on 19.11.2026
 //
-// IEEE half floats, as 16 bits, for texel data and serialized data: floatToHalf rounds to the
-// nearest half, a tie away from zero (to even only between 2^-25 and 2^-24), which is how the
-// probe volumes upstream saves were rounded; halfToFloat is exact.
+// IEEE half floats for texel and serialized data. floatToHalf rounds to nearest, ties away from
+// zero (to even only between 2^-25 and 2^-24), matching how upstream's saved probe volumes were
+// rounded; halfToFloat is exact.
 //
 #pragma once
 
@@ -16,7 +16,7 @@
 
 namespace visutwin::canvas
 {
-    /// The half float nearest a float: rounded, with the overflow to infinity and NaN kept.
+    /// Overflow goes to infinity; NaN stays NaN.
     inline uint16_t floatToHalf(const float value)
     {
         const auto x = static_cast<int32_t>(std::bit_cast<uint32_t>(value));
@@ -56,7 +56,6 @@ namespace visutwin::canvas
         return static_cast<uint16_t>(bits);
     }
 
-    /// The float a half float stores.
     inline float halfToFloat(const uint16_t half)
     {
         const float sign = (half & 0x8000u) != 0 ? -1.0f : 1.0f;

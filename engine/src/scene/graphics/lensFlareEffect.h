@@ -3,32 +3,14 @@
 //
 // Created by Arnis Lektauers on 16.10.2026
 //
-// A light-driven lens flare as a camera frame effect: each LensFlare follows a light (or an
-// entity, a position or a direction) and places the shapes of its look along the axis from the
-// source through the centre of the screen. The shapes are textures the effect copies into one
-// texture array (the shape library), shared by all its flares. A flare fades as its source is
-// covered by the scene, measured on the GPU against the scene depth and eased over
-// occlusionFade, as it leaves the screen, with the distance (fadeStart / fadeEnd), and for a
-// spot light as the camera leaves the cone.
+// A light-driven lens flare as a camera frame effect: each LensFlare places its look's shapes
+// (from one texture-array shape library) along the axis from its source through the screen
+// centre, fading with the GPU-measured occlusion of the source, the screen edge, the distance
+// and a spot cone. Drawn at `scale` and added at the hdr compose slot; debug view "lensflare".
 //
-// The flares are drawn at `scale` of the scene's resolution into a texture the composition adds
-// to the scene in linear HDR, before tone mapping (the hdr compose slot); the debug view
-// "lensflare" (RenderingSettings::composeDebug) shows the flares alone. Opt-in:
-//
-//     auto lensFlare = std::make_shared<LensFlareEffect>();
-//     lensFlare->setShapes({512, {{"glow", glowTexture}, {"disc", discTexture}}});
-//     auto look = std::make_shared<LensFlareLook>();
-//     look->elements = {{.shape = "glow", .size = 0.5f}, {.shape = "disc", .offset = 0.5f, .size = 0.08f}};
-//     lensFlare->add(std::make_shared<LensFlare>(look, LensFlareSource{.light = sunLight}));
-//     camera->addFrameEffect(lensFlare);
-//
-// The passes sit at the postResolve stage: the shape copy (only after the library changed), the
-// occlusion (the visibility of each source, one texel per flare, from the previous frame's) and
-// the sprites.
-//
-// DEVIATIONS: the occlusion fade advances by the world's time (the effect's dt), not the wall
-// clock, so it pauses with the world; a flare follows an Entity rather than any graph node; the
-// elements are placed on the CPU every frame (see lens-flare.slang).
+// DEVIATIONS: the occlusion fade advances by the world's time, so it pauses with the world; a
+// flare follows an Entity rather than any graph node; the elements are placed on the CPU each
+// frame.
 //
 #pragma once
 
@@ -52,29 +34,26 @@ namespace visutwin::canvas
     class RenderTarget;
     class VertexBuffer;
 
-    /// One element of a lens flare look: a shape placed on the axis from the flare's source
-    /// through the centre of the screen.
+    /// One shape placed on the axis from the flare's source through the screen centre.
     struct LensFlareElement
     {
-        /// The name of the shape in the effect's shape library.
         std::string shape;
-        /// The position along the axis: 0 at the source, 1 at the centre of the screen, 2
-        /// mirrored across the centre, negative beyond the source.
+        /// Along the axis: 0 the source, 1 the screen centre, 2 mirrored; negative beyond the source.
         float offset = 0.0f;
-        /// The height of the element, as a fraction of the screen height.
+        /// Height, as a fraction of the screen height.
         float size = 0.1f;
-        /// The width of the element relative to its height.
+        /// Width relative to height.
         float aspect = 1.0f;
-        /// The rotation of the element, in degrees.
+        /// Degrees.
         float rotation = 0.0f;
-        /// Turns the element to align with the axis, for streaks.
+        /// Aligns the element with the axis, for streaks.
         bool autoRotate = false;
-        /// The colour, linear.
+        /// Linear.
         Color color{1.0f, 1.0f, 1.0f, 1.0f};
         float intensity = 1.0f;
-        /// The number of copies spread along the axis around the offset: a train of ghosts.
+        /// Copies spread along the axis around the offset: a train of ghosts.
         int count = 1;
-        /// The distance along the axis the copies are spread over, in the units of the offset.
+        /// Spread of the copies, in offset units.
         float spread = 0.0f;
     };
 
@@ -84,10 +63,8 @@ namespace visutwin::canvas
         std::vector<LensFlareElement> elements;
     };
 
-    /// What a flare follows. A directional light gives the direction of the source, an omni or
-    /// spot light its position, and a spot light also limits the flare to its cone; without a
-    /// light, the entity's position, then the position, then the direction (a source infinitely
-    /// far away) are the source.
+    /// What a flare follows: a light (direction for directional, position otherwise; a spot also
+    /// limits it to its cone), else the entity, the position, then the direction.
     struct LensFlareSource
     {
         LightComponent* light = nullptr;
@@ -96,41 +73,33 @@ namespace visutwin::canvas
         std::optional<Vector3> direction;
     };
 
-    /// A lens flare: a look placed in the world, following its source. Its settings are read
-    /// every frame; the look's elements are built into the effect when it changes (setLook,
-    /// which also takes the same look again after its elements were edited).
+    /// A look placed in the world. Settings are read every frame; the look's elements are rebuilt on
+    /// setLook (call it again after editing them).
     class LensFlare
     {
     public:
         explicit LensFlare(std::shared_ptr<const LensFlareLook> look = nullptr, const LensFlareSource& source = {});
 
         bool enabled = true;
-        /// Multiplies the intensity of the elements.
         float intensity = 1.0f;
-        /// Tints the elements; linear.
+        /// Linear.
         Color color{1.0f, 1.0f, 1.0f, 1.0f};
-        /// Multiplies the size of the elements.
         float scale = 1.0f;
-        /// The light's colour tints the flare too.
         bool useLightColor = true;
-        /// The light's intensity scales the flare, so it dims and brightens with its light and
-        /// disappears at 0; under physical units the light's luminance, as it scales the lighting.
+        /// Scales with the light's intensity (its luminance under physical units).
         bool useLightIntensity = true;
-        /// The radius around the source the scene depth is tested in, as a fraction of the screen
-        /// height: the flare fades with the fraction of it the scene covers.
+        /// The radius tested against the scene depth, in screen heights; the flare fades with the covered
+        /// fraction.
         float occlusionRadius = 0.02f;
-        /// The time the measured visibility takes to follow a change, in seconds; 0 follows at once.
+        /// Seconds the visibility takes to follow a change; 0 follows at once.
         float occlusionFade = 0.15f;
-        /// How far the depth test is moved from the source towards the camera, in world units, so
-        /// the light's own geometry (a bulb) does not cover its flare.
+        /// Moves the depth test towards the camera, in world units, so the light's own geometry does not
+        /// cover its flare.
         float occlusionOffset = 0.0f;
-        /// The band at the edge of the screen the flare fades over as its source leaves the
-        /// screen, as a fraction of half the screen.
+        /// Edge band the flare fades over, as a fraction of half the screen.
         float edgeFade = 0.2f;
-        /// The flare keeps drawing while its source is just outside the screen, within edgeFade.
         bool allowOffScreen = true;
-        /// The distance from the camera a positional source starts to fade out at, and is gone
-        /// at, in world units; no fade unless fadeEnd > fadeStart.
+        /// Distance fade for a positional source, in world units; none unless fadeEnd > fadeStart.
         float fadeStart = 0.0f;
         float fadeEnd = 0.0f;
 
@@ -138,10 +107,9 @@ namespace visutwin::canvas
         void setLook(std::shared_ptr<const LensFlareLook> look);
 
         [[nodiscard]] const LensFlareSource& source() const { return _source; }
-        /// Follows another source; a light's or an entity's destruction clears it.
+        /// A light's or entity's destruction clears it.
         void setSource(const LensFlareSource& source);
 
-        /// Changes with the look, so the effect rebuilds the elements.
         [[nodiscard]] uint64_t version() const { return _version; }
 
     private:
@@ -152,14 +120,12 @@ namespace visutwin::canvas
         uint64_t _version = 0;
     };
 
-    /// The shapes of the flares: textures with the shape in the colour channels and its coverage
-    /// in alpha (a white shape on transparent, or a grey shape on black), copied into the effect
-    /// at `resolution` (16-4096) square. A null texture leaves its layer empty.
+    /// The shape textures (shape in colour, coverage in alpha), copied at `resolution` (16-4096). A
+    /// null texture leaves its layer empty.
     struct LensFlareShapeLibrary
     {
         int resolution = 512;
-        /// The shapes are gamma-encoded (authored sRGB, as image files are) and are decoded as
-        /// they are copied; false for linear shapes.
+        /// Decode the shapes from sRGB as they are copied.
         bool srgb = true;
         std::vector<std::pair<std::string, Texture*>> shapes;
     };
@@ -172,19 +138,17 @@ namespace visutwin::canvas
         LensFlareEffect();
         ~LensFlareEffect() override;
 
-        /// The brightness of all flares; 0 turns the effect off.
+        /// 0 turns the effect off.
         float intensity = 1.0f;
-        /// The resolution the flares are drawn at relative to the scene's, 0.1-1: lower is
-        /// cheaper and softens the elements, 1 keeps small sharp elements crisp.
+        /// Resolution relative to the scene's, 0.1-1.
         float scale = 0.5f;
 
-        /// The shapes the elements reference by name; nothing is drawn until it is set. Copied
-        /// at the next frame: set it again after editing it, or once a texture has loaded. The
-        /// textures are only read then.
+        /// Nothing is drawn until set. Copied at the next frame: set it again after editing it or once a
+        /// texture has loaded.
         void setShapes(LensFlareShapeLibrary library);
         [[nodiscard]] const LensFlareShapeLibrary& shapes() const { return _library; }
 
-        /// Registers a flare, drawn from the next frame; the first kMaxFlares are drawn.
+        /// Drawn from the next frame; only the first kMaxFlares are drawn.
         void add(const std::shared_ptr<LensFlare>& flare);
         void remove(const std::shared_ptr<LensFlare>& flare);
         [[nodiscard]] const std::vector<std::shared_ptr<LensFlare>>& flares() const { return _flares; }
@@ -198,10 +162,8 @@ namespace visutwin::canvas
         void update() override;
         void frameUpdate(const CameraFrameEffectContext& context) override;
 
-        /// What frameUpdate resolved for each drawn flare this frame: the source in normalized
-        /// device coordinates (y up), the fade (enabled, the screen edge, the distance and the
-        /// spot cone; not the occlusion), whether the source is on screen, and the depth the
-        /// occlusion tests against.
+        /// Per drawn flare this frame: the source in NDC (y up), the fade (all but occlusion), whether
+        /// on screen, and the occlusion test depth.
         struct FlareState
         {
             float x = 0.0f;
@@ -213,10 +175,9 @@ namespace visutwin::canvas
             Color color{0.0f, 0.0f, 0.0f, 1.0f};
         };
         [[nodiscard]] const std::vector<FlareState>& flareStates() const { return _states; }
-        /// The element instances built (copies included), and the ones drawn this frame.
         [[nodiscard]] int elementCount() const { return static_cast<int>(_elements.size()); }
         [[nodiscard]] int drawnElementCount() const { return _drawnElements; }
-        /// The texture the flares are drawn to, the shape library and its layer for a name (-1).
+        /// The flare texture, the shape library, and a name's layer (-1).
         [[nodiscard]] Texture* flareTexture() const { return _flareTexture.get(); }
         [[nodiscard]] Texture* shapeTexture() const { return _shapeTexture.get(); }
         [[nodiscard]] int shapeLayer(const std::string& name) const;
@@ -251,7 +212,6 @@ namespace visutwin::canvas
         std::vector<FlareState> _states;
         int _drawnElements = 0;
 
-        // The passes and what they render into.
         std::shared_ptr<Texture> _shapeTexture;
         std::vector<std::shared_ptr<RenderTarget>> _shapeTargets;
         std::vector<std::shared_ptr<Pass>> _shapePasses;

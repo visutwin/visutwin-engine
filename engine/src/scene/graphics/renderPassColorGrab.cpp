@@ -29,10 +29,8 @@ namespace visutwin::canvas
 
     void RenderPassColorGrab::execute()
     {
-        // Copy the scene colour rendered so far (opaque + depth layers) into a
-        // mipmapped texture for dynamic grab-pass refraction: rough surfaces read
-        // the blurrier mips, unless the camera asks for no mipmaps. The device only offers
-        // the generic copy, so the destination and the decision to mip it belong here.
+        // Copy the opaque scene colour into a mipmapped texture for refraction (rough surfaces read
+        // blurrier mips), unless the camera asks for no mipmaps.
         const auto device = this->device();
         if (!device) {
             return;
@@ -43,8 +41,7 @@ namespace visutwin::canvas
         if (!destination) {
             return;
         }
-        // The filter the camera asks for applies to this generation; the Gaussian one needs its
-        // render targets BEFORE the copy (GaussianMipmapGenerator::prepare).
+        // The Gaussian filter needs its targets BEFORE the copy (GaussianMipmapGenerator::prepare).
         if (mipmaps) {
             destination->setMipmapFilter(_camera ? _camera->sceneColorMapMipmapFilter()
                                                  : MipmapFilter::MIPMAPFILTER_BOX);

@@ -27,8 +27,7 @@ namespace visutwin::canvas::sh
         constexpr float kC3 = 0.743125f;
         constexpr float kC4 = 0.886227f;
 
-        // Accumulates raw radiance projections L_lm, then bakes convolution + 1/pi into the
-        // premultiplied layout the shader evaluates directly.
+        // Accumulates raw projections L_lm, then bakes the convolution and 1/pi into the shader's layout.
         struct Projector
         {
             Vector3 l[9] = {};
@@ -83,7 +82,7 @@ namespace visutwin::canvas::sh
 
             const float duv = (2.0f * kPi / static_cast<float>(width)) * (kPi / static_cast<float>(height));
             for (int py = 0; py < height; ++py) {
-                // v flipped: top row is +Y pole (theta = +pi/2), matching toSphericalUv/dirToUvEquirect.
+                // Top row is the +Y pole (theta = +pi/2), as dirToUvEquirect.
                 const float v = (static_cast<float>(py) + 0.5f) / static_cast<float>(height);
                 const float theta = (0.5f - v) * kPi;
                 const float cosTheta = std::cos(theta);

@@ -16,9 +16,8 @@ namespace visutwin::canvas
     class EventHandler;
 
     /**
-     * The running state of one animation track: the play cursor, looping, and the
-     * track's events. An event is fired on `eventHandler` (the AnimComponent) when the cursor passes its time,
-     * in the direction of play, including the events of every lap a large step loops through.
+     * One track's play state. Events fire on `eventHandler` as the cursor passes them in the
+     * direction of play, including every lap a large step loops through.
      */
     class AnimClip
     {
@@ -33,7 +32,6 @@ namespace visutwin::canvas
         void stop();
         void update(float dt);
 
-        /** Normalized progress the clip reaches at `time`. */
 
         /// The track at the clip's time; see AnimTrack::eval.
         void eval(AnimTransform* out, uint8_t* touched) const;
@@ -62,7 +60,6 @@ namespace visutwin::canvas
         void setEventHandler(EventHandler* value) { _eventHandler = value; }
 
     private:
-        // The index of the next event in the direction of play.
         bool isReverse() const { return _speed < 0.0f; }
         const AnimEvent* nextEvent() const;
         int eventCursorEnd() const;

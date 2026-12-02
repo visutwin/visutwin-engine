@@ -14,9 +14,7 @@ namespace visutwin::canvas
     using BitPacking = std::bitset<32>;
 
     /**
-     * Calculates a simple 32bit hash value of an array of 32bit integer numbers. Designed for
-     * performance but provides good distribution with a small number of collisions. Based on
-     * FNV-1a non-cryptographic hash function.
+     * A 32-bit FNV-1a-based hash of an array of 32-bit integers.
      */
     uint32_t hash32Fnv1a(const uint32_t* array, size_t length);
 }

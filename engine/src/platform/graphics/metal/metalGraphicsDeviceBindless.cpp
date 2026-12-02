@@ -37,9 +37,8 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // EXPERIMENTAL bindless table: samplers first, then textures, one 64-bit GPU
-        // resource id per entry, the layout Slang gives the parameter block's struct
-        // (array<sampler, S> then array<texture2d, T>).
+        // One 64-bit resource id per entry, samplers then textures: the layout Slang gives the
+        // parameter block.
         class MetalBindlessTable final : public BindlessTable
         {
         public:
@@ -132,12 +131,8 @@ namespace visutwin::canvas
             resident = &table->residency;
             key = table;
         } else {
-            // The current slot's table, brought up to date whenever the registry moved since
-            // it was written: onFrameStart writes it whole, and a texture that joins, is
-            // recreated (a render target resized in the update) or leaves BEFORE a draw of
-            // the same frame is seen by that draw, since the GPU reads the ids when the frame
-            // runs. A draw outside a frame (an offline bake before the first one) writes it
-            // here too.
+            // Synced again whenever the registry moved, so a texture that joins or is recreated
+            // mid-frame is seen by that frame's draws (the GPU reads the ids when it runs).
             if (_bindlessIds.empty() || BindlessResidency::generation() != _bindlessGeneration ||
                 BindlessSamplers::generation() != _bindlessSamplerGeneration) {
                 syncBindlessTable();
@@ -157,9 +152,8 @@ namespace visutwin::canvas
             passEncoder->setVertexBuffer(buffer, 0, kBindlessTableMetalBufferSlot);
             passEncoder->setFragmentBuffer(buffer, 0, kBindlessTableMetalBufferSlot);
         }
-        // An argument buffer only names its textures; the encoder must be told they are
-        // read, or they may not be resident when the draw runs. Told again whenever the
-        // live set changed under the open encoder.
+        // An argument buffer only names its textures: useResources makes them resident, again
+        // whenever the live set changed under the open encoder.
         if (!resident->empty()) {
             passEncoder->useResources(resident->data(), resident->size(),
                 MTL::ResourceUsageRead, MTL::RenderStageVertex | MTL::RenderStageFragment);
@@ -241,8 +235,7 @@ namespace visutwin::canvas
             _bindlessSamplerGeneration = generation;
         }
 
-        // Textures of every kind: the entries whose version moved since this device last
-        // looked.
+        // Textures of every kind whose version moved since the last sync.
         if (const uint64_t generation = BindlessResidency::generation(); generation != _bindlessGeneration) {
             const MTL::ResourceID whiteId = _bindlessWhite ? _bindlessWhite->gpuResourceID() : MTL::ResourceID{};
             bool residentChanged = false;

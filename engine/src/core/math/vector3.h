@@ -23,10 +23,6 @@ namespace visutwin::canvas
     /**
      * @brief 3D vector for positions, directions, and normals with multi-backend SIMD acceleration.
      * @ingroup group_core_math
-     *
-     * Vector3 uses a 16-byte aligned union supporting scalar, SSE, Apple SIMD, and NEON
-     * backends. The active backend is controlled by USE_SIMD_MATH / USE_SIMD_PREFER_NEON
-     * in defines.h; exactly one is compiled per build.
      */
     struct alignas(16) Vector3
     {
@@ -80,7 +76,7 @@ namespace visutwin::canvas
         Vector3(const float x, const float y, const float z)
         {
 #if defined(USE_SIMD_SSE)
-            m128 = _mm_set_ps(0.0f, z, y, x); // last = x, then y, then z, then 0
+            m128 = _mm_set_ps(0.0f, z, y, x);
 #elif defined(USE_SIMD_APPLE)
             m128 = simd_make_float3(x, y, z);
 #elif defined(USE_SIMD_NEON)
@@ -109,7 +105,7 @@ namespace visutwin::canvas
 
         explicit Vector3(const PackedVector3f& packed) {
 #if defined(USE_SIMD_SSE)
-            m128 = _mm_set_ps(0.0f, packed[2], packed[1], packed[0]); // w, z, y, x (reverse order)
+            m128 = _mm_set_ps(0.0f, packed[2], packed[1], packed[0]);
 #elif defined(USE_SIMD_APPLE)
             m128 = simd_make_float3(packed[0], packed[1], packed[2]);
 #elif defined(USE_SIMD_NEON)
@@ -124,13 +120,13 @@ namespace visutwin::canvas
 
         [[nodiscard]] float getX() const {
 #if defined(USE_SIMD_SSE)
-            return _mm_cvtss_f32(m128); // extracts the lowest float from __m128
+            return _mm_cvtss_f32(m128);
 #elif defined(USE_SIMD_APPLE)
             return m128.x;
 #elif defined(USE_SIMD_NEON)
-            return vgetq_lane_f32(m128, 0); // extract lane 0
+            return vgetq_lane_f32(m128, 0);
 #else
-            return x; // fallback scalar path
+            return x;
 #endif
         }
 
@@ -218,7 +214,7 @@ namespace visutwin::canvas
 
         Vector3 operator*(float scalar) const;
 
-        /** Linear interpolation a + (b - a) * t, through the backend's arithmetic. */
+        /** a + (b - a) * t, through the backend's arithmetic. */
         static Vector3 lerp(const Vector3& a, const Vector3& b, const float t) { return a + (b - a) * t; }
 
         Vector3 operator*(const Vector3& other) const;
@@ -267,74 +263,56 @@ namespace visutwin::canvas
 #endif
         }
 
-        /*
-        * Constructs a 4×4 scaling matrix from a 3D scaling vector
-        */
         [[nodiscard]] Matrix4 toScalingMatrix() const;
 
-        /*
-         * Creates a 4×4 transformation matrix that represents a translation using the given 3D offset vector
-         */
         [[nodiscard]] Matrix4 toTranslationMatrix() const;
 
-        /*
-         * Transforms the given 3D vector by a 4×4 transformation matrix. It applies translation, rotation, and scaling.
-         */
+        /// A point: translation applies.
         [[nodiscard]] Vector3 transform(const Matrix4& mat) const;
 
-        /*
-         * Transforms the given 3D direction vector by a 4×4 transformation matrix, ignoring translation.
-         */
+        /// A direction: translation does not apply.
         [[nodiscard]] Vector3 transformNormal(const Matrix4& mat) const;
 
         Vector3 operator-() const;
 
         // ── Component-wise operations ────────────────────────────────────────
-        // One definition per backend, so a caller never spells min/max/abs out of
-        // getX()..getZ() and leaves the SIMD path. Every one of these keeps the
-        // unused fourth lane of the SSE and NEON register at zero, which the
-        // 3-component dot and length rely on.
+        // One definition per backend, so callers stay on the SIMD path; each keeps the unused
+        // fourth SSE / NEON lane at zero, which the 3-component dot and length rely on.
 
-        /** Component-wise quotient. A zero divisor component gives +/-inf or NaN, as scalar division does. */
+        /** A zero divisor component gives +/-inf or NaN, as scalar division does. */
         Vector3 operator/(const Vector3& other) const;
 
-        /** Division by a scalar. Divides, rather than multiplying by a reciprocal, so it rounds as x / s does. */
+        /** Divides rather than multiplying by a reciprocal, so it rounds as x / s does. */
         Vector3 operator/(float scalar) const;
 
         /**
-         * Component-wise minimum with std::min's semantics on EVERY backend:
-         * (b < a) ? b : a per lane. So a NaN in `b` keeps `a`, and a NaN in `a` stays.
-         * The native instructions disagree about NaN (NEON's vminq propagates it,
-         * Apple's simd_min ignores it), which is why each backend selects on a
-         * comparison instead of calling them.
+         * std::min's semantics, (b < a) ? b : a per lane, on EVERY backend: the native
+         * instructions disagree about NaN (AGENTS.md, SIMD component-wise rule).
          */
         static Vector3 min(const Vector3& a, const Vector3& b);
 
-        /** Component-wise maximum, std::max's semantics: (a < b) ? b : a per lane. */
+        /** std::max's semantics: (a < b) ? b : a per lane. */
         static Vector3 max(const Vector3& a, const Vector3& b);
 
-        /** Component-wise clamp: max(lo, min(v, hi)). */
+        /** max(lo, min(v, hi)). */
         static Vector3 clamp(const Vector3& v, const Vector3& lo, const Vector3& hi) { return max(lo, min(v, hi)); }
 
-        /** Component-wise absolute value (clears the sign bit, so -0 becomes +0). */
+        /** Clears the sign bit, so -0 becomes +0. */
         [[nodiscard]] Vector3 abs() const;
 
-        /** Component-wise floor. */
         [[nodiscard]] Vector3 floor() const;
 
-        /** Smallest of the three components. */
         [[nodiscard]] float minComponent() const { return std::min(getX(), std::min(getY(), getZ())); }
 
-        /** Largest of the three components. */
         [[nodiscard]] float maxComponent() const { return std::max(getX(), std::max(getY(), getZ())); }
 
-        /** Component `i` (0 = x, 1 = y, 2 = z), for code that selects an axis at run time. */
+        /** 0 = x, 1 = y, 2 = z, for code that selects an axis at run time. */
         [[nodiscard]] float operator[](int i) const;
 
-        /** Reads three consecutive floats (x, y, z). No alignment is required. */
+        /** Three consecutive floats; no alignment required. */
         static Vector3 load(const float* p);
 
-        /** Writes x, y, z to three consecutive floats. No alignment is required; exactly three are written. */
+        /** Exactly three floats; no alignment required. */
         void store(float* p) const;
     };
 

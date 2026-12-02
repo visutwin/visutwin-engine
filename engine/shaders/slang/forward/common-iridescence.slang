@@ -4,13 +4,9 @@
 // Created by Arnis Lektauers on 07.10.2026
 //
 // ── Thin-film iridescence ──
-// KHR_materials_iridescence, after Belcour & Barla 2017. Wavelength-dependent
-// Fresnel at two interfaces (air to film, film to substrate) with the optical
-// path difference between them producing the hue shift with viewing angle.
-//
-// Do not approximate it as a fixed `0.5 + 0.5 * cos(phase + rgb offsets)` tint
-// blended into F0: that is a rainbow that never moves with the view direction,
-// which is the one thing iridescence is.
+// KHR_materials_iridescence after Belcour & Barla 2017: wavelength-dependent Fresnel at two
+// interfaces, the path difference shifting the hue with the view. A fixed cosine tint blended
+// into F0 does not move with the view, which is the one thing iridescence does.
 
 float iorToF0(float transmittedIor, float incidentIor) {
     float r = (transmittedIor - incidentIor) / (transmittedIor + incidentIor);
@@ -39,8 +35,7 @@ float3 iridescenceFresnelVec(float cosTheta, float3 f0) {
     return f0 + (1.0 - f0) * (x2 * x2 * x);
 }
 
-// Optical path difference to visible colour, via Gaussian basis functions in CIE
-// XYZ and then a conversion to Rec.709.
+// Optical path difference to colour: Gaussian fits in CIE XYZ, then Rec.709.
 float3 iridescenceSensitivity(float opd, float3 shift) {
     float phase = 2.0 * PI * opd * 1.0e-9;
 
@@ -58,8 +53,8 @@ float3 iridescenceSensitivity(float opd, float3 shift) {
 
     xyz /= float3(1.0685e-07);
 
-    // CIE XYZ -> Rec.709. Slang constructors take ROWS and mul(v, M) multiplies a
-    // row vector, so each line below is a COLUMN of the usual matrix.
+    // CIE XYZ -> Rec.709. Constructors take ROWS and mul(v, M) a row vector, so each line is a
+    // COLUMN of the usual matrix.
     const float3x3 XYZ_TO_REC709 = float3x3(
          3.2404542, -0.9692660,  0.0556434,
         -1.5371385,  1.8760108, -0.2040259,
@@ -69,12 +64,7 @@ float3 iridescenceSensitivity(float opd, float3 shift) {
     return mul(xyz, XYZ_TO_REC709);
 }
 
-// Thin-film Fresnel replacing the substrate's own.
-//   outsideIor: surrounding medium (1.0 for air)
-//   cosTheta:   dot(V, N) at the surface
-//   baseF0:     substrate specularity
-//   thickness:  film thickness in nanometres
-//   filmIor:    film index of refraction
+// Thin-film Fresnel replacing the substrate's own; `thickness` in nanometres.
 float3 calcIridescence(float outsideIor, float cosTheta, float3 baseF0,
                      float thickness, float filmIor) {
     // Very thin films fade back to the surrounding medium rather than popping.

@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Base interface for uniform packing, ring-buffer allocation, and per-pass deduplication.
-// Backend implementations (Metal, Vulkan) provide concrete GPU submission logic.
+// Base of the backends' uniform binders: the per-pass lighting block and deduplication state.
 //
 #pragma once
 
@@ -20,19 +19,13 @@ namespace visutwin::canvas
     class Texture;
 
     /**
-     * Abstract base for uniform binding. Holds the per-pass lighting block (the shared
-     * LightingBlock) and per-pass deduplication state.
-     * Backend subclasses implement actual GPU buffer submission.
+     * Holds the per-pass LightingBlock (filled by packLightingBlock) and deduplication state;
+     * backends submit it.
      */
     class UniformBinder
     {
     public:
         virtual ~UniformBinder() = default;
-
-        // ---------------------------------------------------------------
-        // The per-pass lighting block: THE layout every backend shares
-        // (platform/graphics/lightingBlock.h), filled by packLightingBlock.
-        // ---------------------------------------------------------------
 
         using LightingUniforms = LightingBlock;
 
@@ -56,23 +49,20 @@ namespace visutwin::canvas
         [[nodiscard]] virtual Texture* localShadowTexture1() const = 0;
         [[nodiscard]] virtual Texture* omniShadowCube0() const = 0;
         [[nodiscard]] virtual Texture* omniShadowCube1() const = 0;
-        // Light cookies: 2D for spot lights, cubemap for omni. Two slots each.
+        // Cookies: 2D for spot, cube for omni, two slots each.
         [[nodiscard]] virtual Texture* cookieTexture2D0() const { return nullptr; }
         [[nodiscard]] virtual Texture* cookieTexture2D1() const { return nullptr; }
         [[nodiscard]] virtual Texture* cookieTextureCube0() const { return nullptr; }
         [[nodiscard]] virtual Texture* cookieTextureCube1() const { return nullptr; }
 
 
-        /// Access the packed LightingUniforms struct (for backends to submit to GPU).
         [[nodiscard]] const LightingUniforms& lightingUniforms() const { return _lightingUniforms; }
 
     protected:
         LightingUniforms _lightingUniforms;
     };
 
-    // The block is memcpy'd to the GPU and must mirror the MSL `LightingData` exactly;
-    // the layout itself is locked in lightingBlock.h. A plain aggregate, so alignof is 4:
-    // the layout works because every vec4 lands 16-aligned by construction.
+    // Copied to the GPU as is; the layout is locked in lightingBlock.h.
     static_assert(std::is_trivially_copyable_v<UniformBinder::LightingUniforms>);
     static_assert(sizeof(UniformBinder::LightingUniforms) % 16 == 0);
     static_assert(offsetof(UniformBinder::LightingUniforms, lights) == 48);

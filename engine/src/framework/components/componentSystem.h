@@ -16,10 +16,7 @@
 namespace visutwin::canvas
 {
     class ComponentRegistry;
-    /// Systems are event emitters: `add` when a component is created, then
-    /// `beforeremove` (while it is still valid) and `remove` when one goes. Editors
-    /// and asset reloads need those; before they existed a component could only ever
-    /// be added, and only an entity's destruction took one away.
+    /// Fires `add` when a component is created, then `beforeremove` (still valid) and `remove`.
     class IComponentSystem : public EventHandler
     {
     public:
@@ -28,14 +25,13 @@ namespace visutwin::canvas
 
         virtual std::unique_ptr<Component> addComponent(Entity* entity) = 0;
 
-        /// Remove this entity's component of this system's type, if it has one.
-        /// Returns false when it does not.
+        /// False when the entity has none.
         virtual bool removeComponent(Entity* entity) = 0;
 
         [[nodiscard]] const std::string& id() const { return _id; }
         Engine* engine() const { return _engine; }
 
-        /// The components of this system's engine (null with no engine, as in some tests).
+        /// Null with no engine.
         ComponentRegistry* componentRegistry() const { return _engine ? &_engine->components() : nullptr; }
 
         virtual const std::type_info& componentType() const = 0;
@@ -45,7 +41,7 @@ namespace visutwin::canvas
     };
 
     /*
-    * Component Systems contain the logic and functionality to update all Components of a particular type
+    * Creates, removes and updates the components of one type.
     */
     template <class ComponentType, class DataType>
     class ComponentSystem : public IComponentSystem
@@ -53,7 +49,6 @@ namespace visutwin::canvas
     public:
         ComponentSystem(Engine* engine, const std::string& id) : IComponentSystem(engine, id) {}
 
-        // Create new Component and component data instances and attach them to the entity.
         std::unique_ptr<Component> addComponent(Entity* entity) override;
 
         bool removeComponent(Entity* entity) override;

@@ -229,9 +229,7 @@ namespace visutwin::canvas
         if (!src) {
             return;
         }
-        // The component's properties plus the animation map. The clips are shared; the
-        // playback (controller, skeletons, current clip) is the clone's own and starts
-        // when it is enabled, as a fresh component's does.
+        // Clips are shared; playback is the clone's own and starts when it is enabled.
         _activate = src->_activate;
         _speed = src->_speed;
         _loop = src->_loop;
@@ -254,8 +252,7 @@ namespace visutwin::canvas
     void AnimationComponent::onSetAnimations()
     {
         if (_entity && !_model) {
-            // DEVIATION: ModelComponent is not yet fully implemented,
-            // so the animation component binds to the entity graph root.
+            // DEVIATION: there is no ModelComponent; the animation binds to the entity itself.
             setModel(_entity);
         }
 
@@ -349,7 +346,7 @@ namespace visutwin::canvas
 
             blendAlpha = _blend;
             if (_hasBlendCurve) {
-                // DEVIATION: upstream AnimationComponent blends linearly; this implementation allows optional curve remap.
+                // DEVIATION: upstream blends linearly; an optional curve remaps the blend.
                 blendAlpha = std::clamp(_blendCurve.value(_blend), 0.0f, 1.0f);
             }
         }

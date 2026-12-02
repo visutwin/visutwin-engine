@@ -56,12 +56,8 @@ namespace visutwin::canvas
         : RenderPass(device), _layerComposition(layerComposition), _scene(scene), _renderer(renderer),
           _cameraComponent(cameraComponent), _targetRenderTarget(targetRenderTarget), _sourceActions(sourceActions)
     {
-        // Do NOT call init(nullptr) here. CameraFrame is a container for its
-        // before-passes (prepass, scene, TAA, compose, after). If init(nullptr)
-        // is called, the CameraFrame's own render() opens a back-buffer render
-        // pass (with an empty execute()) that may clear or overwrite the compose
-        // output. Leaving _renderTargetInitialized = false causes render() to
-        // skip the start/execute/end sequence, which is the correct behavior.
+        // Never init(nullptr): the frame is a container of before-passes, and a target would make its
+        // own render() open a back-buffer pass that can clear the compose output.
 
         CameraFrameOptions options = defaultOptions;
         applyCameraSettings(options);
@@ -77,24 +73,16 @@ namespace visutwin::canvas
 
     void RenderPassCameraFrame::destroy()
     {
-        // Clear device-side raw texture pointers that reference textures owned by this
-        // CameraFrame before resetting the textures themselves.  If these are not cleared,
-        // the GraphicsDevice holds dangling pointers that are dereferenced during the next
-        // forward render pass (bindSceneTextures slot 7 for depth, slot 18 for SSAO), which
-        // causes a SIGSEGV when the CameraFrame is destroyed mid-session (e.g. SSAO toggle).
+        // Withdraw the device's raw pointers to this frame's textures before freeing them.
         if (const auto gd = device()) {
-            // Clear sceneDepthMap only when it still points at our depth texture;
-            // another CameraFrame (e.g. a second camera) must not be cleared.
+            // Only when it is ours: another camera's frame may have set it.
             if (_sceneDepthTexture && gd->sceneDepthMap() == _sceneDepthTexture.get()) {
                 gd->setSceneDepthMap(nullptr);
             }
-            // Under MSAA the depth GRAB map is this frame's prepass texture (see
-            // frameUpdate); the single-sample copy is owned and withdrawn by _depthGrabPass.
+            // Under MSAA the depth grab is the prepass texture; the single-sample copy is _depthGrabPass's.
             if (_sceneDepthTexture && gd->sceneDepthGrabMap() == _sceneDepthTexture.get()) {
                 gd->setSceneDepthGrabMap(nullptr);
             }
-            // Clear ssaoForwardTexture unconditionally — it is set by this CameraFrame's
-            // frameUpdate() and must not outlive the SSAO texture it references.
             if (_ssaoPass && gd->ssaoForwardTexture() == _ssaoPass->ssaoTexture()) {
                 gd->setSsaoForwardTexture(nullptr);
             }
@@ -146,13 +134,8 @@ namespace visutwin::canvas
     CameraFrameOptions RenderPassCameraFrame::sanitizeOptions(const CameraFrameOptions& options) const
     {
         CameraFrameOptions sanitized = options;
-        // Every effect that samples scene depth is a depth consumer. Under MSAA it gets
-        // the depth from the PREPASS, the only producer there: the scene target's
-        // multisampled depth is internal, discarded at the end of the pass and never
-        // resolved. Resolving it as well would be a second copy of a texture the prepass has
-        // already written. Single-sampled, the scene pass writes the shared
-        // depth texture itself and a prepass renders only where prepassRenders() says.
-        // A requested scene depth MAP is one too: under MSAA the prepass is what it is.
+        // Every depth consumer sets prepassEnabled (a requested depth map included); whether the
+        // prepass renders is prepassRenders().
         if (sanitized.taaEnabled || sanitized.ssaoType != SSAOTYPE_NONE || sanitized.dofEnabled ||
             sanitized.fogEnabled || sanitized.effectDepth || sanitized.effectPrepassDepth ||
             sanitized.sceneDepthMap || sanitized.motionVectors || sanitized.contactShadows) {
@@ -171,8 +154,7 @@ namespace visutwin::canvas
         const auto& ssao = _cameraComponent->ssao();
         const auto& rendering = _cameraComponent->rendering();
 
-        // The built-in TAA effect's own switch: its depth and its rebuild are the frame's, not
-        // part of the registered effects' key below.
+        // The built-in TAA's switch; its rebuild is the frame's, not part of effectsKey.
         options.taaEnabled = _cameraComponent->taaEffect() && _cameraComponent->taaEffect()->active();
         options.taaUpscale = options.taaEnabled && _cameraComponent->taa().upscale;
         options.dofEnabled = dof.enabled;
@@ -187,13 +169,8 @@ namespace visutwin::canvas
         options.ssaoBlurEnabled = ssao.blurEnabled;
         options.contactShadows = _cameraComponent->contactShadows().enabled;
 
-        // The scene-colour grab is a camera-level REQUEST (requestSceneColorMap,
-        // reference counted so several effects can want it at once). ForwardRenderer skips the
-        // standalone grab pass whenever a camera frame is active, because the scene
-        // renders into this offscreen target rather than the back buffer, so without
-        // this line the request would be silently dropped the moment any post-processing
-        // is switched on, and every material reading the scene colour would sample a null
-        // or stale texture.
+        // The colour grab request must reach the frame: the forward renderer skips its standalone
+        // grab under a camera frame.
         options.sceneColorMap = _cameraComponent->renderSceneColorMap();
         options.sceneDepthMap = _cameraComponent->renderSceneDepthMap();
         options.hiZ = _cameraComponent->renderHiZ();
@@ -201,8 +178,7 @@ namespace visutwin::canvas
         options.samples = std::max(rendering.samples, 1);
         options.stencil = rendering.stencil;
         options.formats = rendering.renderFormats;
-        // Clamped rather than trusted: the scene target is quadratic in this value,
-        // so a stray 8.0 would ask for 64x the pixels of a native-resolution frame.
+        // Clamped: the scene target is quadratic in it.
         options.renderTargetScale = std::clamp(rendering.renderTargetScale, 0.25f, 4.0f);
         options.bloomEnabled = rendering.bloomIntensity > 0.0f;
         options.bloomIntensity = rendering.bloomIntensity;
@@ -215,18 +191,15 @@ namespace visutwin::canvas
         options.sharpness = rendering.sharpness;
         static_cast<ComposeColorSettings&>(options) = rendering;
 
-        // The frame effects: what they require turns on what produces it, and the key
-        // rebuilds the frame when the active set, a requirement or a build key changes. An
-        // effect is identified by its serial, so a new instance under a removed one's id
-        // still gets passes of its own.
+        // The effects: requirements turn on producers; effectsKey (by serial, so a new instance under a
+        // removed id rebuilds) rebuilds on any change.
         options.effectsKey.clear();
         options.effectDepth = false;
         options.effectPrepassDepth = false;
         options.effectSceneColorHalf = false;
         options.effectSceneTarget = false;
         for (const auto& effect : _cameraComponent->frameEffects()) {
-            // An effect that only adds code to the composition changes no pass: the compose
-            // pass follows it every frame, so it does not rebuild the frame.
+            // A compose-only effect changes no pass, so does not rebuild the frame.
             if (!effect || !effect->active() || (!effect->ownsPasses() && effect->requiredResources().empty())) {
                 continue;
             }
@@ -298,8 +271,7 @@ namespace visutwin::canvas
         if (!_sceneTexture) {
             setupRenderPasses(_options);
         }
-        // Not a reset option: the bloom pass rebuilds its own chain when the threshold
-        // crosses zero, and otherwise only needs the new value.
+        // Not a reset option: the bloom pass rebuilds its chain itself when the threshold crosses zero.
         if (_bloomPass) {
             _bloomPass->setThreshold(_options.bloomThreshold);
         }
@@ -315,11 +287,8 @@ namespace visutwin::canvas
         _renderer = renderer;
         _targetRenderTarget = targetRenderTarget;
 
-        // Clear sub-passes but preserve GPU textures and post-processing passes.
-        // Scene passes that reference render actions must be recreated each frame.
-        // Post-processing passes (_ssaoPass, _bloomPass, _scenePassHalf, _dofPass)
-        // are persisted to avoid per-frame Metal texture allocation/deallocation
-        // which causes GPU memory growth.
+        // Scene passes hold this frame's render actions and are recreated; the texture-owning passes
+        // persist.
         clearBeforePasses();
         _ownedActions.clear();
 
@@ -335,23 +304,18 @@ namespace visutwin::canvas
         _afterPass.reset();
         _composePass.reset();
         _sceneTextureResolved = nullptr;
-        // Note: _ssaoPass, _scenePassHalf, _bloomPass, _dofPass and
-        // _colorGrabPass are NOT reset here — they persist across frames to avoid
-        // per-frame GPU texture allocation (each creates Metal textures + render
-        // targets in constructors). The grab pass has a second reason: the device
-        // holds a raw pointer to its destination texture, which the next frame's
-        // scene pass binds before the grab itself re-runs.
+        // The texture-owning passes persist across frames; the grab also because the device holds a raw
+        // pointer to its texture, which the next frame binds before the grab runs again.
 
         // Also apply any option changes from CameraComponent (e.g. TAA/SSAO toggled).
         if (_cameraComponent) {
-            // Start from the current options so fields the camera does not own
-            // (formats, layer ids) survive the rebuild.
+            // From the current options, so fields the camera does not own survive.
             CameraFrameOptions options = _options;
             applyCameraSettings(options);
             auto sanitized = sanitizeOptions(options);
 
             if (needsReset(sanitized)) {
-                // Options changed (e.g. TAA toggled on/off) — full reset including textures.
+                // Options changed: full reset including textures.
                 reset();
                 _options = sanitized;
                 setupRenderPasses(_options);
@@ -408,14 +372,9 @@ namespace visutwin::canvas
             }
         }
 
-        // The stop is a slot in the composition's SUBLAYER list, whether or not that
-        // layer is enabled. Render actions exist only for enabled layers, so a DISABLED stop layer matched nothing here, and the
-        // callers fell back to every action. That is the ordinary case for the grab: the
-        // stop layer is the skybox, and a scene lit only by its env atlas disables the
-        // Skybox layer. The scene pass then drew the transparent layers BEFORE the colour
-        // grab, so a refractive surface sampled itself from the previous frame and the
-        // feedback converged to a dark, nearly opaque silhouette. So place the stop by
-        // its position in the composition instead: the last action at or before it.
+        // The stop is placed by POSITION in the composition's sublayer list: render actions exist only
+        // for enabled layers, and a disabled stop (the usual Skybox of an env-atlas scene) would put the
+        // grab after the transparents. AGENTS.md, dynamic refraction.
         if (!composition) {
             return kStopLayerNotInComposition;
         }
@@ -464,10 +423,8 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // when firstLayerClears is false, the first action in
-            // this pass should only use layer-level clear flags (not camera flags).
-            // This prevents the after-pass from clearing the compose output on the
-            // back buffer.
+            // Without firstLayerClears only layer-level clears apply, so the after-pass does not clear the
+            // compose output.
             if (isFirst && !firstLayerClears) {
                 cloned->setupClears(nullptr, action->layer);
                 isFirst = false;
@@ -491,21 +448,16 @@ namespace visutwin::canvas
             return;
         }
 
-        // The first of the preferred formats the device renders to, filters and blends;
-        // RGBA8, which turns bloom off, when it renders none of them.
+        // The first preferred format the device can render, filter and blend; else RGBA8 (no bloom).
         _hdrFormat = gd->renderableHdrFormat(options.formats);
         _bloomEnabled = options.bloomEnabled && _hdrFormat != PixelFormat::PIXELFORMAT_RGBA8;
-        // A high-quality bloom reads the full-resolution scene, so only DOF wants the copy then.
+        // High-quality bloom reads the full-resolution scene, so then only DOF wants the half copy.
         _sceneHalfEnabled = (_bloomEnabled && !options.bloomHighQuality) || options.dofEnabled ||
             options.effectSceneColorHalf;
         _renderTargetScale = options.renderTargetScale;
 
-        // The scene colour texture is held here: a RenderTarget stores only a raw pointer
-        // to its colour buffer.
-        // Start at the size of what the frame renders into, the camera's target or the back
-        // buffer (not 4×4), so the first frame isn't too small. Scaled the same way
-        // _sceneOptions scales it below, so a supersampled frame starts at its real size
-        // instead of growing into it on the second frame.
+        // Held here (a RenderTarget stores a raw pointer). Starts at the scaled output size, so the
+        // first frame is not too small.
         const auto [devW, devH] = outputSize();
         const int initW = std::max(static_cast<int>(std::floor(devW * _renderTargetScale)), 1);
         const int initH = std::max(static_cast<int>(std::floor(devH * _renderTargetScale)), 1);
@@ -515,8 +467,7 @@ namespace visutwin::canvas
         sceneDepthOptions.name = "CameraFrameSceneDepth";
         sceneDepthOptions.width = std::max(_sceneTexture ? static_cast<int>(_sceneTexture->width()) : 1, 1);
         sceneDepthOptions.height = std::max(_sceneTexture ? static_cast<int>(_sceneTexture->height()) : 1, 1);
-        // Single-sampled, this texture IS the scene pass's depth attachment, so it carries the
-        // stencil a stencil-using scene asks for; under MSAA the scene pass has its own.
+        // Single-sampled this is the scene pass's depth attachment, so it carries any stencil asked for.
         sceneDepthOptions.format = options.stencil && options.samples <= 1
             ? PixelFormat::PIXELFORMAT_DEPTHSTENCIL : PixelFormat::PIXELFORMAT_DEPTH;
         sceneDepthOptions.mipmaps = false;
@@ -529,25 +480,15 @@ namespace visutwin::canvas
         RenderTargetOptions sceneTargetOptions;
         sceneTargetOptions.graphicsDevice = gd.get();
         sceneTargetOptions.colorBuffer = _sceneTexture.get();
-        // Single-sampled, the scene pass writes the shared depth texture directly
-        // and every later pass samples it. Multisampled, the depth is INTERNAL:
-        // rendered into a multisampled buffer that is discarded at the end of the
-        // pass, never stored, never resolved — the prepass (forced on for every
-        // depth consumer in sanitizeOptions) has already written the sampleable
-        // depth. A user-supplied depth texture here would make
-        // the pass store and resolve the multisampled depth every frame, for a
-        // texture nobody needs.
+        // Under MSAA the scene depth is internal and never stored: the prepass writes the sampleable
+        // depth. A depth texture here would store and resolve it every frame for nothing.
         sceneTargetOptions.depth = true;
         sceneTargetOptions.depthBuffer = options.samples > 1 ? nullptr : _sceneDepthTexture.get();
         sceneTargetOptions.stencil = options.stencil;
         sceneTargetOptions.samples = options.samples;
-        // MSAA is only useful if the multisampled colour is resolved into the
-        // single-sample texture every later pass samples.
         sceneTargetOptions.autoResolve = options.samples > 1;
-        // The multisampled twins stay in tile memory unless a later pass reloads
-        // the target: the transparent pass after a colour grab, or the volumetric
-        // fog combine. Both load the scene colour, so the twins must be stored.
-        // An effect's passes may draw into the scene between or after the scene passes.
+        // The multisampled twins must be stored when a later pass loads the scene colour (the
+        // transparent pass after a grab, the fog combine, effect passes).
         sceneTargetOptions.transientMultisample = !options.sceneColorMap && !options.fogEnabled &&
             options.effectsKey.empty();
         sceneTargetOptions.name = "CameraFrameSceneTarget";
@@ -572,11 +513,8 @@ namespace visutwin::canvas
         }
 
         if (_sceneHalfEnabled) {
-            // Create half-resolution color texture explicitly (same lifetime fix as _sceneTexture).
-            // Half of the scene texture, not 4x4, for the same reason the scene
-            // texture starts at the device size: the bloom chain sizes its mip
-            // count from this texture on the very first frameUpdate, and a
-            // placeholder makes it build a chain it discards a frame later.
+            // Half the scene texture, not a placeholder: the bloom chain sizes itself from it on the first
+            // frame.
             auto [halfTexture, halfTarget] = createColorTarget(gd.get(), "SceneColorHalf", _hdrFormat,
                 std::max(initW / 2, 1), std::max(initH / 2, 1));
             _sceneTextureHalf = std::move(halfTexture);
@@ -590,8 +528,7 @@ namespace visutwin::canvas
         _sceneOptions->scaleX = _renderTargetScale;
         _sceneOptions->scaleY = _renderTargetScale;
 
-        // Before the scene passes: whether the scene renders in two parts depends on
-        // whether an effect runs between its opaque and transparent layers.
+        // Before the scene passes: an effect between the opaque and transparent layers splits them.
         setupEffectPasses(options);
         createPasses(options);
 
@@ -603,11 +540,7 @@ namespace visutwin::canvas
         }
     }
 
-    // Depth-only target over the depth texture every later pass samples. Single-
-    // sampled, the scene target shares the texture and re-renders it after the
-    // prepass; under MSAA the scene target's depth is internal and THIS is the only
-    // pass that writes the sampleable depth — the reason sanitizeOptions forces the
-    // prepass on for every depth consumer.
+    // Depth-only target over the sampleable depth. Under MSAA this is the only pass writing it.
     void RenderPassCameraFrame::createPrepassRenderTarget() const
     {
         const auto gd = device();
@@ -627,8 +560,8 @@ namespace visutwin::canvas
 
     namespace
     {
-        // A pass with no target and no work of its own: RenderPass::render runs its
-        // before() at the point the frame graph reaches it, without starting a device pass.
+        // No target: RenderPass::render runs its before() where the graph reaches it, with no device
+        // pass.
         class CameraFramePublishPass final : public RenderPass
         {
         public:
@@ -649,18 +582,11 @@ namespace visutwin::canvas
         if (!gd) {
             return;
         }
-        // The sampleable scene depth: written by the scene pass single-sampled, and
-        // by the prepass alone under MSAA. With neither it holds nothing and must
-        // not be published.
+        // Written by the scene pass single-sampled, by the prepass alone under MSAA; else empty.
         if (_sceneDepthTexture && (_options.samples == 1 || _options.prepassEnabled)) {
             gd->setSceneDepthMap(_sceneDepthTexture.get());
-            // The camera's own record of it, for whatever reads this camera's depth after the
-            // frame (a compute pass among its after passes): depth buffer values, written by
-            // the scene pass single-sampled and by the prepass under MSAA.
-            // Published in the frame's first pass, before the forward pass stores this frame's
-            // matrices on the camera: the matrix is the one the depth is drawn with (the
-            // prepass's, which is the forward view's, jitter included), or the handle would
-            // carry the previous frame's and a kernel would unproject the depth from there.
+            // The camera's own handle, published in the frame's first pass with the matrix the depth is
+            // drawn with (the prepass's, jitter included), not the previous frame's stored one.
             if (_cameraComponent && _cameraComponent->camera()) {
                 Camera* camera = _cameraComponent->camera();
                 const Matrix4 viewProjection = prepassViewProjection(*gd, *camera, _sceneRenderTarget.get());
@@ -668,17 +594,14 @@ namespace visutwin::canvas
                     &viewProjection);
             }
         }
-        // The depth GRAB under MSAA: the prepass texture, see setupScenePass.
+        // The depth grab under MSAA: the prepass texture.
         if (_sceneDepthTexture && _options.sceneDepthMap && _options.samples > 1 && _options.prepassEnabled) {
             gd->setSceneDepthGrabMap(_sceneDepthTexture.get());
         }
-        // The contact shadows' lights are chosen again every frame: a light can be switched,
-        // created or destroyed between two of them.
+        // Chosen every frame: lights may change between frames.
         if (_contactShadowPass) {
             _contactShadowPass->selectLights();
         }
-        // When SSAO type is "lighting", bind the SSAO texture on the device
-        // so the forward pass fragment shader can sample it (VT_FEATURE_SSAO).
         gd->setSsaoForwardTexture(
             _options.ssaoType == SSAOTYPE_LIGHTING && _ssaoPass
                 ? _ssaoPass->ssaoTexture() : nullptr);
@@ -686,14 +609,10 @@ namespace visutwin::canvas
 
     std::vector<std::shared_ptr<RenderPass>> RenderPassCameraFrame::collectPasses() const
     {
-        // SSAO applied during SHADING has to be generated before the scene pass, because
-        // the lit shaders sample its texture as they render; run after, it describes the
-        // previous frame. Applied by the COMPOSE pass instead, it is free to run after
-        // the scene, where the depth it needs is the finished scene depth — which
-        // includes what the prepass cannot draw.
+        // Lighting-mode SSAO is sampled while the scene shades, so it runs first; compose-mode SSAO
+        // runs after, on the finished depth.
         const bool ssaoBeforeScene = _options.ssaoType == SSAOTYPE_LIGHTING;
 
-        // The effects' passes go in at their stages, after the frame's own passes there.
         const auto& stages = _effectStagePasses;
         std::vector<std::shared_ptr<RenderPass>> passes{_publishPass, _prePass, _occlusionCullPass,
             ssaoBeforeScene ? _ssaoPass : nullptr, _contactShadowPass};
@@ -704,7 +623,7 @@ namespace visutwin::canvas
             ssaoBeforeScene ? nullptr : _ssaoPass,
             _volumetricFogPass, _volumetricFogCombinePass});
         passes.insert(passes.end(), stages.postScene.begin(), stages.postScene.end());
-        // After everything that writes the scene depth, before anything that resolves the scene.
+        // After everything writing the scene depth, before anything resolving the scene.
         passes.push_back(_motionPass);
         passes.insert(passes.end(), stages.resolve.begin(), stages.resolve.end());
         passes.insert(passes.end(), {_scenePassHalf, _dofPass, _bloomPass});
@@ -719,8 +638,7 @@ namespace visutwin::canvas
         if (!_cameraComponent) {
             return;
         }
-        // The built-in TAA first, then the registered effects: the order the resolve stage
-        // hands the scene on in.
+        // The built-in TAA first, then the registered effects: the resolve order.
         for (const auto& effect : _cameraComponent->allFrameEffects()) {
             if (!effect || !effect->active() || !effect->ownsPasses()) {
                 continue;
@@ -740,8 +658,7 @@ namespace visutwin::canvas
                     resources.sceneColorHalf = _sceneTextureHalf.get();
                     break;
                 case FrameResource::SceneColorGrab:
-                    // The grab pass is created with the scene passes, after this, and it
-                    // reallocates its texture with the scene size: asked for at draw time.
+                    // The grab is created later and reallocates with the scene: asked for at draw time.
                     resources.sceneColorGrab = [this]() -> Texture* {
                         return _colorGrabPass ? _colorGrabPass->texture() : nullptr;
                     };
@@ -751,7 +668,6 @@ namespace visutwin::canvas
                         : _sceneRenderTarget;
                     break;
                 case FrameResource::MotionVectors:
-                    // Asked of the camera when the pass draws (Camera::motionVectorMap).
                     break;
                 }
             }
@@ -795,8 +711,7 @@ namespace visutwin::canvas
         const auto scenePassesInfo = setupScenePass(options);
         setupVolumetricFogPass(options);
         setupMotionVectorPass(options);
-        // The half copy is sized from the scene: what it reads, the resolved scene, is handed
-        // to it every frame.
+        // Sized from the scene; the resolved scene it reads is handed over every frame.
         _sceneTextureResolved = _sceneTexture.get();
         setupSceneHalfPass(options, _sceneTexture.get());
         setupBloomPass(options, options.bloomHighQuality ? _sceneTexture.get() : _sceneTextureHalf.get());
@@ -812,7 +727,6 @@ namespace visutwin::canvas
             _motionPass.reset();
             return;
         }
-        // Persisted: the pass owns its map, and what it draws is this frame's actions.
         if (!_motionPass) {
             _motionPass = std::make_shared<RenderPassMotionVectors>(device(), _renderer, _cameraComponent);
         }
@@ -822,12 +736,8 @@ namespace visutwin::canvas
 
     void RenderPassCameraFrame::updateCameraUseFlags()
     {
-        // The camera's actions are
-        // split over the scene, transparent and after passes (the depth layer's is not
-        // cloned at all), so the first and last action PER CAMERA across those passes,
-        // in the order they run, carry the flags — prerender and postrender then fire
-        // once per camera. A pass must not rewrite them for its own block, or both events
-        // fire up to three times. The clones are this frame's own.
+        // first/lastCameraUse are re-marked across the scene, transparent and after passes, so
+        // prerender / postrender fire once per camera. AGENTS.md, RenderAction camera use.
         std::unordered_map<const CameraComponent*, RenderAction*> first;
         std::unordered_map<const CameraComponent*, RenderAction*> last;
         for (const auto* pass : {_scenePass.get(), _scenePassTransparent.get(), _scenePassAfterOit.get(),
@@ -855,16 +765,9 @@ namespace visutwin::canvas
         }
     }
 
-    // Whether the depth consumers need a prepass to RENDER: depth needed IN the scene,
-    // or depth needed after it where the scene's own depth cannot serve, which means MSAA:
-    //  - under MSAA always, since nothing else produces a sampleable depth;
-    //  - single-sampled only for lighting-mode SSAO, the one consumer that reads the
-    //    depth BEFORE the scene pass. The scene pass clears the shared depth texture and
-    //    writes it again, so for the consumers that run after it (TAA, DOF, fog,
-    //    compose-mode SSAO) a prepass is a second geometry pass whose output is erased
-    //    before anything samples it;
-    //  - and for a frame effect requiring FrameResource::PrepassDepth, which asks for the
-    //    depth before the scene renders.
+    // Whether the prepass must RENDER: under MSAA for any depth consumer (nothing else makes a
+    // sampleable depth); single-sampled only for what reads depth before the scene pass
+    // (lighting-mode SSAO, FrameResource::PrepassDepth). AGENTS.md, camera frame prepass.
     bool RenderPassCameraFrame::prepassRenders(const CameraFrameOptions& options)
     {
         return options.prepassEnabled &&
@@ -877,13 +780,11 @@ namespace visutwin::canvas
         if (prepassRenders(options) && _prepassRenderTarget) {
             _prePass = std::make_shared<RenderPassPrepass>(device(), _scene, _renderer, _cameraComponent,
                 _sceneDepthTexture.get(), _sceneOptions, _sourceActions, _layerComposition);
-            // Clears the depth it is about to write; the scene pass clears it again.
             _prePass->init(_prepassRenderTarget, _sceneOptions);
             constexpr float clearDepthValue = 1.0f;
             _prePass->setClearDepth(&clearDepthValue);
-            // The prepass draws every instance of a GPU-culled mesh, so its depth is this frame's
-            // whole scene: the pyramid built from it lets the cull before the scene pass test
-            // against THIS frame, where the cull at graph build had only the frame before.
+            // The prepass draws every GPU-culled instance, so the pyramid lets the cull before the scene
+            // pass test against THIS frame.
             if (options.hiZ && _cameraComponent && _cameraComponent->camera()) {
                 _occlusionCullPass = std::make_shared<RenderPassOcclusionCull>(device(), _renderer,
                     _cameraComponent->camera());
@@ -906,18 +807,14 @@ namespace visutwin::canvas
         _scenePass->init(_sceneRenderTarget, _sceneOptions);
 
         const int lastActionIndex = static_cast<int>(_sourceActions.size()) - 1;
-        // Either grab splits the scene pass at the grab layer: what comes after has to
-        // read what the grab captured, colour for refraction, depth for SSR. So do effect
-        // passes that run between the opaque and the transparent layers.
+        // Either grab, or an effect between opaque and transparent, splits the scene pass at the grab
+        // layer.
         const bool grabSplit = options.sceneColorMap || options.sceneDepthMap ||
             !_effectStagePasses.postOpaque.empty();
         const int lastLayerId = grabSplit ? options.lastGrabLayerId : options.lastSceneLayerId;
         const bool lastLayerTransparent = grabSplit ? options.lastGrabLayerIsTransparent : options.lastSceneLayerIsTransparent;
 
-        // The layer walk only BREAKS once it reaches the requested layer, so a composition that does not contain that layer
-        // renders every layer rather than nothing. Do not return on a missing layer: the
-        // scene pass would draw no actions at all, and the grab path stops at the SKYBOX,
-        // which a camera with a custom layer set need not render.
+        // A composition without the stop layer renders every layer: do not return on a missing layer.
         int sceneEndIndex = findActionIndex(lastLayerId, lastLayerTransparent, 0);
         if (sceneEndIndex == kStopLayerNotInComposition) {
             sceneEndIndex = lastActionIndex;
@@ -927,26 +824,21 @@ namespace visutwin::canvas
         info.clearRenderTarget = false;
 
         if (grabSplit) {
-            // Persisted across frames like the other sub-passes that own a texture: the
-            // grab destination is allocated on first use and resized with the scene target,
-            // and the device holds a raw pointer to it that the next frame's scene pass
-            // binds before this pass re-runs.
+            // Persisted: the device holds a raw pointer to the grab texture, which the next frame's scene
+            // pass binds before this pass runs again.
             if (options.sceneColorMap) {
                 if (!_colorGrabPass) {
                     _colorGrabPass = std::make_shared<RenderPassColorGrab>(device(),
                         _cameraComponent ? _cameraComponent->camera() : nullptr);
-                    // the scene passes render the colour linear
+                    // The scene passes render the colour linear.
                     _colorGrabPass->setGamma(false);
                 }
                 _colorGrabPass->setSource(_sceneRenderTarget);
             } else {
                 _colorGrabPass.reset();
             }
-            // The depth copy for SSR. Single-sampled, the scene target's depth IS the
-            // attachment and is copied here; under MSAA the attachment is an internal
-            // multisampled buffer no copy can read, so frameUpdate publishes the prepass
-            // depth texture (single-sampled, post-opaque, attached to nothing by then)
-            // as the grab map instead; the request itself turns the prepass on.
+            // Single-sampled the depth attachment is copied; under MSAA it cannot be read, and frameUpdate
+            // publishes the prepass depth as the grab instead.
             if (options.sceneDepthMap && options.samples == 1) {
                 if (!_depthGrabPass) {
                     _depthGrabPass = std::make_shared<RenderPassDepthGrab>(device(), nullptr);
@@ -956,10 +848,7 @@ namespace visutwin::canvas
                 _depthGrabPass.reset();
             }
 
-            // Layers after the grab render in their own pass, so they can read what the
-            // grab captured. The target already holds the opaque result, so this pass must
-            // not clear it - only layer-level clear flags apply, which is what
-            // firstLayerClears = false expresses.
+            // Layers after the grab, in their own pass that loads the opaque result: no camera clears.
             const int transparentFromIndex = info.lastAddedIndex + 1;
             int transparentEndIndex = findActionIndex(options.lastSceneLayerId, options.lastSceneLayerIsTransparent,
                 std::max(transparentFromIndex, 0));
@@ -967,8 +856,7 @@ namespace visutwin::canvas
                 transparentEndIndex = lastActionIndex;
             }
 
-            // An order-independent transparency layer among these splits them once more: the
-            // layers before it, its accumulation and composite, the layers after it.
+            // An order-independent transparency layer splits them once more.
             int oitIndex = -1;
             for (int i = std::max(transparentFromIndex, 0);
                  i <= std::min(transparentEndIndex, lastActionIndex); ++i) {
@@ -984,11 +872,9 @@ namespace visutwin::canvas
             _scenePassTransparent->init(_sceneRenderTarget);
             const int appended = appendActionsToPass(_scenePassTransparent, transparentFromIndex, firstSegmentEnd,
                 _sceneRenderTarget, false /* firstLayerClears */);
-            // The pass that writes the target last keeps its depth (below).
             RenderPass* lastDepthWriter = nullptr;
             if (appended < transparentFromIndex) {
-                // Nothing left to draw after the grab - drop the pass rather than open a
-                // render pass that only reloads and stores the target.
+                // Nothing to draw after the grab: drop the pass.
                 _scenePassTransparent.reset();
             } else {
                 info.lastAddedIndex = appended;
@@ -1022,10 +908,8 @@ namespace visutwin::canvas
                 }
             }
 
-            // A prepass discards depth by default; the grab split means the last of these
-            // passes, not the scene pass, is the last writer, so it has to keep it for the
-            // effects that sample scene depth. Single-sampled only: under MSAA the pass's
-            // depth is the internal multisampled buffer nothing samples.
+            // After a grab split the last of these passes writes depth last, so it keeps it for the depth
+            // consumers. Single-sampled only: under MSAA it is the internal buffer.
             if (lastDepthWriter && options.prepassEnabled && options.samples == 1 &&
                 lastDepthWriter->depthStencilOps()) {
                 lastDepthWriter->depthStencilOps()->storeDepth = true;
@@ -1058,18 +942,14 @@ namespace visutwin::canvas
     void RenderPassCameraFrame::setupSsaoPass(const CameraFrameOptions& options)
     {
         if (options.ssaoType != SSAOTYPE_NONE && _sceneTexture && _cameraComponent) {
-            // Reuse existing SSAO pass to avoid per-frame Metal texture allocation.
-            // The pass creates Texture + RenderTarget objects in its constructor,
-            // so recreating it every frame causes GPU memory growth.
+            // Persisted: it owns a texture and target.
             if (!_ssaoPass) {
-                // Sized from the scene DEPTH: lighting-mode SSAO runs before the scene pass, and
-                // on the first frame of a frame rendering to a target of its own only the
-                // prepass's depth has been resized by then.
+                // Sized from the scene DEPTH: on the first frame of an offscreen camera only the prepass depth
+                // has been resized before lighting-mode SSAO runs.
                 _ssaoPass = std::make_shared<RenderPassSsao>(device(), _sceneDepthTexture ? _sceneDepthTexture.get()
                     : _sceneTexture.get(), _cameraComponent, options.ssaoBlurEnabled);
             }
 
-            // Update SSAO pass parameters from CameraComponent settings each frame
             const auto& ssao = _cameraComponent->ssao();
             _ssaoPass->setRadius(ssao.radius);
             _ssaoPass->setIntensity(ssao.intensity);
@@ -1085,9 +965,8 @@ namespace visutwin::canvas
         }
     }
 
-    // Volumetric fog: a reduced-resolution ray-march followed by a depth-aware upsample blended
-    // into the scene target. Placed after the scene passes (so the depth buffer is valid, same
-    // reason as SSAO) and before TAA/bloom/DOF, so those see the fogged scene.
+    // Volumetric fog: a reduced-resolution march and a depth-aware upsample into the scene, after
+    // the scene passes and before TAA, bloom and DOF.
     void RenderPassCameraFrame::setupVolumetricFogPass(const CameraFrameOptions& options)
     {
         (void)options;
@@ -1101,8 +980,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Reuse the passes across frames: each owns a Texture + RenderTarget, so recreating them
-        // per frame would leak GPU memory (same constraint as the SSAO pass).
+        // Persisted: each owns a texture and target.
         if (!_volumetricFogPass) {
             _volumetricFogPass = std::make_shared<RenderPassVolumetricFog>(
                 device(), _sceneTexture.get(), _cameraComponent);
@@ -1123,7 +1001,6 @@ namespace visutwin::canvas
     {
         (void)options;
         if (_sceneHalfEnabled && _sceneHalfRenderTarget && _sceneTexture) {
-            // Reuse existing downsample pass to avoid per-frame object churn.
             if (!_scenePassHalf) {
                 RenderPassDownsample::Options downsampleOptions;
                 downsampleOptions.boxFilter = true;
@@ -1145,16 +1022,11 @@ namespace visutwin::canvas
     void RenderPassCameraFrame::setupBloomPass(const CameraFrameOptions& options, Texture* inputTexture)
     {
         if (_bloomEnabled && inputTexture) {
-            // Reuse existing bloom pass to avoid per-frame Metal texture allocation.
-            // The pass creates Texture + RenderTarget objects in its constructor and
-            // additional ones in frameUpdate(), so recreating every frame causes
-            // GPU memory growth.
+            // Persisted: it owns textures and targets.
             if (!_bloomPass) {
                 _bloomPass = std::make_shared<RenderPassBloom>(device(), inputTexture, _hdrFormat);
             }
-            // Applied every rebuild — the pass itself is reused across frames.
-            // From the full-resolution scene the first level is a finer one, and one more level
-            // keeps the blur the same size on screen.
+            // Applied every rebuild. From the full-resolution scene one more level keeps the blur's size.
             _bloomPass->setBlurLevel(options.bloomBlurLevel + (options.bloomHighQuality ? 1 : 0));
             _bloomPass->setThreshold(options.bloomThreshold);
         } else {
@@ -1165,14 +1037,8 @@ namespace visutwin::canvas
     void RenderPassCameraFrame::setupDofPass(const CameraFrameOptions& options, Texture* inputTexture,
         Texture* inputTextureHalf)
     {
-        // A CoC pass from the scene depth, a far pass that
-        // downsamples the scene premultiplied by the far CoC, and a bokeh blur over
-        // both, all feeding the compose pass's applyDof. The orchestrator has no
-        // target of its own and is never init()-ed, so the frame graph schedules its
-        // three before-passes and skips it (RenderPass::render treats an
-        // uninitialised target as "no pass"). Persisted across frames
-        // like the other texture-owning sub-passes; needsReset covers the DOF options
-        // that change the textures.
+        // Multi-pass DOF: CoC, far downsample and bokeh blur feeding compose's applyDof. The
+        // orchestrator has no target and is never init()-ed, so the graph runs its before-passes only.
         if (options.dofEnabled && _cameraComponent && inputTexture && inputTextureHalf) {
             if (!_dofPass) {
                 _dofPass = std::make_shared<RenderPassDof>(device(), _cameraComponent, inputTexture,
@@ -1191,9 +1057,7 @@ namespace visutwin::canvas
 
     void RenderPassCameraFrame::applyDisplaySettings() const
     {
-        // Per-camera tone mapping wins over the scene-wide value, so the HDR path resolves it
-        // the same way the standard forward path does. Followed every frame: an exposure or a
-        // tone mapping changed at run time is not a reset option.
+        // Per-camera tone mapping wins over the scene's; followed every frame, not a reset option.
         const int sceneToneMapping = _scene ? _scene->toneMapping() : TONEMAP_LINEAR;
         const int cameraToneMapping = _cameraComponent ? _cameraComponent->toneMapping() : TONEMAP_INHERIT;
         const int toneMapping = cameraToneMapping != TONEMAP_INHERIT ? cameraToneMapping : sceneToneMapping;
@@ -1202,8 +1066,7 @@ namespace visutwin::canvas
             _composePass->setToneMapping(toneMapping);
             _composePass->setExposure(exposure);
         }
-        // The TAA history is blended at the exposure compose displays it with; tone mapping
-        // NONE applies no exposure.
+        // TAA blends at the exposure compose displays with; NONE applies none.
         _displayExposure = toneMapping == TONEMAP_NONE ? 1.0f : exposure;
         if (_cameraComponent && _cameraComponent->taaEffect()) {
             _cameraComponent->taaEffect()->setDisplayExposure(_displayExposure);
@@ -1217,29 +1080,24 @@ namespace visutwin::canvas
         _composePass->setBloomTexture(_bloomPass ? _bloomPass->bloomTexture() : nullptr);
         _composePass->setBloomIntensity(options.bloomIntensity);
         _composePass->setTaaEnabled(options.taaEnabled);
-        // The multi-pass DOF textures. With no DOF pass the compose falls back to its
-        // single-pass depth blur, which has no near blur.
+        // Without DOF passes compose falls back to its single-pass blur (no near blur).
         _composePass->setCocTexture(_dofPass ? _dofPass->cocTexture() : nullptr);
         _composePass->setBlurTexture(_dofPass ? _dofPass->blurTexture() : nullptr);
         _composePass->setBlurTextureUpscale(_dofPass ? !_dofPass->highQuality() : false);
         _composePass->setDofEnabled(options.dofEnabled);
         _composePass->setSsaoTexture(options.ssaoType == SSAOTYPE_COMBINE && _ssaoPass ? _ssaoPass->ssaoTexture() : nullptr);
         _composePass->setSharpness(options.sharpness);
-        // The compose fetch has to reduce over the whole footprint a supersampled
-        // scene puts under one output pixel. Set whatever the effects do, since a
-        // scaled scene target exists whether or not anything else is enabled.
+        // Set whatever the effects: a scaled scene target needs compose to filter its footprint.
         _composePass->setSceneDownscale(_renderTargetScale);
         applyDisplaySettings();
 
-        // Single-pass fallback parameters (read only when no CoC texture is bound).
+        // Single-pass fallback parameters, read only with no CoC texture bound.
         if (options.dofEnabled && _cameraComponent) {
             const auto& dof = _cameraComponent->dof();
             _composePass->setDepthTexture(_sceneDepthTexture.get());
             _composePass->setDofFocusDistance(dof.focusDistance);
             _composePass->setDofFocusRange(dof.focusRange);
-            // The blur steps in scene-texture texels, so a supersampled scene would
-            // shrink the same radius to half the screen fraction. Scale it back so
-            // the depth of field looks identical at any render-target scale.
+            // The blur steps in scene texels: scaled so it looks the same at any render-target scale.
             _composePass->setDofBlurRadius(dof.blurRadius * _renderTargetScale);
             if (auto* camera = _cameraComponent->camera()) {
                 _composePass->setDofCameraNear(camera->nearClip());
@@ -1247,12 +1105,9 @@ namespace visutwin::canvas
             }
         }
 
-        // Vignette, fringing, grading, colour enhance and the LUTs.
         _composePass->setColorSettings(options);
 
-        // The compose effects, the debug view and what both read of the depth: the scene depth
-        // when an effect requires it or the depth view asks for it and the frame has one (the
-        // scene pass writes it single-sampled, the prepass under MSAA), and the camera planes.
+        // The compose effects, the debug view and the depth they read, when there is one.
         if (_cameraComponent) {
             _composePass->setEffects(_cameraComponent->frameEffects());
             const std::string& debugView = _cameraComponent->rendering().composeDebug;
@@ -1286,10 +1141,7 @@ namespace visutwin::canvas
         _afterPass = std::make_shared<RenderPassForward>(device(), _layerComposition, _scene, _renderer, _cameraComponent);
         _afterPass->init(_targetRenderTarget);
 
-        // the after-pass renders on top of the compose output
-        // so it must NOT clear the back buffer.  firstLayerClears=false uses only
-        // layer-level clear flags for the first action, by overriding camera-level
-        // clears on the first cloned action.
+        // The after-pass draws over the compose output: no camera clears (firstLayerClears false).
         const int appended = appendActionsToPass(_afterPass, fromIndex, static_cast<int>(_sourceActions.size()) - 1, _targetRenderTarget,
             false /* firstLayerClears */);
         if (appended < fromIndex) {
@@ -1312,35 +1164,24 @@ namespace visutwin::canvas
 
         const auto gd = device();
 
-        // The scene targets follow what the frame renders into: the camera's own target,
-        // or the device when it renders to the back buffer. RenderPass::frameUpdate()
-        // skips the resize when resizeSource is null and the back buffer has no color
-        // buffer texture, and it cannot reach the prepass depth, so it is done here.
+        // The scene targets follow the output (camera target or device); done here since
+        // RenderPass::frameUpdate cannot resize from a null source or reach the prepass depth.
         if (gd && _sceneRenderTarget) {
             const auto [devW, devH] = outputSize();
-            // Scaled like every other sizing path: without this the supersampled
-            // scene target would be pulled back to the device size every frame.
+            // Scaled, or the supersampled target is pulled back to the device size every frame.
             const int scaledW = std::max(static_cast<int>(std::floor(devW * _renderTargetScale)), 1);
             const int scaledH = std::max(static_cast<int>(std::floor(devH * _renderTargetScale)), 1);
             if (devW > 0 && devH > 0 &&
                 (_sceneRenderTarget->width() != scaledW || _sceneRenderTarget->height() != scaledH)) {
                 _sceneRenderTarget->resize(scaledW, scaledH);
-                // Under MSAA the sampleable depth is NOT an attachment of the scene
-                // target (that one carries its own internal multisampled depth), so the
-                // resize above does not reach it: without this, the prepass would keep
-                // rendering into a depth texture of the ORIGINAL window size while SSAO
-                // samples it at the new one.
+                // Under MSAA the sampleable depth is not a scene-target attachment, so resize it by hand.
                 if (_sceneDepthTexture &&
                     (static_cast<int>(_sceneDepthTexture->width()) != scaledW ||
                      static_cast<int>(_sceneDepthTexture->height()) != scaledH)) {
                     _sceneDepthTexture->resize(scaledW, scaledH);
                 }
-                // The prepass target wraps the depth texture that resize just replaced,
-                // so its attachments are stale — and it cannot resize itself out of it,
-                // because its own width() reads the NEW size off the shared texture and
-                // RenderTarget::resize does nothing when the size already matches. The
-                // prepass was built earlier this frame, so it is re-pointed here too
-                // rather than left rendering into the target that is gone.
+                // The prepass target wraps the replaced depth and cannot resize itself (its size already reads
+                // the new one): rebuild it.
                 if (_prepassRenderTarget) {
                     createPrepassRenderTarget();
                     if (_prePass) {
@@ -1352,7 +1193,6 @@ namespace visutwin::canvas
             }
         }
 
-        // The motion-vector map follows the scene depth it is tested against.
         if (_motionPass) {
             _motionPass->syncTarget(_sceneDepthTexture.get());
         }
@@ -1365,9 +1205,7 @@ namespace visutwin::canvas
 
         applyDisplaySettings();
 
-        // The depth of field's focus and blur follow the camera every frame, as upstream's
-        // CameraFrame.update copies them: they are not reset options, so the passes'
-        // setup alone left a running camera at the values it started with.
+        // DOF focus and blur follow the camera every frame; they are not reset options.
         if (_cameraComponent && _cameraComponent->dof().enabled) {
             const auto& dof = _cameraComponent->dof();
             if (_dofPass) {
@@ -1384,9 +1222,8 @@ namespace visutwin::canvas
             }
         }
 
-        // The colour-only alias of the scene target shares the scene texture, which the
-        // resize above (or the scene pass) reallocates; its own size reads the new one, so
-        // compare with the size its attachments were built at.
+        // The colour-only alias cannot resize itself out of the shared texture: compare with the size its
+        // attachments were built at.
         if (_sceneColorTarget && _sceneTexture &&
             (static_cast<int>(_sceneTexture->width()) != _sceneColorTargetWidth ||
              static_cast<int>(_sceneTexture->height()) != _sceneColorTargetHeight)) {
@@ -1395,7 +1232,7 @@ namespace visutwin::canvas
             _sceneColorTargetHeight = static_cast<int>(_sceneTexture->height());
         }
 
-        // The active effects take this frame's settings (update()) before anything reads them.
+        // The effects take this frame's settings (update()) before anything reads them.
         if (_cameraComponent) {
             for (const auto& effect : _cameraComponent->allFrameEffects()) {
                 if (effect && effect->active()) {
@@ -1404,11 +1241,8 @@ namespace visutwin::canvas
             }
         }
 
-        // The effects owning passes resolve the scene in turn, in registration order (the
-        // built-in TAA first), each reading what the ones before it resolved — the scene
-        // target's colour to begin with — and handing on what its passes render to this frame.
-        // Everything after reads the last of them, which under TAA alternates between its two
-        // history textures.
+        // The pass-owning effects resolve the scene in registration order (TAA first); everything after
+        // reads the last result.
         const int renderWidth = _sceneTexture ? static_cast<int>(_sceneTexture->width()) : 0;
         const int renderHeight = _sceneTexture ? static_cast<int>(_sceneTexture->height()) : 0;
         CameraFrameEffectScene scene{_sceneTexture.get(), renderWidth, renderHeight};
@@ -1418,8 +1252,7 @@ namespace visutwin::canvas
         }
         _sceneTextureResolved = scene.texture;
 
-        // The single-pass depth of field steps in RESOLVED texels: an upscaling resolve gives
-        // the scene the output's resolution again.
+        // The single-pass DOF steps in RESOLVED texels.
         if (_composePass && _cameraComponent && _cameraComponent->dof().enabled && renderWidth > 0) {
             const float resolvedScale = _renderTargetScale * static_cast<float>(scene.width) / static_cast<float>(renderWidth);
             _composePass->setDofBlurRadius(_cameraComponent->dof().blurRadius * resolvedScale);
@@ -1430,8 +1263,7 @@ namespace visutwin::canvas
             _composePass->setSceneTexture(resolvedTexture);
             if (_scenePassHalf) {
                 _scenePassHalf->setSourceTexture(resolvedTexture);
-                // Half of the RESOLVED scene, which an upscaling resolve makes larger than the
-                // render; otherwise the half copy keeps its render-sized source.
+                // Half of the RESOLVED scene when an upscaling resolve made it larger than the render.
                 Texture* halfSource = scene.width != renderWidth || scene.height != renderHeight
                     ? resolvedTexture : _sceneTexture.get();
                 if (halfSource != _halfResizeSource) {
@@ -1443,23 +1275,19 @@ namespace visutwin::canvas
                     _scenePassHalf->setOptions(halfOptions);
                 }
             }
-            // A high-quality bloom reads the full-resolution scene, which under TAA alternates
-            // between the two history textures.
+            // High-quality bloom reads the full-resolution scene (TAA's alternating history).
             if (_bloomPass && _options.bloomHighQuality) {
                 _bloomPass->setSourceTexture(resolvedTexture);
             }
-            // The high-quality depth of field's far pass reads the full-resolution scene; without
-            // this it blurred the raw, jittered frame under TAA.
+            // The high-quality DOF far pass too, or it blurs the jittered frame under TAA.
             if (_dofPass) {
                 _dofPass->setSceneTexture(resolvedTexture);
             }
         }
 
-        // The active effects get this frame's values once the scene is resolved, and before
-        // any of their passes renders (the frame graph updates a pass before its children) or
-        // the composition is built from them (the compose pass's prepareShaders).
-        // The world's time since this frame last rendered, taken whether or not an effect is
-        // active now, so one added later does not get the whole time since the frame began.
+        // Effects get this frame's values after the resolve and before their passes render or the
+        // composition is built. The time is taken even with no active effect, so one added later does
+        // not get the whole time since the frame began.
         float frameDt = 0.0f;
         if (const auto* engine = _cameraComponent && _cameraComponent->system()
                 ? _cameraComponent->system()->engine() : nullptr) {
@@ -1487,8 +1315,7 @@ namespace visutwin::canvas
                 }
             }
 
-            // The camera renders this frame at the exposure its effects scale it to (the auto
-            // exposure), which compose and TAA then take up.
+            // The camera renders at the exposure its effects scale it to; compose and TAA follow.
             if (auto* camera = _cameraComponent->camera(); camera && camera->exposureScale() != exposureScale) {
                 camera->setExposureScale(exposureScale);
                 applyDisplaySettings();

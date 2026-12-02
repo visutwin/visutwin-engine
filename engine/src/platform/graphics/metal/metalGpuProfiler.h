@@ -17,12 +17,8 @@
 namespace visutwin::canvas::gpu
 {
     /**
-     * Metal GPU pass profiler: attaches an MTLCounterSampleBuffer to every render
-     * pass descriptor (stage-boundary timestamps: start-of-vertex → end-of-fragment)
-     * and resolves the samples two frames later. Tick→nanosecond conversion uses
-     * correlated MTLDevice::sampleTimestamps pairs.
-     *
-     * Requires MTLCounterSamplingPointAtStageBoundary support (all Apple GPUs).
+     * Metal GPU pass profiler: stage-boundary timestamps (start of vertex to end of fragment)
+     * on every render pass, resolved when the frame slot comes round again (NUM_SLOTS frames).
      */
     class MetalGpuProfiler final : public GpuProfiler
     {
@@ -32,11 +28,9 @@ namespace visutwin::canvas::gpu
 
         ~MetalGpuProfiler() override;
 
-        /** Rotate to the next frame slot and resolve the slot from 2 frames ago. */
-        /// Starts the frame of the given device render version.
+        /// Starts the frame of the given device render version, resolving the slot it reuses.
         void beginFrame(int renderVersion);
 
-        /** Attach timestamp sampling for one render pass to its descriptor. */
         void attachToRenderPass(MTL::RenderPassDescriptor* passDescriptor, const std::string& name);
 
     private:
@@ -44,9 +38,9 @@ namespace visutwin::canvas::gpu
         bool init();
         void resolveSlot(int slot);
 
-        static constexpr int NUM_SLOTS = 3;          // frames in flight + resolve lag
+        static constexpr int NUM_SLOTS = 3;
         static constexpr int MAX_PASSES = 64;        // per frame
-        static constexpr int SAMPLES_PER_PASS = 2;   // start + end
+        static constexpr int SAMPLES_PER_PASS = 2;
 
         struct FrameSlot
         {
@@ -61,7 +55,6 @@ namespace visutwin::canvas::gpu
         int _currentSlot = 0;
         uint64_t _frameIndex = 0;
 
-        // Correlated CPU/GPU timestamp pair for tick→nanosecond conversion.
         MTL::Timestamp _baseCpuTimestamp = 0;
         MTL::Timestamp _baseGpuTimestamp = 0;
     };

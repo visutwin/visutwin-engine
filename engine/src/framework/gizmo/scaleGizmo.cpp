@@ -33,17 +33,14 @@ namespace visutwin::canvas
         createTransform();
 
         on(EVENT_TRANSFORMSTART, [this]() {
-            // store initial scales of nodes
             storeNodeScales();
 
-            // hide shapes that are not selected
             drag(true);
 
             fire(EVENT_TRANSFORMREADOUT, _selectedAxis, _selectedIsPlane, Vector3(1.0f));
         });
 
         on(EVENT_TRANSFORMMOVE, [this](const Vector3& point) {
-            // calculate scale delta and update node scales
             // Normalised by the gizmo's scale BEFORE snapping, so the snap is in scale units.
             Vector3 scaleDelta = (point - _selectionStartPoint) * (1.0f / _scale);
             scaleDelta = snapVector(scaleDelta, snapIncrement);
@@ -60,12 +57,10 @@ namespace visutwin::canvas
         });
 
         on(EVENT_TRANSFORMEND, [this]() {
-            // show all shapes
             drag(false);
         });
 
         on(EVENT_NODESDETACH, [this]() {
-            // reset stored scales
             _nodeScales.clear();
         });
     }
@@ -149,31 +144,26 @@ namespace visutwin::canvas
             return _point;
         }
 
-        // uniform scaling for XYZ axis
+        // uniform scaling for XYZ
         if (axis == GizmoAxis::XYZ) {
-            // calculate projection vector for scale direction
             const Vector3 projDir = (cameraUpAxis() + cameraRightAxis()).normalized();
 
-            // calculate direction vector for scaling
             const Vector3 dir = hit - gizmoPos;
 
-            // normalize vector and project it to scale direction
             const float v = dir.length() * dir.normalized().dot(projDir);
             _point = Vector3(v);
             return _point;
         }
 
-        // rotate point back to world coords
         hit = _rootStartRot.invert() * hit;
 
-        // project point onto axis
         if (!isPlane) {
             hit = projectToAxis(hit, axis);
         }
 
         // uniform scaling for planes
         if (_uniform && isPlane) {
-            // project to diagonal line
+            // onto the diagonal
             const int index = gizmoAxisIndex(axis);
             const Vector3 diagonal = withGizmoComponent(Vector3(1.0f), index, 0.0f);
             hit = withGizmoComponent(diagonal * (diagonal.dot(hit) / diagonal.lengthSquared()), index, 0.0f);

@@ -34,8 +34,7 @@ namespace visutwin::canvas
     {
         constexpr float kDegToRad = std::numbers::pi_v<float> / 180.0f;
 
-        // The atmosphere constants of the Preetham model, for the view-independent terms
-        // computed on the CPU (updateAtmosphere).
+        // Preetham atmosphere constants for the view-independent terms (updateAtmosphere).
         constexpr double kTotalRayleigh[3] = {5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5};
         constexpr double kMieConst[3] = {1.8399918514433978e14, 2.7798023919660528e14, 4.0790479543861094e14};
         constexpr double kSunEe = 1000.0;
@@ -71,8 +70,8 @@ namespace visutwin::canvas
         }
     }
 
-    // The visible sky: the procedural-sky program on the scene's sky mesh, its uniforms
-    // the script's block. Whether the target takes linear HDR is known only at draw time.
+    // The procedural-sky program on the scene's sky mesh; whether the target takes linear HDR is
+    // known only at draw time.
     class ProceduralSky::SkyMaterial final : public Material
     {
     public:
@@ -192,19 +191,17 @@ namespace visutwin::canvas
         if (!light) {
             return;
         }
-        // The light's own intensity, captured before it is first overwritten, is the
-        // daytime peak.
+        // Captured before it is first overwritten: the daytime peak.
         if (_baseSunIntensity < 0.0f) {
             _baseSunIntensity = light->intensity();
         }
 
-        // The key light crossfades from the sun to the moon only once the sun is below the
-        // horizon, so while the sun shows, the light comes from exactly where it is.
+        // Crossfades to the moon only below the horizon, so while the sun shows the light comes
+        // from exactly where it is.
         const float nightFactor = saturate(-_elevation / 6.0f);
         const Vector3 source = Vector3::lerp(_sunDir, computeMoonDir(), nightFactor).normalized();
 
-        // A directional light shines along its entity's -Y, so the entity's +Y points at the
-        // source (lookAt would aim -Z instead).
+        // A directional light shines along -Y, so +Y points at the source (lookAt would aim -Z).
         const Vector3 ref = std::abs(source.getY()) > 0.99f ? Vector3(1.0f, 0.0f, 0.0f) : Vector3(0.0f, 1.0f, 0.0f);
         const Vector3 axisX = source.cross(ref).normalized();
         const Vector3 axisZ = axisX.cross(source).normalized();
@@ -308,8 +305,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // The world direction to the sun, and the same in sky space (X negated), where the
-        // environment is looked up.
+        // Also in sky space (X negated), where the environment is looked up.
         _sunDir = computeSunDir();
         _skyDir = Vector3(-_sunDir.getX(), _sunDir.getY(), _sunDir.getZ());
 

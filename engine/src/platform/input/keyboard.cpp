@@ -16,8 +16,7 @@ namespace visutwin::canvas
         case SDL_EVENT_KEY_DOWN: {
             _attached = true;
             const int scancode = static_cast<int>(event.key.scancode);
-            // Auto-repeat sends key-down again while the key is held; it is the same
-            // press, so only a key that was actually up records the edge.
+            // Auto-repeat is not a new press: only a key that was up records the edge.
             if (!_keys[scancode]) {
                 _pressedThisFrame[scancode] = true;
             }
@@ -35,9 +34,8 @@ namespace visutwin::canvas
         case SDL_EVENT_KEY_UP: {
             _attached = true;
             const int scancode = static_cast<int>(event.key.scancode);
-            // Only a key that was held records the edge: a key-up whose key-down never
-            // arrived (pressed before the window had focus) or whose release detach()
-            // already recorded at a focus loss is not a second release.
+            // Only a held key records the edge: a key-up whose key-down never arrived, or
+            // whose release detach() already recorded, is not a second release.
             if (const auto it = _keys.find(scancode); it != _keys.end() && it->second) {
                 _releasedThisFrame[scancode] = true;
                 it->second = false;
@@ -51,8 +49,7 @@ namespace visutwin::canvas
             break;
         }
         case SDL_EVENT_WINDOW_FOCUS_LOST:
-            // Keys held across a focus change never send their key-up, so they would
-            // read as held for as long as the application runs.
+            // Keys held across a focus change never send their key-up.
             detach();
             fire("blur");
             break;
@@ -63,8 +60,7 @@ namespace visutwin::canvas
 
     void Keyboard::detach()
     {
-        // Every held key is released, so a caller watching for the release edge is
-        // told about it rather than left waiting for a key-up that will never come.
+        // Release edges are recorded, so a caller waiting for one is not left waiting.
         for (const auto& [scancode, isDown] : _keys) {
             if (isDown) {
                 _releasedThisFrame[scancode] = true;

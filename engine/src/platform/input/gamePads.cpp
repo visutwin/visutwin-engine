@@ -27,8 +27,7 @@ namespace visutwin::canvas
         }
         SDL_Gamepad* handle = SDL_OpenGamepad(id);
         if (!handle) {
-            // A joystick SDL has no mapping for. Reporting it as a pad would give
-            // callers an index whose buttons never correspond to anything.
+            // A joystick SDL has no mapping for: its buttons would mean nothing.
             return;
         }
         _pads.push_back(Pad{.handle = handle, .id = id});
@@ -47,9 +46,7 @@ namespace visutwin::canvas
             SDL_CloseGamepad(it->handle);
         }
         _pads.erase(it);
-        // Fired AFTER the erase, so a handler that enumerates pads sees the list
-        // without the one that left. Indices above it shift down, which is why the
-        // event carries an index rather than a handle callers could hold.
+        // Fired after the erase, so a handler sees the list without the pad that left.
         fire("gamepaddisconnected", index);
     }
 
@@ -79,9 +76,7 @@ namespace visutwin::canvas
             }
             for (size_t i = 0; i < kAxisCount; ++i) {
                 const int16_t raw = SDL_GetGamepadAxis(pad.handle, static_cast<SDL_GamepadAxis>(i));
-                // 32767 rather than 32768: the negative end reaches one step
-                // further, and dividing by the larger magnitude would stop a fully
-                // deflected stick just short of 1.
+                // 32767, not 32768, so a full positive deflection reaches 1.
                 float value = static_cast<float>(raw) / 32767.0f;
                 value = std::clamp(value, -1.0f, 1.0f);
                 const bool isTrigger = i == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||

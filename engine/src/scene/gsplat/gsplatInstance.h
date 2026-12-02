@@ -20,7 +20,7 @@ namespace visutwin::canvas
     class GSplatResource;
     class VertexBuffer;
 
-    /** Mirrors the MSL GSplatParams struct at vertex buffer slot 11 (160 bytes). */
+    /** Mirrors GSplatParams of the gsplat-render program, at vertex buffer slot 11. */
     struct GpuGSplatParams
     {
         Matrix4 modelView;
@@ -28,13 +28,10 @@ namespace visutwin::canvas
         float viewport[4];      // width, height, 1/width, 1/height
         uint32_t splatCount;
         uint32_t shBands;       // 0 = SH0 only; 1-4 evaluate view-dependent color
-        // 1 for an orthographic camera: its view rays all run along the camera forward,
-        // so SH is evaluated along that, not from the camera position.
+        // 1 for an orthographic camera: SH is evaluated along the camera forward.
         uint32_t cameraOrtho;
         uint32_t pad;
-        // Output stage. A splat's
-        // colour is GAMMA space; these say what the target wants done to it. Filled
-        // by the renderer per draw from the same scene state the forward pass reads.
+        // Output stage: a splat's colour is GAMMA space. Filled by the renderer per draw.
         float fogColor[4];      // linear rgb, unused
         float fogParams[4];     // start, end, density, type (FogType; 0 = none)
         float output[4];        // exposure, tone mapping mode, linear HDR target (0/1), unused;
@@ -43,9 +40,8 @@ namespace visutwin::canvas
     static_assert(sizeof(GpuGSplatParams) == 208);
 
     /**
-     * Per-mesh-instance Gaussian splat state: the background depth sorter and the
-     * ping-pong order buffers it fills (uint32 splat index per instance, farthest
-     * first). The renderer calls update() each frame before drawing.
+     * Per-mesh-instance splat state: the background depth sorter and the order buffers it
+     * fills (farthest first). The renderer calls update() each frame before drawing.
      */
     class GSplatInstance
     {
@@ -53,48 +49,37 @@ namespace visutwin::canvas
         explicit GSplatInstance(const std::shared_ptr<GSplatResource>& resource);
         ~GSplatInstance();
 
-        /// Sorts the splats on the GPU for each camera that draws them, in the frame it draws
-        /// them (GSplatGpuSorter), instead of on the sorting thread: no order lagging the
-        /// camera, the splats outside the frustum not drawn, nothing uploaded. Off by default;
-        /// ignored, with the thread's order used, on a device without compute.
+        /// Sorts and culls on the GPU per camera and frame (GSplatGpuSorter) instead of on the
+        /// sorting thread. Off by default; ignored on a device without compute.
         bool gpuSort() const { return _gpuSort; }
         void setGpuSort(bool value);
 
         /// The GPU sorter while gpuSort is on and the device can run it, otherwise null.
         GSplatGpuSorter* gpuSorter();
 
-        /// How many splat instances have gpuSort on: what lets a frame without any skip the
-        /// sweep that looks for them.
+        /// How many splat instances have gpuSort on, so a frame with none skips the sweep.
         static int gpuSortInstanceCount();
 
         GSplatResource* resource() const { return _resource.get(); }
 
         /**
-         * Kick/poll the sorter with this frame's camera and build the GPU params.
-         * cameraPosition/cameraForward are world-space; model is the splat node's
-         * world transform (the sort runs in splat model space).
+         * Kicks / polls the sorter with this frame's camera and builds the GPU params. `model` is
+         * the splat node's world transform (the sort runs in model space). `sortOnThread` false
+         * leaves the sorting thread alone: the draw has a GPU order.
          */
-        /// `sortOnThread` false leaves the sorting thread alone: the draw has a GPU order.
         void update(const Vector3& cameraPosition, const Vector3& cameraForward,
                     const Matrix4& model, const Matrix4& view, const Matrix4& projection,
                     float viewportWidth, float viewportHeight, bool sortOnThread = true);
 
         /**
-         * The model-space direction the sorter projects splat centres onto, so that
-         * dot(localCentre, result) orders splats by their true world-space depth
-         * along cameraForward. Each local axis is weighted by the model matrix's own
-         * basis vector projected on the view direction, which is exact for any affine
-         * transform; the result is normalised, which is order-preserving.
-         *
-         * Public and static so it can be tested without a device or a loaded splat.
+         * The model-space direction whose dot with a local centre orders splats by world depth
+         * along cameraForward (exact for any affine model matrix). Static, for tests.
          */
         static Vector3 sortDirection(const Matrix4& model, const Vector3& cameraForward);
 
         /**
-         * The parameter block of a SHADOW draw (the gsplat-render "shadow" variants), which
-         * draws every splat in index order from a shadow camera into a target of the given
-         * size. `vsmMode` 0 writes depth only, 1 EVSM moments of the depth, 2 of the
-         * distance from the light over `farClip` (a perspective pass).
+         * The parameter block of a SHADOW draw. `vsmMode` 0 writes depth only, 1 EVSM moments
+         * of the depth, 2 of the light distance over `farClip` (a perspective pass).
          */
         GpuGSplatParams shadowParams(const Matrix4& model, const Matrix4& view, const Matrix4& projection,
             float viewportWidth, float viewportHeight, bool orthographic, int vsmMode, float farClip) const;
@@ -113,21 +98,14 @@ namespace visutwin::canvas
         std::unique_ptr<GSplatGpuSorter> _gpuSorter;
         bool _gpuSort = false;
 
-        // One order buffer per frame the CPU may run ahead of the GPU
-        // (GraphicsDevice::maxFramesInFlight), cycled on each adopted sort.
-        //
-        // Two is NOT enough: Metal writes a shared-storage buffer in place while
-        // keeping three frames in flight, so a result landing on two consecutive
-        // frames comes back round to a buffer the frame before last may still be
-        // reading, and the splats tear mid-draw. Vulkan cannot tear here, because
-        // its upload is queue-ordered.
+        // One order buffer per frame in flight: Metal writes shared storage in place, so fewer
+        // copies tear the draw (frames-in-flight rule, AGENTS.md).
         std::vector<std::shared_ptr<VertexBuffer>> _orderBuffers;
         size_t _activeOrderBuffer = 0;
         uint32_t _visibleCount = 0;
 
-        // Render version of the frame that last adopted a sort. One upload per
-        // frame is what makes the cycle above long enough: a splat drawn by
-        // several cameras in one frame must not walk the cycle several times.
+        // Render version of the frame that last adopted a sort: one adoption a frame, or several
+        // cameras walk the cycle several times.
         int _lastUploadVersion = -1;
 
         std::vector<uint32_t> _fetchScratch;

@@ -5,18 +5,12 @@
 //
 // GPU particle emitter.
 //
-// Simulation runs entirely on the GPU: a compute kernel (engine/shaders/slang/programs/particle-sim.slang,
-// dispatched through the backend-agnostic Compute seam) ages, integrates, and
-// respawns particles in a persistent storage buffer; rendering draws one
-// camera-facing quad per particle through a self-contained shader
-// (gsplat-style renderer branch).
+// Simulated by a compute kernel (particle-sim) in a persistent storage buffer, drawn as one
+// camera-facing quad (or mesh) per particle.
 //
-// DEVIATIONS from upstream: GPU path only (no CPU sim) — sorting, which upstream
-// does on the CPU and which forces its CPU path, is a compute bitonic sort here
-// (ParticleSortShaders.h), keyed on the first active camera rather than the one
-// rendering the emitter; an initial velocity + spread with gravity/damping beside
-// the velocity graphs. colorGraph2 is kept but, as on upstream's GPU path,
-// not sampled.
+// DEVIATIONS: GPU path only, sorted by a compute bitonic sort keyed on the first active camera;
+// initial velocity, spread, gravity and damping beside the velocity graphs. colorGraph2 is not
+// sampled, as on upstream's GPU path.
 //
 #pragma once
 
@@ -80,12 +74,9 @@ namespace visutwin::canvas
 
         float lifetime = 2.0f;            // per-particle lifetime min (seconds)
         float lifetime2 = 2.0f;           // per-particle lifetime max
-        // Seconds between births: particle i is born at i * rate, so 0 emits
-        // the whole pool at once (a burst), and a looping particle comes back after
-        // max(lifetime, numParticles * rate).
+        // Seconds between births: particle i is born at i * rate, so 0 is a burst.
         float rate = 1.0f;
-        // Each wrap of a particle takes a random rate between rate and
-        // rate2 for its emission period. Unset means rate.
+        // Each wrap takes a random rate between rate and rate2 (unset: rate).
         std::optional<float> rate2;
         bool loop = true;                 // one-shot when false
         bool preWarm = false;             // start as if a looping emitter had run one lifetime
@@ -95,9 +86,8 @@ namespace visutwin::canvas
         Vector3 emitterExtents = Vector3(0.0f, 0.0f, 0.0f);  // box size (full extents)
         float emitterRadius = 0.0f;                          // sphere radius
 
-        // Speed at birth (units/s), in the emitter's space: outward along the spawn direction
-        // from a sphere, along -Z from a box. Upstream's default of 1, so an emitter that sets
-        // nothing still drifts at 1 unit/s.
+        // Speed at birth (units/s) in the emitter's space: outward from a sphere's centre,
+        // along -Z from a box.
         float initialVelocity = 1.0f;
         Vector3 velocitySpread = Vector3(0.0f);              // ± random per axis
         Vector3 gravity = Vector3(0.0f, 0.0f, 0.0f);
@@ -108,10 +98,9 @@ namespace visutwin::canvas
         float rotationSpeed = 0.0f;       // rotation speed min (degrees/s)
         float rotationSpeed2 = 0.0f;      // rotation speed max
 
-        // Velocity graphs over normalized life (units/s): the local graph is
-        // turned by the emitter, the world graph is not, and each particle takes a random
-        // point between a graph and its graph2 (an empty graph2 means the graph itself).
-        // Empty graphs contribute nothing.
+        // Velocity graphs over normalized life (units/s); the local graph is turned by the
+        // emitter. Each particle takes a random point between a graph and its graph2 (empty:
+        // the graph); empty graphs contribute nothing.
         CurveSet localVelocityGraph;
         CurveSet localVelocityGraph2;
         CurveSet velocityGraph;
@@ -119,8 +108,7 @@ namespace visutwin::canvas
         // Rotation speed over normalized life (degrees/s), added to rotationSpeed.
         Curve rotationSpeedGraph;
         Curve rotationSpeedGraph2;
-        // Speed away from the emitter's centre over normalized life (units/s), a random
-        // point between graph and graph2 per particle life.
+        // Speed away from the emitter's centre over normalized life (units/s).
         Curve radialSpeedGraph;
         Curve radialSpeedGraph2;
 
@@ -128,38 +116,35 @@ namespace visutwin::canvas
         float stretch = 0.0f;             // pull the trailing vertices back by velocity * stretch
 
         bool localSpace = false;          // particles follow the emitter node when true
-        // The emitter's world transform is already clip space (a child
-        // of a screen-space element), and sizes are measured in viewport heights.
+        // The emitter's world transform is clip space (a child of a screen-space element);
+        // sizes are in viewport heights.
         bool screenSpace = false;
         std::vector<int> layers;          // layers to render on (empty: the render component's)
 
         Curve scaleGraph;                 // quad half-extent over normalized life
         CurveSet colorGraph;              // rgb over normalized life
         Curve alphaGraph;                 // alpha over normalized life
-        // A random point between each graph and its graph2 per particle (empty: the
-        // graph). colorGraph2 is kept for authoring, but never sampled.
+        // A random point between each graph and its graph2 per particle (empty: the graph).
+        // colorGraph2 is never sampled.
         Curve scaleGraph2;
         Curve alphaGraph2;
         CurveSet colorGraph2;
         float intensity = 1.0f;           // color multiplier (HDR glow)
 
-        // World-space particles wrap around the emitter's position within
-        // a box of wrapBounds, so a field of them (rain, snow) follows a moving emitter.
+        // World-space particles wrap around the emitter within a wrapBounds box (rain, snow).
         bool wrap = false;
         Vector3 wrapBounds = Vector3(0.0f);
 
-        // Fade a particle where it nears the scene behind it.
-        // Needs the camera's scene depth (CameraComponent::requestSceneDepthMap).
+        // Fades a particle near the scene behind it; needs the camera's scene depth map.
         float depthSoftening = 0.0f;
 
-        // Shade with the light cube (scene ambient and directional
-        // lights), from a normal map when one is set, else the quad's own normal.
+        // Shades with the light cube (ambient and directional lights), from the normal map
+        // when set.
         bool lighting = false;
         bool halfLambert = false;
         Texture* normalMap = nullptr;
 
-        // Draw this mesh for each particle instead of a quad (its vertex
-        // buffer must be the engine's packed 14-float layout: position, normal, uv0 ...).
+        // Drawn per particle instead of a quad; its vertex buffer must be the 14-float packed layout.
         std::shared_ptr<Mesh> mesh;
         ParticleOrientation orientation = ParticleOrientation::SCREEN;
         Vector3 particleNormal = Vector3(0.0f, 1.0f, 0.0f);
@@ -170,12 +155,9 @@ namespace visutwin::canvas
         int animTilesX = 1;               // sprite-sheet tiles
         int animTilesY = 1;
         int animNumFrames = 1;            // frames played over each particle's life
-        // Which animation in the sheet to play. Each animation is animNumFrames
-        // tiles long and they run in reading order, so a 4x4 sheet at 4 frames
-        // holds four animations, indices 0-3.
+        // Which animation of the sheet plays; each is animNumFrames tiles long, in reading order.
         int animIndex = 0;
-        // Each particle plays a random one of the first animNumAnimations animations,
-        // picked from its index and kept for its whole life, in place of animIndex.
+        // Each particle plays a random one of the first animNumAnimations, in place of animIndex.
         int animNumAnimations = 1;
         bool randomizeAnimIndex = false;
         float animSpeed = 1.0f;
@@ -186,10 +168,7 @@ namespace visutwin::canvas
         ParticleEmitterOptions();
     };
 
-    /**
-     * Owns the GPU particle pool, the quantized parameter LUTs, and the
-     * billboard quad mesh/material. One instance per particle-system component.
-     */
+    /// The GPU particle pool, its parameter LUTs and its draw. One per particle-system component.
     class ParticleEmitter : public std::enable_shared_from_this<ParticleEmitter>
     {
     public:
@@ -201,43 +180,34 @@ namespace visutwin::canvas
         /// Rebuild LUTs/material state after mutating options (curves, blend, map).
         void rebuild(const ParticleEmitterOptions& options);
 
-        /// Reset the pool to the initial staggered-birth state (also restarts
-        /// one-shot emitters).
+        /// Resets the pool to its staggered-birth state (restarting a one-shot emitter).
         void reset();
 
-        /// Advance the GPU simulation one step. Called per frame by the
-        /// particle-system component with the emitter node's world transform.
+        /// Advances the simulation one step with the emitter node's world transform.
         void update(float dt, const Matrix4& emitterTransform);
 
         /// Stop emitting: live particles finish their lives, the unborn
         /// never appear, and nothing respawns until play() restores the loop.
         void stop();
 
-        /// Fill the render params consumed by the billboard vertex shader.
-        /// Called by the renderer draw branch with the viewport it draws into.
+        /// Fills the vertex stage's render params for the viewport drawn into.
         void prepareRender(const Matrix4& view, const Matrix4& projection,
             const Matrix4& model, float viewportWidth, float viewportHeight);
 
-        /// Sort the pool for the camera at `cameraPosition` (world), when the options sort.
-        /// Runs a compute pass, so it belongs outside a render pass (the component calls it
-        /// after the simulation step).
+        /// Sorts the pool for the camera, when the options sort. A compute pass: call it
+        /// outside a render pass.
         void sort(const Vector3& cameraPosition, const Matrix4& emitterTransform);
 
-        /// Light the particles with a light cube: six colours for -X, +X, -Y, +Y,
-        /// -Z, +Z (the scene ambient plus each directional light). Filled per draw.
+        /// The light cube: -X, +X, -Y, +Y, -Z, +Z colours. Filled per draw.
         void setLightCube(const float (&colors)[6][3]);
 
-        /// Depth softening's inputs: the camera's clip planes, and whether the scene
-        /// depth grab it reads exists (without one the particles stay hard). Filled per draw.
+        /// Depth softening's camera clip planes, and whether the scene depth grab exists.
         void setSoftening(float cameraNear, float cameraFar, bool sceneDepthAvailable);
 
-        /// The output stage the fragment applies: the scene's exposure
-        /// and tone mapping, and whether the target is a camera frame's linear HDR scene
-        /// (tone mapping and gamma left to compose). Called by the renderer per draw.
+        /// The output stage: exposure, tone mapping, and whether the target is a camera
+        /// frame's linear HDR scene. Filled per draw.
         void setOutput(float exposure, int toneMapping, bool linearTarget);
-        /// The camera's fog for this draw: `linearColor` linear, `type` the FogType (0 none),
-        /// start / end for linear fog, density for the exponential ones. An additive emitter
-        /// fades to black instead of the fog colour.
+        /// The camera's fog for this draw (FogType 0: none). An additive emitter fades to black.
         void setFog(const Color& linearColor, int type, float start, float end, float density);
 
         [[nodiscard]] std::unique_ptr<MeshInstance> createMeshInstance(GraphNode* node);
@@ -270,9 +240,7 @@ namespace visutwin::canvas
 
         std::shared_ptr<VertexBuffer> _particleBuffer;  // GpuParticle pool (compute-written)
 
-        // The simulation step, dispatched through the generic Compute seam rather
-        // than a GraphicsDevice virtual. Built lazily on the first update so a
-        // device without compute simply never simulates.
+        // Built lazily on the first update, so a device without compute never simulates.
 
         void simulate(const GpuParticleSimParams& params);
         void step(float dt, const Matrix4& emitterTransform, bool onStop, bool clampDt);
@@ -280,8 +248,7 @@ namespace visutwin::canvas
         std::shared_ptr<Shader> _simShader;
         std::unique_ptr<Compute> _simCompute;
 
-        // Sorting: key/index pairs over the pool rounded up to a power of two, and the
-        // resulting draw order.
+        // Sort keys over the pool rounded up to a power of two, and the draw order.
         std::shared_ptr<VertexBuffer> _sortKeys;
         std::shared_ptr<VertexBuffer> _orderBuffer;
         std::shared_ptr<Shader> _sortShader;

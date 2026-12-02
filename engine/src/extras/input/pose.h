@@ -13,9 +13,8 @@
 namespace visutwin::canvas
 {
     /**
-     * What an InputController produces — a position, Euler angles in
-     * degrees and, for controllers that orbit, the distance to the focus point. The
-     * ranges clamp the results of rotate() and move().
+     * A position, Euler angles in degrees and, for orbiting controllers, the focus distance; the
+     * ranges clamp rotate() and move().
      */
     class Pose
     {
@@ -41,8 +40,7 @@ namespace visutwin::canvas
 
         [[nodiscard]] bool equalsApprox(const Pose& other, float epsilon = 1e-6f) const;
 
-        /// Interpolates position by alpha1, angles (the short way round) by alpha2 and the
-        /// distance by alpha3.
+        /// Position by alpha1, angles (the short way round) by alpha2, distance by alpha3.
         Pose& lerp(const Pose& lhs, const Pose& rhs, float alpha1, float alpha2, float alpha3);
         Pose& lerp(const Pose& lhs, const Pose& rhs, const float alpha) { return lerp(lhs, rhs, alpha, alpha, alpha); }
 

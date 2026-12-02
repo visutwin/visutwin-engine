@@ -36,9 +36,8 @@ namespace visutwin::canvas
             4, 5, 5, 6, 6, 7, 7, 4,
             0, 4, 1, 5, 2, 6, 3, 7};
 
-        // An orthonormal basis (u, v) perpendicular to the normalized `dir`. It cannot be
-        // continuous as dir turns (no continuous tangent field covers a sphere), which only a
-        // shape with a definite orientation about its axis shows: plane().
+        // An orthonormal basis perpendicular to `dir`; it cannot be continuous as dir turns,
+        // which only plane() shows.
         void buildBasis(const Vector3& dir, Vector3& u, Vector3& v)
         {
             u = std::abs(dir.getX()) < 0.5f ? Vector3(1.0f, 0.0f, 0.0f) : Vector3(0.0f, 1.0f, 0.0f);
@@ -331,8 +330,7 @@ namespace visutwin::canvas
         begin(static_cast<size_t>(n + 5) * 2);
         segment(from, to);
 
-        // The head is a small cone rather than a few barbs, so it still reads as an arrow at a
-        // distance where isolated lines do not.
+        // A cone head still reads as an arrow at a distance where barbs do not.
         const float headLength = length * 0.2f;
         const float headRadius = headLength * 0.5f;
         const Vector3 head = to - dir * headLength;
@@ -361,8 +359,7 @@ namespace visutwin::canvas
         if (!cam || !entity) {
             return;
         }
-        // The view as the renderer builds it: scale-free, from the entity's world position and
-        // rotation, whether or not the camera renders this frame.
+        // Scale-free, as the renderer builds the view.
         const Matrix4 view = Matrix4::trs(entity->position(), entity->rotation(), Vector3(1.0f, 1.0f, 1.0f)).inverse();
         frustum(cam->projectionMatrix() * view);
     }

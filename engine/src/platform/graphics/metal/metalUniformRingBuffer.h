@@ -16,26 +16,9 @@
 namespace visutwin::canvas
 {
     /**
-     * Triple-buffered ring buffer for per-draw uniform data.
-     *
-     * Replaces setVertexBytes()/setFragmentBytes() with a pre-allocated
-     * MTLBuffer where each draw call's uniforms are sub-allocated from a
-     * linearly-advancing write cursor. Three frame regions prevent CPU/GPU
-     * contention without explicit fencing per draw.
-     *
-     * The ring starts SMALL and grows inside the frame that needs more: an allocation
-     * that does not fit replaces the buffer with one twice the size and continues there.
-     * Every offset already handed out still refers to the OLD buffer, which the draws
-     * encoded so far have bound, so the old buffer is kept until the frames that may read
-     * it have completed (kMaxInflightFrames frame starts later). A caller therefore binds
-     * an offset against buffer(), and must re-bind the BUFFER, not just the offset, when
-     * buffer() differs from the one it bound (MetalUniformBinder does).
-     *
-     * Usage:
-     *   1. beginFrame()           -- after the device's frame gate: advance to the next
-     *                                 region, free buffers no frame in flight reads
-     *   2. allocate(data, size)   -- write per-draw data, get buffer offset
-     *   3. bind buffer() at that offset (offset only while buffer() is unchanged)
+     * Per-frame ring of fixed-size per-draw uniform slots, one region per frame in flight. It grows
+     * mid-frame into a new buffer, so a caller binds an offset against buffer() and re-binds the
+     * BUFFER when buffer() changed. AGENTS.md, "The per-draw uniform rings GROW".
      */
     class MetalUniformRingBuffer
     {
@@ -44,11 +27,8 @@ namespace visutwin::canvas
         static constexpr size_t kAlignment = 256; // Metal constant buffer offset alignment
 
         /**
-         * @param device           Metal device for buffer allocation
-         * @param maxDrawsPerFrame Starting capacity in allocations per frame. Not a limit:
-         *                         a frame that asks for more grows the ring in place.
-         * @param uniformStructSize Size of the largest uniform struct this ring will hold
-         * @param label            Debug label for Metal GPU capture
+         * @param maxDrawsPerFrame Starting capacity per frame, not a limit.
+         * @param uniformStructSize Size of the largest uniform struct this ring will hold.
          */
         MetalUniformRingBuffer(MTL::Device* device, size_t maxDrawsPerFrame,
                                size_t uniformStructSize, const char* label = "UniformRing")
@@ -69,20 +49,15 @@ namespace visutwin::canvas
             }
         }
 
-        // Non-copyable, non-movable
         MetalUniformRingBuffer(const MetalUniformRingBuffer&) = delete;
         MetalUniformRingBuffer& operator=(const MetalUniformRingBuffer&) = delete;
         MetalUniformRingBuffer(MetalUniformRingBuffer&&) = delete;
         MetalUniformRingBuffer& operator=(MetalUniformRingBuffer&&) = delete;
 
-        /**
-         * Call at frame start, after MetalFrameGate::waitForFrame() has made the region
-         * free. Must be called before any allocate() calls for the new frame.
-         */
+        /// At frame start, after MetalFrameGate::waitForFrame() and before any allocate().
         void beginFrame()
         {
-            // The gate has just waited out the frame kMaxInflightFrames before this one,
-            // so a buffer retired that many frame starts ago is read by nothing.
+            // A buffer retired kMaxInflightFrames frame starts ago is read by nothing.
             std::erase_if(_retired, [](Retired& retired) {
                 if (--retired.framesLeft > 0) {
                     return false;
@@ -94,13 +69,8 @@ namespace visutwin::canvas
             _drawCount = 0;
         }
 
-        /**
-         * Write uniform data for one draw call into the ring buffer.
-         *
-         * @param data     Pointer to uniform struct data
-         * @param dataSize Size in bytes of the data to copy (must be <= alignedSlotSize)
-         * @return Byte offset into buffer() as it is AFTER the call
-         */
+        /// Copies one draw's uniforms (at most alignedSlotSize bytes) in; returns the offset into
+        /// buffer() as it is AFTER the call.
         [[nodiscard]] size_t allocate(const void* data, size_t dataSize)
         {
             assert(data != nullptr);
@@ -118,12 +88,8 @@ namespace visutwin::canvas
             return offset;
         }
 
-        /**
-         * Work encoded BEFORE the first frame (an environment bake at load time) writes
-         * into region 0, which frame 0 reuses. The device calls this once that work has
-         * COMPLETED on the GPU, so the next load-time bake, and frame 0, start the region
-         * over rather than piling up in it. No-op once frames have begun.
-         */
+        /// Load-time work before the first frame writes region 0; once it has COMPLETED, the
+        /// device calls this to start the region over. No-op once frames have begun.
         void resetBeforeFirstFrame()
         {
             if (_frameIndex < 0) {
@@ -173,12 +139,8 @@ namespace visutwin::canvas
             }
         }
 
-        /**
-         * Replace the buffer with one of twice the capacity, mid-frame. The draws encoded
-         * so far keep the old buffer bound and read their offsets from it, so it is retired
-         * rather than freed; this frame continues in its own region of the new buffer, whose
-         * every region is unused by the GPU.
-         */
+        /// Doubles the capacity mid-frame. Draws encoded so far still read the old buffer, so it
+        /// is retired, not freed.
         void grow()
         {
             const size_t previous = _maxDrawsPerFrame;
@@ -202,7 +164,7 @@ namespace visutwin::canvas
         size_t _totalSize = 0;
         size_t _maxDrawsPerFrame = 0;
 
-        int _frameIndex = -1; // Will become 0 on first beginFrame()
+        int _frameIndex = -1; // -1 until the first beginFrame()
         size_t _drawCount = 0;
     };
 }

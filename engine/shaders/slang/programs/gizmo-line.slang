@@ -3,16 +3,11 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// The gizmo line batch (framework/gizmo/meshLineBatch.h): one unit cylinder instance per line,
-// unlit, alpha blended. An instance is the 64-byte instancing record: its first three vectors
-// are the rows of the line's world transform (the cylinder placed along the line, already
-// pulled toward the camera), and the fourth packs the visible and the occluded colour, two
-// 8-bit channels a float (high * 256 + low, exact in a float). The occluded pass (feature word
-// 0 bit 0) takes the occluded colour. The colours are gamma encoded; a linear HDR target takes
-// them decoded.
-//
-// The vertex entry is named ...InstancedVertex, so a Vulkan pipeline takes it as the instanced
-// stage.
+// The gizmo line batch (framework/gizmo/meshLineBatch.h): a unit cylinder instance per line,
+// unlit, blended. The 64-byte record holds the transform's rows (already pulled toward the
+// camera) and the visible and occluded colours as 8-bit pairs (high * 256 + low). The occluded
+// pass is feature word 0 bit 0. Colours are gamma encoded, decoded for a linear target. The
+// entry is named ...InstancedVertex so Vulkan takes it as the instanced stage.
 import vtdraw;
 import vtsrgb;
 #include "bindings.slang"

@@ -20,10 +20,8 @@
 // into the next decode whether or not that decode names its own orientation.
 #pragma once
 
-// Declared rather than included: stb_image.h guards its declarations but NOT its
-// implementation, so re-including it in the translation unit that defines
-// STB_IMAGE_IMPLEMENTATION (asset.cpp) would compile the implementation twice.
-// This matches stb's own declaration, which it wraps in extern "C".
+// Declared, not included: stb_image.h does not guard its implementation, which asset.cpp
+// compiles. Matches stb's own extern "C" declaration.
 extern "C" void stbi_set_flip_vertically_on_load_thread(int flag_true_if_should_flip);
 
 namespace visutwin::canvas

@@ -101,7 +101,7 @@ namespace visutwin::canvas
 #endif
         }
 
-        /** Reads four consecutive floats as (x, y, z, w) — glTF's order. No alignment is required. */
+        /** Four floats as (x, y, z, w), glTF's order; no alignment required. */
         static Quaternion load(const float* p) { return Quaternion(p[0], p[1], p[2], p[3]); }
 
         [[nodiscard]] Quaternion conjugate() const;
@@ -112,21 +112,16 @@ namespace visutwin::canvas
 
         Quaternion operator*(const float scalar) const;
 
-        /** Component-wise sum, on the active SIMD backend (the blend helpers' weighted sums). */
         Quaternion operator+(const Quaternion& rhs) const;
 
         /**
-         * Spherical linear interpolation from `a` to `b` by `t`, along the shorter arc
-         * (`b` is negated when a.dot(b) < 0), falling back to a normalised lerp when the
-         * two are within 1e-6 of parallel. The result is renormalised. One definition for
-         * the whole engine (AnimEvaluator, AnimTrack and Skeleton all call it), so every
-         * quaternion blend rounds alike on each SIMD backend.
+         * Along the shorter arc, falling back to a normalised lerp when nearly parallel; the result
+         * is renormalised. The one slerp for the engine, so every blend rounds alike per backend.
          */
         static Quaternion slerp(const Quaternion& a, const Quaternion& b, float t);
 
         /**
-         * Normalised linear interpolation along the shorter arc.
-         * Cheaper than slerp, and exact at t = 0.5 for unit inputs.
+         * Normalised lerp along the shorter arc: cheaper than slerp, exact at t = 0.5 for unit inputs.
          */
         static Quaternion nlerp(const Quaternion& a, const Quaternion& b, float t);
 
@@ -134,28 +129,16 @@ namespace visutwin::canvas
 
         [[nodiscard]] Matrix4 toRotationMatrix() const;
 
-        /**
-         * Returns the magnitude of the specified quaternion
-         */
         float length() const;
 
-        /*
-         * Returns the magnitude squared of the specified quaternion
-         */
         float lengthSquared() const;
 
         /**
-         * Four-component dot product, on the active SIMD backend. Its sign is the
-         * shortest-arc test every quaternion blend needs (negative means the two
-         * represent the same rotation from opposite hemispheres, so one is negated
-         * before interpolating); use this rather than spelling the sum out of getX()..getW(),
-         * which leaves the backend and rounds differently from lengthSquared().
+         * Its sign is the shortest-arc test. Use it rather than summing getX()..getW(), which
+         * leaves the SIMD backend and rounds differently from lengthSquared().
          */
         float dot(const Quaternion& other) const;
 
-        /**
-         * Generates the inverse of the specified quaternion
-         */
         Quaternion invert() const;
 
         friend std::ostream& operator<<(std::ostream& os, const Quaternion& q)
@@ -163,24 +146,16 @@ namespace visutwin::canvas
             return os << "Quaternion(" << q.getX() << ", " << q.getY() << ", " << q.getZ() << ", " << q.getW() << ")";
         }
 
-        /*
-         * Creates a quaternion from an angular rotation around an axis
-         */
+        /// `angle` in degrees.
         static Quaternion fromAxisAngle(const Vector3& axis, float angle);
 
-        /*
-         * Creates a quaternion to represent a rotation specified by Euler angles in degrees
-         */
+        /// Euler angles in degrees.
         static Quaternion fromEulerAngles(float ax, float ay, float az);
 
-        /// The Euler angles in degrees that fromEulerAngles turns into this rotation (the same
-        /// order). At a pitch of +/-90 degrees about Y the X and Z turns are one axis, and the
-        /// whole of it is reported as X with Z 0.
+        /// fromEulerAngles' inverse, in degrees. At a pitch of +/-90 degrees about Y the X and Z
+        /// turns are one axis, all reported as X with Z 0.
         Vector3 getEulerAngles() const;
 
-        /**
-         *  Converts the specified 4x4 matrix to a quaternion
-         */
         static Quaternion fromMatrix4(const Matrix4& m);
     };
 }

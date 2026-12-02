@@ -29,9 +29,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // A spot light's one face: the casters inside the cone's frustum, the test its
-        // pass would otherwise make per caster while drawing, from a sweep of the scene
-        // of its own.
+        // A spot's face: the casters inside its cone's frustum.
         void cullShadowCastersSpot(Light* light, const std::vector<ShadowCasterBounds>& casters, const int frame)
         {
             LightRenderData* rd = light->getRenderData(nullptr, 0);
@@ -74,20 +72,17 @@ namespace visutwin::canvas
             Light* light = localLights[i];
             const bool needsRendering = _shadowRenderer->needsShadowRendering(light);
             if (needsRendering) {
-                // Only spotlights support VSM
+                // Only spot lights support VSM.
                 bool applyVsm = light->type() == LightType::LIGHTTYPE_SPOT;
 
-                // Omni lights render all 6 cubemap faces; spot lights render 1 face.
-                // Omni uses a cubemap depth texture where each face targets a different slice,
-                // so rendering all 6 faces writes to separate storage and does not overwrite.
+                // Omni lights render 6 cube faces (separate slices), spots 1.
                 const int faceCount = light->numShadowFaces();
                 for (int face = 0; face < faceCount; face++) {
                     auto renderPass = std::make_shared<RenderPassShadowLocalNonClustered>(_device, _shadowRenderer, light, face, applyVsm);
                     frameGraph->addRenderPass(renderPass);
                 }
 
-                // A VSM spot light's moments are blurred as a directional light's are
-                // (when the blur size is above 1).
+                // A VSM spot's moments are blurred as a directional light's are.
                 if (applyVsm && light->shadowType() == SHADOW_VSM_16F && light->vsmBlurSize() > 1) {
                     ShadowMap* sm = light->shadowMap();
                     if (sm && sm->blurTempTexture() && sm->blurTempRenderTarget() && !sm->renderTargets().empty()) {
@@ -108,13 +103,9 @@ namespace visutwin::canvas
     void ShadowRendererLocal::cullLocalLights(const std::vector<Light*>& localLights,
         const std::shared_ptr<GraphicsDevice>& device)
     {
-        // Cache the device pointer for use in buildNonClusteredRenderPasses().
-        // The device is needed to create render pass encoders and draw commands.
         _device = device;
 
-        // Collected on the first light that needs it, once for every light culled here:
-        // per light, both the collection and the caster rules are a sweep of the whole
-        // scene that returns the same list each time.
+        // Collected on first need, once for every light culled here.
         bool castersCollected = false;
         const int frame = device ? device->renderVersion() : -1;
 
@@ -123,7 +114,7 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // Allocate shadow map if not yet created; the light owns it.
+            // The light owns its shadow map.
             if (!light->shadowMap()) {
                 light->setShadowMap(ShadowMap::create(device.get(), light));
                 if (!light->shadowMap()) {
@@ -137,9 +128,7 @@ namespace visutwin::canvas
 
             const bool isOmni = (light->type() == LightType::LIGHTTYPE_OMNI);
 
-            // Omni lights set up all 6 cubemap faces; spot lights set up 1 face.
-            // For omni, LightCamera::create already sets per-face rotation (±X, ±Y, ±Z)
-            // and 90° FOV for each face index.
+            // Omni: 6 faces (LightCamera::create set each face's rotation and fov); spot: 1.
             const int faceCount = light->numShadowFaces();
             for (int face = 0; face < faceCount; ++face) {
                 LightRenderData* rd = light->getRenderData(nullptr, face);
@@ -153,23 +142,19 @@ namespace visutwin::canvas
                     continue;
                 }
 
-                // Position shadow camera at the light's world position.
                 shadowCam->node()->setPosition(lightNode->position());
 
                 if (light->type() == LightType::LIGHTTYPE_SPOT) {
-                    // Spot: orient camera along the light's direction, FOV = outerConeAngle * 2.
-                    // The camera looks down its -Z, but the spot light emits down -Y —
-                    // compose a local -90° X rotation.
+                    // Spot: FOV = outerConeAngle * 2, and a local -90 degree X rotation, since
+                    // the light emits down -Y and the camera looks down -Z.
                     shadowCam->node()->setRotation(
                         lightNode->rotation() * Quaternion::fromEulerAngles(-90.0f, 0.0f, 0.0f));
                     shadowCam->setFov(std::min(light->outerConeAngle() * 2.0f, 179.0f));
                     shadowCam->setNearClip(light->localShadowNearClip());
                     shadowCam->setFarClip(std::max(light->range(), 0.1f));
                 } else {
-                    // Point (omni): LightCamera::create already sets the per-face
-                    // rotation. 90 degrees for a cubemap face; a face rendered into an
-                    // atlas tile is widened by kShadowEdgePixels so a filter kernel at
-                    // the tile edge still lands inside it, and the shader insets its UV to match.
+                    // Omni: 90 degrees, widened by kShadowEdgePixels for an atlas tile so a
+                    // filter at the edge stays inside (the shader insets its UV to match).
                     float fov = 90.0f;
                     if (light->atlasViewportAllocated() && light->shadowMap() &&
                         light->shadowMap()->shadowTexture()) {
@@ -183,15 +168,13 @@ namespace visutwin::canvas
                     shadowCam->setFarClip(std::max(light->range(), 0.1f));
                 }
 
-                // A light outside the atlas renders into the whole of its own map.
-                // (The atlas writes these itself for the lights it holds; a light that
-                // has just LEFT it would otherwise keep rendering into a stale rect.)
+                // A light outside the atlas renders into the whole of its own map (one that has
+                // just left the atlas must not keep a stale rect).
                 if (!light->atlasViewportAllocated()) {
                     rd->shadowViewport = Vector4(0.0f, 0.0f, 1.0f, 1.0f);
                     rd->shadowScissor = Vector4(0.0f, 0.0f, 1.0f, 1.0f);
                 }
 
-                // Assign the render target for this face.
                 int renderTargetIndex = (light->type() == LightType::LIGHTTYPE_DIRECTIONAL) ? 0 : face;
                 const auto& rts = light->shadowMap()->renderTargets();
                 if (renderTargetIndex < static_cast<int>(rts.size())) {
@@ -199,15 +182,11 @@ namespace visutwin::canvas
                 }
             }
 
-            // The casters each face draws, prepared here so the passes draw a list
-            // instead of each sweeping the scene: an omni's six faces are classified in
-            // ONE sweep of the shared list, a spot's face is tested against its frustum.
-            // Runs after the cameras above, whose near, far and fov it reads. Only for a
-            // light whose shadow renders this frame: no pass draws a light that was
-            // culled or whose one-shot map is already rendered. (A pass that finds no
-            // list for its frame collects for itself.)
+            // The casters each face draws (omni: six faces classified in one sweep; spot: its
+            // frustum), after the cameras above are set, and only for a light whose shadow
+            // renders this frame. A pass with no list for its frame collects for itself.
             if (_shadowRenderer->needsShadowRendering(light)) {
-                // Culling, like the mesh-instance and directional culls: counted there.
+                // Counted as culling.
                 const ScopedMilliseconds cullTimer(device->frameCounters().cullTime);
                 if (!castersCollected) {
                     collectLightIndependentShadowCasters(_casters, _shadowRenderer->componentRegistry());
@@ -220,21 +199,15 @@ namespace visutwin::canvas
                 }
             }
 
-            // Compute and store the shadow VP matrix.
-            // Spot lights: VP matrix used for 2D shadow projection in the fragment shader.
-            // Omni lights: VP matrix is not used (cubemap sampling uses direction-based lookup),
-            // but we still compute face 0's VP for backward compat / debug.
+            // The spot shadow VP (omni lookups are by direction and use none).
             if (!isOmni) {
                 LightRenderData* rd = light->getRenderData(nullptr, 0);
                 if (rd && rd->shadowCamera && rd->shadowCamera->node()) {
                     const Matrix4 shadowVP = rd->shadowCamera->projectionMatrix()
                         * rd->shadowCamera->node()->worldTransform().inverse();
 
-                    // Apply the NDC-to-UV bias, into the face's viewport: the whole map
-                    // for a light with its own, the light's rect of the clustered atlas
-                    // otherwise — the same mapping the directional cascades use. Shared
-                    // with the spot cookie projection, which needs the identical mapping
-                    // (and the whole-texture bias, since cookies are not atlased).
+                    // NDC to UV into the face's viewport (its own map or its atlas rect), as the
+                    // cascades do; the spot cookie projection shares it.
                     light->setShadowViewProjection(
                         LightCamera::viewportProjectionBias(rd->shadowViewport) * shadowVP);
                 }

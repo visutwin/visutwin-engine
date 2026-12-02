@@ -22,10 +22,8 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // The face cameras of a COLOUR cubemap, +X, -X, +Y, -Y, +Z, -Z. Not the omni shadow
-        // cameras' (LightCamera::pointLightRotations): those roll the side faces 180
-        // degrees for the shadow lookup's own convention, and a cube sampled as an ordinary
-        // cubemap (reflections, reprojection) then shows every side face upside down.
+        // A COLOUR cubemap's faces, +X, -X, +Y, -Y, +Z, -Z. Not the omni shadow rotations, which
+        // roll the side faces upside down for the shadow lookup.
         const Quaternion kFaceRotations[6] = {
             Quaternion::fromEulerAngles(0.0f, 90.0f, 0.0f),
             Quaternion::fromEulerAngles(0.0f, -90.0f, 0.0f),
@@ -52,11 +50,8 @@ namespace visutwin::canvas
         auto device = _engine->graphicsDevice();
         _hdr = hdr && device->textureHalfFloatRenderable();
 
-        // The six face cameras render into a one-level capture cube; update() fills the
-        // mipmapped cube the probe is sampled through from it, every level the LINEAR
-        // average of the texels it covers (bakeCubeMipsLinear), as an sRGB-format cube's mips
-        // are. Both hold the normal forward output (tonemapped + gamma-encoded), which the
-        // probe shader and the env bakes decode. Coarser mips approximate roughness.
+        // The faces render into a one-level capture cube; update() fills the sampled cube's
+        // mips from it in LINEAR space (bakeCubeMipsLinear).
         TextureOptions captureOptions;
         captureOptions.width = static_cast<uint32_t>(faceSize);
         captureOptions.height = static_cast<uint32_t>(faceSize);
@@ -74,8 +69,7 @@ namespace visutwin::canvas
         _cube = std::make_shared<Texture>(device.get(), cubeOptions);
         _cube->upload();
 
-        // Probe root: the six face cameras hang off it, so setPosition() moves
-        // all of them at once. Face cameras look along ±X/±Y/±Z (90° FOV).
+        // The face cameras hang off the probe root, so setPosition() moves them all.
         _node.reset(new Entity());
         _node->setEngine(_engine);
         _engine->root()->addChild(_node.get());
@@ -209,8 +203,6 @@ namespace visutwin::canvas
             return;
         }
 
-        // The six face cameras have just rendered the scene into the capture cube; fill the
-        // sampled cube's levels from it.
         bakeCubeMipsLinear(_engine->graphicsDevice().get(), _capture.get(), _cube.get(), _mipTargets);
 
         if (!_installed) {
@@ -218,7 +210,7 @@ namespace visutwin::canvas
             _installed = true;
         }
 
-        // One-shot: stop re-rendering the faces after the first successful bake.
+        // One-shot: stop the faces after the first successful bake.
         if (!_dynamic) {
             setCapturingEnabled(false);
         }

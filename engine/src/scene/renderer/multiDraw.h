@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 31.10.2026
 //
-// Issues a mesh instance's draw, or its sub-draws when it has a multi-draw list for the camera
-// (MeshInstance::setMultiDraw), through GraphicsDevice::multiDraw: the live sub-draws that draw
-// something, with the state bound once and the vertex buffers kept until the last (with nothing
-// drawn the instance slot is unbound). A skinned or morphed draw ignores the list: its palette
-// and morph buffers are handed to the first draw only.
+// Issues a mesh instance's draw, or its live sub-draws from its multi-draw list for the camera
+// through GraphicsDevice::multiDraw. A skinned or morphed draw ignores the list.
 //
 #pragma once
 
@@ -26,7 +23,7 @@ namespace visutwin::canvas
             device.draw(primitive, indexBuffer, numInstances, -1, true, true);
             return;
         }
-        // The sub-draws that draw something; reused between calls, as the forward pass draws many.
+        // Reused between calls.
         static thread_local std::vector<MultiDrawCommand> live;
         live.clear();
         for (int i = 0; i < commands->count(); ++i) {

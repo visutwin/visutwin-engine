@@ -194,11 +194,9 @@ namespace visutwin::canvas
         auto material = std::make_shared<Material>();
         material->setName("SkyMaterial");
         material->setIsSkybox(true);
-        // render inside of sky geometry.
+        // Seen from inside.
         material->setCullMode(CullMode::CULLFACE_FRONT);
-        // Skybox must not write to the depth buffer.
-        // Without this, the skybox (rendered at depth ~0.9999) overwrites distant scene geometry
-        // whose depth values exceed 0.9999 due to perspective depth non-linearity.
+        // No depth write by default: the sky would overwrite distant geometry beyond its depth.
         auto skyDepthState = std::make_shared<DepthState>();
         skyDepthState->setDepthWrite(false);
         material->setDepthState(skyDepthState);
@@ -263,27 +261,21 @@ namespace visutwin::canvas
 
     std::shared_ptr<Mesh> SkyMesh::createInfiniteSkyMesh(const std::shared_ptr<GraphicsDevice>& device)
     {
-        // DEVIATION: half-extent 1 where upstream uses the unit box. Only the direction to
-        // each fragment reaches the screen, so the size changes no pixel; the larger box
-        // is further from a camera's near plane, which a sky drawn around the camera must
-        // not cross.
+        // DEVIATION: half-extent 1, not upstream's unit box: only the direction reaches the
+        // screen, and the larger box stays clear of the near plane.
         return createSkyBoxMesh(device, 1.0f, 0.0f);
     }
 
     std::shared_ptr<Mesh> SkyMesh::createBoxMesh(const std::shared_ptr<GraphicsDevice>& device) const
     {
-        // The unit box with its floor at y = 0: x and z in [-0.5, 0.5], y in [0, 1]. The
-        // size matters here, unlike the infinite sky: the fragment direction is taken
-        // from the sky's centre (Sky::center, default (0, 1, 0), in these same local
-        // units) to the box surface, so the box's extent relative to that centre is
-        // what places the projected horizon and floor.
+        // The unit box with its floor at y = 0. Its size matters here: the direction is taken
+        // from Sky::center (same local units), which places the horizon and floor.
         return createSkyBoxMesh(device, 0.5f, 0.5f);
     }
 
     std::shared_ptr<Mesh> SkyMesh::createDomeMesh(const std::shared_ptr<GraphicsDevice>& device) const
     {
-        // DomeGeometry extends SphereGeometry.
-        // Full sphere with 50x50 bands, then bottom hemisphere is flattened.
+        // A 50x50-band sphere with its bottom hemisphere flattened.
         constexpr int latitudeBands = 50;
         constexpr int longitudeBands = 50;
         constexpr float pi = 3.14159265358979323846f;
@@ -373,11 +365,8 @@ namespace visutwin::canvas
         const int latBands, const int lonBands)
     {
         constexpr float pi = 3.14159265358979323846f;
-        // Large radius ensures the sphere extends well beyond the near clip plane.
-        // At globe scale, near clip can be 20+ km; radius must exceed that.
-        // clip.z is overridden to far plane in the vertex shader, so the actual
-        // radius only affects near-plane clipping, not perceived depth.
-        // viewDir = normalize(v.position) is scale-invariant.
+        // The radius must exceed the near clip (20+ km at globe scale); clip.z goes to the far
+        // plane in the vertex stage and the view direction is scale-invariant.
         constexpr float radius = 500000.0f;  // 500 km
 
         std::vector<float> vertices;
@@ -433,11 +422,8 @@ namespace visutwin::canvas
             return createSphereMesh(device);
         case SKYTYPE_INFINITE:
         default:
-            // Use a sphere mesh instead of a cube for the infinite skybox.
-            // The cube mesh has face edges where the 16× anisotropic filter
-            // sees derivative discontinuities, creating visible vertical lines
-            // in the equirectangular env atlas sampling.  A sphere has no face
-            // edges, so the UV gradient is continuous everywhere.
+            // A sphere, not a cube: the cube's face edges break the UV derivatives and show as
+            // lines under anisotropic filtering.
             return createSphereMesh(device, 64, 64);
         }
     }

@@ -22,8 +22,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // The serialized data: its magic number ('PCPV') and version, the size of its header,
-        // and the flags of its optional parts.
+        // Magic ('PCPV'), version, header size and the flags of the optional parts.
         constexpr uint32_t kMagic = 0x56504350u;
         constexpr uint32_t kVersion = 3u;
         constexpr size_t kHeaderSize = 56;
@@ -540,8 +539,8 @@ namespace visutwin::canvas
         options.name = "ProbeVolumeVisibility";
         options.width = width;
         options.height = height;
-        // DEVIATION: RGBA16F with blue and alpha unused, where upstream stores RG16F, a format
-        // this engine does not have.
+        // DEVIATION: RGBA16F with blue and alpha unused, where upstream stores RG16F, which this
+        // engine does not have.
         options.format = PixelFormat::PIXELFORMAT_RGBA16F;
         options.mipmaps = false;
         options.minFilter = FilterMode::FILTER_LINEAR;
@@ -624,8 +623,7 @@ namespace visutwin::canvas
         block.lanes[1] = laneOf(_validityTexture.get());
         block.lanes[2] = laneOf(_visibilityTexture.get());
 
-        // The cameras of a bake capture with its probes, enabled and at their baked intensity,
-        // whatever the volume shows.
+        // A bake's cameras capture with its probes at their baked intensity, whatever the volume shows.
         _capture = _display;
         if (_captureTexture) {
             _capture.params[1] = 1.0f;

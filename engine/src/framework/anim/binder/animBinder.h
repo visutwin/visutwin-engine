@@ -22,10 +22,8 @@ namespace visutwin::canvas
         virtual GraphNode* resolve(const std::string& path) = 0;
         virtual void unresolve(const std::string& path) = 0;
 
-        /// Changes whenever an answer resolve() or resolveMorphInstances() gave may no
-        /// longer hold (an unresolve). The evaluator and AnimComponent cache those
-        /// answers per node and look again only when this moves, so a binder whose
-        /// answers can change must change it too.
+        /// Changes whenever an earlier resolve() or resolveMorphInstances() answer may no longer hold
+        /// (an unresolve): the evaluator and AnimComponent re-resolve only when it moves.
         virtual uint64_t version() const { return 0; }
 
         /// Morph instances animated by a "weights" channel targeting the node at

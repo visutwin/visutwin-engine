@@ -3,7 +3,6 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-//
 
 #include "worldClusters.h"
 #include "lightTextureAtlas.h"
@@ -70,17 +69,14 @@ namespace visutwin::canvas
 
             LightEntry entry;
             entry.data = ld;
-            // Half-angles in degrees, as everywhere else.
             entry.outerConeCos = std::cos(toRadians(std::max(ld.outerConeAngle, 0.0f)));
             entry.innerConeCos = std::cos(toRadians(std::max(ld.innerConeAngle, 0.0f)));
             if (entry.innerConeCos < entry.outerConeCos) {
                 entry.innerConeCos = entry.outerConeCos;
             }
 
-            // World-space bound of what the light can actually reach. A spot gets its
-            // CONE, not its range sphere: the sphere is about thirty times the
-            // volume at a 20-degree cone, and since the grid is sized from the union
-            // of these bounds, that slack would coarsen every cell in the scene.
+            // A spot is bounded by its cone, not its range sphere: the grid is sized from these
+            // bounds, so slack coarsens every cell.
             entry.aabb = ld.isSpot
                 ? spotConeAabb(ld.position, ld.direction, ld.range, ld.outerConeAngle)
                 : omniAabb(ld.position, ld.range);
@@ -88,14 +84,12 @@ namespace visutwin::canvas
             _lights.push_back(entry);
         }
 
-        // The decals after the lights, in the order given (the order they are applied in),
-        // within the same 255 entries a cell's byte indices can name.
+            // Decals after the lights, in application order, within the same 255 byte indices.
         for (size_t i = 0; i < decals.size() && _lights.size() < 255; ++i) {
             LightEntry entry;
             entry.decal = true;
             entry.decalData = decals[i];
-            // The world bound of the unit box: each axis reaches half the absolute sum of the
-            // three basis vectors' components on it.
+            // The unit box's world bound.
             const Matrix4& world = decals[i].world;
             const Vector3 reach = (Vector3(world.getColumn(0)).abs() + Vector3(world.getColumn(1)).abs() +
                 Vector3(world.getColumn(2)).abs()) * 0.5f;
@@ -111,18 +105,12 @@ namespace visutwin::canvas
     void WorldClusters::computeGridBounds()
     {
         if (_lights.empty()) {
-            // Any small volume. Nothing samples it — the renderer only binds the grid
-            // when it holds lights — and a degenerate one would divide by zero below.
+            // Nothing samples an empty grid; a degenerate volume would divide by zero.
             _boundsMin = Vector3(0.0f);
             _boundsMax = Vector3(1.0f);
         } else {
-            // The union of the LIGHT bounds and nothing else. Padding it around the camera would spend the cell
-            // budget on space no light can reach, leaving the cells coarse and mostly
-            // empty.
-            //
-            // Bounding the grid by the lights does not lose lighting. The shader
-            // skips any fragment outside the grid, and a fragment outside the union
-            // of every light's bound is outside every light's range by construction.
+            // The union of the light bounds only: a fragment outside it is outside every
+            // light's range, and the shader skips fragments outside the grid.
             Vector3 bMin(std::numeric_limits<float>::max());
             Vector3 bMax(std::numeric_limits<float>::lowest());
 
@@ -138,7 +126,6 @@ namespace visutwin::canvas
             _boundsMax = bMax;
         }
 
-        // Add small epsilon padding to prevent division by zero.
         constexpr float eps = 0.001f;
         const auto range = _boundsMax - _boundsMin;
         const Vector3 padding(range.getX() < eps ? eps : 0.0f, range.getY() < eps ? eps : 0.0f,
@@ -152,7 +139,6 @@ namespace visutwin::canvas
         const int maxPerCell = _config.maxLightsPerCell;
         const size_t cellDataSize = cellCount * static_cast<size_t>(maxPerCell);
 
-        // Resize and clear cell data.
         if (_cellData.size() != cellDataSize) {
             _cellData.resize(cellDataSize);
         }
@@ -170,14 +156,11 @@ namespace visutwin::canvas
         const Vector3 cells(static_cast<float>(_config.cellsX), static_cast<float>(_config.cellsY),
             static_cast<float>(_config.cellsZ));
 
-        // Track light count per cell for fast insertion.
-        // Use a temporary vector since we only need counts during assignment.
         std::vector<int> cellCounts(cellCount, 0);
 
         for (int lightIdx = 0; lightIdx < static_cast<int>(_lights.size()); ++lightIdx) {
             const auto& light = _lights[lightIdx];
 
-            // Convert light AABB to cell coordinates.
             const auto lMin = light.aabb.center() - light.aabb.halfExtents();
             const auto lMax = light.aabb.center() + light.aabb.halfExtents();
 
@@ -191,7 +174,6 @@ namespace visutwin::canvas
             int cellMaxY = static_cast<int>(cellMax.getY());
             int cellMaxZ = static_cast<int>(cellMax.getZ());
 
-            // Clamp to valid cell range.
             cellMinX = std::clamp(cellMinX, 0, _config.cellsX - 1);
             cellMinY = std::clamp(cellMinY, 0, _config.cellsY - 1);
             cellMinZ = std::clamp(cellMinZ, 0, _config.cellsZ - 1);
@@ -199,7 +181,7 @@ namespace visutwin::canvas
             cellMaxY = std::clamp(cellMaxY, 0, _config.cellsY - 1);
             cellMaxZ = std::clamp(cellMaxZ, 0, _config.cellsZ - 1);
 
-            // Store light index (1-based) in each overlapping cell.
+            // 1-based light index (0 is empty).
             const uint8_t lightIdx1 = static_cast<uint8_t>(lightIdx + 1);
 
             for (int y = cellMinY; y <= cellMaxY; ++y) {
@@ -236,8 +218,7 @@ namespace visutwin::canvas
         gpu.colorIntensity[1] = decal.linearColor.g;
         gpu.colorIntensity[2] = decal.linearColor.b;
         gpu.colorIntensity[3] = decal.opacity;
-        // The lanes travel as the bits of the floats they sit in; the shader reads them back
-        // with asuint, and no arithmetic touches them on the way.
+        // The lanes travel as float bits, read back with asuint.
         std::memcpy(&gpu.params[0], &decal.textureLane, sizeof(float));
         std::memcpy(&gpu.params[1], &decal.normalLane, sizeof(float));
         gpu.params[2] = decal.normalStrength;
@@ -268,8 +249,7 @@ namespace visutwin::canvas
             ld.direction.store(gpu.directionSpot);
             gpu.directionSpot[3] = entry.outerConeCos;
 
-            // The linear colour and intensity, by the same rule as the main light array
-            // (lightRadiance: a light under 1 is dimmed before its colour is decoded).
+            // lightRadiance, as the main light array.
             const LightRadiance radiance = lightRadiance(ld.color, ld.intensity);
             gpu.colorIntensity[0] = radiance.linearColor[0];
             gpu.colorIntensity[1] = radiance.linearColor[1];
@@ -283,8 +263,7 @@ namespace visutwin::canvas
                 ? (static_cast<float>(ld.cookieChannel) + 1.0f) * 2.0f + std::clamp(ld.cookieIntensity, 0.0f, 1.0f)
                 : 0.0f;
 
-            // Clustered shadow data (via LightTextureAtlas). The renderer sets
-            // castShadows only for a light the atlas gave a slot this frame.
+            // The renderer sets castShadows only for a light the atlas gave a slot this frame.
             const bool hasShadow = ld.castShadows;
             gpu.shadowData[0] = hasShadow ? 1.0f : 0.0f;
             gpu.shadowData[1] = ld.shadowNormalBias;
@@ -294,14 +273,11 @@ namespace visutwin::canvas
             ld.areaHalfWidth.store(gpu.areaHalfWidth);
             gpu.areaHalfWidth[3] = static_cast<float>(ld.shape);
             ld.areaHalfHeight.store(gpu.areaHalfHeight);
-            // Which meshes the light affects: the shader accepts it for a draw only when
-            // the draw's accepted bit is set here.
+            // The draw's accepted bit must be set here.
             gpu.areaHalfHeight[3] = static_cast<float>(ld.lightMask & (MASK_AFFECT_DYNAMIC | MASK_AFFECT_LIGHTMAPPED));
             const bool hasAtlasRect = hasShadow || ld.hasCookie;
             if (hasAtlasRect && !ld.isSpot) {
-                // Omni: no matrix — the rect and the depth range, in the same 64
-                // bytes (see GpuClusteredLight). The shader derives the face and its
-                // UV from the direction, as a cubemap lookup would.
+                // Omni: the rect and depth range instead of a matrix (see GpuClusteredLight).
                 for (float& value : gpu.shadowMatrix) {
                     value = 0.0f;
                 }
@@ -312,11 +288,7 @@ namespace visutwin::canvas
                 gpu.shadowMatrix[6] = ld.shadowRangeBias;
                 gpu.shadowMatrix[7] = 0.0f;
             } else if (hasAtlasRect) {
-                // Column-major float4x4 for the GPU (dest[col*4+row] = M(row,col)),
-                // which is exactly Matrix4's own storage order. An element loop here
-                // once uploaded the transpose, which put every receiver's shadow
-                // coordinate outside [0,1] so the clustered shadow test silently fell
-                // through to unshadowed on both backends.
+                // Matrix4's storage is already the GPU's column-major order.
                 ld.shadowMatrix.store(gpu.shadowMatrix);
             }
         }

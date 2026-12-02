@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 15.09.2026
 //
-// Sizing and upload of the WideLineRenderer's per-segment instance buffer.
-//
-// Kept apart from the renderer so it can be tested against a stub device: the
-// renderer needs an Engine, this needs only something that creates vertex buffers.
+// Sizing and upload of the WideLineRenderer's segment buffer, apart from it so a stub device can
+// test it.
 #pragma once
 
 #include <algorithm>
@@ -21,9 +19,7 @@
 
 namespace visutwin::canvas::wideline
 {
-    /// The capacity, in records, the segment buffer needs to hold `required`
-    /// records. It never shrinks, and it grows geometrically so a line set that
-    /// gains one segment a frame does not reallocate every frame.
+    /// Capacity for `required` records: never shrinks, grows geometrically.
     [[nodiscard]] inline int segmentBufferCapacity(const int currentCapacity, const int required)
     {
         if (required <= currentCapacity) {
@@ -33,18 +29,10 @@ namespace visutwin::canvas::wideline
     }
 
     /**
-     * Uploads `count` records of `recordSize` bytes into the FRONT of `buffer`,
-     * reallocating it only when it is too small, and updates `capacity` to match.
-     *
-     * The payload is always the buffer's full size. `VertexBuffer::setData` accepts
-     * nothing else, so uploading only the live records into a buffer sized for an
-     * earlier, larger set is refused outright and the lines stop updating. The
-     * records past `count` are zeroed and never drawn: the draw's instance count is
-     * given explicitly through `MeshInstance::setStorageDraw`, and both backends
-     * bind the whole buffer regardless of it.
-     *
-     * A count of zero uploads nothing and keeps the buffer for reuse.
-     * Returns false when the device refused the allocation or the upload.
+     * Uploads `count` records into the FRONT of `buffer`, reallocating only when too small, and
+     * updates `capacity`. The payload is always the buffer's full size (setData takes nothing else);
+     * the tail is zeroed and not drawn, the instance count being explicit (setStorageDraw). A count
+     * of zero uploads nothing. False when the device refused.
      */
     inline bool uploadSegmentRecords(GraphicsDevice& device, std::shared_ptr<VertexBuffer>& buffer,
         int& capacity, const uint8_t* records, const int count, const int recordSize)
@@ -73,17 +61,9 @@ namespace visutwin::canvas::wideline
     }
 
     /**
-     * The segment buffers of one renderer, one per frame in flight. On Metal an upload is a
-     * copy into memory the GPU reads directly, and up to `maxFramesInFlight()` earlier frames
-     * may still be drawing the lines they were given, so a renderer whose lines change every
-     * frame must not rewrite the buffer a frame in flight draws from.
-     *
-     * `upload` writes into the slot of the current frame, named by `frameKey`
-     * (`GraphicsDevice::renderVersion()`): a new key moves to the next slot, the same key
-     * rewrites the slot already written for it, which no frame has drawn yet. The key moves at
-     * every frame start, so writes on either side of a render go to different slots, and a slot
-     * comes back round only after `maxFramesInFlight()` frames, by which time the frame gate has
-     * retired the frame that drew it. Each slot grows on its own (uploadSegmentRecords).
+     * One segment buffer per frame in flight (frames-in-flight rule). `upload` writes the slot of the
+     * frame named by `frameKey` (renderVersion()): a new key moves to the next slot, the same key
+     * rewrites it. Each slot grows on its own.
      */
     struct SegmentBufferRing
     {
@@ -98,8 +78,7 @@ namespace visutwin::canvas::wideline
         bool written = false;
         int lastKey = 0;
 
-        /// Uploads `count` records into the frame's slot; returns its buffer, or null when the
-        /// device refused it. A count of zero uploads nothing and returns null.
+        /// Null when the device refused, or for a count of zero.
         std::shared_ptr<VertexBuffer> upload(GraphicsDevice& device, const uint8_t* records, const int count,
             const int recordSize, const int frameKey)
         {

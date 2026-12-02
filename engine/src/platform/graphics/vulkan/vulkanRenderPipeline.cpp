@@ -33,20 +33,13 @@ namespace visutwin::canvas
 {
     namespace
     {
-        /// The forward and shadow programs' reflected layouts (every entry point, from the
-        /// Slang bundle) against the engine's descriptor contract: the material block at set
-        /// 0, the material maps at set 1 exactly as kMaterialTextureBindings, the lighting
-        /// block at set 2, the scene textures at set 3 with the kind the layout gives each,
-        /// the skinning and morph buffers at set 4, the cluster buffers at set 5, and a
-        /// 128-byte push block. A shader that declares anything else is a descriptor mismatch
-        /// validation reports only at draw time, or silently reads another binding.
+        /// Checks the forward and shadow programs' reflected layouts against the descriptor
+        /// contract: a mismatch otherwise shows only at draw time, or reads another binding.
         void validateForwardLayout()
         {
             static_assert(sizeof(VulkanLightingUBO) == 3328);
             static_assert(offsetof(MaterialUniforms, emissiveTransform1) + sizeof(float) * 4 == 224);
-            // NOTE: the struct is a plain aggregate (no alignas), so alignof is 4. The
-            // layout works because every vec4 in the field list lands on a 16-byte offset by
-            // construction — which is exactly what this checks.
+            // alignof is 4: the layout relies on every vec4 landing 16-aligned by construction.
             static_assert(sizeof(MaterialUniforms) % 16 == 0);
 
             for (const char* programName : {"forward", "shadow", "motion"}) {
@@ -71,8 +64,7 @@ namespace visutwin::canvas
                               reflected.blockBytes == sizeof(MaterialMapLanes)));
                         const bool validLighting = reflected.set == 2 && reflected.binding == 0 && uniform &&
                             reflected.blockBytes == sizeof(VulkanLightingUBO);
-                        // Set 1 is exactly kMaterialTextureBindings: a binding outside the list
-                        // has no descriptor in the layout.
+                        // A set-1 binding outside kMaterialTextureBindings has no descriptor.
                         const bool validMaterialTexture = reflected.set == 1 &&
                             std::find(kMaterialTextureBindings.begin(), kMaterialTextureBindings.end(),
                                 reflected.binding) != kMaterialTextureBindings.end() &&
@@ -89,8 +81,7 @@ namespace visutwin::canvas
                             ((reflected.binding < 2 && storage) ||
                              (reflected.binding == 2 && uniform && reflected.blockBytes == 80));
                         const bool validCluster = reflected.set == 5 && reflected.binding < 2 && storage;
-                        // The bindless table (bindlessTable.h): the samplers at binding 0, the
-                        // images at binding 1.
+                        // The bindless table (bindlessTable.h).
                         const bool validBindless = reflected.set == kBindlessTableVulkanSet &&
                             ((reflected.binding == 0 && separateSampler) ||
                              (reflected.binding >= 1 && reflected.binding <= 3 && separateImage));
@@ -331,8 +322,7 @@ namespace visutwin::canvas
                 }
             };
 
-        // Set 0: per-draw Material UBO (dynamic — one descriptor set, the ring
-        // buffer offset varies per draw).
+        // Set 0: the per-draw material block, a dynamic uniform of the ring.
         VkDescriptorSetLayoutBinding materialBinding{};
         materialBinding.binding = 0;
         materialBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
@@ -341,8 +331,7 @@ namespace visutwin::canvas
         materialBinding.stageFlags =
             VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
-        // Binding 1: the draw's map lanes (materialMapLanes.h), a second dynamic uniform of
-        // the ring, offset per draw beside the material block's.
+        // Binding 1: the draw's map lanes (materialMapLanes.h), also a dynamic uniform.
         VkDescriptorSetLayoutBinding lanesBinding{};
         lanesBinding.binding = kBindlessLanesVulkanBinding;
         lanesBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
@@ -356,12 +345,8 @@ namespace visutwin::canvas
         createSetLayout(
             materialLayoutInfo, _materialSetLayout, "material");
 
-        // Set 1: only statically-used material slots. Binding numbers remain
-        // the engine texture-slot numbers, but unused gaps consume no sampler
-        // descriptors (important on MoltenVK's 16-sampler stage limit).
-        // The separate images (vulkanMaterialBindingIsSeparateImage) share the
-        // sampler at 24, so they cost no additional per-stage sampler slots.
-        // 25 is sampled in the vertex stage.
+        // Set 1: the material rows only, so gaps cost no sampler (MoltenVK's 16-sampler stage
+        // limit); the separate images share the sampler at 24.
         constexpr auto& textureSlots = kMaterialTextureBindings;
         std::array<VkDescriptorSetLayoutBinding, textureSlots.size()> texBindings{};
         for (uint32_t i = 0; i < texBindings.size(); i++) {
@@ -386,8 +371,7 @@ namespace visutwin::canvas
         createSetLayout(
             textureLayoutInfo, _textureSetLayout, "texture");
 
-        // Set 2: per-pass lighting/environment UBO (dynamic). The vertex stage sees it too, for a
-        // program that reads the camera from it (grid).
+        // Set 2: the lighting block. The vertex stage sees it too (the grid reads the camera).
         VkDescriptorSetLayoutBinding lightingBinding{};
         lightingBinding.binding = 0;
         lightingBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
@@ -400,21 +384,8 @@ namespace visutwin::canvas
         createSetLayout(
             lightingLayoutInfo, _lightingSetLayout, "lighting");
 
-        // Set 3: per-pass scene textures.  Binding 0 = environment atlas
-        // (equirectangular IBL + skybox source), binding 1 = directional
-        // cascaded shadow-map depth atlas, bindings 2-3 = local spot-light 2D
-        // depth maps, bindings 4-5 = omni point-light cubemap depth maps,
-        // binding 6 = high-res skybox cubemap.  All are combined image
-        // samplers; the sampler-cube vs sampler-2D distinction is a
-        // shader-side concern, not a layout one.
-        // Bindings 0-5 stay combined image samplers; 6-11 are separate images that
-        // share the two sampler descriptors at 12-13. Combined bindings each cost
-        // a per-stage sampler slot, and this device allows only 16 across all sets.
-        // Bindings 14-16 (clustered shadow atlas, planar reflection colour and
-        // depth) are separate images like 6-11; they sit after the samplers only
-        // so those keep their existing bindings. Bindings 17-20 are the light
-        // cookies (two spot 2D, two omni cubemap), separate images for the same
-        // reason.
+        // Set 3: the scene rows (shaderBindings.h). Most are separate images sharing the
+        // samplers at 12-13: each combined sampler costs one of the stage's 16 sampler slots.
         std::array<VkDescriptorSetLayoutBinding, kSceneTextureBindingCount> sceneBindings{};
         for (uint32_t i = 0; i < sceneBindings.size(); ++i) {
             sceneBindings[i].binding = i;
@@ -429,10 +400,7 @@ namespace visutwin::canvas
         createSetLayout(
             sceneLayoutInfo, _sceneSetLayout, "scene");
 
-        // Set 4: optional per-draw geometry resources. Palette matrices and
-        // morph deltas are storage buffers; the compact 80-byte morph
-        // parameter block is a regular UBO. Only bindings statically used by
-        // the selected vertex variant need to be populated.
+        // Set 4: the skin palette and morph deltas (storage) and the morph parameters.
         std::array<VkDescriptorSetLayoutBinding, 3> geometryBindings{};
         geometryBindings[0] = {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1,
             VK_SHADER_STAGE_VERTEX_BIT, nullptr};
@@ -475,12 +443,9 @@ namespace visutwin::canvas
         createSetLayout(
             gpuLayoutInfo, _gpuDrivenSetLayout, "GPU-driven");
 
-        // EXPERIMENTAL set 7, the bindless table (bindlessTable.h): the samplers at
-        // binding 0, the sampled images at binding 1, both update-after-bind (the kind of
-        // set MoltenVK backs with a Metal argument buffer, with its own larger limits) and
-        // partially bound (an entry nothing wrote is legal as long as no draw reads it).
-        // Only with descriptor indexing; every pipeline then carries the eighth set, read
-        // or not.
+        // Set 7, the bindless table (bindlessTable.h): update-after-bind (MoltenVK backs it with
+        // an argument buffer, with larger limits) and partially bound. Only with descriptor
+        // indexing.
         if (_device->supportsBindlessTextures()) {
             constexpr VkShaderStageFlags kBothStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
             std::array<VkDescriptorSetLayoutBinding, 4> bindlessBindings{};
@@ -504,8 +469,7 @@ namespace visutwin::canvas
             createSetLayout(bindlessLayoutInfo, _bindlessSetLayout, "bindless");
         }
 
-        // Push constants: 2 × mat4 = 128 bytes. The fragment stage reads the model
-        // matrix too (dynamic refraction's per-axis model scale).
+        // Push constants: two mat4. The fragment stage reads the model too (refraction's scale).
         VkPushConstantRange pushRange{};
         pushRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         pushRange.offset = 0;
@@ -647,8 +611,7 @@ namespace visutwin::canvas
             _compileQueue = std::make_unique<PipelineCompileQueue>();
         }
         ++_requestCount;
-        // Counted now, on this thread: the device writes its pipeline cache back once the
-        // creations stop, and waits for the compile threads before it does.
+        // Counted on this thread: the device saves its pipeline cache once creations stop.
         _device->notePipelineCreated();
 
         // The job owns copies of everything it reads: the states may change on this thread.
@@ -680,8 +643,7 @@ namespace visutwin::canvas
         const bool isSkybox = desc.isSkybox;
         VkDevice vk = _device->device();
 
-        // Use the instanced vertex stage only when the draw carries a
-        // per-instance buffer AND the shader provides that variant.
+        // The instanced stage needs both a per-instance buffer and an instanced shader variant.
         const bool instanced = instanceFormat &&
             shader->instancedVertexModule() != VK_NULL_HANDLE;
         const bool useSky = isSkybox && shader->skyVertexModule() != VK_NULL_HANDLE;
@@ -698,14 +660,8 @@ namespace visutwin::canvas
         const bool morphed = features.test(ShaderFeature::Morphing);
 
         // --- Shader stages ---
-        // Feature specialization constants. BOTH stages need them: the vertex shaders
-        // gate displacement and the UV-space lightmap bake on the same set, and giving
-        // it only to the fragment stage silently disabled those.
-        //
-        // One constant per feature word, ids 0..kShaderFeatureWordCount-1, matching
-        // the vtFeatureMask<N> constants the shader bundle generator emits from
-        // shaderFeatures.h. Both sides derive the count from that one list, so adding
-        // the 33rd/65th/... feature widens them together.
+        // Feature words as specialization constants (vtFeatureMask<N>), in BOTH stages: the
+        // vertex stage gates on them too.
         static const std::array<VkSpecializationMapEntry, kShaderFeatureWordCount>
             featureEntries = [] {
                 std::array<VkSpecializationMapEntry, kShaderFeatureWordCount> entries{};
@@ -747,13 +703,9 @@ namespace visutwin::canvas
             }
             stages.push_back(vert);
         }
-        // Depth-only passes (shadow maps: no color formats) omit the
-        // fragment stage entirely.  Depth is written from rasterization, and a
-        // fragment shader that declares a colour output with no colour
-        // attachment is a MoltenVK hazard that silently drops depth writes.
-        // The one exception is a stage that declares no colour output: the shadow
-        // opacity frontend, which an alpha-tested or shadow-dithered caster needs
-        // in order to discard before its depth is written.
+        // A depth-only pass drops the fragment stage: one declaring a colour output with no
+        // attachment silently drops depth writes on MoltenVK. A stage that writes no colour (the
+        // shadow opacity frontend, which discards) is kept.
         const bool depthOnly = colorFormats.empty();
         if ((!depthOnly || shader->depthOnlyFragment()) &&
             shader->fragmentModule() != VK_NULL_HANDLE) {
@@ -770,9 +722,7 @@ namespace visutwin::canvas
         // --- Vertex input ---
         std::vector<VkVertexInputBindingDescription> bindings;
         std::vector<VkVertexInputAttributeDescription> attributes;
-        // Only the locations the chosen vertex module reads: an attribute the stage never
-        // declares is a validation warning (the shadow program's entries read the position and
-        // UVs of a format that also carries the normal and tangent). Unknown: declare them all.
+        // Only the locations the vertex module reads, or validation warns; unknown: all.
         const std::optional<uint64_t> consumedLocations = shader->vertexInputLocations(vertModule);
         auto appendFormat = [&](const VertexFormat* format,
                                 const uint32_t binding,
@@ -839,9 +789,7 @@ namespace visutwin::canvas
         rasterization.polygonMode = VK_POLYGON_MODE_FILL;
         rasterization.cullMode = vulkanMapCullMode(cullMode);
         rasterization.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-        // Depth bias values come from dynamic state (vkCmdSetDepthBias) so
-        // decals can toggle bias per draw without a pipeline permutation.
-        // Bias of (0, 0, 0) — the device default — is a no-op.
+        // The bias values are dynamic state, so a draw changes them without a new pipeline.
         rasterization.depthBiasEnable = VK_TRUE;
         rasterization.lineWidth = 1.0f;
 
@@ -856,15 +804,12 @@ namespace visutwin::canvas
         // --- Depth/stencil ---
         VkPipelineDepthStencilStateCreateInfo depthStencil{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
         if (depthOnly) {
-            // Shadow / depth-prepass: always test + write.  Vulkan gates depth
-            // writes on depthTestEnable — if it is VK_FALSE, depthWriteEnable is
-            // ignored and nothing is written, leaving the shadow atlas empty.
+            // Vulkan writes depth only while the test is enabled.
             depthStencil.depthTestEnable = VK_TRUE;
             depthStencil.depthWriteEnable = VK_TRUE;
         } else if (depthState) {
-            // A depth write does not depend on the test: with the test off the fragment
-            // still writes its depth. Vulkan only writes while depthTestEnable is set, so a
-            // write without a test enables the test with an ALWAYS compare (below).
+            // A write without a test enables the test with an ALWAYS compare (below), since
+            // Vulkan writes depth only while the test is enabled.
             depthStencil.depthTestEnable =
                 (depthState->depthTest() || depthState->depthWrite()) ? VK_TRUE : VK_FALSE;
             depthStencil.depthWriteEnable = depthState->depthWrite() ? VK_TRUE : VK_FALSE;
@@ -872,12 +817,8 @@ namespace visutwin::canvas
             depthStencil.depthTestEnable = VK_TRUE;
             depthStencil.depthWriteEnable = VK_TRUE;
         }
-        // Depth comparison follows the bound DepthState,
-        // in depth-only passes too; LessEqual is the default. Do not force LessEqual on a
-        // depth-only pass: the clustered shadow atlas's per-rect clear draws a depth-1
-        // triangle under ALWAYS (clearDepthRect), and under LessEqual it would write only
-        // where the atlas already held 1.0, so every caster depth from an earlier frame
-        // would survive and a moving spot light would drag a trail of its past shadows.
+        // The bound DepthState's compare, in depth-only passes too: the shadow atlas's per-rect
+        // clear (clearDepthRect) draws under ALWAYS. Never force LessEqual here.
         depthStencil.depthCompareOp = depthState
             ? (depthState->depthTest() || depthOnly
                 ? vulkanMapStencilCompare(depthState->func())
@@ -908,21 +849,15 @@ namespace visutwin::canvas
         }
 
         // --- Color blend ---
-        // An empty color-format list means depth-only (e.g. shadow map pass).
-        // The pipeline must have zero colour attachments to match the render
-        // pass attached at draw time (VUID-vkCmdDrawIndexed-colorAttachmentCount-06179).
-        // Attachment i takes the blend state's own state for it (attachment 0's unless it gave
-        // one), on a device with independent blending; otherwise every attachment takes 0's.
+        // Depth-only: zero colour attachments, to match the pass. Attachment i takes its own
+        // blend state only on a device with independent blending, otherwise attachment 0's.
         const bool independent = blendState && blendState->hasAttachmentStates() &&
             _device->supportsIndependentBlending();
         const auto attachmentState = [&](const BlendState* state) {
             VkPipelineColorBlendAttachmentState attachment{};
             if (state && state->enabled()) {
-                // VK_BLEND_FACTOR_SRC1_* is only legal when the dualSrcBlend feature was
-                // enabled at device creation; a pipeline using it otherwise is invalid.
-                // Callers are expected to gate on supportsDualSourceBlending(), so reaching
-                // here means a caller bug — say so loudly and degrade to the single-source
-                // equivalent rather than handing the driver an invalid pipeline.
+                // SRC1 factors need dualSrcBlend; callers gate on supportsDualSourceBlending(),
+                // so reaching here is a caller bug: warn and degrade to single source.
                 const bool dualSrcOk = !state->usesDualSourceBlending() ||
                     _device->supportsDualSourceBlending();
                 if (!dualSrcOk) {
@@ -958,9 +893,7 @@ namespace visutwin::canvas
             return attachment;
         };
 
-        // Dynamic rendering requires the pipeline to declare the same ordered
-        // color attachment list as VkRenderingInfo. The shader may write only
-        // a subset of locations; unwritten attachments retain their load value.
+        // The same ordered attachment list as VkRenderingInfo; unwritten ones keep their values.
         std::vector<VkPipelineColorBlendAttachmentState> blendAttachments(
             colorFormats.size(), attachmentState(blendState));
         for (size_t i = 1; independent && i < blendAttachments.size(); ++i) {
@@ -1017,8 +950,7 @@ namespace visutwin::canvas
         pipelineInfo.renderPass = VK_NULL_HANDLE; // dynamic rendering
 
         VkPipeline pipeline = VK_NULL_HANDLE;
-        // Through the device's cache, which Vulkan synchronises internally, so a compile thread
-        // may build here (request()); the creation is counted by the caller, on its thread.
+        // The device's cache is synchronised by Vulkan, so a compile thread may build here.
         VkResult result = vkCreateGraphicsPipelines(vk, _device->pipelineCache(), 1, &pipelineInfo, nullptr, &pipeline);
         if (result != VK_SUCCESS) {
             spdlog::error("Failed to create Vulkan graphics pipeline: {}", static_cast<int>(result));

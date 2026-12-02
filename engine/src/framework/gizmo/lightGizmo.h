@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// Draws the shape of each attached light entity: a directional light's sun disc, rays and arrow
-// (sized on screen), an omni light's range sphere, a spot light's cone with its range cap and
-// inner cone, and an area light's rectangle, disk or sphere. Handles drag the range, the cone
-// angles and the area size (the entity's scale), with an optional dashed line down to the ground
-// and the light's colour for the drawing.
+// Draws the shape of each attached light, with handles that drag its range, cone angles and area
+// size (the entity's scale).
 //
 #pragma once
 
@@ -25,7 +22,7 @@ namespace visutwin::canvas
 
         /// A dashed line from a local light down to the ground (y = 0), with a ring at its foot.
         bool groundLine = false;
-        /// Draws each light in its colour instead of the theme's.
+        /// Each light in its colour instead of the theme's.
         bool useLightColor = false;
 
     protected:

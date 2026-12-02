@@ -3,16 +3,8 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The bloom upsample: a 3x3 tent filter over the source mip, as in LearnOpenGL's
-// physically based bloom. Combined with additive blending during upsampling it spreads
-// each mip's contribution across a wider area and accumulates every mip into the first,
-// a much smoother and brighter glow than a single bilinear read. The uv is clamped to
-// [0, 1] on both backends; the Vulkan backend renders through a negative-height
-// viewport, so the uv needs no flip.
-//
-// The first program of the single-source shader tree: one Slang source compiled to MSL
-// for Metal and SPIR-V for Vulkan by the build (slang_shader_bundle.h), and by the
-// runtime for an override (VISUTWIN_SLANG_RUNTIME).
+// The bloom upsample: a 3x3 tent over the source mip, blended additively so every mip
+// accumulates into the first. The uv is clamped to [0, 1].
 import vtquad;
 #include "bindings.slang"
 

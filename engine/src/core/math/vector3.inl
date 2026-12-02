@@ -32,13 +32,13 @@ namespace visutwin::canvas
     inline Vector3 Vector3::operator*(float scalar) const
     {
 #if defined(USE_SIMD_SSE)
-        __m128 scalarVec = _mm_set1_ps(scalar);            // Broadcast scalar to all 4 lanes
-        return Vector3(_mm_mul_ps(this->m128, scalarVec));   // Multiply vectors
+        __m128 scalarVec = _mm_set1_ps(scalar);
+        return Vector3(_mm_mul_ps(this->m128, scalarVec));
 #elif defined(USE_SIMD_APPLE)
         return Vector3(m128 * scalar);
 #elif defined(USE_SIMD_NEON)
-        float32x4_t scalarVec = vdupq_n_f32(scalar); // Broadcast scalar to all 4 lanes
-        return Vector3(vmulq_f32(this->m128, scalarVec)); // Multiply vectors
+        float32x4_t scalarVec = vdupq_n_f32(scalar);
+        return Vector3(vmulq_f32(this->m128, scalarVec));
 #else
         return Vector3(x * scalar, y * scalar, z * scalar);
 #endif
@@ -47,11 +47,11 @@ namespace visutwin::canvas
     inline Vector3 Vector3::operator*(const Vector3& other) const
     {
 #if defined(USE_SIMD_SSE)
-        return Vector3(_mm_mul_ps(this->m128, other.m128));   // Element-wise multiply
+        return Vector3(_mm_mul_ps(this->m128, other.m128));
 #elif defined(USE_SIMD_APPLE)
         return Vector3(m128 * other.m128);
 #elif defined(USE_SIMD_NEON)
-        return Vector3(vmulq_f32(this->m128, other.m128)); // Element-wise multiply
+        return Vector3(vmulq_f32(this->m128, other.m128));
 #else
         return Vector3(x * other.x, y * other.y, z * other.z);
 #endif
@@ -82,7 +82,7 @@ namespace visutwin::canvas
 #if defined(USE_SIMD_SSE)
         __m128 invLen = _mm_set1_ps(1.0f / len);
         __m128 scaled = _mm_mul_ps(this->m128, invLen);
-        // Zero out w lane (lane 3) to keep it clean
+        // Keep lane 3 zero.
         scaled = _mm_insert_ps(scaled, _mm_setzero_ps(), 0x30);
         Vector3 result;
         result.m128 = scaled;
@@ -92,7 +92,7 @@ namespace visutwin::canvas
 #elif defined(USE_SIMD_NEON)
         float32x4_t invLen = vdupq_n_f32(1.0f / len);
         float32x4_t scaled = vmulq_f32(this->m128, invLen);
-        // Zero out w lane (lane 3) to keep it clean
+        // Keep lane 3 zero.
         scaled = vsetq_lane_f32(0.0f, scaled, 3);
         Vector3 result;
         result.m128 = scaled;
@@ -105,7 +105,6 @@ namespace visutwin::canvas
     inline Vector3 Vector3::cross(const Vector3& other) const
     {
 #if defined(USE_SIMD_SSE)
-        // Shuffle components: (y, z, x, w)
         __m128 a_yzx = _mm_shuffle_ps(this->m128, this->m128, _MM_SHUFFLE(3, 0, 2, 1));
         __m128 b_yzx = _mm_shuffle_ps(other.m128, other.m128, _MM_SHUFFLE(3, 0, 2, 1));
 
@@ -116,7 +115,7 @@ namespace visutwin::canvas
         __m128 c1 = _mm_mul_ps(a_yzx, b_zxy);
         __m128 c2 = _mm_mul_ps(a_zxy, b_yzx);
         __m128 crossResult = _mm_sub_ps(c1, c2);
-        // Zero out w lane (lane 3) to keep it clean
+        // Keep lane 3 zero.
         crossResult = _mm_insert_ps(crossResult, _mm_setzero_ps(), 0x30);
         Vector3 result;
         result.m128 = crossResult;
@@ -177,9 +176,8 @@ namespace visutwin::canvas
         result.c[0] = _mm_setr_ps(1.0f, 0.0f, 0.0f, 0.0f);
         result.c[1] = _mm_setr_ps(0.0f, 1.0f, 0.0f, 0.0f);
         result.c[2] = _mm_setr_ps(0.0f, 0.0f, 1.0f, 0.0f);
-        // Build translation column: [x, y, z, 1]
         __m128 trans = this->m128;
-        trans = _mm_insert_ps(trans, _mm_set_ss(1.0f), 0x30); // Set w (lane 3) = 1.0f
+        trans = _mm_insert_ps(trans, _mm_set_ss(1.0f), 0x30); // w = 1
         result.c[3] = trans;
         return result;
 #elif defined(USE_SIMD_APPLE)
@@ -256,7 +254,7 @@ namespace visutwin::canvas
     {
 #if defined(USE_SIMD_SSE)
         Vector3 result;
-        // Treat vec as a direction: w = 0, so no translation applied
+        // A direction: w = 0, no translation.
         __m128 x = _mm_shuffle_ps(this->m128, this->m128, _MM_SHUFFLE(0, 0, 0, 0));
         __m128 y = _mm_shuffle_ps(this->m128, this->m128, _MM_SHUFFLE(1, 1, 1, 1));
         __m128 z = _mm_shuffle_ps(this->m128, this->m128, _MM_SHUFFLE(2, 2, 2, 2));
@@ -272,7 +270,7 @@ namespace visutwin::canvas
         result.m128 = res;
         return result;
 #elif defined(USE_SIMD_APPLE)
-        // Treat vector as a direction: no translation (w = 0.0f)
+        // A direction: w = 0, no translation.
         const simd_float4 dir = simd_make_float4(m128, 0.0f);
         const simd_float4 transformed = simd_mul(mat.cm, dir);
         return Vector3(transformed);
@@ -335,8 +333,8 @@ namespace visutwin::canvas
     inline Vector3 Vector3::min(const Vector3& a, const Vector3& b)
     {
 #if defined(USE_SIMD_SSE)
-        // MINPS returns its SECOND operand unless the first is strictly less, which
-        // with the operands swapped is exactly std::min(a, b) = (b < a) ? b : a.
+        // MINPS returns its SECOND operand unless the first is strictly less: with the operands
+        // swapped, exactly std::min(a, b).
         return Vector3(_mm_min_ps(b.m128, a.m128));
 #elif defined(USE_SIMD_APPLE)
         return Vector3(simd_select(a.m128, b.m128, b.m128 < a.m128));

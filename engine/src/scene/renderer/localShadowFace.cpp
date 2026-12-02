@@ -29,8 +29,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // The clear "effect": engine/shaders/slang/programs/clear-depth.slang, a
-        // fullscreen triangle whose every fragment lands at depth 1.0, with no colour output.
+        // programs/clear-depth.slang: a fullscreen triangle at depth 1.0, no colour output.
         std::shared_ptr<Shader> clearDepthShader(GraphicsDevice* device)
         {
             return getOrCreateSlangShader(device, "clear-depth");
@@ -58,11 +57,7 @@ namespace visutwin::canvas
         auto shadowShader = programLibrary->getShadowShader(nullptr, false, false, false, false, false, vsm);
         auto shadowShaderDynBatch = programLibrary->getShadowShader(nullptr, true, false, false, false, false, vsm);
         if (!shadowShader) {
-            // Returning here draws NOTHING into the shadow map, which then reads as
-            // its cleared 1.0 and lights every fragment: a total, silent loss of
-            // shadows that looks like a shading bug rather than a missing shader.
-            // A program-registration mismatch did exactly this on Vulkan, so say it
-            // out loud once instead of failing quietly.
+            // Without a shader the map stays cleared and every shadow silently vanishes: say so once.
             static bool warned = false;
             if (!warned) {
                 warned = true;
@@ -71,31 +66,23 @@ namespace visutwin::canvas
             }
             return false;
         }
-        // The remaining variants are fetched lazily on first use by drawDepthOnly.
+        // The other variants are fetched lazily by drawDepthOnly.
         shaders.plain = shadowShader;
         shaders.dynamicBatch = shadowShaderDynBatch;
         shaders.vsm = vsm;
 
-        // This pass bypasses materials. Clear any binding left by the previous
-        // forward pass (commonly the skybox at the end of the preceding frame)
-        // before the backend resolves its vertex-stage and pipeline state.
+        // Clear the previous pass's material binding before the backend resolves its state.
         device->setMaterial(nullptr);
         device->setShader(shadowShader);
 
-        // Shadow pass needs blend/depth state set on the device — the forward pass
-        // sets these per-material, but the shadow pass bypasses materials entirely.
-        // Matches renderPassShadowDirectional.cpp execute().
+        // The shadow pass bypasses materials, so it sets blend and depth itself.
         static auto shadowBlendState = std::make_shared<BlendState>();   // default: no blend, color writes on
         static auto shadowDepthState = std::make_shared<DepthState>();   // default: depth test+write enabled
         device->setBlendState(shadowBlendState);
         device->setDepthState(shadowDepthState);
 
-        // Hardware polygon-offset depth bias during shadow rendering. See
-        // renderPassShadowDirectional: the internal bias is negative, so this is a
-        // positive (acne-removing) polygon offset. The hardware offset is skipped
-        // for omni lights (this port stores perspective depth and applies a
-        // RELATIVE bias in the forward shader), for PCSS, which biases in the
-        // shader, and for VSM, whose moments carry no depth-buffer bias.
+        // Positive polygon offset (the internal bias is negative), skipped for omni (relative
+        // bias in the forward shader), PCSS and VSM.
         const bool skipHardwareBias = light->shadowType() == SHADOW_PCSS_32F || vsm ||
             light->type() == LightType::LIGHTTYPE_OMNI;
         const float bias = skipHardwareBias ? 0.0f : light->shadowBias() * -1000.0f;
@@ -114,10 +101,7 @@ namespace visutwin::canvas
         const Matrix4 viewProjection = shadowCamera->projectionMatrix()
             * shadowCamera->node()->worldTransform().inverse();
 
-        // The face's casters, prepared this frame when the light was culled
-        // (ShadowRendererLocal::cullLocalLights): already through the caster rules and
-        // the face's frustum, so the pass draws them and nothing else. The list is this
-        // frame's or it is not used — it holds raw pointers.
+        // The face's casters as the light's cull prepared them, if this frame's (raw pointers).
         LightRenderData* renderData = light->getRenderData(nullptr, face);
         if (renderData && renderData->visibleCastersFrame == device->renderVersion()) {
             for (auto* meshInstance : renderData->visibleCasters) {
@@ -128,9 +112,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // No list for this frame: collect and cull here, with the same collector — every
-        // RenderComponent's mesh instances, plus the batch mesh instances, which belong
-        // to no RenderComponent and would otherwise cast no shadow.
+        // No list for this frame: collect and cull here with the same collector.
         const Frustum shadowFrustum = buildCameraFrustum(shadowCamera, shadowCamera->node());
         std::vector<MeshInstance*> casters;
         collectShadowCasters(casters, registry);
@@ -162,9 +144,7 @@ namespace visutwin::canvas
             }
             return;
         }
-        // Depth test ALWAYS + write: every covered texel takes the triangle's 1.0
-        // whatever it held. Cull off, because the quad's winding is not the shadow
-        // pass's concern.
+        // ALWAYS + write: every covered texel takes 1.0. Cull off.
         static auto clearDepthState = [] {
             auto state = std::make_shared<DepthState>();
             state->setFunc(CompareFunction::Always);

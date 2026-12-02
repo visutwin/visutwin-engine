@@ -15,21 +15,9 @@ namespace visutwin::canvas
     class Engine;
 
     /**
-     * A lightweight data script for creating interactive 3D annotations in a scene.
-     * This script only holds the annotation data (label, title, text) — all rendering
-     * and interaction is handled by an AnnotationManager listening for engine events.
-     *
-     * Fires the following engine-level events:
-     * - `annotation:add` (Annotation*) — when the annotation post-initializes
-     * - `annotation:remove` (Annotation*) — when the annotation is destroyed
-     *
-     * Fires the following script-level events (listened to by AnnotationManager):
-     * - `label:set` — when label changes
-     * - `title:set` — when title changes
-     * - `text:set` — when text changes
-     * - `hover` (bool) — when hover state changes
-     * - `show` (Annotation*) — when tooltip is shown
-     * - `hide` — when tooltip is hidden
+     * The data of one annotation; an AnnotationManager draws it and handles interaction.
+     * Fires `annotation:add` / `annotation:remove` on the engine, and `label:set`,
+     * `title:set`, `text:set`, `hover` (bool), `show` and `hide` on itself.
      */
     class Annotation : public Script
     {
@@ -39,7 +27,7 @@ namespace visutwin::canvas
         // Public so the AnnotationManager can reach the owning entity.
         using Script::entity;
 
-        /// The short text displayed on the hotspot circle (e.g. "1", "A").
+        /// Shown on the hotspot circle.
         const std::string& label() const { return _label; }
         void setLabel(const std::string& value)
         {
@@ -47,7 +35,7 @@ namespace visutwin::canvas
             fire("label:set", value);
         }
 
-        /// The title shown in the tooltip when the hotspot is clicked.
+        /// The tooltip's title.
         const std::string& title() const { return _title; }
         void setTitle(const std::string& value)
         {
@@ -55,7 +43,7 @@ namespace visutwin::canvas
             fire("title:set", value);
         }
 
-        /// The description text shown in the tooltip when the hotspot is clicked.
+        /// The tooltip's text.
         const std::string& text() const { return _text; }
         void setText(const std::string& value)
         {
@@ -63,8 +51,7 @@ namespace visutwin::canvas
             fire("text:set", value);
         }
 
-        /// Called after every script has initialized, so the AnnotationManager is ready
-        /// to receive the `annotation:add` event.
+        /// Fires `annotation:add` here, once the manager has initialized.
         void postInitialize() override;
 
     private:

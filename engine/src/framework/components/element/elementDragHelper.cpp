@@ -69,8 +69,6 @@ namespace visutwin::canvas
         if (!_dragHandles.empty() || !_element) {
             return;
         }
-        // Both mouse and touch move events are listened for whatever the platform; an event
-        // that never arrives costs nothing here.
         for (const char* name : {"mousemove", "touchmove"}) {
             _dragHandles.push_back(_element->on(name, [this](const EventArgs& args) {
                 if (ElementInputEvent* event = inputEventOf(args)) {
@@ -134,10 +132,8 @@ namespace visutwin::canvas
 
     bool ElementDragHelper::screenToLocal(const ElementInputEvent& event, Vector3& point) const
     {
-        // A screen-space element is hit by a ray straight
-        // into the screen from the pointer, anything else by a ray from the camera through it.
-        // Only differences between two points are used, so the screen-space origin need not be
-        // in the element's space.
+        // Screen-space: a ray straight into the screen; otherwise from the camera. Only point
+        // differences are used, so the screen-space origin need not be in the element's space.
         Vector3 origin;
         Vector3 direction;
         if (withinScreenSpace(_element)) {
@@ -182,9 +178,8 @@ namespace visutwin::canvas
         float sx = screenScale;
         float sy = screenScale;
 
-        // The parent scales down to the screen (a screen-space element) or to the root. The
-        // element may be the screen's direct child, so each ancestor is tested before its scale
-        // is applied.
+        // The parents' scales up to the screen or the root; each ancestor is tested before its
+        // scale applies, as the element may be the screen's direct child.
         for (GraphNode* current = _element->entity()->parent(); current; current = current->parent()) {
             if (screenSpace) {
                 auto* entity = dynamic_cast<Entity*>(current);

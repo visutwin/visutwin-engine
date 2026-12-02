@@ -23,9 +23,7 @@ namespace visutwin::canvas
         std::shared_ptr<Texture> resizeSource;
     };
 
-    /**
-     * Color attachment operations specify how color attachments are handled at the beginning and end of a render pass
-     */
+    /// How colour attachments are handled at the start and end of a render pass.
     class ColorAttachmentOps {
     public:
         Color clearValue{0.0f, 0.0f, 0.0f, 1.0f};        // Color to clear to (sRGB space)
@@ -38,10 +36,7 @@ namespace visutwin::canvas
         ColorAttachmentOps() = default;
     };
 
-    /**
-     * Depth-stencil attachment operations specify how depth and stencil attachments
-     * are handled at the beginning and end of a render pass
-     */
+    /// How depth and stencil attachments are handled at the start and end of a render pass.
     class DepthStencilAttachmentOps {
     public:
         float clearDepthValue = 1.0f;    // Depth value to clear to
@@ -57,16 +52,12 @@ namespace visutwin::canvas
 
     class GraphicsDevice;
 
-    /*
-    * A render pass represents a node in the frame graph and encapsulates a system which
-    * renders to a render target using an execution callback
-    */
+    /// A node of the frame graph, rendering to a render target.
     class RenderPass
     {
     public:
         RenderPass(const std::shared_ptr<GraphicsDevice>& device) : _device(device) {};
-        // Passes are held and released through base pointers (the frame graph, a
-        // parent's before/after lists), so the destructor must dispatch.
+        // Held through base pointers, so the destructor must dispatch.
         virtual ~RenderPass() = default;
 
         virtual void init(const std::shared_ptr<RenderTarget>& renderTarget = nullptr,
@@ -78,56 +69,37 @@ namespace visutwin::canvas
         virtual void after() {}
         virtual void execute() {}
 
-        /// What the code that owns a pass, rather than its class, runs around it, with the pass.
-        /// onBefore runs right after before() and before the pass's device pass starts, so work
-        /// it records (setting the pass's parameters, clearing a buffer it writes) lands right
-        /// before the pass; onAfter runs once the device pass has ended, right after after(), so a
-        /// read queued there (Texture::readAsync) copies what the pass rendered. Both run when
-        /// execute() is disabled, and neither when the pass is. The frame graph does not merge a
-        /// pass with the one after it while either callback would run between them, so both run
-        /// outside any device pass.
+        /// Work the pass's OWNER runs around it: onBefore right after before(), onAfter right after
+        /// after() (a readAsync queued there copies what the pass rendered). Both run while
+        /// execute() is disabled, neither while the pass is; the graph never merges across them,
+        /// so they run outside any device pass.
         using Callback = std::function<void(RenderPass&)>;
         void setOnBefore(Callback callback) { _onBefore = std::move(callback); }
         void setOnAfter(Callback callback) { _onAfter = std::move(callback); }
         bool hasOnBefore() const { return static_cast<bool>(_onBefore); }
         bool hasOnAfter() const { return static_cast<bool>(_onAfter); }
 
-        /// CREATE — not use — every shader this pass will draw with. The frame graph
-        /// calls it on all of a frame's passes before the first one executes
-        /// (prepareShadersWithChildren), so a backend that starts compiling a shader
-        /// when it is created (Metal) compiles the frame's new shaders side by side,
-        /// and the frame waits for the slowest of them rather than for each in turn as
-        /// its pass comes up. Called every frame: an override must cost nothing once
-        /// its shaders exist, and must tolerate running before the pass's inputs do.
-        /// A pass that still creates a shader in execute() is correct, only slower the
-        /// first time.
+        /// CREATES every shader the pass will draw with, before any pass executes, so Metal
+        /// compiles a frame's new shaders side by side. Called every frame: must cost nothing once
+        /// the shaders exist, and tolerate running before the pass's inputs do.
         virtual void prepareShaders() {}
-        /// prepareShaders() for this pass and its before and after passes, if enabled.
+        /// For this pass and its enabled before and after passes.
         void prepareShadersWithChildren();
 
-        /// A frame of Engine::precompile builds the render pipelines its passes will draw with
-        /// instead of rendering: the frame graph calls this on every pass that would execute.
-        /// A pass that overrides it runs its draws as execute() does, between the device's
-        /// beginPrecompilePass(this) and endPrecompilePass (runPrecompileDraws does both),
-        /// where nothing is recorded and every pipeline not built yet is built on a compile
-        /// thread. It must change nothing the next frame depends on (no events, no one-shot
-        /// state consumed). A pass that does not override it builds its pipelines when it
-        /// first renders, as before.
+        /// Engine::precompile: builds the pipelines the pass would draw with, through
+        /// runPrecompileDraws. Must change nothing the next frame depends on (no events, no
+        /// one-shot state consumed). Not overriding it builds them at first render.
         virtual void precompile() {}
 
         void render();
 
     protected:
-        /// For a precompile() override: prepareShaders(), then `draws` inside a precompile pass
-        /// of this pass's target.
+        /// prepareShaders(), then `draws` inside a precompile pass of this pass's target.
         void runPrecompileDraws(const std::function<void()>& draws);
 
     public:
 
-        /** Debug name (set by subclasses) — used by the GPU profiler. */
-        /// The pass's name for the profiler and the HUD: what the pass set, or its
-        /// class name when it set nothing — so the quad passes stop collapsing into
-        /// one anonymous "pass" row wherever timings are keyed by name.
+        /// What the pass set, or its class name: the name for the profiler and the HUD.
         const std::string& name() const;
 
         float scaleX() const { return _options ? _options->scaleX : 1.0f; }
@@ -143,8 +115,7 @@ namespace visutwin::canvas
         void clearAfterPasses();
 
         void setClearColor(const Color* color = nullptr);
-        /// Clears colour attachment `attachment` alone, to `color` (an attachment the target does
-        /// not have is ignored).
+        /// Clears colour attachment `attachment` alone (ignored if the target lacks it).
         void setClearColor(const Color& color, int attachment);
         void setClearDepth(const float* depthValue = nullptr);
         void setClearStencil(const int* stencilValue = nullptr);
@@ -152,18 +123,16 @@ namespace visutwin::canvas
         bool enabled() const { return _enabled; }
         void setEnabled(bool value);
 
-        /// Whether execute() runs, with its device pass: false keeps before(), after() and the
-        /// callbacks, and the pass's before and after passes, running. Set it before the frame is
-        /// built: the graph merges no pass that does not execute, and a pass merged with one keeps
-        /// the device pass the other opens or closes.
+        /// Whether execute() runs with its device pass; before(), after(), the callbacks and the
+        /// child passes run regardless. Set before the frame is built: the graph merges no pass
+        /// that does not execute.
         bool executeEnabled() const { return _executeEnabled; }
         void setExecuteEnabled(const bool value) { _executeEnabled = value; }
 
         std::shared_ptr<RenderTarget> renderTarget() const { return _renderTarget; };
 
-        /// True once init() gave the pass a target: a null renderTarget() then means the
-        /// back buffer. A pass never initialised (a grab, an orchestrator) has no target
-        /// and starts no device pass.
+        /// True once init() gave the pass a target (a null renderTarget() then is the back
+        /// buffer). A pass without one starts no device pass.
         bool hasRenderTarget() const { return _renderTargetInitialized; }
 
         const std::vector<std::shared_ptr<ColorAttachmentOps>>& colorArrayOps() const { return _colorArrayOps; }
@@ -175,28 +144,17 @@ namespace visutwin::canvas
         bool skipStart() const { return _skipStart; }
         bool skipEnd() const { return _skipEnd; }
 
-        /// FrameGraph::compile's edits to this pass's attachment flags (a store it
-        /// raised because a later pass loads the target, a mipmap generation it dropped
-        /// for a cubemap face). Passes persist across frames while the graph is rebuilt
-        /// every frame, so each edit is recorded — the flag, the value it replaced and
-        /// the value written — and undone at the next compile before the graph derives
-        /// them afresh. Only a flag still holding the graph's value is put back: a pass
-        /// that changed its own flag since keeps its change. One-way edits would make one
-        /// frame's adjacency stick to a pass for good.
+        /// FrameGraph::compile's edits to this pass's attachment flags last one frame: each is
+        /// recorded and undone at the next compile, restoring only a flag still holding the
+        /// graph's value.
         void setAttachmentFlagByGraph(const std::shared_ptr<void>& owner, bool& flag, bool value);
         void undoGraphAttachmentEdits();
 
         bool requiresCubemaps() const { return _requiresCubemaps; }
         void setRequiresCubemaps(bool value) { _requiresCubemaps = value; }
 
-        /// True when this pass READS its depth attachment without writing it — a
-        /// fullscreen effect that composites using scene depth while keeping that
-        /// depth attached for later passes. Vulkan permits sampling an attachment
-        /// only when it is bound read-only, so this makes the backend choose
-        /// DEPTH_STENCIL_READ_ONLY_OPTIMAL for the attachment and, through the
-        /// texture's tracked layout, for the descriptor that samples it. The depth
-        /// ops cannot express this: such a pass sets storeDepth to preserve the
-        /// contents, which is indistinguishable from writing them.
+        /// The pass samples its depth attachment without writing it, so Vulkan binds it read-only.
+        /// Cannot be inferred: preserving depth (storeDepth) looks the same as writing it.
         bool depthReadOnly() const { return _depthReadOnly; }
         void setDepthReadOnly(const bool value) { _depthReadOnly = value; }
 
@@ -218,15 +176,11 @@ namespace visutwin::canvas
         bool _depthReadOnly = false;
 
         std::string _name;
-        mutable std::string _resolvedName;   // name() cache when _name is empty
+        mutable std::string _resolvedName;
 
         /**
-         * True when render() deliberately skipped execute() for the current
-         * pass — either because execution is disabled, or because the device
-         * could not begin the pass (a Vulkan frame skipped at swapchain
-         * acquire, for instance). after() still runs in that case, so
-         * subclasses doing lifecycle parity checks must treat a skipped
-         * execute as legitimate rather than as a missed call.
+         * True when render() skipped execute() (disabled, or the device could not begin the
+         * pass); after() still runs, so lifecycle parity checks must allow it.
          */
         bool executeSkipped() const { return _executeSkipped; }
 
@@ -240,7 +194,6 @@ namespace visutwin::canvas
         std::shared_ptr<RenderTarget> _renderTarget;
         bool _renderTargetInitialized = false;
 
-        // Render passes which need to be executed before this pass
         std::vector<std::shared_ptr<RenderPass>> _beforePasses;
         std::vector<std::shared_ptr<RenderPass>> _afterPasses;
 

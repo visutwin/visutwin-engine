@@ -65,10 +65,8 @@ namespace visutwin::canvas
 {
     using namespace gltf;
 
-    // A glTF camera: perspective yfov in radians
-    // to degrees, orthographic ymag as the half height, a manual aspect only where
-    // the file gives one (perspective aspectRatio, orthographic xmag / ymag), and the
-    // far plane only when present — glTF's infinite perspective has none.
+    // Perspective yfov to degrees, orthographic ymag as the half height; aspect and far plane only
+    // where the file gives them (glTF's infinite perspective has no far plane).
     static GlbCameraPayload gltfCameraPayload(const tinygltf::Camera& camera)
     {
         GlbCameraPayload payload;
@@ -98,16 +96,11 @@ namespace visutwin::canvas
         return payload;
     }
 
-    // A KHR_lights_punctual light. "point" is an
-    // omni light, cone angles go from radians to degrees (defaults 0 and 45), an
-    // absent range becomes 9999 (infinity would poison the bounds), the falloff is
-    // inverse-squared. The file's intensity is photometric (candela, lux), so it is
-    // stored twice: as the LUMINANCE, times the unit conversion, which a scene with
-    // physical units shines with (luminance / conversion gives the file's value
-    // back), and CLAMPED to [0, 2] as the intensity everything else uses. The colour
-    // is taken as the file gives it.
-    // DEVIATION: an intensity the file leaves out is its spec default of 1, where
-    // upstream leaves the luminance at 0 — tinygltf does not say which it was.
+    // "point" is omni; an absent range becomes 9999 (infinity would poison the bounds). The
+    // photometric intensity is stored as the LUMINANCE (times the unit conversion) and clamped to
+    // [0, 2] as the intensity (AGENTS.md, glTF cameras and lights).
+    // DEVIATION: an absent intensity is the spec's 1, where upstream leaves the luminance at 0;
+    // tinygltf does not say which it was.
     static GlbLightPayload gltfLightPayload(const tinygltf::Light& light)
     {
         GlbLightPayload payload;
@@ -134,12 +127,12 @@ namespace visutwin::canvas
         return payload;
     }
 
+    // Warns about required extensions the parser does not implement: such a file loads partially.
+    // DEVIATION: upstream does not read extensionsRequired at all.
     static void warnUnsupportedRequiredExtensions(const tinygltf::Model& model, const std::string& debugName)
     {
-        // What the parser actually acts on. The texture-container extensions are
-        // here because the parser resolves the image index through them; whether
-        // the image PAYLOAD decodes is a separate question the image loader
-        // answers with its own per-image warning.
+        // What the parser acts on (keep in step: AGENTS.md). The texture-container extensions resolve
+        // the image index; whether the payload decodes the image loader warns about per image.
         static const std::set<std::string> supported = {
             "EXT_mesh_gpu_instancing",
             "EXT_meshopt_compression",
@@ -193,7 +186,6 @@ namespace visutwin::canvas
             return nullptr;
         }
 
-        // Detect file format: .gltf (JSON text) vs .glb (binary)
         const auto dot = path.rfind('.');
         const bool isAscii = (dot != std::string::npos &&
             (path.substr(dot) == ".gltf" || path.substr(dot) == ".GLTF"));
@@ -304,14 +296,12 @@ namespace visutwin::canvas
         const PixelFormat ktx2TargetFormat, const std::string& debugName)
     {
         warnUnsupportedRequiredExtensions(model, debugName.empty() ? "glTF" : debugName);
-        // Before anything reads a buffer view.
         decodeMeshoptBufferViews(model, debugName.empty() ? "glTF" : debugName);
 
         PreparedGlbData result;
 
         // ── Images: RGBA8, or transcoded KTX2 ────────────────────────
-        // All of them at once, one per thread: decoding is most of the time a textured
-        // model takes to load, and no image depends on another.
+        // All at once, one per thread: no image depends on another.
         result.images.resize(model.images.size());
         // An image is colour when a colour map's texture shows it.
         std::vector<bool> colourImages(model.images.size(), false);
@@ -338,7 +328,6 @@ namespace visutwin::canvas
             auto& img = result.images[i];
             const auto& srcImage = model.images[i];
             if (imageHoldsKtx2(srcImage)) {
-                // KHR_texture_basisu: transcode here, off the main thread.
                 auto transcoded = Ktx2Transcoder::transcode(srcImage.image.data(),
                     srcImage.image.size(), srcImage.name.empty() ? "ktx2" : srcImage.name,
                     ktx2TargetFormat);
@@ -358,7 +347,6 @@ namespace visutwin::canvas
                 buildMips(i, img);
                 return;
             }
-            // Pixels someone else decoded (a model built in memory).
             img.valid = buildRgba8Image(srcImage, img.rgbaPixels);
             if (img.valid) {
                 img.width  = srcImage.width;
@@ -371,8 +359,7 @@ namespace visutwin::canvas
         });
 
         // ── Primitives ───────────────────────────────────────────────
-        // With animations, POINTS stay per node in local space so animating the node
-        // moves the cloud; without, they merge into one world-space draw call.
+        // With animations POINTS stay per node in local space; without, they merge into one draw.
         result.pointCloudsMerged = model.animations.empty();
         std::vector<Matrix4> nodeWorld;
         std::vector<int> meshToNodeIndex;
@@ -388,8 +375,7 @@ namespace visutwin::canvas
             auto& primResults = result.meshPrimitives[meshIndex];
 
             for (const auto& primitive : mesh.primitives) {
-                // A splat primitive is POINTS too, but it is a gaussian splat set, not a
-                // point cloud: it never reaches the point path or the merge.
+                // A splat primitive is POINTS but never reaches the point path or the merge.
                 if (isGaussianSplatPrimitive(primitive)) {
                     if (auto splats = gaussianSplatData(model, primitive, debugName)) {
                         result.meshSplats[meshIndex].push_back(std::move(splats));
@@ -474,9 +460,7 @@ namespace visutwin::canvas
             static_cast<int>(COLORED_VERTEX_STRIDE), std::move(coloredElements), true, false);
 
         // ── Textures, created on first reference by a material ───────
-        // Sampling state lives on the Texture, so an image used with several states needs
-        // a Texture (and GPU memory) for each; glTF textures using one image with one
-        // resolved state share it.
+        // Sampling state lives on the Texture, so one image used with two states needs two Textures.
         std::vector<std::shared_ptr<Texture>> gltfTextures(model.textures.size());
         std::map<std::pair<int, GltfSamplerState>, std::shared_ptr<Texture>> imageTextures;
         auto getOrCreateTexture = [&](const int textureIndex) -> std::shared_ptr<Texture> {
@@ -529,16 +513,12 @@ namespace visutwin::canvas
         for (const auto& srcMaterial : model.materials) {
             gltfMaterials.push_back(createGltfMaterial(srcMaterial, getOrCreateTexture, &actualTextureCount));
         }
-        // Last, the default: what a primitive naming no material (or an invalid one) draws
-        // with, whether or not the file has materials of its own.
+        // The default, for a primitive naming no material or an invalid one.
         const size_t defaultMaterialIndex = gltfMaterials.size();
         gltfMaterials.push_back(createDefaultGltfMaterial());
 
-        // A primitive with vertex colours draws with a COPY of its material that
-        // compiles the vertex-colour variant: the variant reads the colour attribute,
-        // which a mesh without one does not have, so it cannot go on the shared
-        // material. One copy per source material, shared by every coloured primitive
-        // using it. An invalid index, or none, takes the default material.
+        // Vertex colours draw with a COPY of the material compiling the vertex-colour variant (a mesh
+        // without the attribute cannot use it); one copy per source material.
         std::vector<std::shared_ptr<Material>> vertexColorMaterials(gltfMaterials.size());
         const auto primitiveMaterial = [&](const int materialIndex, const bool vertexColors) {
             const size_t index = (materialIndex >= 0 && materialIndex < static_cast<int>(defaultMaterialIndex))
@@ -580,8 +560,7 @@ namespace visutwin::canvas
                     payload.castShadow = false;
                 } else {
                     payload.material = primitiveMaterial(pd.materialIndex, pd.vertexColors);
-                    // A material drawing a mesh with the file's own tangents lays its
-                    // anisotropy on them, as on a mesh whose vertex format has tangents.
+                    // A material drawing the file's own tangents lays its anisotropy on them.
                     if (pd.authoredTangents) {
                         if (auto* standard = dynamic_cast<StandardMaterial*>(payload.material.get())) {
                             standard->setMeshTangents(true);
@@ -593,7 +572,6 @@ namespace visutwin::canvas
                         payload.variantMaterials[variant] = primitiveMaterial(materialIndex, pd.vertexColors);
                     }
                 }
-                // Morph deltas were extracted by the prepare half; the GPU buffer is built here.
                 if (!pd.morphTargets.empty()) {
                     payload.morph = std::make_shared<Morph>(std::move(pd.morphTargets), pd.vertexCount, device.get());
                     payload.morphInitialWeights = std::move(pd.morphInitialWeights);
@@ -618,8 +596,7 @@ namespace visutwin::canvas
             }
         }
 
-        // A leaf node whose mesh was ALL points is fully consumed by the merge: its
-        // transform is baked into the merged vertices, so it serves no purpose.
+        // A leaf whose mesh was ALL points is consumed by the merge.
         std::vector<bool> meshFullyConsumed(model.meshes.size(), false);
         if (prepared.pointCloudsMerged) {
             for (size_t mi = 0; mi < model.meshes.size(); ++mi) {
@@ -631,8 +608,7 @@ namespace visutwin::canvas
             }
         }
 
-        // KHR_gaussian_splatting: the decoded splat sets become GPU resources here, one
-        // per primitive, shared by every node that uses the mesh.
+        // KHR_gaussian_splatting: GPU resources per primitive, shared by every node using the mesh.
         std::vector<std::vector<std::shared_ptr<GSplatResource>>> meshSplatResources(model.meshes.size());
         for (size_t meshIndex = 0; meshIndex < prepared.meshSplats.size() && meshIndex < model.meshes.size(); ++meshIndex) {
             for (auto& data : prepared.meshSplats[meshIndex]) {
@@ -642,7 +618,6 @@ namespace visutwin::canvas
             }
         }
 
-        // KHR_materials_variants: the variant names, by index.
         if (const auto ext = model.extensions.find("KHR_materials_variants");
             ext != model.extensions.end() && ext->second.IsObject() && ext->second.Has("variants")) {
             std::vector<std::string> names;
@@ -660,9 +635,7 @@ namespace visutwin::canvas
         for (size_t nodeIndex = 0; nodeIndex < model.nodes.size(); ++nodeIndex) {
             const auto& node = model.nodes[nodeIndex];
             GlbNodePayload nodePayload;
-            // Never empty: an unnamed node is `node_<index>`, and a repeated sibling
-            // name is made unique; the animation channels and skin entries carry the
-            // same names (glbNodeNames).
+            // Never empty, and the names the animation channels and skins use (glbNodeNames).
             nodePayload.name = nodeNames[nodeIndex];
             if (!node.matrix.empty()) {
                 decomposeNodeMatrix(node.matrix, nodePayload.translation, nodePayload.rotation, nodePayload.scale);
@@ -705,7 +678,6 @@ namespace visutwin::canvas
                 nodePayload.instanceBuffer = device->createVertexBuffer(VertexFormat::defaultInstancingFormat(), count, options);
                 nodePayload.instanceCount = nodePayload.instanceBuffer ? count : 0;
             }
-            // A node that carries a camera or a light is not a disposable points leaf.
             if (nodePayload.camera || nodePayload.light) {
                 nodePayload.skip = false;
             }

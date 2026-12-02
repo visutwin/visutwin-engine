@@ -296,9 +296,8 @@ namespace visutwin::canvas
         if (tags.empty()) {
             return result;
         }
-        // Every tag open over a symbol, in the
-        // order the tags were opened, merged so an inner tag replaces an outer one's VALUE
-        // (a bare inner tag replaces it with null) and adds to or replaces its attributes.
+        // Merged in opening order: an inner tag replaces an outer one's VALUE (a bare one with
+        // null) and adds to or replaces its attributes.
         result.tags.resize(result.symbols.size());
         for (size_t i = 0; i < result.symbols.size(); ++i) {
             std::optional<MarkupTags> merged;

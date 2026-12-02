@@ -21,11 +21,9 @@ namespace visutwin::canvas
     class VertexBuffer;
 
     /**
-     * GPU resources for a Gaussian splat set: the packed splat storage buffer, a
-     * 4-vertex quad mesh (instanced once per splat), the premultiplied-alpha splat
-     * material with its custom Metal shader, and the model-space bounds.
-     *
-     * Shared between all GSplatInstances created from it.
+     * GPU resources for a Gaussian splat set, shared by every GSplatInstance made from it: the
+     * splat storage buffer, a 4-vertex quad mesh, the premultiplied-alpha material and the
+     * model-space bounds.
      */
     class GSplatResource : public std::enable_shared_from_this<GSplatResource>
     {
@@ -37,10 +35,7 @@ namespace visutwin::canvas
         static std::shared_ptr<GSplatResource> loadPly(const std::string& path,
             const std::shared_ptr<GraphicsDevice>& device);
 
-        /**
-         * Create a renderable MeshInstance (with an attached GSplatInstance and
-         * per-instance depth sorter) parented to `node`.
-         */
+        /** A MeshInstance with its own GSplatInstance and depth sorter, parented to `node`. */
         std::unique_ptr<MeshInstance> createMeshInstance(GraphNode* node);
 
         const GSplatData& data() const { return *_data; }

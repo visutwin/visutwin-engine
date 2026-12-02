@@ -20,18 +20,11 @@ namespace visutwin::canvas
     class Texture;
 
     /**
-     * Bakes scene lighting into per-mesh lightmap textures sampled at UV1 (the
-     * runtime `VT_FEATURE_LIGHTMAP` path adds them to indirect diffuse).
+     * CPU lightmap baker: per UV1 texel, direct light with hard shadow rays plus ray-traced ambient
+     * occlusion, against a SIMD BVH of the registered occluders, stored linear in RGBA8. Single bounce;
+     * a reference for GpuLightmapper.
      *
-     * DEVIATION: upstream renders each mesh in UV space on the GPU (direct +
-     * bounce + AO, HDR, color+dir). This port bakes on the **CPU** — it
-     * rasterizes each target mesh's triangles in UV1 space, and per lightmap
-     * texel interpolates the world-space surface point + normal, evaluates
-     * direct lighting from the registered lights (Lambert × attenuation, with
-     * hard shadow rays), adds ambient occlusion via cosine-weighted hemisphere
-     * rays, dilates seams, and sRGB-encodes into an RGBA8 texture. Ray tests walk
-     * a 4-wide SIMD BVH over the registered occluder triangles (lightmapperBvh.h).
-     * Single bounce only (no GI); intended for static scenes and small meshes.
+     * DEVIATION: upstream bakes on the GPU only.
      */
     class Lightmapper
     {
@@ -48,10 +41,8 @@ namespace visutwin::canvas
             float outerConeCos = 0.70710678f;       // spot: cos 45 deg
             bool castShadows = true;
 
-            // Soft baked shadows. Rather than baking N *virtual* copies of the light,
-            // each rotated within a bakeArea-degree cone, the ray tracer here jitters
-            // the shadow ray over the same cone and averages visibility, which is
-            // equivalent and cheaper. DIRECTIONAL ONLY.
+            // Soft shadows: the shadow ray is jittered over a bakeArea-degree cone (equivalent to N rotated
+            // copies of the light). DIRECTIONAL ONLY.
             int bakeNumSamples = 1;
             float bakeArea = 0.0f;                  // degrees of spread, 0 = hard shadows
         };
@@ -66,17 +57,11 @@ namespace visutwin::canvas
             Color skyColor{0.0f, 0.0f, 0.0f, 1.0f}; // color added by unoccluded AO rays
             int dilatePixels = 4;                   // seam-fill iterations
 
-            // Automatic per-mesh resolution from the target's world-space bounds.
-            // When sizeMultiplier > 0 it replaces lightmapSize, using the formula:
-            // nextPow2(sqrt(sum of the three face areas) * multiplier), capped.
+            // > 0 replaces lightmapSize: nextPow2(sqrt(sum of the three face areas) * multiplier), capped.
             float sizeMultiplier = 0.0f;
             int maxResolution = 1024;
 
-            // Ambient bake. Instead of scaling a flat
-            // sky colour by an AO fraction, this distributes ambientBakeNumSamples
-            // rays over the top ambientBakeSpherePart of the sphere (a Fibonacci
-            // distribution), weights them by N·L, and shapes the resulting occlusion
-            // with the curve:
+            // Ambient from ambientBakeNumSamples N.L-weighted rays over the top ambientBakeSpherePart, shaped:
             //   ao = saturate(((ao - 0.5) * max(contrast + 1, 0)) + 0.5 + brightness)
             bool ambientBake = false;
             int ambientBakeNumSamples = 20;
@@ -84,7 +69,6 @@ namespace visutwin::canvas
             float ambientBakeOcclusionContrast = 0.0f;
             float ambientBakeOcclusionBrightness = 0.0f;
 
-            // Bilateral denoise over the baked texels.
             // range is the spatial sigma in texels, smoothness the intensity sigma.
             bool filterEnabled = false;
             float filterRange = 10.0f;
@@ -94,13 +78,11 @@ namespace visutwin::canvas
         explicit Lightmapper(GraphicsDevice* device);
 
         void addLight(const Light& light) { _lights.push_back(light); }
-        /// Register triangles that block shadow/AO rays (world-space). Include
-        /// every mesh that should cast into the bake — targets included.
+        /// World-space ray blockers; include every caster, targets too.
         void addOccluder(const Mesh& mesh, const Matrix4& worldTransform);
         void clear();
 
-        /// Bake a lightmap for one target mesh (world transform applied) and
-        /// return the uploaded RGBA8 texture (nullptr on failure).
+        /// Returns the uploaded texture, or nullptr on failure.
         std::shared_ptr<Texture> bake(const Mesh& target, const Matrix4& worldTransform,
             const Options& options);
 

@@ -3,17 +3,9 @@
 //
 // Created by Arnis Lektauers on 14.07.2026
 //
-// Tightly-packed 4-component POD vectors for GPU uniform/vertex layouts.
-//
-// Unlike Vector4 (which is alignas(16) and carries a SIMD union + user-provided
-// constructors), PackedVec4<T> is a plain aggregate: 16 bytes, natural
-// alignment, no padding — byte-identical to a bare `T[4]`. That makes it a
-// drop-in for GPU-mirrored structs (LightingUniforms, vertex formats) where the
-// layout must match the shader exactly and the whole struct is memcpy'd to the
-// device. The `operator[]` overloads keep existing positional call sites
-// (`field[0] = ...`) compiling unchanged, while `.x/.y/.z/.w` reads better for
-// genuinely-vector fields. Aggregate-ness also preserves the compiler's
-// brace-init arity check (`= {a, b, c, d}`).
+// Tightly-packed 4-component POD vectors for GPU uniform/vertex layouts: a plain aggregate,
+// byte-identical to `T[4]` (unlike the alignas(16) SIMD Vector4), for structs memcpy'd to the
+// device. Aggregate-ness keeps the brace-init arity check.
 //
 #pragma once
 
@@ -31,9 +23,7 @@ namespace visutwin::canvas
     {
         T x, y, z, w;
 
-        // Positional access — relies on the four same-type members being laid out
-        // contiguously with no padding, which is guaranteed for a standard-layout
-        // aggregate of identical scalar members.
+        // Relies on four same-type members of a standard-layout aggregate being contiguous.
         constexpr T& operator[](const int i) { return (&x)[i]; }
         constexpr const T& operator[](const int i) const { return (&x)[i]; }
     };

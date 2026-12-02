@@ -13,20 +13,13 @@ namespace visutwin::canvas
 {
     class Morph;
 
-    /**
-     * An instance of a Morph with its own set of per-target weights.
-     *
-     * Each frame the renderer uploads the packed GpuMorphParams (the strongest
-     * VT_MAX_ACTIVE_MORPHS active targets) alongside the shared Morph delta buffer;
-     * the vertex shader sums the weighted deltas (see morph.h for the deviation note).
-     */
+    /** A Morph with its own per-target weights; the strongest MAX_ACTIVE_TARGETS are drawn. */
     class MorphInstance
     {
     public:
-        /** Maximum simultaneously-active targets the shader blends per draw. */
         static constexpr int MAX_ACTIVE_TARGETS = 8;
 
-        /** Mirrors the MSL MorphParams struct at vertex buffer slot 10 (80 bytes). */
+        /** The shaders' MorphParams at vertex buffer slot 10 (80 bytes). */
         struct GpuMorphParams
         {
             uint32_t activeCount = 0;
@@ -44,10 +37,9 @@ namespace visutwin::canvas
         void setWeight(int targetIndex, float weight);
         float weight(int targetIndex) const;
         int weightCount() const { return static_cast<int>(_weights.size()); }
-        /// Every target's weight, in target order.
         const std::vector<float>& weights() const { return _weights; }
 
-        /** Packed params for the current weights (recomputed lazily). */
+        /** Recomputed lazily. */
         const GpuMorphParams& gpuParams();
 
     private:

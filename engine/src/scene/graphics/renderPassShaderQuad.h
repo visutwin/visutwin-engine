@@ -57,7 +57,6 @@ namespace visutwin::canvas
             }
         }
 
-        /// Uniform block for the quad shader (see GraphicsDevice::setQuadUniformData).
         /// Bytes are copied; blocks must fit kPerDrawUniformCapacity.
         void setQuadUniformData(const void* data, const size_t size)
         {
@@ -73,11 +72,10 @@ namespace visutwin::canvas
         }
 
         void execute() override;
-        /// The draws of execute(), into a precompile pass (Engine::precompile).
+        /// Records execute()'s draws into a precompile pass (Engine::precompile).
         void precompile() override;
 
-        /// Draws `vertexCount` vertices of `vertexBuffer` (a triangle list) instead of the
-        /// fullscreen triangle; see QuadRender::setGeometry. Null for the fullscreen triangle.
+        /// A triangle list instead of the fullscreen triangle; null goes back to it.
         void setGeometry(const std::shared_ptr<VertexBuffer>& vertexBuffer, int vertexCount)
         {
             _geometry = vertexBuffer;
@@ -87,21 +85,16 @@ namespace visutwin::canvas
         CullMode cullMode() const { return _cullMode; }
 
     protected:
-        /// Takes the Slang program `program` / `variant` (engine/shaders/slang/programs),
-        /// cached on the device, as the pass's shader: what an engine quad pass's
+        /// Takes the cached Slang program `program` / `variant` as the shader; what an engine quad pass's
         /// prepareShaders() calls.
         void useSlangShader(const std::string& program, const std::string& variant = {},
             const ShaderFeatureSet& features = {});
 
-        /// Takes the shader compiled at run time from the Slang `source`
-        /// (getOrCreateSlangShaderFromSource), cached on the device: an application's own quad
-        /// pass, written once for both backends as an engine quad program is (the vtquad module,
-        /// VT_DECLARE_QUAD_UNIFORMS and the VT_DECLARE_QUAD_*INPUTn macros).
+        /// Takes a shader compiled at run time from Slang `source`, written as an engine quad program is
+        /// (vtquad, VT_DECLARE_QUAD_*).
         void useSlangSource(const std::string& name, const std::string& source, const std::string& variant = {});
 
-        /// Takes the device-cached shader of this name as the pass's shader, creating
-        /// it on first use from the source in the device's language: the route for a
-        /// hand-written MSL + GLSL quad shader.
+        /// Takes the device-cached hand-written MSL + GLSL shader of this name, created on first use.
         void useCachedShader(const char* cacheKey, const char* vertexEntry, const char* fragmentEntry,
             const char* msl, const char* glsl);
 
@@ -131,11 +124,8 @@ namespace visutwin::canvas
     private:
         CullMode _cullMode = CullMode::CULLFACE_NONE;
         std::shared_ptr<BlendState> _blendState = BlendState::noBlend();
-        // Fullscreen quads composite in 2D, so depth test and write are OFF
-        // (DepthState::noDepth). With the default depth state, quads
-        // targeting the back buffer would test against UNDEFINED depth: the previous
-        // back-buffer pass stores depth with StoreActionDontCare, so LoadActionLoad reads
-        // garbage -> frame-random fragment dropouts (flicker).
+        // No depth: a quad on the back buffer would otherwise test against undefined depth (the previous
+        // pass does not store it) and drop random fragments.
         std::shared_ptr<DepthState> _depthState = DepthState::noDepth();
         std::shared_ptr<StencilParameters> _stencilFront = nullptr;
         std::shared_ptr<StencilParameters> _stencilBack = nullptr;

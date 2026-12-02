@@ -3,20 +3,9 @@
 //
 // Created by Arnis Lektauers on 30.09.2026
 //
-// Makes an element draggable:
-// a mouse press or touch on the element starts a drag, and each move after it sets the
-// element entity's local position to where it started plus how far the pointer has moved,
-// measured in the plane of the element and in the units of its parent. An axis constrains
-// the drag to x or y. The element needs `useInput`, and the pressed element takes every move
-// until the release, wherever the pointer goes.
-//
-//     auto helper = std::make_unique<ElementDragHelper>(element, DragAxis::X);
-//     helper->on("drag:move", [](const Vector3& position) { ... });
-//
-// It fires `drag:start`, `drag:move` (with the new local position) and `drag:end`. The
-// helper holds the element by pointer: its owner destroys it before the element goes (the
-// element's `beforeremove`), as the scrollbar and the scroll view do. XR select events have
-// no counterpart here.
+// Makes an element (with `useInput`) draggable in its own plane, in its parent's units,
+// optionally along one axis; fires `drag:start`, `drag:move` (the new local position) and
+// `drag:end`. Holds the element by pointer: its owner destroys it on the element's `beforeremove`.
 //
 #pragma once
 
@@ -60,8 +49,7 @@ namespace visutwin::canvas
         void onRelease();
         void onMove(ElementInputEvent* event);
         void toggleDragListeners(bool on);
-        /// Where the pointer meets the element's plane, in the element's parent units; false
-        /// when it misses.
+        /// Where the pointer meets the element's plane, in parent units; false on a miss.
         bool screenToLocal(const ElementInputEvent& event, Vector3& point) const;
         void calculateDragScale();
 

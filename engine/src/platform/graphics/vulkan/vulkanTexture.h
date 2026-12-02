@@ -64,12 +64,9 @@ namespace visutwin::canvas::gpu
         void transitionLayout(VkCommandBuffer commandBuffer, VkImageLayout newLayout,
             uint32_t baseMipLevel = 0, uint32_t levelCount = VK_REMAINING_MIP_LEVELS,
             uint32_t baseArrayLayer = 0, uint32_t layerCount = VK_REMAINING_ARRAY_LAYERS);
-        /// Makes the texture a wrapper of an image something else owns (an OpenXR runtime's
-        /// swapchain image): one level, one layer, colour, viewed as `viewFormat`, which may
-        /// be the linear twin of the format the image was created with when it was created
-        /// for mutable formats. The image is never destroyed here; whatever image the
-        /// texture had is retired. `layout` is the layout the image is in now. A render
-        /// target already built over the texture has to refresh its attachments afterwards.
+        /// Wraps an image something else owns (an OpenXR swapchain image; one level, one layer,
+        /// colour), viewed as `viewFormat`, never destroyed here. `layout` is its current layout.
+        /// A render target already over the texture must refresh its attachments afterwards.
         bool adoptExternalImage(VulkanGraphicsDevice* device, VkImage image, VkFormat viewFormat,
             VkImageLayout layout);
         /// Tells the layout tracker what layout an adopted image is in, after its owner had
@@ -77,7 +74,6 @@ namespace visutwin::canvas::gpu
         void noteExternalLayout(VkImageLayout layout);
         [[nodiscard]] bool externalImage() const { return _externalImage; }
 
-        /// The texture this is the GPU side of.
         Texture* owner() const { return _owner; }
         bool generateMipmaps(VkCommandBuffer commandBuffer,
             uint32_t baseArrayLayer = 0,
@@ -88,18 +84,15 @@ namespace visutwin::canvas::gpu
             VulkanGraphicsDevice* device, VkSampler& sampler) const;
         void destroySampler();
 
-        // uploadImmediate's stages, in the order it runs them. Each bool stage
-        // returns false when the upload has to stop; it has logged why and left
-        // nothing half-built behind.
+        // uploadImmediate's stages, in order. A bool stage returns false, having logged and
+        // cleaned up, when the upload has to stop.
 
-        /// Hands the current image, view and sampler to the device to destroy once
-        /// the frames in flight that may still use them have completed.
+        /// Destroys the image, view and sampler once the frames in flight are done with them.
         void retireImage();
         /// The VkFormat and aspect for the owner's pixel format, with a depth
         /// fallback where the device lacks the exact format.
         [[nodiscard]] bool resolveFormat(VulkanGraphicsDevice* device);
-        /// Layer and mip counts, and what the format supports (linear sampling,
-        /// blit mip generation, colour attachment).
+        /// Layer and mip counts, and what the format supports.
         void resolveLevelsAndCapabilities(VulkanGraphicsDevice* device);
         [[nodiscard]] bool ownerHasHigherMipLevels() const;
         [[nodiscard]] bool createImage(VulkanGraphicsDevice* device);
@@ -109,8 +102,7 @@ namespace visutwin::canvas::gpu
         void releaseImageResources();
 
         Texture* _owner = nullptr;
-        // Set in uploadImmediate; used to defer GPU-resource destruction until
-        // in-flight frames that may reference this texture have completed.
+        // Defers destruction past the frames in flight.
         VulkanGraphicsDevice* _deviceRef = nullptr;
         std::weak_ptr<bool> _deviceAlive;
         VkDevice _vkDevice = VK_NULL_HANDLE;

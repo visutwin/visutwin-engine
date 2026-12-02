@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// Arrows along X, Y and Z, plane handles at
-// their intersections and a centre sphere.
+// Translate gizmo: axis arrows, plane handles and a centre sphere.
 //
 //     auto layer = Gizmo::createLayer(engine);
 //     TranslateGizmo gizmo(cameraComponent, layer);
@@ -28,7 +27,6 @@ namespace visutwin::canvas
         TranslateGizmo(CameraComponent* camera, std::shared_ptr<Layer> layer);
         ~TranslateGizmo() override;
 
-        /// Flips the planes to face the camera.
         bool flipPlanes = true;
 
         float axisGap() const;
@@ -47,14 +45,13 @@ namespace visutwin::canvas
         void setAxisPlaneSize(float value);
         float axisPlaneGap() const;
         void setAxisPlaneGap(float value);
-        /// A factor of the planes' fill alpha (0.35); their outlines keep the full colour.
+        /// Scales the planes' fill alpha, not their outlines (0.35).
         float axisPlaneOpacity() const;
         void setAxisPlaneOpacity(float value);
-        /// The thickness of the planes' outlines in the gizmo's units (0.01); 0 hides them.
+        /// In the gizmo's units (0.01); 0 hides the outlines.
         float axisPlaneOutlineThickness() const;
         void setAxisPlaneOutlineThickness(float value);
-        /// The angle in degrees between the view and an axis or plane below which it fades out
-        /// (25), before it hides seen end-on or edge-on.
+        /// The view angle in degrees below which an axis or plane fades out (25).
         float axisFadeAngle() const;
         void setAxisFadeAngle(float value);
         float axisCenterSize() const;

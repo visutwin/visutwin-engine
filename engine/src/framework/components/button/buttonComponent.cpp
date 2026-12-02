@@ -21,8 +21,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        /// The element events a button follows (the XR select events have no
-        /// counterpart here).
+        /// The element events a button follows.
         constexpr const char* kHitEvents[] = {"mouseenter", "mouseleave", "mousedown", "mouseup", "touchstart",
                                               "touchend", "touchleave", "touchcancel", "click"};
 
@@ -242,10 +241,8 @@ namespace visutwin::canvas
     {
         _imageElement = element;
         _imageHandles.push_back(element->on("beforeremove", [this](const EventArgs&) { unbindImageElement(true); }));
-        // The application changing the image's look changes its DEFAULT look; the button's
-        // own changes are told apart by the applying flags. Each handler stores only the
-        // property that changed: the element may be showing a hover or pressed look in the
-        // others, and re-reading all of them would make that look the default.
+        // An application change to the image's look changes its DEFAULT (the applying flags mark
+        // the button's own). Store only the changed property: the others may show a hover look.
         _imageHandles.push_back(element->on("set:color", [this](const EventArgs&) {
             if (!_isApplyingTint && _imageElement) {
                 const Color& color = _imageElement->color();

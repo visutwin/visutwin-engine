@@ -3,23 +3,17 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The forward program's declarations: the per-draw material and per-pass lighting blocks,
-// every texture and sampler the fragment stage reads, the cluster buffers, and the helpers
-// the chunks share. Composed first (programs/forward.slang); every later chunk reads these
-// globals by name.
-//
-// Bindings carry both backends' slots: register() is the Metal one, [[vk::binding]] the
-// Vulkan one (see the binding table, platform/graphics/shaderBindings.h). Where the two
-// backends read a map through different TYPES the declaration is per target
-// (VT_TARGET_METAL): a shadow map is a depth texture read through the hardware comparison
-// sampler on Metal, and a plain image whose comparison the shader does by hand on Vulkan,
-// whose fragment stage has no comparison sampler to spare under MoltenVK's 16-sampler limit.
+// The forward program's declarations: material and lighting blocks, every texture and sampler
+// the fragment stage reads, the cluster buffers and shared helpers; later chunks read these by
+// name. register() is the Metal slot, [[vk::binding]] the Vulkan one (shaderBindings.h). Shadow
+// maps differ per target (VT_TARGET_METAL): hardware-compared depth on Metal, plain images
+// compared by hand on Vulkan (no comparison sampler fits MoltenVK's limit).
 #include "bindings.slang"
 
 VT_DECLARE_MATERIAL_DATA
 
-// ---- Per-pass lighting block (LightingBlock in platform/graphics/lightingBlock.h, 2960
-// bytes: Metal buffer 4, Vulkan set 2 binding 0). Field for field the C++ layout. ----
+// ---- Per-pass lighting block: LightingBlock (lightingBlock.h) field for field, Metal buffer 4,
+// Vulkan set 2 binding 0. ----
 struct Light
 {
     float4 positionRange;      // xyz position, w range
@@ -117,8 +111,8 @@ struct LightingData
     float4 cookieTransform2D[2];       // spot cookie 2x2 per slot, columns xy, zw
     float4 ditherJitter;
     float4 userData[4];                // the application's (Scene::setUserShaderData), for its chunk overrides
-    // The sky a dynamic-sky haze fog is coloured by (VT_FEATURE_SKY_HAZE): its atmosphere in sky
-    // space, world to sky space by columns, and the haze (density, 1 / height, base height).
+    // A dynamic-sky haze fog's sky (VT_FEATURE_SKY_HAZE): atmosphere in sky space, world to sky
+    // by columns, and the haze (density, 1 / height, base height).
     float4 hazeSunDir;
     float4 hazeBetaR;
     float4 hazeBetaM;
@@ -126,23 +120,19 @@ struct LightingData
     float4 hazeNightParams;
     float4 hazeRotation[3];
     float4 hazeParams;
-    // The probe volume (probeVolumeBlock.h), read under VT_FEATURE_PROBE_VOLUME.
     ProbeVolumeData probeVolume;
 };
 
 [[vk::binding(0, 2)]] ConstantBuffer<LightingData> lighting : register(b4);
 
-// ---- Material maps: the bindless table (bindlessTable.h), one lane per map in the draw's
-// lanes block (materialMapLanes.h, uploaded per draw beside the material block). Every map is read through its lane: the texture at
-// the lane's index with the lane's sampler, which is the texture's own state for a map that
-// bound a combined sampler before the table and the default state for every other. The
-// shared material sampler stays for a user chunk's scene map. ----
+// ---- Material maps: each read through its lane of the bindless table (materialMapLanes.h),
+// with the texture's own sampler state. The shared material sampler stays for a user chunk's
+// scene map. ----
 VT_DECLARE_BINDLESS_TABLE
 VT_DECLARE_MAP_LANES
 VT_DECLARE_materialSampler
 
-// sample<Map>(uv), sample<Map>Level(uv, lod) and size<Map>(lod): the map's read through
-// its lane. The lane is uniform per draw, so no non-uniform qualifier is needed.
+// sample<Map>(uv), sample<Map>Level(uv, lod), size<Map>(lod); the lane is uniform per draw.
 #define VT_MAP_FUNCTIONS(Name, laneIndex) \
     float4 sample##Name(float2 uv) \
     { \
@@ -186,9 +176,8 @@ VT_MAP_FUNCTIONS(DiffuseTransmissionColorMap, VT_MAP_LANE_diffuseTransmissionCol
 VT_MAP_FUNCTIONS(PlanarReflectionMap, VT_MAP_LANE_planarReflectionMap)
 VT_MAP_FUNCTIONS(DisplacementMap, VT_MAP_LANE_displacementMap)
 
-// ---- Scene samplers. Vulkan set 3 bindings 12 / 13; on Metal the forward draw binds the
-// same states at fragment samplers 7 / 8 (MetalGraphicsDevice::bindDrawSampler), and the
-// comparison sampler of the hardware shadow compare at 9. ----
+// ---- Scene samplers: Vulkan set 3 bindings 12 / 13; Metal fragment samplers 7 / 8, and the
+// hardware shadow compare's at 9. ----
 [[vk::binding(12, 3)]] SamplerState linearClampSampler : register(s7);    // linear, linear mips, clamp
 [[vk::binding(13, 3)]] SamplerState nearestClampSampler : register(s8);   // nearest, no mips, clamp
 #if defined(VT_TARGET_METAL)
@@ -213,10 +202,8 @@ VT_DECLARE_cookieCube1
 VT_DECLARE_ssao
 VT_DECLARE_clusterCookieAtlas
 #if defined(VT_TARGET_METAL)
-// Depth maps for the hardware compare, and the EVSM moments of a VSM light in slots of their
-// own (a specialised library cannot give one slot two types).
-// The Vulkan bindings named here are those maps' bindings on Vulkan, or unused numbers for the
-// Metal-only maps; nothing compiled for Vulkan declares these.
+// Depth maps for the hardware compare, and VSM moments in slots of their own (a specialised
+// library cannot give one slot two types). Metal-only maps take unused Vulkan numbers.
 [[vk::binding(1, 3)]] DepthTexture2D shadowMap0 : register(t6);
 [[vk::binding(22, 3)]] DepthTexture2D shadowMap1 : register(t35);
 [[vk::binding(64, 3)]] Texture2D shadowMoments0 : register(t39);
@@ -238,21 +225,13 @@ VT_DECLARE_shadowMap1
 VT_DECLARE_clusterShadowAtlas
 #endif
 
-// ---- Shadow-map access that differs per target. Metal reads depth maps as depth textures:
-// a compare tap is the hardware comparison (bilinear: four texels compared and blended), a
-// raw read the point-sampled depth. Vulkan reads them as plain images and emulates the
-// compare tap by gathering the four texels (shadowTap in common-parallax), with the same
-// result to rounding. A local light's VSM moments are a separate map on Metal (37 / 38)
-// and the same binding as its depth map on Vulkan. ----
+// ---- Shadow-map access per target: Metal compares in hardware (bilinear); Vulkan gathers the
+// four texels (shadowTap in common-parallax). A local light's VSM moments are a separate map
+// on Metal (37 / 38), its depth map's binding on Vulkan. ----
 
-// An omni shadow cube's faces are rendered by the cameras of LightCamera::pointLightRotations,
-// whose 180-degree rolls fit a render target with its origin at the BOTTOM. With row 0 at the
-// top, as every target here, each face holds its image upside down against hardware cube
-// addressing, whose t axis runs down the rows: read as it is, the cube returns the depth of
-// the direction mirrored across the face's horizontal centre line. Reflecting the component
-// that drives t (y on the X and Z faces, z on the Y faces) reads the texel the direction was
-// rendered at; the magnitudes are unchanged, so the hardware picks the same face. Every cube
-// shadow read goes through here. omniFaceAxisTests holds the rendered layout this undoes.
+// An omni cube's faces are stored upside down against hardware cube addressing (the face
+// cameras' rolls assume a bottom origin), so reflect the component driving t (y on the X and Z
+// faces, z on the Y faces). Every cube shadow read goes through here; omniFaceAxisTests holds it.
 float3 omniShadowCubeDir(float3 dir)
 {
     const float3 a = abs(dir);
@@ -301,8 +280,7 @@ struct ClusterLight
     float4 areaHalfHeight;     // xyz world half-height axis, w the light's mask bits
 };
 [[vk::binding(0, 5)]] StructuredBuffer<ClusterLight> clusterLights : register(t7, space1);
-// A cell holds light indices + 1, one byte each: Metal uploads the bytes as they are, Vulkan
-// widens them to 32 bits on the CPU (VulkanGraphicsDevice::setClusterBuffers).
+// A cell holds light indices + 1, a byte each: Metal uploads bytes, Vulkan widens to 32 bits.
 #if defined(VT_TARGET_METAL)
 [[vk::binding(1, 5)]] StructuredBuffer<uint8_t> clusterCells : register(t8, space1);
 #else
@@ -311,23 +289,19 @@ struct ClusterLight
 
 static const float PI = 3.14159265359;
 
-// GLSL's gl_FragCoord and gl_FrontFacing, which helper functions read: set by the fragment
-// entry before anything else runs.
+// GLSL's gl_FragCoord and gl_FrontFacing, set by the fragment entry first.
 static float4 vtFragCoord;
 static bool vtFrontFacing;
 
-// What a fragment's extra outputs may be made of (forward-fragment-output): the shading normal
-// and gloss as the lit path left them, set where it finishes. A path that returns earlier (the
-// sky, the unlit output) leaves these defaults.
+// The shading normal and gloss the lit path leaves for forward-fragment-output; early returns
+// (sky, unlit) leave the defaults.
 static float3 vtOutputNormal = float3(0.0, 0.0, 1.0);
-// The geometry a probe volume bake captures (VT_FEATURE_PROBE_GBUFFER), for the second and third
-// attachments: the back face flag, the distance and the octahedral normal; the emission.
+// A probe volume bake's capture (VT_FEATURE_PROBE_GBUFFER) for the further attachments.
 static float4 vtProbeGBuffer1 = float4(0.0, 0.0, 0.0, 0.0);
 static float4 vtProbeGBuffer2 = float4(0.0, 0.0, 0.0, 0.0);
 static float vtOutputGloss = 0.0;
 
-// The outputs of a fragment beyond its first colour: one colour per further attachment of the
-// target, and the second source colour a dual-source blend reads.
+// Outputs beyond the first colour: further attachments and the dual-source second colour.
 struct ForwardFragmentOutputs
 {
     float4 color1;
@@ -352,8 +326,7 @@ int vtTextureLevels(Texture2D t) { uint w, h, levels; t.GetDimensions(0, w, h, l
 int vtTextureLevels(Sampler2D t) { uint w, h, levels; t.GetDimensions(0, w, h, levels); return int(levels); }
 int vtTextureLevels(TextureCube t) { uint w, h, levels; t.GetDimensions(0, w, h, levels); return int(levels); }
 
-// The direction an environment sample (sky, env atlas, SH) reads along under
-// Scene::skyboxRotation. Column 0's w flags a rotation at all.
+// An environment direction under Scene::skyboxRotation; column 0's w flags a rotation at all.
 float3 cubeMapRotate(float3 dir)
 {
     if (lighting.skyboxRotation[0].w < 0.5) {
@@ -376,9 +349,8 @@ static const uint VT_DEBUGPASS_EMISSION    = 8u;
 static const uint VT_DEBUGPASS_LIGHTING    = 9u;
 static const uint VT_DEBUGPASS_UV0         = 10u;
 
-// ---- The varyings every forward vertex entry writes (locations 0-6). modelScale is the
-// model's per-axis world scale, which dynamic refraction scales its offset by: the vertex
-// stage computes it once, flat. ----
+// ---- The varyings every forward vertex entry writes. modelScale: the flat per-axis world
+// scale dynamic refraction scales its offset by. ----
 struct ForwardVarying
 {
     float4 position : SV_Position;
@@ -390,30 +362,23 @@ struct ForwardVarying
     [[vk::location(5)]] float viewDepth : TEXCOORD5;
     [[vk::location(6)]] float4 color : COLOR0;
     [[vk::location(7)]] nointerpolation float3 modelScale : TEXCOORD6;
-    // An instanced draw's per-instance base colour (sRGB), which replaces the material's under
-    // VT_FEATURE_INSTANCING_COLOR; the material's own base colour everywhere else.
+    // An instance's sRGB base colour under VT_FEATURE_INSTANCING_COLOR.
     [[vk::location(8)]] nointerpolation float4 instanceColor : TEXCOORD7;
-    // The model's +Y axis in world space (normal matrix), for the object-space tangent frame
-    // a material without normal, clearcoat-normal or height maps builds its anisotropy on.
+    // The model's +Y in world space, for anisotropy's object-space frame.
     [[vk::location(9)]] float3 objectUp : TEXCOORD8;
-    // A hardware-instanced draw's per-instance visibility-range fade (VT_FEATURE_LOD_FADE_INSTANCED,
-    // forwardInstanced), 1 everywhere else.
+    // A per-instance visibility-range fade (VT_FEATURE_LOD_FADE_INSTANCED), 1 elsewhere.
     [[vk::location(10)]] nointerpolation float lodFade : TEXCOORD9;
-    // The mesh's offset of the opacity dither pattern, so overlapping meshes do not all discard
-    // the same pixels (forwardDitherId); 0 unless the variant dithers.
+    // The mesh's opacity dither offset (forwardDitherId); 0 unless the variant dithers.
     [[vk::location(11)]] nointerpolation float ditherId : TEXCOORD10;
 #if defined(VT_MOTION_PROGRAM)
-    // The motion program: where the vertex is on screen now and where it was a frame ago, each
-    // as (u w, v w, w) so the fragment divides after interpolation (forwardMotion).
+    // The motion program: screen position now and a frame ago, as (u w, v w, w).
     [[vk::location(12)]] float3 motionCurrent : TEXCOORD11;
     [[vk::location(13)]] float3 motionPrevious : TEXCOORD12;
 #endif
 };
 
-// What a vertex entry hands on. In the shadow program that is only what a shadow fragment
-// reads (the position, the world position and the UVs, at the forward locations): the other
-// varyings would be outputs nothing consumes, interpolated for nothing. In the forward program
-// it is the whole varying, unchanged.
+// What a vertex entry hands on: in the shadow program only what a shadow fragment reads, at the
+// forward locations; the whole varying in the forward program.
 #if defined(VT_SHADOW_PROGRAM)
 struct ForwardVertexOut
 {

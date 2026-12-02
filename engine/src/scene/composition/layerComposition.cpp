@@ -28,7 +28,6 @@ namespace visutwin::canvas
     }
 
     void LayerComposition::pushOpaque(const std::shared_ptr<Layer>& layer) {
-        // add opaque to the end of the array
         if (isSublayerAdded(layer, false))
         {
             return;
@@ -43,7 +42,6 @@ namespace visutwin::canvas
     }
 
     void LayerComposition::pushTransparent(const std::shared_ptr<Layer>& layer) {
-        // add transparent to the end of the array
         if (isSublayerAdded(layer, true))
         {
             return;
@@ -101,10 +99,7 @@ namespace visutwin::canvas
         if (isSublayerAdded(layer, false) || isSublayerAdded(layer, true)) {
             return;
         }
-        // BOTH sublayers of the layer go in
-        // at the index, opaque first then transparent, so the layer as a whole slots
-        // into the existing order (e.g. at another layer's transparent index, which
-        // puts it after that layer's opaque meshes but before its transparent ones).
+        // Both sublayers go in at the index, opaque first, so the layer slots in as a whole.
         const int clamped = std::clamp(index, 0, static_cast<int>(_layerList.size()));
 
         _layerList.insert(_layerList.begin() + clamped, {layer, layer});
@@ -119,12 +114,8 @@ namespace visutwin::canvas
     const std::vector<RenderAction*>& LayerComposition::renderActions()
     {
         const auto& cameras = instancesOf<CameraComponent>(_componentRegistry);
-        // Fingerprint the camera state the render actions bake in: identity,
-        // active state, render target, camera-passes mode, layer list and the
-        // clear flags (setupClears copies them into the actions).
-        // A count-only comparison would miss enabled toggles, render-target changes,
-        // and destroy+create at equal count — all of which leave stale actions
-        // holding dangling RenderAction::camera pointers.
+        // Fingerprint everything the render actions bake in (identity, active state, target,
+        // camera-passes mode, layers, clear flags): stale actions hold dangling camera pointers.
         size_t fingerprint = cameras.size();
         const auto mix = [&fingerprint](size_t v) {
             fingerprint ^= v + 0x9e3779b97f4a7c15ull + (fingerprint << 6) + (fingerprint >> 2);
@@ -132,9 +123,7 @@ namespace visutwin::canvas
         for (const auto* cameraComponent : cameras) {
             mix(reinterpret_cast<size_t>(cameraComponent));
             if (cameraComponent) {
-                // active(), not enabled(): a camera on a disabled entity renders
-                // nothing, and switching the ENTITY must rebuild the actions just as
-                // switching the component does.
+                // active(), not enabled(): switching the ENTITY must rebuild the actions too.
                 mix(cameraComponent->active() ? 1u : 2u);
                 const auto* camera = cameraComponent->camera();
                 mix(reinterpret_cast<size_t>(camera ? camera->renderTarget().get() : nullptr));
@@ -144,8 +133,7 @@ namespace visutwin::canvas
                         (camera->clearStencilBufferEnabled() ? 4u : 0u));
                 }
                 mix(cameraComponent->renderPasses().size());
-                // The render actions bake in the camera ORDER, so a priority change
-                // has to rebuild them like any other identity change.
+                // The actions bake in the camera ORDER.
                 mix(static_cast<size_t>(cameraComponent->priority()));
                 for (const int layerId : cameraComponent->layers()) {
                     mix(static_cast<size_t>(layerId));
@@ -234,8 +222,7 @@ namespace visutwin::canvas
         _layerNameMap.clear();
         _layerOpaqueIndexMap.clear();
         _layerTransparentIndexMap.clear();
-        // Rebuilt from the sublayer list rather than maintained incrementally —
-        // insert() shifts every index after it, which stale entries would miss.
+        // Rebuilt from the sublayer list: insert() shifts every index after it.
         _opaqueOrder.clear();
         _transparentOrder.clear();
 
@@ -283,10 +270,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // Cameras render in PRIORITY order, smallest first. The sort is
-        // stable and everything defaults to 0, so a scene that sets no priority keeps
-        // construction order; a scene that needs one camera first (a dynamic reflection
-        // probe) says so with a priority rather than relying on that order.
+        // Cameras render in PRIORITY order, smallest first; the sort is stable, so equal
+        // priorities keep construction order.
         std::vector<CameraComponent*> ordered(cameras.begin(), cameras.end());
         std::stable_sort(ordered.begin(), ordered.end(),
             [](const CameraComponent* a, const CameraComponent* b) {
@@ -360,10 +345,8 @@ namespace visutwin::canvas
 
             if (lastRenderAction) {
                 lastRenderAction->lastCameraUse = true;
-                // The camera's last action carries the post-processing trigger. There is no
-                // `disablePostEffectsLayer` to move it earlier: post-processing here is the
-                // camera frame, which ends its scene at `lastSceneLayerId` (Immediate) and
-                // draws the layers after it (UI) after compose.
+                // The camera's last action carries the post-processing trigger: the camera frame
+                // ends its scene at `lastSceneLayerId` and draws the layers after it after compose.
                 lastRenderAction->triggerPostprocess = true;
             }
         }

@@ -16,8 +16,7 @@ namespace visutwin::canvas::capi
         return status;
     }
 
-    // The status of an exception caught at the boundary. Building the message may itself
-    // throw (out of memory); then the error text stays empty, and nothing escapes into C.
+    // Building the message may itself throw (out of memory); the error text then stays empty.
     vt_status failInternal(const char* what) noexcept
     {
         try {
@@ -311,8 +310,8 @@ namespace visutwin::canvas::capi
     {
         // The engine owns entities that borrow the device: it goes first, SDL last.
         const std::weak_ptr<GraphicsDevice> device = engine->device;
-        // destroy() and not only the reset: the engine's script registry, element input and tick
-        // hold the engine itself, so without it the last reference dropped here frees nothing.
+        // destroy(), not only the reset: the engine holds itself through cycles (AGENTS.md,
+        // engine lifetime).
         // The picker draws through the engine: it goes first.
         engine->picker.reset();
         if (engine->renderRemoved) {
@@ -330,8 +329,7 @@ namespace visutwin::canvas::capi
         engine->resources.clear();
         engine->elementInput.reset();
         engine->device.reset();
-        // Everything holding the device has let go by now; a device kept alive past this point
-        // (a static cache, a cycle) would be freed at process exit, after its driver.
+        // A device still alive here (a static cache, a cycle) would be freed at exit, after its driver.
         if (const auto survivor = device.lock()) {
             spdlog::warn("vt_engine_destroy: the graphics device outlived its engine ({} references)",
                 survivor.use_count() - 1);

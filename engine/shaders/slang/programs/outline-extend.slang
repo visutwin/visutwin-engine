@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The outline renderer's separable extend: dilates the silhouette with a 5-tap max and
-// marks colour discontinuities in alpha. Run horizontally (h) then vertically (v); the
-// offset direction and the source-alpha multiplier are compiled into each variant, and the
-// half-texel step comes from the texture size.
+// The outline renderer's separable extend: a 5-tap max dilation, colour discontinuities marked
+// in alpha; direction and source-alpha multiplier per variant.
 //
 // @variant h: DIR_X=1.0 DIR_Y=0.0 SRC_MULT=0.0
 // @variant v: DIR_X=0.0 DIR_Y=1.0 SRC_MULT=1.0

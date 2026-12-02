@@ -19,8 +19,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // Every live entity by id. Leaked on purpose: an entity held by a global may be freed
-        // after any static map would be.
+        // Leaked on purpose: an entity held by a global may be freed after any static map.
         struct EntityIndex
         {
             std::mutex mutex;
@@ -49,9 +48,7 @@ namespace visutwin::canvas
 
     Entity::~Entity()
     {
-        // Idempotent: an entity destroyed explicitly has already run this, and one
-        // that was not still gets the defined teardown order rather than whatever
-        // order its storage happens to release in.
+        // Idempotent; gives an entity not destroyed explicitly the defined teardown order.
         destroy();
 
         EntityIndex& index = entityIndex();
@@ -91,8 +88,7 @@ namespace visutwin::canvas
 
     std::vector<Component*> Entity::orderedComponents() const
     {
-        // Creation order first — _componentStorage is a vector, where _components is
-        // a hash map whose iteration order is unspecified and differs between runs.
+        // Creation order first (_componentStorage), never the hash map's order; the sort is stable.
         std::vector<Component*> ordered;
         ordered.reserve(_componentStorage.size());
         for (const auto& owned : _componentStorage) {
@@ -100,7 +96,6 @@ namespace visutwin::canvas
                 ordered.push_back(owned.get());
             }
         }
-        // Stable, so equal orders keep that creation order.
         std::stable_sort(ordered.begin(), ordered.end(),
             [](const Component* a, const Component* b) {
                 return a->order() < b->order();
@@ -115,18 +110,14 @@ namespace visutwin::canvas
         }
         _destroying = true;
 
-        // Descendants first: a child component that reaches for a parent component
-        // while tearing down still finds it alive.
+        // Descendants first, so a child reaching for a parent component while tearing down finds it.
         for (const auto& child : children()) {
             if (auto* childEntity = dynamic_cast<Entity*>(child.get())) {
                 childEntity->destroy();
             }
         }
 
-        // Disable in order, so a component that expects a rigid body during its own
-        // onDisable still has one (the body is disabled last, being order -1... and
-        // therefore FIRST in this list — which is why the release below runs the
-        // other way round).
+        // Disable in order (the rigid body, order -1, first), then release the other way round.
         for (auto* component : orderedComponents()) {
             if (component && component->enabled()) {
                 component->onDisable();
@@ -135,11 +126,8 @@ namespace visutwin::canvas
 
         fire("destroy");
 
-        // Release in the reverse of creation order, the C++ convention and the one
-        // that undoes construction dependencies — and through the SYSTEM that owns
-        // each component, so a system caching its components hears `beforeremove`
-        // and `remove` here exactly as it would for an explicit removal, rather than
-        // learning only when the component's destructor gets round to telling it.
+        // Release in reverse creation order, through the owning SYSTEM, so `beforeremove` and `remove`
+        // fire as for an explicit removal.
         const auto ordered = orderedComponents();
         for (auto it = ordered.rbegin(); it != ordered.rend(); ++it) {
             Component* component = *it;
@@ -149,13 +137,12 @@ namespace visutwin::canvas
             if (auto* system = component->system()) {
                 system->removeComponent(this);
             } else if (const auto typeId = componentTypeIdOf(component)) {
-                // No owning system: an entity assembled by hand, or a test probe.
+                // No owning system: an entity assembled by hand.
                 removeComponentInstance(*typeId);
             }
         }
 
-        // Anything the loop could not place — a component whose system removed a
-        // different one, say — still has to go, or it would outlive its entity.
+        // Anything the loop could not place must not outlive its entity.
         _components.clear();
         while (!_componentStorage.empty()) {
             _componentStorage.pop_back();
@@ -192,11 +179,8 @@ namespace visutwin::canvas
         }
         Component* component = it->second;
 
-        // Disabled before it is unhooked, so it releases whatever onEnable acquired
-        // rather than dying still holding a body, a light or a draw registration.
-        // Skipped during destroy(), which has already disabled every component in
-        // order — doing it again here would deliver a second onDisable, and the
-        // ordered sweep is the whole reason destroy() disables before it releases.
+        // Disabled before unhooking, so it releases what onEnable acquired; not during destroy(), which
+        // already disabled everything in order (a second onDisable).
         if (!_destroying && component && component->enabled()) {
             component->onDisable();
         }
@@ -220,18 +204,10 @@ namespace visutwin::canvas
 
     void Entity::onHierarchyStateChanged(const bool enabled)
     {
-        // Let GraphNode update _enabledInHierarchy and handle frozen state.
         GraphNode::onHierarchyStateChanged(enabled);
 
-        // Propagate enable/disable to components.
-        //
-        // A component is "active" when BOTH its own enabled flag AND the
-        // entity's hierarchy enabled state are true.
-        //
-        // Dispatched in Component::order(), not in map order: a rigid body must be
-        // enabled before any sibling that could move or query it, and disabled after
-        // them. Iterating _components gave whatever order the hash produced, so the
-        // guarantee held only by luck. Disable walks the reverse.
+        // A component is active when its own flag and the hierarchy are both enabled. Dispatched in
+        // Component::order(): a rigid body enables before siblings that use it; disable is the reverse.
         const auto ordered = orderedComponents();
         const auto dispatch = [enabled](Component* component) {
             if (!component || !component->enabled()) {
@@ -253,8 +229,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Second pass, after every component has seen the state change — this is
-        // where a component wires itself to a sibling that had to exist first.
+        // Second pass: where a component wires itself to a sibling that had to exist first.
         for (auto* component : ordered) {
             if (component) {
                 component->onPostStateChange();
@@ -269,8 +244,7 @@ namespace visutwin::canvas
             return;
         }
         ComponentRegistry* registry = &engine->components();
-        // Without compacting any child list: this runs from inside an insertion, which may
-        // itself be inside a loop over someone's children.
+        // No child-list compaction: this runs inside an insertion, maybe inside a loop over children.
         const auto join = [registry](const auto& self, GraphNode* node) -> void {
             if (auto* entity = dynamic_cast<Entity*>(node)) {
                 for (const auto& [typeId, component] : entity->_components) {
@@ -311,29 +285,24 @@ namespace visutwin::canvas
         auto* cloned = new Entity();
         map[this] = cloned;
 
-        // Entities from parsers (e.g., GLB) don't have _engine set directly, but their
-        // ancestor (root node) does.
+        // Parser-built entities find the engine through an ancestor.
         auto* engine = findEngine();
         cloned->setEngine(engine);
 
-        // GraphNode state.
         cloned->setName(name());
         cloned->tags().add(tags().list());
         cloned->setLocalPosition(localPosition());
         cloned->setLocalRotation(localRotation());
         cloned->setLocalScale(localScale());
         cloned->setEnabled(enabledLocal());
-        // Not in a hierarchy yet, so nothing is enabled: adding the clone to a parent
-        // is what fires onEnable, after every component has its data.
+        // Not in a hierarchy yet: adding the clone to a parent fires onEnable.
 
-        // Components in CREATION order — the map's order is
-        // a hash detail and would give each clone a different order.
+        // Components in CREATION order, not the map's.
         for (const auto& srcComponent : _componentStorage) {
             const Component& srcRef = *srcComponent;
             auto* system = srcRef.system();
 
-            // Components created outside the system (e.g., by the GLB parser) may have a
-            // null system pointer; find the system from the component's runtime type.
+            // A component created outside its system (the GLB parser) finds the system by runtime type.
             if (!system && engine && engine->systems()) {
                 system = engine->systems()->getByComponentTypeInfo(typeid(srcRef));
             }
@@ -345,8 +314,7 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // A component cloned earlier may already have created this one (a splat or
-            // particle component makes the render component it draws through); clone
+            // An earlier component may have created this one (a splat makes its render component): clone
             // into it rather than make a second.
             Component* raw = nullptr;
             if (const auto it = cloned->_components.find(*typeId); it != cloned->_components.end()) {
@@ -361,8 +329,7 @@ namespace visutwin::canvas
             raw->setEnabled(srcComponent->enabled());
         }
 
-        // Only Entity children are copied; and not one its owner rebuilds
-        // for itself (setExcludedFromClone).
+        // Entity children only, except one its owner rebuilds (setExcludedFromClone).
         for (const auto& child : children()) {
             if (const auto* childEntity = dynamic_cast<const Entity*>(child.get());
                 childEntity && !childEntity->_excludedFromClone) {
@@ -385,7 +352,6 @@ namespace visutwin::canvas
             }
         }
 
-        // Children were cloned in order, skipping the same non-Entity nodes.
         std::vector<const Entity*> sourceChildren;
         for (const auto& child : source.children()) {
             if (const auto* e = dynamic_cast<const Entity*>(child.get())) {

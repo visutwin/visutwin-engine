@@ -36,7 +36,6 @@ namespace visutwin::canvas
     std::unordered_map<GraphicsDevice*, std::shared_ptr<Material>> defaultMaterials;
 
 
-    // Pre-computes the 3x2 affine matrix from tiling, offset and rotation.
     void Material::packTextureTransform(const TextureTransform& t, float row0[4], float row1[4])
     {
         constexpr float degToRad = 3.14159265358979323846f / 180.0f;
@@ -70,13 +69,11 @@ namespace visutwin::canvas
         CullVersion::bump();  // the sublayer and the sort key's alpha test follow it
         _alphaMode = mode;
         if (mode == AlphaMode::BLEND) {
-            // Standard glTF "BLEND": src*srcAlpha + dst*(1-srcAlpha), with depth-write off so
-            // overlapping transparent surfaces don't punch holes in each other.
+            // Depth-write off, so overlapping transparent surfaces do not punch holes.
             _blendState = std::make_shared<BlendState>(BlendState::alphaBlend());
             _depthState = std::make_shared<DepthState>(DepthState::noWrite());
             _transparent = true;
         } else {
-            // OPAQUE or MASK: no blending, normal depth-write. Reset to defaults.
             _blendState = std::make_shared<BlendState>();
             _depthState = std::make_shared<DepthState>();
             _transparent = false;
@@ -118,17 +115,13 @@ namespace visutwin::canvas
     {
         if (_uniformsDirty) {
             packAll(_cachedUniforms);
-            // Cleared after packing, so a pack that somehow dirtied the material would
-            // leave it dirty. Packers must not write to their material: StandardMaterial's
-            // UV transforms go straight into the block.
+            // Cleared after packing: packers must not write to their material.
             _uniformsDirty = false;
         }
 
 #ifndef NDEBUG
-        // Debug builds additionally re-pack and compare, so a mutator that forgets to
-        // call markUniformsDirty() is reported here instead of showing up later as a
-        // surface that ignores an edit. The CACHED value is still what gets returned,
-        // so debug and release behave identically and a test can catch the staleness.
+        // Debug builds re-pack and compare, reporting a mutator that skipped
+        // markUniformsDirty(); the cached value is still returned.
         MaterialUniforms fresh{};
         packAll(fresh);
         _uniformsDirty = false;
@@ -148,8 +141,7 @@ namespace visutwin::canvas
         }
         uint32_t value = 0;
         if (texture) {
-            // Every map reads through its texture's own wrap and filter (a texture in the
-            // default state is sampler 0).
+            // Each map reads through its texture's own sampler state.
             const uint32_t sampler =
                 BindlessSamplers::indexOf(textureSamplerState(*texture, BindlessSamplers::kAnisotropy));
             value = packBindlessLane(texture->bindlessIndex(), sampler);
@@ -160,8 +152,6 @@ namespace visutwin::canvas
     const MaterialMapLanes& Material::packedMapLanes() const
     {
         if (_lanesDirty) {
-            // From the same slot list the slot path read: every lane starts at 0 (no map) and
-            // each slot with a lane writes its own.
             _cachedLanes = MaterialMapLanes{};
             static thread_local std::vector<TextureSlot> laneSlots;
             laneSlots.clear();
@@ -207,16 +197,13 @@ namespace visutwin::canvas
 
     void Material::applyParameterOverrides(const ParameterMap& parameters, MaterialUniforms& uniforms)
     {
-        // Nine lookups of up to two names each, and unordered_map::find hashes the
-        // string before it can discover the map is empty — which it is for every
-        // material that never calls setParameter, i.e. nearly all of them.
+        // Nearly every material has no parameters; skip the string hashing.
         if (parameters.empty()) {
             return;
         }
 
         readParameterColor4(findParameter(parameters, {"material_baseColor", "baseColorFactor"}), uniforms.baseColor);
         {
-            // The diffuse colour alone (the base colour's rgb) and the opacity alone (its alpha).
             float diffuse[4] = {uniforms.baseColor[0], uniforms.baseColor[1], uniforms.baseColor[2], 1.0f};
             if (readParameterColor4(findParameter(parameters, {"material_diffuse"}), diffuse)) {
                 uniforms.baseColor[0] = diffuse[0];
@@ -226,7 +213,7 @@ namespace visutwin::canvas
             readParameterFloat(findParameter(parameters, {"material_opacity"}), uniforms.baseColor[3]);
         }
         {
-            // Parameter override convention is sRGB input — linearize to match the typed path.
+            // Overrides are sRGB, as the typed setters take them.
             float emissiveOverride[4] = {0.0f, 0.0f, 0.0f, 1.0f};
             if (readParameterColor4(findParameter(parameters, {"material_emissive", "emissiveFactor"}), emissiveOverride)) {
                 uniforms.emissiveColor[0] = gammaToLinear(emissiveOverride[0]);
@@ -261,17 +248,12 @@ namespace visutwin::canvas
 
     void Material::updateUniforms(MaterialUniforms& uniforms) const
     {
-        // Pack typed properties into GPU struct.
         uniforms.baseColor[0] = _baseColorFactor.r;
         uniforms.baseColor[1] = _baseColorFactor.g;
         uniforms.baseColor[2] = _baseColorFactor.b;
         uniforms.baseColor[3] = _baseColorFactor.a;
-        // Emissive is authored in sRGB (hence the .gamma() conversion the glTF parser applies
-        // to glTF's linear emissiveFactor). The GPU
-        // wants linear HDR, and a StandardMaterial subclass may multiply by emissiveIntensity > 1.
-        // Linearize FIRST here so the intensity scaling (applied by StandardMaterial::updateUniforms
-        // below) happens in linear space — applying pow() to intensity-scaled sRGB blows up to
-        // +Inf for bright neon (e.g. 200 * 1.0 decoded as sRGB ≈ 3e5, overflowing fp16 targets).
+        // Authored sRGB: linearise before any intensity scaling, which would overflow half
+        // floats if decoded after.
         uniforms.emissiveColor[0] = gammaToLinear(_emissiveFactor.r);
         uniforms.emissiveColor[1] = gammaToLinear(_emissiveFactor.g);
         uniforms.emissiveColor[2] = gammaToLinear(_emissiveFactor.b);
@@ -285,10 +267,8 @@ namespace visutwin::canvas
         uniforms.occludeSpecularIntensity = _occludeSpecularIntensity;
         uniforms.flags = 0u;
 
-        // Allow custom parameter overrides (`material_*` and short alias names alike).
         applyParameterOverrides(uniforms);
 
-        // Flag bits — matches MaterialData.flags layout in common.metal.
         if (_hasBaseColorTexture) {
             uniforms.flags |= 1u;           // bit 0: hasBaseColorMap
         }
@@ -302,7 +282,6 @@ namespace visutwin::canvas
             uniforms.flags |= (1u << 3);    // bit 3: doubleSided
         }
 
-        // UV set selection bits.
         int baseUvSet = _baseColorUvSet;
         int normalUvSet = _normalUvSet;
         int metallicUvSet = _metallicRoughnessUvSet;
@@ -327,33 +306,27 @@ namespace visutwin::canvas
         readParameterInt(findMaterialParameter(this, {"material_occludeDirect", "occludeDirect"}), occludeDirect);
         if (occludeDirect != 0) uniforms.flags |= (1u << 13);
 
-        // Height/parallax map: flag bit 17.
+        // Height map: flag bit 17.
         Texture* heightTex = nullptr;
         readParameterTexture(findMaterialParameter(this, {"texture_heightMap"}), heightTex);
         if (heightTex) uniforms.flags |= (1u << 17);
         readParameterFloat(findMaterialParameter(this, {"material_heightMapFactor", "heightMapFactor"}), uniforms.heightMapFactor);
 
-        // Anisotropy: parameter override.
         readParameterFloat(findMaterialParameter(this, {"material_anisotropy", "anisotropy"}), uniforms.anisotropy);
 
-        // Transmission/refraction: parameter overrides.
         readParameterFloat(findMaterialParameter(this, {"material_transmissionFactor", "transmissionFactor"}), uniforms.transmissionFactor);
         readParameterFloat(findMaterialParameter(this, {"material_refractionIndex", "refractionIndex"}), uniforms.refractionIndex);
         readParameterFloat(findMaterialParameter(this, {"material_thickness", "thickness"}), uniforms.thickness);
 
-        // Sheen: parameter overrides (KHR_materials_sheen).
         readParameterColor4(findMaterialParameter(this, {"material_sheenColor", "sheenColor"}), uniforms.sheenColor);
         readParameterFloat(findMaterialParameter(this, {"material_sheenRoughness", "sheenRoughness"}), uniforms.sheenColor[3]);
 
-        // Iridescence: parameter overrides (KHR_materials_iridescence).
         readParameterFloat(findMaterialParameter(this, {"material_iridescenceIntensity", "iridescenceIntensity"}), uniforms.iridescenceParams[0]);
         readParameterFloat(findMaterialParameter(this, {"material_iridescenceIOR", "iridescenceIOR"}), uniforms.iridescenceParams[1]);
         readParameterFloat(findMaterialParameter(this, {"material_iridescenceThicknessMax", "iridescenceThicknessMax"}), uniforms.iridescenceParams[3]);
-        // No sheen or iridescence map parameters: neither backend samples such maps, and
-        // flag bits 18-20 mean skybox-off and hasOpacityMap on a StandardMaterial,
-        // so a stray texture parameter must not be able to set them.
+        // No sheen or iridescence map parameters: bits 18-20 belong to StandardMaterial, and a
+        // stray texture parameter must not set them.
 
-        // Spec-Gloss: parameter overrides (KHR_materials_pbrSpecularGlossiness).
         readParameterColor4(findMaterialParameter(this, {"material_specularColor", "specularColor"}), uniforms.specGlossParams);
         readParameterFloat(findMaterialParameter(this, {"material_glossiness", "glossiness"}), uniforms.specGlossParams[3]);
         {
@@ -362,7 +335,6 @@ namespace visutwin::canvas
             if (sgTex) uniforms.flags |= (1u << 21);
         }
 
-        // Detail normals: parameter overrides.
         readParameterFloat(findMaterialParameter(this, {"material_detailNormalScale", "detailNormalScale"}), uniforms.detailDisplacementParams[0]);
         {
             Texture* detailTex = nullptr;
@@ -370,7 +342,6 @@ namespace visutwin::canvas
             if (detailTex) uniforms.flags |= (1u << 22);
         }
 
-        // Displacement: parameter overrides.
         readParameterFloat(findMaterialParameter(this, {"material_displacementScale", "displacementScale"}), uniforms.detailDisplacementParams[1]);
         readParameterFloat(findMaterialParameter(this, {"material_displacementBias", "displacementBias"}), uniforms.detailDisplacementParams[2]);
         {
@@ -379,7 +350,6 @@ namespace visutwin::canvas
             if (dispTex) uniforms.flags |= (1u << 24);
         }
 
-        // Pack per-texture UV transforms into 3×2 affine matrices.
         packTextureTransform(_baseColorTransform, uniforms.baseColorTransform0, uniforms.baseColorTransform1);
         packTextureTransform(_normalTransform, uniforms.normalTransform0, uniforms.normalTransform1);
         packTextureTransform(_metalRoughTransform, uniforms.metalRoughTransform0, uniforms.metalRoughTransform1);
@@ -391,7 +361,6 @@ namespace visutwin::canvas
     {
         slots.clear();
 
-        // Resolve textures from typed properties, with parameter overrides.
         Texture* baseColorTex = _baseColorTexture;
         readParameterTexture(findMaterialParameter(this, {"texture_baseColorMap", "texture_diffuseMap", "baseColorTexture"}), baseColorTex);
         if (baseColorTex) slots.push_back({0, baseColorTex});
@@ -467,8 +436,7 @@ namespace visutwin::canvas
 
     void Material::detachSharedState()
     {
-        // The copy constructor shares the state objects with the original; duplicate them
-        // so the clone can be reconfigured on its own.
+        // Duplicate the state objects the copy constructor shared.
         if (_blendState) {
             _blendState = std::make_shared<BlendState>(*_blendState);
         }

@@ -20,7 +20,6 @@ namespace visutwin::canvas
     {
         _id = globalRenderTargetId.fetch_add(1, std::memory_order_relaxed);
 
-        // Get device from one of the buffers
         _device = options.colorBuffer ? options.colorBuffer->device() :
                   (!options.colorBuffers.empty() ? options.colorBuffers[0]->device() :
                   (options.depthBuffer ? options.depthBuffer->device() :
@@ -28,28 +27,24 @@ namespace visutwin::canvas
 
         assert(_device != nullptr && "Failed to obtain the device, colorBuffer nor depthBuffer store it.");
 
-        // Registered with the device, so its teardown can detach this target should it
-        // outlive the device.
+        // Registered so the device's teardown can detach a target that outlives it.
         if (_device) {
             std::lock_guard lock(_device->_liveResourcesMutex);
             _device->_liveRenderTargets.insert(this);
         }
 
-        // Samples
         int maxSamples = _device->maxSamples();
         _samples = std::min(options.samples, maxSamples);
 
-        // Use the single colorBuffer in the colorBuffers array
         _colorBuffer = options.colorBuffer;
         if (options.colorBuffer) {
             _colorBuffers = {options.colorBuffer};
         }
 
-        // Process optional arguments
         _depthBuffer = options.depthBuffer;
 
-        // Over multisampled textures the sample count is theirs, and the pass renders into them
-        // directly; the resolve buffers are single-sampled textures written at the pass's end.
+        // Over multisampled textures the sample count is theirs; the resolve buffers are
+        // single-sampled.
         const Texture* sampledBuffer = options.colorBuffer ? options.colorBuffer
             : (!options.colorBuffers.empty() ? options.colorBuffers[0] : options.depthBuffer);
         if (sampledBuffer && sampledBuffer->samples() > 1) {
@@ -86,8 +81,7 @@ namespace visutwin::canvas
                 _depth = true;
                 _stencil = true;
             } else if (format == PixelFormat::PIXELFORMAT_R32F && _samples > 1) {
-                // on WebGPU, when multisampling is enabled, we use R32F format for the specified buffer,
-                // which we can resolve depth to using a shader
+                // An R32F buffer under MSAA is a depth resolve target, filled by a shader.
                 _depth = true;
                 _stencil = false;
             } else {
@@ -100,20 +94,17 @@ namespace visutwin::canvas
             _stencil = options.stencil;
         }
 
-        // MRT
         if (!options.colorBuffers.empty()) {
             assert((_colorBuffers.empty() || _colorBuffers.size() == 1) &&
                 "When constructing RenderTarget and options.colorBuffers is used, options.colorBuffer must not be used.");
 
             if (_colorBuffers.empty() || _colorBuffers.size() == 1) {
                 _colorBuffers = options.colorBuffers;
-                // set the main color buffer to point to 0 index
                 _colorBuffer = options.colorBuffers[0];
             }
         }
 
-        // A volume's depth slice is rendered single-sampled: a multisampled surface would need a
-        // resolve into one plane of a 3D texture, which neither backend has.
+        // A volume slice renders single-sampled: neither backend resolves into a 3D texture's plane.
         for (const auto* colorBuffer : _colorBuffers) {
             if (colorBuffer && colorBuffer->isVolume() && _samples > 1) {
                 spdlog::warn("RenderTarget {}: a volume slice is not multisampled; using 1 sample", options.name);
@@ -124,7 +115,6 @@ namespace visutwin::canvas
 
         _autoResolve = options.autoResolve;
 
-        // Use specified name, otherwise get one from color or depth buffer
         _name = options.name;
         if (_name.empty() && _colorBuffer) {
             _name = _colorBuffer->name();
@@ -143,11 +133,8 @@ namespace visutwin::canvas
             _mipLevel = 0;
         }
 
-        // Mipmaps are generated when the target does not render into a specific level.
-        // DEVIATION: upstream tests `options.mipLevel === undefined`; the option is a
-        // plain int here, so level 0 stands for "not a specific level". This used to
-        // also require no colour buffer, which made every render texture report no
-        // mipmaps, so no pass ever generated them.
+        // Mipmaps unless the target renders into a specific level. DEVIATION: level 0 stands for
+        // upstream's `mipLevel === undefined`.
         _mipmaps = (options.mipLevel == 0);
 
         validateMrt();
@@ -174,9 +161,8 @@ namespace visutwin::canvas
 
     void RenderTarget::detachFromDevice()
     {
-        // The registry entry is already gone (detachResources took the whole set). The
-        // backend's attachments go first, while the device can still free them; the
-        // backend's own destructor then finds nothing left to destroy.
+        // detachResources already took the registry entry. Attachments go first, while the
+        // device can still free them.
         destroyFrameBuffers();
         _device = nullptr;
     }
@@ -212,13 +198,11 @@ namespace visutwin::canvas
                 return;
             }
 
-            // Release existing
             destroyFrameBuffers();
             if (_device->renderTarget().get() == this) {
                 _device->setRenderTarget(nullptr);
             }
 
-            // Resize textures
             if (_depthBuffer) {
                 _depthBuffer->resize(width, height);
             }
@@ -234,7 +218,6 @@ namespace visutwin::canvas
                 _depthResolveBuffer->resize(width, height);
             }
 
-            // Initialize again
             validateMrt();
             createFrameBuffers();
         }
@@ -263,7 +246,6 @@ namespace visutwin::canvas
 
     void RenderTarget::validateMrt()
     {
-        // Assertions only: a release build checks nothing here.
 #ifndef NDEBUG
         if (!_colorBuffers.empty()) {
             const uint32_t width = _colorBuffers[0]->width();

@@ -9,9 +9,7 @@ static const float ATLAS_SEAM = 1.0 / 512.0;
 
 // Equirectangular direction → atlas UV (atan2 azimuth, asin elevation).
 float2 dirToEquirect(float3 dir) {
-    // atan2(0, 0) is undefined, and a direction of exactly +/-Y hits it. Some
-    // targets happen to return 0 and so read the right texel; the guard picks
-    // azimuth 0 at the pole so no backend depends on that.
+    // atan2(0, 0) is undefined at +/-Y; pick azimuth 0 there.
     float azimuth = (dir.x == 0.0 && dir.z == 0.0) ? 0.0 : atan2(dir.x, dir.z);
     float2 sph = float2(azimuth, asin(clamp(dir.y, -1.0, 1.0)));
     float2 uv = sph / float2(6.28318530718, 3.14159265359) + 0.5;
@@ -36,10 +34,8 @@ float2 mapRoughnessUv(float2 uv, float level) {
     return mapRect(uv, float4(0.0, 1.0 - t, t, t * 0.5));
 }
 
-// Sharp ("shiny") mip chain down the diagonal: rect (1-t, 1-t, t, t/2). The
-// prefiltered chain above is convolved for roughness; level 0 of THIS one is the
-// unconvolved environment, which is what a mirror must sample. Without it every
-// mirror would sample the roughness rect and come out blurred.
+// The shiny mip chain down the diagonal: rect (1-t, 1-t, t, t/2). Level 0 is the unconvolved
+// environment a mirror samples.
 float2 mapShinyUv(float2 uv, float level) {
     float t = 1.0 / exp2(level);
     return mapRect(uv, float4(1.0 - t, 1.0 - t, t, t * 0.5));
@@ -66,9 +62,8 @@ float4 planarCubicWeights(float v)
     return float4(x, y, z, 6.0 - x - y - z) * (1.0 / 6.0);
 }
 
-// A mip level of the planar reflection map, filtered by a bicubic B-spline from four bilinear
-// taps. Where a small mip level covers many pixels this is smooth, while the bilinear filtering
-// shows its texels.
+// A planar reflection mip filtered by a bicubic B-spline from four bilinear taps, so a small mip
+// covering many pixels does not show its texels.
 float3 samplePlanarBicubic(float2 uv, float level)
 {
     const int2 mapSize = sizePlanarReflectionMap(int(level));
@@ -93,14 +88,10 @@ float3 samplePlanarBicubic(float2 uv, float level)
     return lerp(lerp(s3, s2, sx), lerp(s1, s0, sx), sy);
 }
 
-// A material's planar reflection map (VT_FEATURE_PLANAR_REFLECTION_MAP) along a reflected
-// direction from `worldPos`: the point a short way along the ray is projected by the mirrored
-// camera's view-projection into the map. For a surface lying on the plane this is the texel the
-// surface itself projects to; a normal tilted by a normal map or a bevel moves it and distorts
-// the reflection. A rougher surface reads a smaller mip, blurring it, up to the map's last level
-// (planarReflectionParams.z, 0 without mipmaps). The top level is sampled bilinearly, which keeps
-// a mirror sharp, the blurred levels by the bicubic B-spline, blending the two levels around the
-// level of detail.
+// A material's planar reflection map (VT_FEATURE_PLANAR_REFLECTION_MAP): a point a short way
+// along the reflected ray, projected by the mirrored camera's view-projection. Rougher surfaces
+// read a smaller mip, up to the last (planarReflectionParams.z); the top level bilinear, the
+// blurred ones bicubic.
 float3 samplePlanarReflectionMap(float3 worldPos, float3 reflDir, float gloss)
 {
     const float4x4 m = float4x4(material.planarReflectionMatrix0, material.planarReflectionMatrix1,
@@ -130,19 +121,16 @@ float3 decodeEnvAs(float4 raw, uint enc) {
     return srgbToLinear(raw.rgb);
 }
 
-// The scene atlas's (and the skybox's) decode, as a variant: the frame switches carry the
-// encoding the binders write to envParams.z, so the shader holds one decode instead of every
-// encoding at each of its four or five fetches (ambient-occlusion's forward pass: 0.065 ms).
+// The scene atlas's (and skybox's) decode, picked by the frame switches, so the shader holds one
+// decode instead of every encoding at each fetch.
 float3 decodeEnv(float4 raw) {
     if (vtFeatureEnabled(VT_FEATURE_ENV_ATLAS_RGBP_BIT)) return decodeRGBP(raw);
     if (vtFeatureEnabled(VT_FEATURE_ENV_ATLAS_RGBM_BIT)) return decodeRGBM(raw);
     return srgbToLinear(raw.rgb);
 }
 
-// The environment a material reflects and takes its ambient from: its own atlas when it has
-// one, the scene's otherwise. The scene's skybox intensity and rotation belong to the scene's
-// atlas only, and a material that turns the scene environment off (flags bit 18, useSkybox
-// off) still keeps an atlas of its own.
+// The material's own atlas when it has one, else the scene's. The scene's skybox intensity and
+// rotation apply to its atlas only; flags bit 18 (useSkybox off) keeps a material's own atlas.
 bool envFromMaterial() { return vtFeatureEnabled(VT_FEATURE_MATERIAL_ENV_ATLAS_BIT); }
 
 bool envAvailable() {
@@ -162,9 +150,7 @@ float3 envRotate(float3 dir) { return envFromMaterial() ? dir : cubeMapRotate(di
 
 float envIntensity() { return envFromMaterial() ? 1.0 : max(lighting.envParams.x, 0.0); }
 
-// Box projection of a reflection direction (CUBEPROJ_BOX): the ray from the fragment meets the
-// material's box, and the lookup is re-aimed from the box CENTRE at that point, so a flat
-// environment tracks a room's walls as the surface moves. Without it, the direction as given.
+// Box projection (CUBEPROJ_BOX): meet the material's box, then re-aim from its CENTRE.
 float3 envProject(float3 dir, float3 worldPos) {
     if (!vtFeatureEnabled(VT_FEATURE_BOX_PROJECTION_BIT)) {
         return dir;
@@ -179,13 +165,10 @@ float3 envProject(float3 dir, float3 worldPos) {
     return normalize(worldPos + dir * t - (boxMin + boxMax) * 0.5);
 }
 
-// Environment atlas lookup along a world direction at a roughness: the unconvolved shiny rect at a screen-space
-// mip for a mirror, the prefiltered chain otherwise, blended toward the next
-// roughness level. Decoded, NOT scaled by the environment intensity (envIntensity()). The
-// material's atlas when it has one (envFetch). Uses screen
-// derivatives, so call it from uniform control flow only. The env-atlas
-// refraction uses it; the specular block in forward-fragment-ambient spells the
-// same lookup inline.
+// Atlas lookup along a direction at a roughness: the shiny rect at a screen-space mip for a
+// mirror, the prefiltered chain otherwise. Decoded, not scaled by envIntensity(); the material's
+// atlas when it has one. Uses derivatives: uniform control flow only. forward-fragment-ambient
+// spells the same lookup inline.
 float3 sampleEnvAtlas(float3 dir, float roughness) {
     dir = envRotate(dir);   // Scene::skyboxRotation for the scene's atlas
     float2 envUv = dirToEquirect(float3(-dir.x, dir.y, dir.z));
@@ -212,10 +195,8 @@ float3 sampleEnvAtlas(float3 dir, float roughness) {
 }
 
 
-// The ambient diffuse irradiance arriving along the normal n: the SH light probes, else the
-// environment atlas' Lambert rect (the material's own or the scene's), else the flat ambient.
-// The ambient chunk reads it along the shading normal, and diffuse transmission along the
-// flipped one, for the light arriving at the back of the surface.
+// Ambient diffuse along n: SH probes, else the atlas's Lambert rect, else the flat ambient.
+// Diffuse transmission reads it along the flipped normal.
 float3 ambientIrradianceToward(float3 n) {
     if (vtFeatureEnabled(VT_FEATURE_LIGHT_PROBES_BIT)) {
         // 9-coefficient irradiance in the normal direction (coefficients premultiplied).

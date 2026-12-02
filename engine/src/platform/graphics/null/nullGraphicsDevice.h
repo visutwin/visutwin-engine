@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 09.11.2026
 //
-// A graphics device with no GPU behind it: the whole engine runs (scene graph, components,
-// culling, the frame graph, the draw statistics) and nothing is drawn. Vertex and index
-// buffers keep their bytes on the CPU, so meshes have bounds and VRAM is counted; textures have
-// no GPU object; render targets have no frame buffers. For logic run without a window and for
-// tests on machines without a GPU (the C API's headless engine, VT_BACKEND_NULL).
+// A graphics device with no GPU: the engine runs in full and nothing is drawn; buffers keep
+// their bytes on the CPU. For headless use (VT_BACKEND_NULL) and GPU-less tests.
 //
 #pragma once
 
@@ -42,9 +39,8 @@ namespace visutwin::canvas
         /// It draws nothing by design, so a missing feature is not worth a warning.
         bool reportsUnsupportedFeatures() const override { return false; }
 
-        // The language whose code this build's shader bundle carries, so a program takes the
-        // bundle's code rather than compiling its source at run time: a Vulkan-only build has
-        // no Metal code, and claiming MSL there compiled every program from the source tree.
+        // The language this build's shader bundle carries; any other compiles every program from
+        // source at run time.
         ShaderLanguage shaderLanguage() const override
         {
 #if defined(VISUTWIN_HAS_METAL)

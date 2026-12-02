@@ -25,9 +25,8 @@ namespace visutwin::canvas
 {
     float MeshInstance::translationDitherId(const Matrix4& model)
     {
-        // The vertex stage's former per-draw hash, on the CPU: the same integer hash of the
-        // translation's bits (ditherIdFromHash in forward-vertex.slang), and the same exact float
-        // steps, so the result is bit-identical.
+        // Bit-identical to ditherIdFromHash in forward-vertex.slang: the same hash of the
+        // translation's bits and the same float steps.
         float m[16];
         static_assert(sizeof(Matrix4) == sizeof(m), "Matrix4 is sixteen packed floats");
         std::memcpy(m, &model, sizeof(m));
@@ -95,8 +94,8 @@ namespace visutwin::canvas
         }
         const BoundingBox bounds = aabb();
         if (_visibilityRange.perInstance && _instancingData.vertexBuffer && _instancingData.count > 0) {
-            // Every instance's origin lies within the instances' combined bounds, so its
-            // distance lies between the box's nearest point and its farthest corner.
+            // Each instance's origin is inside the combined bounds, so its distance lies between
+            // the box's nearest point and its farthest corner.
             const Vector3 offset = (viewer - bounds.center()).abs();
             const Vector3 half = bounds.halfExtents();
             const float nearest = Vector3::max(offset - half, Vector3(0.0f)).length();
@@ -198,9 +197,7 @@ namespace visutwin::canvas
             return nullptr;
         }
         auto clone = cloneFor(node, mesh.get(), mesh, false);
-        // A level draws the same vertices with the same deformation: it shares the source's
-        // skin and morph state, so whatever animates the source animates every level (and a
-        // skin's palette is computed once for all of them).
+        // Shares the source's skin and morph state: what animates the source animates the level.
         if (_skinInstance) {
             clone->setSkinInstance(_skinInstance);
             clone->_cull = _cull;
@@ -248,8 +245,7 @@ namespace visutwin::canvas
         clone->_visibilityRange = _visibilityRange;
         clone->_parametersChanged = !_parameters.empty();
 
-        // A morph and a skin are per-instance STATE over shared data: the clone gets
-        // its own, so animating one entity does not move the other.
+        // Per-instance morph and skin state over shared data, so the clone animates on its own.
         if (!copyDeformers) {
             return clone;
         }
@@ -293,7 +289,7 @@ namespace visutwin::canvas
         if (!_mesh || !_instancingData.vertexBuffer || _instancingData.count <= 0) {
             return;
         }
-        // Respect an AABB the app supplied itself (setCustomAabb / setUpdateAabbFunc).
+        // Keep an AABB the app supplied (setCustomAabb / setUpdateAabbFunc).
         if (!_updateAabb || _updateAabbFunc || (_customAabb && _customAabb != &_instancingLocalAabb)) {
             return;
         }
@@ -314,10 +310,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // Instance matrices place each instance in the NODE's space (both vertex stages
-        // apply matrix_model * instance), so the union is a
-        // LOCAL bound: aabb() carries it to world through the node every time, and it
-        // follows the node when the node moves.
+        // A LOCAL bound: instance matrices are in the node's space, and aabb() carries it to
+        // world through the node.
         BoundingBox localAabb;
         for (size_t i = 0; i < count; ++i) {
             Matrix4 instanceMatrix;
@@ -351,9 +345,8 @@ namespace visutwin::canvas
             spdlog::info("[MeshInstance] Backend does not support GPU instance culling — skipping");
             return;
         }
-        // The cull kernel reads and compacts fixed 80-byte instance records
-        // (matrix + color). A matrix-only 64-byte instance buffer would be
-        // misread stride-wise, so refuse it rather than corrupt the draw.
+        // The cull kernel compacts 80-byte records (matrix + colour); a 64-byte buffer would be
+        // misread, so refuse it.
         if (const auto& format = _instancingData.vertexBuffer->format();
             !format || format->size() != VertexFormat::INSTANCING_MATRIX_COLOR_SIZE) {
             spdlog::warn("[MeshInstance] GPU instance culling requires the {}-byte instance format "
@@ -392,16 +385,14 @@ namespace visutwin::canvas
             spdlog::warn("[MeshInstance] Failed to create InstanceCuller");
             return nullptr;
         }
-        // Allocated for every instance, so the native buffer stays put while the
-        // count does.
+        // Sized for every instance, so the buffer stays put while the count changes.
         output.culler->reserve(static_cast<uint32_t>(_instancingData.count));
         void* compactedNative = output.culler->compactedNativeBuffer();
         if (!compactedNative || !output.culler->indirectArgsNativeBuffer()) {
             spdlog::warn("[MeshInstance] Culler did not allocate buffers after reserve()");
             return nullptr;
         }
-        // The source buffer's layout, so the vertex stage reads the compacted copy the
-        // same way (slot 5, per-instance step).
+        // The source buffer's layout, so the vertex stage reads the compacted copy alike.
         output.compacted = _gpuCullDevice->createVertexBufferFromNativeBuffer(
             _instancingData.vertexBuffer->format(), _instancingData.count, compactedNative);
         if (!output.compacted) {
@@ -425,8 +416,7 @@ namespace visutwin::canvas
 
     void MeshInstance::pruneGpuCullOutputs(const int oldestVersion)
     {
-        // The buffers outlive any frame still reading them: Metal's command buffers
-        // retain what they bind, and Vulkan defers the destroy past the frames in flight.
+        // Safe to drop: Metal command buffers retain what they bind, Vulkan defers the destroy.
         std::erase_if(_gpuCullOutputs, [oldestVersion](const GpuCullOutput& output) {
             return output.culledVersion < oldestVersion;
         });
@@ -437,9 +427,8 @@ namespace visutwin::canvas
         _skinInstance = skinInstance;
         _aabbVer = -1;
         CullVersion::bump();
-        // Skinned instances can be frustum-culled only when per-bone AABBs exist
-        // (GLB parser computes them); otherwise the bind-pose AABB is invalid under
-        // animation and culling must stay off.
+        // Without per-bone AABBs (from the GLB parser) a skinned instance's bounds are invalid
+        // under animation, so culling stays off.
         if (skinInstance) {
             const auto& skin = skinInstance->skin();
             _cull = skin && skin->hasBoneAabbs();
@@ -448,19 +437,15 @@ namespace visutwin::canvas
 
     BoundingBox MeshInstance::aabb()
     {
-        // Use specified world space aabb
         if (!_updateAabb) {
             return _aabb;
         }
 
-        // Callback function returning world space aabb
         if (_updateAabbFunc) {
             return _updateAabbFunc(_aabb);
         }
 
-        // The world bounds change only when the node moves, the mesh bounds change, or, for a
-        // skinned instance without custom bounds, a bone moves. Every camera, shadow camera
-        // and cascade reads them, so they are evaluated once and kept until one of those does.
+        // Kept until the node, the mesh bounds or (skinned, no custom bounds) a bone moves.
         const int meshVer = _mesh ? _mesh->aabbVer() : -1;
         const bool boneBounds = _skinInstance && !_customAabb;
         const uint64_t skinVer = boneBounds ? skinBoundsVersion() : 0;
@@ -475,14 +460,11 @@ namespace visutwin::canvas
             }
         };
 
-        // Use local space override aabb if specified, otherwise evaluate local aabb
         BoundingBox localAabbStorage;
         const BoundingBox* localAabb = _customAabb;
         if (!localAabb) {
             if (boneBounds) {
-                // Bone-driven world AABB: union of each used bone's bind-space AABB
-                // transformed by bone.worldTransform * inverseBindPose (the same
-                // transform GPU skinning applies). Valid in any animated pose.
+                // Union of each used bone's bind-space AABB under its skin matrix: valid in any pose.
                 const auto& skin = _skinInstance->skin();
                 const auto& bones = _skinInstance->bones();
                 if (skin && skin->hasBoneAabbs() && !bones.empty()) {
@@ -496,7 +478,7 @@ namespace visutwin::canvas
                         if (!boneUsed[i] || !bones[i]) {
                             continue;
                         }
-                        // The bounds follow the bones, so a bone moving moves the cull version.
+                        // A bone moving bumps the cull version.
                         bones[i]->markCullRelevant();
                         BoundingBox boneWorld;
                         boneWorld.setFromTransformedAabb(boneAabbs[i],
@@ -514,11 +496,9 @@ namespace visutwin::canvas
                         return _aabb;
                     }
                 }
-                // Fallback (no bone AABBs, e.g. non-GLB skins): the bind-pose mesh AABB below,
-                // invalid under animation, which is why such instances keep cull=false.
+                // Fallback: the bind-pose AABB below, invalid under animation (cull stays off).
             }
 
-            // Local space bounding box from mesh
             if (_mesh) {
                 localAabbStorage.setCenter(_mesh->aabb().center());
                 localAabbStorage.setHalfExtents(_mesh->aabb().halfExtents());
@@ -527,14 +507,10 @@ namespace visutwin::canvas
                 localAabbStorage.setHalfExtents(0, 0, 0);
             }
 
-            // A morph moves vertices past the rest pose, so the local bounds grow by
-            // its delta bounds. Culling, light
-            // culling and the shadow fit all read these; left at the rest pose, a
-            // mesh whose targets push it outward was culled while still on screen.
-            // The bind-pose fallback of a skinned mesh does not grow.
+            // A morph grows the local bounds by its delta box, or a mesh morphed outward is
+            // culled on screen. A skinned bind-pose fallback does not grow.
             if (!_skinInstance && _morphInstance && _morphInstance->morph()) {
-                // Adding the delta box's min to the min and its max to the max moves
-                // the centre by the delta box's centre and widens by its extents.
+                // Min to min, max to max.
                 const BoundingBox& morphAabb = _morphInstance->morph()->aabb();
                 localAabbStorage.setCenter(localAabbStorage.center() + morphAabb.center());
                 localAabbStorage.setHalfExtents(localAabbStorage.halfExtents() + morphAabb.halfExtents());
@@ -542,7 +518,6 @@ namespace visutwin::canvas
             localAabb = &localAabbStorage;
         }
 
-        // Store world space bounding box
         if (_node) {
             _aabb.setFromTransformedAabb(*localAabb, _node->worldTransform());
         }
@@ -552,8 +527,8 @@ namespace visutwin::canvas
 
     uint64_t MeshInstance::skinBoundsVersion() const
     {
-        // Each node's aabbVer only grows, so the sum grows whenever any bone moves; the
-        // bones version and the count separate a sum another set of bones happens to reach.
+        // aabbVer only grows, so the sum moves when any bone moves; the version and count
+        // separate another bone set reaching the same sum.
         uint64_t version = (uint64_t{_skinInstance->bonesVersion()} << 32) + 1;
         for (const auto* bone : _skinInstance->bones()) {
             if (bone) {
@@ -573,8 +548,7 @@ namespace visutwin::canvas
 
     void MeshInstance::setIndirect(const Camera* camera, const int slot)
     {
-        // The slot is stamped with the device's indirect frame, so a slot from an earlier
-        // frame is never drawn from.
+        // Stamped with the indirect frame, so a slot from an earlier frame is never drawn from.
         const auto vertexBuffer = _mesh ? _mesh->getVertexBuffer() : nullptr;
         GraphicsDevice* device = vertexBuffer ? vertexBuffer->device() : nullptr;
         const uint64_t frame = device ? device->indirectFrame() : 0;

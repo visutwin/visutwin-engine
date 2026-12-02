@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The forward program: every lit, unlit and sky draw. Its chunks live in
-// engine/shaders/slang/forward and are composed here by #include in ProgramLibrary's
-// registered order (a chunk override replaces one file through the compiler's virtual file
-// system). Variants are the feature words, specialization constants on Vulkan and function
-// constants on Metal, so one compiled module serves every material.
+// The forward program: every lit, unlit and sky draw, its chunks (forward/) included in
+// ProgramLibrary's order; one module serves every material through the feature words.
 import vtdraw;
 
 import vtdynamicsky;   // the haze of a dynamic sky (VT_FEATURE_SKY_HAZE)

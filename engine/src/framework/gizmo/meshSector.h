@@ -3,9 +3,7 @@
 //
 // Created by Arnis Lektauers on 20.10.2026
 //
-// A filled arc on the gizmo layer: the rotate gizmo's swept angle, alpha blended, not writing
-// depth, both faces drawn. A fan of `segments` triangles around the centre, whose positions are
-// rewritten each time it is drawn.
+// A filled arc: the rotate gizmo's swept angle, a triangle fan rewritten each time it is drawn.
 //
 #pragma once
 
@@ -36,14 +34,12 @@ namespace visutwin::canvas
         Entity* entity() const { return _entity; }
         int segments() const { return _segments; }
 
-        /// A filled arc around the normalized `axis` from `center`, starting `from` degrees past
-        /// `start` (the offset from the centre to the arc's start) and sweeping `sweep` degrees,
-        /// scaled by `scale`.
+        /// Around unit `axis`, from `from` degrees past `start` (the offset to the arc's start)
+        /// through `sweep` degrees.
         void draw(const Vector3& center, const Vector3& start, const Vector3& axis, float from, float sweep,
             float scale, const Color& color);
 
-        /// The fan's vertices for those arguments: the centre, then `segments + 1` points along
-        /// the arc.
+        /// The centre, then `segments + 1` points along the arc.
         static std::vector<Vector3> fanPositions(const Vector3& center, const Vector3& start, const Vector3& axis,
             float from, float sweep, float scale, int segments);
 
@@ -54,9 +50,7 @@ namespace visutwin::canvas
         int _segments = 64;
         std::shared_ptr<GizmoMaterial> _material;
         Entity* _entity = nullptr;
-        // A mesh per frame in flight: the positions are written into memory the GPU reads on
-        // Metal, so a mesh a frame still in flight draws is not rewritten. The one written this
-        // frame is the one shown.
+        // A mesh per frame in flight (frames-in-flight rule).
         std::vector<std::shared_ptr<Mesh>> _meshes;
         std::vector<MeshInstance*> _instances;
         std::vector<float> _vertices;

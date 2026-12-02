@@ -11,7 +11,7 @@
 namespace visutwin::canvas
 {
     /*
-    * Used to add and remove CameraComponent from Entities. It also holds an array of all active cameras.
+    * Adds and removes CameraComponents.
     */
     class CameraComponentSystem : public ComponentSystem<CameraComponent, CameraComponentData>
     {

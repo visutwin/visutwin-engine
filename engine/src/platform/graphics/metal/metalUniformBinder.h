@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Metal-specific uniform packing, ring-buffer allocation, and per-pass deduplication.
-// Extracted from MetalGraphicsDevice for single-responsibility decomposition.
+// Metal uniform packing, ring-buffer allocation and per-pass deduplication.
 //
 #pragma once
 
@@ -31,11 +30,7 @@ namespace visutwin::canvas
     struct MaterialUniforms;
     struct ShadowParams;
 
-    /**
-     * Metal implementation of uniform binding. Packs CPU-side uniform data into
-     * GPU structs and manages per-pass deduplication so that identical data is
-     * not re-uploaded to the ring buffer.
-     */
+    /// Metal uniform binding: packs the blocks and uploads each only when it changed.
     class MetalUniformBinder : public UniformBinder
     {
     public:
@@ -45,19 +40,16 @@ namespace visutwin::canvas
         // Per-frame uniform setters (called by renderer before draw loop)
         // ---------------------------------------------------------------
 
-        /// Pack transform uniforms (SceneData VP + ModelData per draw).
         void setTransformUniforms(MTL::RenderCommandEncoder* encoder,
             MetalUniformRingBuffer* transformRing,
             const Matrix4& viewProjection, const Matrix4& model, float ditherId);
 
-        /// Pack lighting uniforms into the internal LightingUniforms struct.
         void setLightingUniforms(const Color& ambientColor, const std::vector<GpuLightData>& lights,
             const Vector3& cameraPosition, bool enableNormalMaps, float exposure,
             const FogParams& fogParams, const ShadowParams& shadowParams,
             int toneMapping = 0, const Vector3* ambientSH = nullptr,
             const Matrix4* viewProjection = nullptr, uint32_t meshLightMask = MASK_AFFECT_DYNAMIC);
 
-        /// Pack environment uniforms (skybox, env atlas) into LightingUniforms.
         void setSkyboxRotation(const Quaternion& rotation);
         void setDitherJitter(const Vector4& jitter);
         void setUserData(const float (&values)[16]);
@@ -65,22 +57,16 @@ namespace visutwin::canvas
         void setEnvironmentUniforms(Texture* envAtlas, float skyboxIntensity, float skyboxMip,
             const Vector3& skyDomeCenter, bool isDome, Texture* skyboxCubeMap);
 
-        /// Pack reflection-probe uniforms (box-projected cubemap) + store the cube.
         void setReflectionProbeUniforms(Texture* cubemap, const Vector3& boxMin,
             const Vector3& boxMax, bool boxProjection, float intensity, float maxLod);
         void setCameraClipPlanes(float nearClip, float farClip);
         void setDebugShaderPass(uint32_t mode);
 
-        /// Copies the Scene's atmosphere block (Nishita scattering) into the lighting
-        /// block's six atmosphere vec4s.
         void setAtmosphereUniforms(const void* data, size_t size);
 
-        // The three setters below run on EVERY draw (MetalGraphicsDevice::draw), with values
-        // that change a few times a frame at most. Each writes, and bumps the lighting
-        // version, only when a value actually differs: an unconditional bump here would make
-        // every draw look like a lighting change and re-upload the block per draw.
+        // The setters below run on EVERY draw, so each bumps the lighting version only when a
+        // value differs: an unconditional bump would re-upload the block per draw.
 
-        /// Pack screen resolution for planar reflection screen-space UV.
         void setScreenResolution(float width, float height)
         {
             if (width > 0.0f && height > 0.0f) {
@@ -89,7 +75,6 @@ namespace visutwin::canvas
             }
         }
 
-        /// Pack blurred planar reflection parameters.
         void setReflectionBlurParams(float intensity, float blurAmount, float fadeStrength, float angleFade,
             float fadeR, float fadeG, float fadeB)
         {
@@ -98,9 +83,7 @@ namespace visutwin::canvas
             writeLightingIfChanged(_lightingUniforms.reflectionFadeColor, {fadeR, fadeG, fadeB, 0.0f});
         }
 
-        /// Pack planar reflection depth pass parameters; zw flag whether the reflection and
-        /// its depth map are bound, which the forward program reads in place of the
-        /// textures' sizes (as Vulkan's binder sets them).
+        /// zw flag whether the reflection and its depth map are bound (both binders write them).
         void setReflectionDepthParams(float planeDistance, float heightRange, bool hasReflection,
             bool hasReflectionDepth)
         {
@@ -109,8 +92,7 @@ namespace visutwin::canvas
                  hasReflection ? 1.0f : 0.0f, hasReflectionDepth ? 1.0f : 0.0f});
         }
 
-        /// Whether the scene colour and depth grabs are bound (cameraNearFar.zw), which the
-        /// forward program's refraction and SSR read, as Vulkan's binder sets them.
+        /// Whether the scene colour and depth grabs are bound (cameraNearFar.zw; both binders).
         void setGrabFlags(bool hasSceneColor, bool hasSceneDepth)
         {
             writeLightingIfChanged(_lightingUniforms.cameraNearFar,
@@ -118,7 +100,6 @@ namespace visutwin::canvas
                  hasSceneColor ? 1.0f : 0.0f, hasSceneDepth ? 1.0f : 0.0f});
         }
 
-        /// Pack clustered lighting grid parameters into LightingUniforms.
         void setClusterParams(const float* boundsMin, const float* boundsRange,
             const float* cellsCountByBoundsSize,
             int cellsX, int cellsY, int cellsZ, int maxLightsPerCell,
@@ -156,16 +137,10 @@ namespace visutwin::canvas
         // ---------------------------------------------------------------
 
         /**
-         * Uploads the material-slot block and the lighting block for one draw, reusing the
-         * previous upload of each when it still holds.
-         *
-         * `materialKey` identifies what the material-slot block came from: the bound
-         * Material, sharedDefaultBlockKey() for a draw with no material (every such draw
-         * carries the same default block, so one upload serves the pass), or nullptr for a
-         * block nothing else may share — a quad's own uniforms, which differ per draw.
-         * `materialVersion` is the material's uniformsVersion() (0 otherwise): a block is
-         * reused only while key AND version match, so a material edited between two draws
-         * of one pass is uploaded again, as on Vulkan.
+         * Uploads the material-slot and lighting blocks for one draw, reusing earlier uploads.
+         * `materialKey`: the Material, sharedDefaultBlockKey() for a draw with no material, or
+         * nullptr for a block nothing may share (a quad's). A block is reused only while key
+         * AND `materialVersion` (uniformsVersion(), else 0) match.
          */
         void submitPerDrawUniforms(MTL::RenderCommandEncoder* encoder,
             MetalUniformRingBuffer* uniformRing,
@@ -211,8 +186,7 @@ namespace visutwin::canvas
         [[nodiscard]] Texture* omniShadowCube1() const override { return _omniShadowCube1; }
 
     private:
-        // Scene-global texture pointers set by setLightingUniforms / setEnvironmentUniforms,
-        // read by MetalGraphicsDevice::draw() for texture binding.
+        // Scene textures the device binds per draw.
         Texture* _envAtlasTexture = nullptr;
         Texture* _skyboxCubeMapTexture = nullptr;
         Texture* _reflectionProbeCubeTexture = nullptr;
@@ -233,10 +207,8 @@ namespace visutwin::canvas
         bool _sceneDataBoundThisPass = false;
         simd::float4x4 _cachedSceneVP{};
 
-        // Every writer of _lightingUniforms calls this (or writeLightingIfChanged). A draw
-        // compares the version, not the ~2.6 KB block: see submitPerDrawUniforms. A writer
-        // that forgets leaves draws on the previous lighting block, which Debug builds
-        // assert on.
+        // Every writer of _lightingUniforms calls this (or writeLightingIfChanged): draws compare
+        // the version, so a writer that forgets leaves them on the old block (Debug asserts).
         void markLightingChanged() { ++_lightingVersion; }
 
         /// Writes one field of the lighting block and bumps the version, if it differs.
@@ -251,16 +223,13 @@ namespace visutwin::canvas
             }
         }
 
-        // Lighting dedup: a version bumped by every write, with the block last uploaded
-        // this pass kept to compare EXACTLY when the version moved (a write that put the
-        // same values back must not cost an upload).
+        // The last upload is compared exactly when the version moved (same values cost nothing).
         bool _lightingBoundThisPass = false;
         uint64_t _lightingVersion = 1;
         uint64_t _lastLightingVersion = 0;
         LightingUniforms _lastLightingUniforms{};
         size_t _lastLightingOffset = 0;
 
-        // Material-slot dedup: key comparison (see submitPerDrawUniforms).
         bool _materialBoundThisPass = false;
         const void* _lastMaterialKey = nullptr;
         uint64_t _lastMaterialVersion = 0;
@@ -268,16 +237,13 @@ namespace visutwin::canvas
         // The default block shared by every material-less draw of the pass.
         bool _defaultBlockBoundThisPass = false;
         size_t _defaultBlockOffset = 0;
-        // The offset the encoder's slot 3 currently holds.
         bool _materialOffsetSetThisPass = false;
         size_t _encoderMaterialOffset = 0;
-        // The ring buffers the encoder's slots 2, 3 and 4 hold. A ring that grew mid-pass
-        // has a new buffer, which is bound in full rather than by offset.
+        // The buffers at slots 2, 3 and 4; a ring that grew mid-pass is bound anew, not by offset.
         MTL::Buffer* _encoderTransformBuffer = nullptr;
         MTL::Buffer* _encoderMaterialBuffer = nullptr;
         MTL::Buffer* _encoderLightingBuffer = nullptr;
-        // The uniform ring buffer every cached offset above points into; when the ring
-        // replaces it, the caches are dropped (syncUniformRing).
+        // The buffer the cached offsets point into; a new one drops them (syncUniformRing).
         MTL::Buffer* _cachedOffsetsBuffer = nullptr;
         void syncUniformRing(const MetalUniformRingBuffer* uniformRing);
     };

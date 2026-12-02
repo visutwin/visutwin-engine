@@ -21,10 +21,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // VISUTWIN_BACKEND env var overrides the caller-supplied backend.
-        // Useful for switching between Metal and Vulkan on macOS without
-        // having to recompile every example.  Recognised values
-        // (case-sensitive): "metal", "vulkan".
+        // VISUTWIN_BACKEND ("metal", "vulkan", case-sensitive) overrides the requested backend.
         Backend applyEnvOverride(Backend requested)
         {
             const char* env = std::getenv("VISUTWIN_BACKEND");
@@ -35,10 +32,7 @@ namespace visutwin::canvas
             return requested;
         }
 
-        // The backend this build would pick on its own. Vulkan wins a build that
-        // has both, matching what the hand-guarded examples did before there was
-        // a shared host: they set Backend::Vulkan under #ifdef VISUTWIN_HAS_VULKAN
-        // whether or not Metal was also compiled in.
+        // Vulkan wins a build that has both.
         constexpr Backend compiledDefault()
         {
 #ifdef VISUTWIN_HAS_VULKAN
@@ -50,10 +44,8 @@ namespace visutwin::canvas
 #endif
         }
 
-        // Whether a backend has an implementation in this build. An override
-        // naming a backend that was compiled out has to be ignored rather than
-        // honoured — otherwise createGraphicsDevice fails later with a window
-        // already built for the wrong one.
+        // An override naming a backend compiled out is ignored, or the window would be built for
+        // the wrong one.
         bool isCompiledIn(Backend backend)
         {
             switch (backend) {
@@ -119,8 +111,7 @@ namespace visutwin::canvas
             return nullptr;
         }
 
-        // Only after construction succeeded — a device that threw or returned
-        // null must not leave a misleading tag on the window.
+        // Only on success: a failed device must not tag the window.
         if (device && options.window) {
             applyBackendWindowTitle(options.window, backend);
         }

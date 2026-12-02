@@ -115,8 +115,7 @@ namespace visutwin::canvas
 
         if (_keyboard) {
             for (const auto& [positive, negative] : binding.keyPairs) {
-                // Both held cancel to zero rather than one winning by declaration
-                // order: holding left and right at once means neither.
+                // Both held cancel to zero.
                 const float keyValue = (_keyboard->isPressed(positive) ? 1.0f : 0.0f) -
                     (_keyboard->isPressed(negative) ? 1.0f : 0.0f);
                 take(keyValue);

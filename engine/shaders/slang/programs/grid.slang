@@ -3,22 +3,14 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// The reference grid of extras/grid/grid.h: anti-aliased lines of constant width on screen
-// (the "pristine grid" construction), in levels of `subdivisions` cells that fade in and turn
-// major as the camera zooms out, axis lines through the origin, a distance fade and a fade at
-// glancing angles. One plane quad, moved in the vertex stage: an infinite grid follows the
-// camera and spans the fade distance, a fixed one is sized by its node's scale.
+// The reference grid (extras/grid/grid.h): pristine-grid lines of constant screen width in
+// levels that fade in and turn major as the camera zooms out, axis lines, a distance fade and a
+// glancing fade. An infinite grid follows the camera; a fixed one is sized by its node's scale.
+// Feature word 0 (grid.cpp: GridSwitch): contrast from the colour grab, the depth pass and its
+// dither.
 //
-// Feature word 0 (grid.cpp: GridSwitch): contrast (lines black over light parts of the scene
-// and white over dark ones, from the scene colour grab), the depth pass (no colour, writes the
-// depth of the lines where they cover more than half a pixel), and its dither.
-//
-// A perspective camera is recovered from the view-projection a mesh draw hands its vertex stage:
-// it sits where clip x, y and w vanish. An orthographic one cannot be: its view-projection does
-// not say where along its view axis it sits (its near plane may lie behind it, as with a near
-// clip of -far, which keeps what lies behind an orthographic camera visible). Its position is
-// read from the forward pass's lighting block, which the forward renderer fills for the camera
-// drawing the layer, and its far distance is measured from it.
+// A perspective camera's position is recovered from the view-projection (where clip x, y and w
+// vanish); an orthographic one's cannot be, so it is read from the forward lighting block.
 import vtdraw;
 import vtsrgb;
 #include "bindings.slang"
@@ -38,8 +30,7 @@ struct GridData
 VT_DECLARE_MATERIAL_UNIFORMS(GridData, grid)
 
 VT_DECLARE_sceneColorGrab
-// The head of the forward lighting block (LightingBlock, forward-fragment-head's LightingData):
-// only the camera position is read.
+// The head of the forward lighting block; only the camera position is read.
 struct GridCameraData
 {
     float4 ambient;
@@ -82,8 +73,7 @@ struct Varyings
     nointerpolation float4 eye;     // xyz the camera position, w its far distance
 };
 
-// The point where three planes of the view-projection meet: rows a0, a1, a2 (their xyz) with
-// a0.p = r.x, a1.p = r.y, a2.p = r.z.
+// Where three view-projection planes meet: a0.p = r.x, a1.p = r.y, a2.p = r.z.
 float3 solvePlanes(float3 a0, float3 a1, float3 a2, float3 r)
 {
     const float3 c12 = cross(a1, a2);
@@ -93,7 +83,7 @@ float3 solvePlanes(float3 a0, float3 a1, float3 a2, float3 r)
 [shader("vertex")]
 Varyings gridVertex(VertexIn input)
 {
-    // The rows of the view-projection: M[i] is its column i.
+    // Rows of the view-projection (M[i] is column i).
     const float4x4 vp = drawViewProjection();
     const float4 row0 = float4(vp[0].x, vp[1].x, vp[2].x, vp[3].x);
     const float4 row1 = float4(vp[0].y, vp[1].y, vp[2].y, vp[3].y);
@@ -105,8 +95,7 @@ Varyings gridVertex(VertexIn input)
     float far;
     float3 back = float3(0.0);
     if (ortho) {
-        // The view axis through the near plane (GL clip z = -1) and the far plane (z = 1); the
-        // camera sits on it, and the far distance is measured from the camera.
+        // The view axis through the near (z = -1) and far (z = 1) planes; the camera is on it.
         const float3 nearPoint = solvePlanes(row0.xyz, row1.xyz, row2.xyz, float3(-row0.w, -row1.w, -1.0 - row2.w));
         const float3 farPoint = solvePlanes(row0.xyz, row1.xyz, row2.xyz, float3(-row0.w, -row1.w, 1.0 - row2.w));
         back = normalize(nearPoint - farPoint);

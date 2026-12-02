@@ -4,7 +4,6 @@
 // Created by Arnis Lektauers on 21.03.2026
 //
 // Shared Metal utility functions and enum converters.
-// Extracted from MetalGraphicsDevice to enable reuse across Metal backend classes.
 //
 #pragma once
 
@@ -19,9 +18,7 @@
 
 namespace visutwin::canvas::metal
 {
-    /// Convert a column-major Matrix4 to a SIMD float4x4. Every SIMD backend stores
-    /// Matrix4 as sixteen contiguous column-major floats, which is float4x4's layout too,
-    /// so this is one 64-byte copy whichever backend the engine compiled.
+    /// One 64-byte copy: every SIMD backend stores Matrix4 column-major, as float4x4.
     inline simd::float4x4 toSimdMatrix(const Matrix4& matrix)
     {
         static_assert(sizeof(simd::float4x4) == 64 && sizeof(Matrix4) == 64,
@@ -31,7 +28,6 @@ namespace visutwin::canvas::metal
         return out;
     }
 
-    /// Map engine PrimitiveType to Metal PrimitiveType.
     inline MTL::PrimitiveType toMetalPrimitiveType(const PrimitiveType primitiveType)
     {
         switch (primitiveType) {
@@ -51,7 +47,6 @@ namespace visutwin::canvas::metal
         }
     }
 
-    /// Map engine CullMode to Metal CullMode.
     inline MTL::CullMode toMetalCullMode(const CullMode cullMode)
     {
         switch (cullMode) {
@@ -66,9 +61,8 @@ namespace visutwin::canvas::metal
         }
     }
 
-    /// The back buffer's depth: with a STENCIL, which UI masks write and test.
-    /// backBufferDepthFormat() reports it, so a depth grab
-    /// from the back buffer copies into the same format, as a blit requires.
+    /// The back buffer's depth, with the STENCIL UI masks use. backBufferDepthFormat() reports
+    /// it, so a depth grab's blit copies into the same format.
     inline constexpr MTL::PixelFormat kBackBufferDepthFormat = MTL::PixelFormatDepth32Float_Stencil8;
 
     /// A back-buffer attachment: `format` at `samples` (2D multisample above 1), private,
@@ -95,7 +89,7 @@ namespace visutwin::canvas::metal
         return texture;
     }
 
-    /// Backbuffer sentinel target — preserves JS renderTarget/backBuffer identity semantics.
+    /// The back buffer's sentinel target: it owns no frame buffers.
     class MetalBackBufferRenderTarget final : public RenderTarget
     {
     public:

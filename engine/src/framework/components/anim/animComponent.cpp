@@ -73,10 +73,7 @@ namespace visutwin::canvas
         if (!src) {
             return;
         }
-        // The settings, the same state graph, every layer's
-        // weight, blend type and mask, the animations assigned to each state, the
-        // parameter values and the playing flag. The binder is built on THIS entity,
-        // so the clone animates its own subtree by the same node paths.
+        // The binder is built on THIS entity, so the clone animates its own subtree by the same paths.
         _speed = src->_speed;
         _activate = src->_activate;
         _normalizeWeights = src->_normalizeWeights;
@@ -123,8 +120,7 @@ namespace visutwin::canvas
     void AnimComponent::assignAnimation(const std::string& path, const std::shared_ptr<AnimTrack>& track,
         const std::string& layerName, const std::optional<float> speed, const std::optional<bool> loop)
     {
-        // With no state graph, a plain state name makes one: a Base layer that plays that state
-        // from the start.
+        // With no state graph, a plain state name makes a Base layer playing it.
         if (_layers.empty() && path.find('.') == std::string::npos) {
             AnimStateGraph stateGraph;
             auto& layer = stateGraph.addLayer("Base");
@@ -148,8 +144,7 @@ namespace visutwin::canvas
         if (AnimComponentLayer* existing = findLayer(name)) {
             return existing;
         }
-        // Kept in the state graph too, so a clone rebuilds it. A layer starts in START with no
-        // transition: it drives nothing until a state is transitioned to.
+        // Kept in the state graph too, so a clone rebuilds it.
         if (!_stateGraph) {
             _stateGraph = AnimStateGraph{};
             _binder = std::make_unique<DefaultAnimBinder>(entity());
@@ -289,7 +284,7 @@ namespace visutwin::canvas
         if (target.layers.size() <= layerIndex) {
             target.layers.resize(layerIndex + 1);
         }
-        // Assigned, not appended: the weights vector keeps its storage frame to frame.
+        // Assigned, not appended: keeps the weights vector's storage.
         target.layers[layerIndex].value = value;
         target.layers[layerIndex].present = true;
         if (!_targetTouched[targetIndex]) {
@@ -333,7 +328,7 @@ namespace visutwin::canvas
             return;
         }
         _evaluationInterval = interval;
-        // Spread the components with the same interval over its frames, process-wide.
+        // Process-wide.
         static std::unordered_map<int, int> phaseCounters;
         const int count = phaseCounters[interval]++;
         _evaluationPhase = count % interval;
@@ -353,8 +348,7 @@ namespace visutwin::canvas
     {
         AnimUpdateResult result = AnimUpdateResult::EVALUATED;
         if (_offscreenUpdate != AnimOffscreenUpdate::FULL && renderVersion) {
-            // Visible when a deformed mesh instance in the animated hierarchy was drawn in the
-            // previous frame (whose render version is still the device's at update time).
+            // The previous frame's render version is still the device's at update time.
             const GraphNode* root = entity();
             if (root && root->deformedRenderVersion() != *renderVersion) {
                 _evaluationOffscreen = true;
@@ -365,10 +359,8 @@ namespace visutwin::canvas
             }
         }
 
-        // Under an interval, skip the evaluation until it is due, unless the pose is out of date
-        // after the component was not visible. The phase is tested against an update index the
-        // system shares between its components, so an evaluation forced by becoming visible does
-        // not move the ones after it.
+        // Skip until due, unless becoming visible left the pose stale. The phase is tested against the
+        // system's shared update index, so a forced evaluation does not shift later ones.
         if (result == AnimUpdateResult::EVALUATED) {
             if (_evaluationInterval > 1 && !_evaluationOffscreen &&
                 (updateIndex + static_cast<uint64_t>(_evaluationPhase)) % static_cast<uint64_t>(_evaluationInterval) != 0) {
@@ -380,15 +372,12 @@ namespace visutwin::canvas
         const bool evaluate = result == AnimUpdateResult::EVALUATED;
 
         clearContributions();
-        // Every layer advances, whatever its weight; a
-        // weight of 0 contributes nothing in composeTargets but keeps the layer's time
-        // moving, so fading it back in resumes where it would have been.
+        // Every layer advances whatever its weight, so fading back in resumes in time.
         for (const auto& layer : _layers) {
             layer->update(dt * _speed, evaluate);
         }
-        // Not evaluated, no layer reported a pose, so this writes nothing.
         composeTargets();
-        // Reset triggers consumed by transitions this frame, at frame end.
+        // Triggers consumed by transitions this frame.
         for (const auto& name : _consumedTriggers) {
             resetTrigger(name);
         }
@@ -411,12 +400,10 @@ namespace visutwin::canvas
         }
     }
 
-    // Run once per node per update over the layers that drove it, in layer order. Off normalisation the value starts at the
-    // node's rest pose; on it, at identity, and only the topmost OVERWRITE layer and
-    // the layers above it take part (the masks beneath it are zeroed).
+    // Per node, over the layers that drove it, in order. Without normalisation the start is the
+    // rest pose; with it, identity, and only the topmost OVERWRITE layer and those above it count.
     void AnimComponent::writeTarget(TargetValue& target)
     {
-        // A component's property: its own value, layered as a node's position is.
         std::string nodePath;
         std::string component;
         std::string property;
@@ -447,7 +434,6 @@ namespace visutwin::canvas
             return;
         }
 
-        // Layers that contributed and may drive this node, in layer order.
         std::vector<size_t>& active = _activeLayers;
         active.clear();
         for (size_t layer = 0; layer < target.layers.size() && layer < _layers.size(); ++layer) {
@@ -479,7 +465,6 @@ namespace visutwin::canvas
             return std::clamp(w, 0.0f, 1.0f);
         };
 
-        // Rest pose, captured once per property the first time a layer drives it.
         AnimTransform& base = target.base;
         if (node) {
             if (!base.hasPosition) { base.position = node->localPosition(); base.hasPosition = true; }
@@ -501,8 +486,7 @@ namespace visutwin::canvas
             base.hasWeights = true;
         }
 
-        // Start value: rest pose, or identity when normalising. Kept across
-        // calls so its weights vector keeps its storage.
+        // Kept across calls so its weights vector keeps its storage.
         AnimTransform& value = _composeScratch;
         if (_normalizeWeights) {
             value.position = Vector3(0.0f);
@@ -522,8 +506,7 @@ namespace visutwin::canvas
             const bool additive = !_normalizeWeights &&
                 _layers[layer]->blendType() == AnimLayerBlendType::ADDITIVE;
             const AnimTransform& v = target.layers[layer].value;
-            // A fully weighted overwrite replaces whatever the layers beneath it composed: the
-            // layer's value as is, with no blend to round it.
+            // A full-weight overwrite replaces what was beneath it exactly, without a rounding blend.
             const bool replaces = !additive && w >= 1.0f;
             if (v.hasPosition) {
                 value.position = replaces ? v.position : additive
@@ -587,7 +570,6 @@ namespace visutwin::canvas
         if (!entity) {
             return;
         }
-        // The property's value before any layer drove it, captured once.
         AnimTransform& base = target.base;
         if (!base.hasValue) {
             if (!readAnimComponentProperty(entity, component, property, base.value, base.valueComponents)) {

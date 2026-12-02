@@ -32,31 +32,23 @@ namespace visutwin::canvas
                                       int numAmbientSamples = 2048);
 
         /**
-         * generateAtlas into `target` when it is a `size` x `size` atlas (an earlier
-         * result), else into a new texture the caller owns; the result is returned either
-         * way. `source` is an equirect, or a MIPMAPPED linear cubemap used as it is (the
-         * equirect is converted to one first), which is what makes a re-bake every few
-         * frames cheap: nothing is allocated but the sample tables. `decodeSrgb` reads a
-         * gamma-encoded source (a captured probe cube) as linear.
+         * Into `target` when it is a `size` x `size` atlas (an earlier result), else into a new texture
+         * the caller owns; returns it either way. `source` is an equirect or a MIPMAPPED linear cube
+         * (used as is, so re-baking allocates nothing). `decodeSrgb` reads a gamma-encoded source.
          */
         static Texture* generateAtlas(GraphicsDevice* device, Texture* source, Texture* target,
                                       int size, int numReflectionSamples, int numAmbientSamples,
                                       bool decodeSrgb = false);
 
-        /// A skybox cube map (RGBP, RGBA8) baked on the GPU from an equirect: an RGBA32F HDR
-        /// (linear), or an RGBA8 image, whose bytes are sRGB-encoded and decoded as such.
-        /// Returns a new texture the caller owns, or null.
+        /// A skybox cube (RGBP RGBA8) from an RGBA32F HDR or RGBA8 sRGB equirect. The caller owns it;
+        /// null on failure.
         static Texture* generateSkyboxCubemap(GraphicsDevice* device, Texture* source, int size = 0);
 
         /**
-         * An env atlas from six
-         * PREFILTERED cubemaps instead of one environment. sources[0] supplies the
-         * mipmap rects (and, convolved, the ambient), sources[1..5] the five blurry
-         * reflection levels; with `legacyAmbient` the ambient is reprojected from
-         * sources[5] instead. The result is the engine's RGBP RGBA8 atlas of `size`
-         * (a multiple of 512 keeps the rect layout exact). The sources must be
-         * linear (float or Default-encoded 8-bit) cubemaps: the reproject shader does
-         * not decode RGBM / RGBP. Returns a new texture the caller owns, or null.
+         * An env atlas of `size` (a multiple of 512 keeps the layout exact) from six PREFILTERED linear
+         * cubes: sources[0] the mips and ambient, sources[1..5] the blurry levels (`legacyAmbient`
+         * reprojects the ambient from sources[5]). RGBM / RGBP sources are not decoded. The caller owns
+         * the result; null on failure.
          */
         static Texture* generatePrefilteredAtlas(GraphicsDevice* device, const std::vector<Texture*>& sources,
             int size = 512, int numAmbientSamples = 2048, bool legacyAmbient = false);

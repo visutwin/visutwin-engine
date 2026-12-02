@@ -28,27 +28,21 @@ namespace visutwin::canvas
     class SkinBatchInstance
     {
     public:
-        /// Construct from the GraphNodes of all mesh instances in the batch.
-        /// Each node's worldTransform() becomes one "bone" in the palette.
+        /// Each node's world transform is one "bone" of the palette.
         explicit SkinBatchInstance(std::vector<GraphNode*> nodes);
 
-        /// Pack world matrices from all nodes into the CPU palette.
-        /// Called once per frame for each dynamic batch.
-        /// 
+        /// Once per frame per dynamic batch.
         void updateMatrices();
 
-        /// CPU-side palette data: N * 16 floats (float4x4 per node).
+        /// N float4x4.
         [[nodiscard]] const float* paletteData() const { return _palette.data(); }
 
-        /// Total byte size of the palette (for setVertexBytes).
         [[nodiscard]] size_t paletteSizeBytes() const { return _palette.size() * sizeof(float); }
 
-        /// Names the palette's current contents (GraphicsDevice::nextPaletteVersion), new
-        /// each time updateMatrices() rewrites them; what setDynamicBatchPalette takes to
-        /// upload one copy a frame for the forward and shadow draws of the batch.
+        /// New each time updateMatrices() rewrites the palette, so a frame uploads it once.
         [[nodiscard]] uint64_t paletteVersion() const { return _paletteVersion; }
 
-        /// Number of bones (= number of original mesh instances).
+        /// One per original mesh instance.
         [[nodiscard]] int boneCount() const { return static_cast<int>(_nodes.size()); }
 
     private:

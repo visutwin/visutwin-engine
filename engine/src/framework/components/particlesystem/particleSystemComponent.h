@@ -14,13 +14,8 @@
 namespace visutwin::canvas
 {
     /**
-     * GPU particle system.
-     *
-     * Authoring flow: mutate options() (pool size, lifetime, emitter shape,
-     * velocity/gravity, scale/color/alpha graphs, color map, blending), then
-     * call apply() to (re)build the emitter and attach its billboard mesh
-     * instance to the entity. play()/pause()/stop()/reset() control playback;
-     * the component system steps the GPU simulation each engine update.
+     * GPU particle system: mutate options(), then apply(). The component system steps the
+     * simulation each engine update.
      */
     class ParticleSystemComponent : public Component
     {
@@ -32,34 +27,29 @@ namespace visutwin::canvas
         void cloneFrom(const Component* source) override;
 
 
-        /// Authoring options — mutate then call apply().
         ParticleEmitterOptions& options() { return _options; }
         const ParticleEmitterOptions& options() const { return _options; }
 
-        /// Build (or rebuild) the emitter from the current options and attach
-        /// the particle mesh instance to the entity's RenderComponent.
+        /// Builds the emitter and attaches its mesh instance to the entity's RenderComponent.
         void apply();
 
         /// Unfreeze, show, and loop again if the options loop.
         void play();
-        /// Freeze the simulation.
         void pause();
         void resume();
-        /// Stop emitting and let the live particles finish their lives.
+        /// Stop emitting; live particles finish their lives.
         void stop();
-        /// Restart the emission stream from time zero (and pre-warm it if asked to).
+        /// Restart from time zero, pre-warming if asked to.
         void reset();
 
-        /// The order among UI draws, which a screen assigns to a
-        /// particle system in its hierarchy (ScreenComponent::syncDrawOrder).
+        /// Assigned by a screen in its hierarchy (ScreenComponent::syncDrawOrder).
         [[nodiscard]] int drawOrder() const { return _drawOrder; }
         void setDrawOrder(int value);
 
         [[nodiscard]] bool playing() const { return _emitter && _emitter->playing(); }
         [[nodiscard]] const std::shared_ptr<ParticleEmitter>& emitter() const { return _emitter; }
 
-        /// Advance the GPU simulation (called by ParticleSystemComponentSystem); false
-        /// when there was nothing to simulate, which stats.particles does not count.
+        /// False when there was nothing to simulate (not counted in stats.particles).
         bool update(float dt);
 
     private:

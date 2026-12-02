@@ -3,9 +3,8 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// GPU instance culling, first dispatch (one thread): writes the mesh's index range into the
-// indirect draw arguments and zeroes their instance count. ComputeInstanceCuller runs it
-// before instance-cull over the generic Compute seam.
+// GPU instance culling's first dispatch (one thread): the index range into the indirect
+// arguments, instance count zeroed (ComputeInstanceCuller).
 import vtinstancecull;
 
 [shader("compute")]

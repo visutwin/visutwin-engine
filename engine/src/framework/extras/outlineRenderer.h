@@ -28,21 +28,13 @@ namespace visutwin::canvas
      * @brief Renders colored outlines around selected entities.
      * @ingroup group_framework
      *
-     * A dedicated layer + offscreen camera render flat-color silhouettes of the added
-     * entities into an offscreen target; two separable extend passes dilate the
-     * silhouettes and mark their edges in alpha; the result is alpha-blended over the
-     * back buffer. DEVIATION: upstream re-renders the original mesh instances through a
-     * custom shader pass — this port adds unlit *clone* mesh instances (sharing mesh and
-     * node) to the outline layer instead, and blends the outline texture after the frame
-     * (upstream injects the blend before a chosen layer of the main camera).
+     * Renders flat silhouettes of the added entities offscreen, dilates them in two separable
+     * passes and blends the result over the back buffer as append passes. Call frameUpdate()
+     * before each Engine::render().
      *
-     * The extend + blend passes are registered as renderer append passes, so they run
-     * inside Engine::render() after all scene render actions (the back buffer is not
-     * writable after render() returns — frameEnd presents the drawable).
-     *
-     * Usage per frame:
-     *   outline->frameUpdate(sceneCameraEntity);   // before engine->render()
-     *   engine->render();
+     * DEVIATION: unlit clone mesh instances (sharing mesh and node) on a layer of their own,
+     * blended after the frame, where upstream re-renders the originals through a shader pass
+     * and blends before a chosen layer.
      */
     class OutlineRenderer
     {
@@ -54,15 +46,14 @@ namespace visutwin::canvas
         OutlineRenderer(const OutlineRenderer&) = delete;
         OutlineRenderer& operator=(const OutlineRenderer&) = delete;
 
-        /// Add an entity (and, when recursive, its descendants) with the given outline color.
+        /// Adds an entity, and with `recursive` its descendants.
         void addEntity(Entity* entity, const Color& color, bool recursive = true);
 
-        /// Remove a previously added entity.
         void removeEntity(Entity* entity);
 
         void removeAllEntities();
 
-        /// Sync the outline camera with the scene camera and resize targets. Call before render().
+        /// Syncs the outline camera with the scene camera and resizes targets. Before render().
         void frameUpdate(Entity* sceneCameraEntity);
 
     private:
@@ -92,8 +83,7 @@ namespace visutwin::canvas
             Entity* entity = nullptr;
             std::vector<std::unique_ptr<MeshInstance>> clones;
             std::vector<std::shared_ptr<StandardMaterial>> materials;
-            // One `destroy` subscription per entity a clone came from: a clone shares
-            // its source's node, so the record goes the moment any of them is destroyed.
+            // A clone shares its source's node, so the record goes when any source is destroyed.
             std::vector<EventHandlePtr> destroyHandles;
         };
         std::vector<OutlinedEntity> _outlined;

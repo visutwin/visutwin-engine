@@ -35,8 +35,7 @@ namespace visutwin::canvas
             return static_cast<uint8_t>(std::lround(linearToGamma(value) * 255.0f));
         }
 
-        // The codes of the linear values k / kEncodeSteps: a linear step of 1.5e-5, under a
-        // twentieth of the smallest step between two codes' linear values.
+        // The codes of k / kEncodeSteps: a step well under the smallest gap between codes.
         constexpr int kEncodeSteps = 1 << 16;
 
         const std::vector<uint8_t>& encodeTable()
@@ -91,8 +90,7 @@ namespace visutwin::canvas
                             const float linear = std::clamp(sum * 0.25f, 0.0f, 1.0f);
                             dst[c] = encodeLut[static_cast<size_t>(std::lround(linear * kEncodeSteps))];
                         } else {
-                            // A half rounds to even: rounding halves up would add an eighth of a
-                            // count a level on average, a count over a deep chain.
+                            // Halves round to even: rounding up would brighten a deep chain.
                             const uint32_t sum = taps[0][c] + taps[1][c] + taps[2][c] + taps[3][c];
                             uint32_t q = sum / 4;
                             const uint32_t r = sum % 4;

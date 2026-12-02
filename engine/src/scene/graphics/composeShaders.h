@@ -3,15 +3,8 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// The uniform block of the compose pass, engine/shaders/slang/programs/compose.slang.
-//
-// Chain order:
-//   Fringing -> CAS -> DOF -> SSAO -> Bloom -> ColorEnhance -> Grading
-//   -> ToneMap -> ColorLUT -> Vignette -> display gamma
-//
-// Textures (quad slots, both backends): 0 scene, 1 bloom, 2 ssao, 3 depth,
-// 4 colorLUT, 5 colorLUT2, 6 coc, 7 dof blur (the last two only with the
-// multi-pass DOF pipeline; dofMultipass says which).
+// The compose pass's uniform block (programs/compose.slang). Quad slots: 0 scene, 1 bloom,
+// 2 ssao, 3 depth, 4-5 colour LUTs, 6 coc, 7 dof blur (6-7 multi-pass DOF only).
 //
 #pragma once
 
@@ -54,10 +47,7 @@ namespace visutwin::canvas::compose_shaders
         float dofBlurRadius = 3.0f;
         float dofCameraNear = 0.01f;
         float dofCameraFar = 100.0f;
-        // How many source texels across map to one output pixel: the camera
-        // frame's render target scale. One means the scene was rendered at the
-        // output resolution. Sits where alignment padding would otherwise be, so it
-        // costs the block no size.
+        // Source texels per output pixel (the render target scale); fills what would be padding.
         float sceneDownscale = 1.0f;
         // Vignette
         uint32_t vignetteEnabled = 0u;
@@ -98,28 +88,21 @@ namespace visutwin::canvas::compose_shaders
         // Texel size of the DOF blur texture, for the low-quality 3x3 upsample.
         float dofBlurTexelX = 0.0f;
         float dofBlurTexelY = 0.0f;
-        // The debug view (kComposeDebug*, or kComposeDebugFirstEffect + i for the i-th view the
-        // composed effects provide); 0 shows the composition.
+        // kComposeDebug*, or kComposeDebugFirstEffect + i for the i-th effect view; 0 composes.
         uint32_t debugMode = 0u;
         // 1 when the camera is orthographic, for getLinearScreenDepth.
         uint32_t cameraOrthographic = 0u;
-        // The uniforms of the compose effects (CameraFrameEffect::setUniform), one float4 row
-        // each, four for a matrix, laid out by buildComposeEffects.
+        // The compose effects' uniforms, laid out by buildComposeEffects.
         alignas(16) float effectData[kComposeEffectDataRows][4] = {};
     };
 
-    // Scalars, then a float4 array: packs identically under MSL and std140, so the program
-    // declares this same field list.
+    // Scalars then a float4 array pack identically under MSL and std140; compose.slang declares the
+    // same fields.
     static_assert(offsetof(ComposeUniforms, effectData) == 224, "compose.slang places effectData at 224");
     static_assert(sizeof(ComposeUniforms) <= 656, "kept within the per-draw block's former size");
 
-    /// The compose program's SWITCHES: which stages this frame runs, given to the program as
-    /// feature word 0 (a Metal function constant, a Vulkan specialization constant), so each
-    /// combination compiles to a function holding only its own stages, as upstream builds one
-    /// shader per define set. Gated on uniforms alone, every disabled stage stayed in the one
-    /// function and the pass cost twice what the stages it ran did (ambient-occlusion: 0.109
-    /// ms against 0.053 at 900x700, Metal). The bit values are compose.slang's
-    /// kComposeSwitch*; keep the two in step. The uniforms still carry each flag.
+    /// The compose program's switches (feature word 0, specialised per combination so a disabled
+    /// stage costs nothing). Must match compose.slang's kComposeSwitch*.
     inline constexpr uint32_t kComposeSwitchCas = 1u << 0;
     inline constexpr uint32_t kComposeSwitchFringing = 1u << 1;
     inline constexpr uint32_t kComposeSwitchDof = 1u << 2;

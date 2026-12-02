@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The depth-of-field circle of confusion from the scene depth: a dead zone of +/- half the
-// focus range around the focus distance, then a ramp over the FULL focus range (the
-// single-pass depth of field in compose uses the same). r = far CoC, g = near CoC when the
-// near blur is on. Depth is point sampled.
+// The DOF circle of confusion: a dead zone of +/- half the focus range, then a ramp over the FULL
+// range (as compose's single-pass DOF). r far CoC, g near CoC. Depth point sampled.
 import vtquad;
 #include "bindings.slang"
 

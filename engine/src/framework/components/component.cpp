@@ -36,8 +36,7 @@ namespace visutwin::canvas
 
     bool Component::active() const
     {
-        // A component with no entity cannot be switched off by one; the engine's
-        // own internal components are built that way.
+        // The engine's own internal components have no entity.
         return enabled() && (_entity == nullptr || _entity->enabled());
     }
 

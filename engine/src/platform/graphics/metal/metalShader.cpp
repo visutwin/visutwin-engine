@@ -25,9 +25,7 @@ namespace visutwin::canvas
 
     namespace
     {
-        // The compiles of MSL sources, running or held by a shader, by source hash: a shader
-        // whose source is already compiling on its device joins that compile. Held weakly, so a
-        // compile no shader holds and whose completion has run is gone, and with it its library.
+        // Compiles by source hash, held weakly, for a shader of the same source to join.
         struct CompileTable
         {
             std::mutex mutex;
@@ -53,15 +51,13 @@ namespace visutwin::canvas
     MetalShader::MetalShader(GraphicsDevice* graphicsDevice, const ShaderDefinition& definition, std::string sourceCode)
         : Shader(graphicsDevice, definition), _sourceCode(std::move(sourceCode))
     {
-        // Start compiling now (see the class comment). A shader with no source, or made
-        // for something that is not a Metal device, compiles on demand in getLibrary.
+        // Start compiling now. With no source or no Metal device, getLibrary compiles on demand.
         auto* metalDevice = dynamic_cast<MetalGraphicsDevice*>(graphicsDevice);
         MTL::Device* device = metalDevice ? metalDevice->raw() : nullptr;
         if (!device || _sourceCode.empty()) {
             return;
         }
-        // VISUTWIN_METAL_DUMP_MSL=<dir> writes every source this device compiles to
-        // <dir>/<shader name>.metal, for a diff against the bundle's work files.
+        // VISUTWIN_METAL_DUMP_MSL=<dir> writes every compiled source to <dir>/<shader name>.metal.
         if (const char* dumpDir = std::getenv("VISUTWIN_METAL_DUMP_MSL"); dumpDir && dumpDir[0]) {
             std::string fileName = definition.name;
             for (char& c : fileName) {
@@ -76,8 +72,6 @@ namespace visutwin::canvas
 
         _compileDevice = device;
 
-        // A compile of the same source on this device, running or held by another shader, is
-        // joined rather than started again.
         const uint64_t hash = sourceHash(_sourceCode);
         {
             CompileTable& table = compileTable();
@@ -122,8 +116,7 @@ namespace visutwin::canvas
         if (!device || library.empty()) {
             return;
         }
-        // dispatch_data_create copies the bytes (DISPATCH_DATA_DESTRUCTOR_DEFAULT), so
-        // the caller's vector may go.
+        // dispatch_data_create copies the bytes.
         dispatch_data_t data = dispatch_data_create(library.data(), library.size(), nullptr,
             DISPATCH_DATA_DESTRUCTOR_DEFAULT);
         NS::Error* error = nullptr;
@@ -140,8 +133,7 @@ namespace visutwin::canvas
 
     MetalShader::~MetalShader()
     {
-        // A compile still running is kept by its completion handler, a finished one by any other
-        // shader of the same source; the last owner releases its library.
+        // The compile's last owner releases its library.
         _compile.reset();
         for (const auto& [_, library] : _libraries) {
             if (library) {
@@ -179,8 +171,7 @@ namespace visutwin::canvas
         if (!_specializeFeatures) {
             return library->newFunction(functionName);
         }
-        // One constant per feature word, index i = word i, as the Vulkan pipeline's
-        // VkSpecializationMapEntry table and the vtFeatureMask<N> declarations.
+        // Constant i = feature word i, matching vtFeatureMask<N> and Vulkan's specialization map.
         auto* constants = MTL::FunctionConstantValues::alloc()->init();
         const auto& words = features().words();
         constants->setConstantValues(words.data(), MTL::DataTypeUInt,
@@ -193,11 +184,8 @@ namespace visutwin::canvas
     MTL::CompileOptions* MetalShader::newCompileOptions() const
     {
         auto* compileOptions = MTL::CompileOptions::alloc()->init();
-        // The RELAXED math mode, the one the bundle's metallibs are built with
-        // (tools/generate_slang_bundle.py), so a runtime compile of a program or an override
-        // is bit-identical to its bundled twin. The deprecated fastMathEnabled is ignored on
-        // macOS 27, and the fast mode's lossy optimisations drew a blended glass up to 30%
-        // darker than the relaxed compile of the same MSL, which MoltenVK agreed with.
+        // RELAXED, as the bundle's metallibs, so a runtime compile is bit-identical to its bundled
+        // twin (AGENTS.md, single-source shaders).
         compileOptions->setMathMode(MTL::MathModeRelaxed);
         return compileOptions;
     }
@@ -221,14 +209,14 @@ namespace visutwin::canvas
             return found->second;
         }
 
-        // The compile started at construction: wait for it and take the library over.
+        // Wait for the compile started at construction.
         if (_compile && device == _compileDevice) {
             MTL::Library* library = nullptr;
             std::string failure;
             {
                 std::unique_lock lock(_compile->mutex);
                 _compile->done.wait(lock, [this] { return _compile->finished; });
-                // This shader's own reference: the compile keeps its own for the shaders after.
+                // This shader's own reference; the compile keeps its own.
                 library = _compile->library;
                 if (library) {
                     library->retain();

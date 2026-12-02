@@ -87,16 +87,14 @@ namespace visutwin::canvas
             _lightingNeedsUpload = true;
         }
 
-        // LTC lookup tables for area lights, bound at set 3 bindings 8/9.
-        // Non-owning — the renderer creates them lazily and keeps them alive.
+        // Area-light LTC tables (set 3 bindings 8/9), borrowed: the renderer keeps them alive.
         void setAreaLightLuts(Texture* lut1, Texture* lut2) override
         {
             _areaLightLut1 = lut1;
             _areaLightLut2 = lut2;
         }
 
-        // Clustered shadow atlas (one packed 2D depth texture), bound at set 3
-        // binding 14. Non-owning — LightTextureAtlas keeps it alive.
+        // The clustered shadow atlas (set 3 binding 14), borrowed from LightTextureAtlas.
         void setClusterShadowAtlas(Texture* atlas) override
         {
             _clusterShadowAtlas = atlas;
@@ -109,8 +107,7 @@ namespace visutwin::canvas
         /// Nishita atmosphere parameters (96-byte AtmosphereUniforms block).
         void setAtmosphereUniforms(const void* data, size_t size) override;
 
-        /// Debug surface-quantity output (DebugShaderPass). One compiled variant
-        /// covers every mode; the mode rides the lighting UBO as a plain value.
+        /// One compiled variant covers every mode; the mode rides the lighting block.
         void setDebugShaderPass(const uint32_t mode) override
         {
             if (_lightingUbo.flagsAndPad[1] != mode) {
@@ -149,9 +146,7 @@ namespace visutwin::canvas
         void endRenderPass(RenderPass* renderPass) override;
 
         // ── Dynamic state ────────────────────────────────────────────────
-        // Applied immediately to the live command buffer when a render pass
-        // is active (mirrors the Metal encoder behaviour); otherwise only the
-        // engine-side state is updated and picked up at the next pass start.
+        // Applied to the live command buffer inside a pass, otherwise at the next pass start.
         void setViewport(float x, float y, float w, float h) override;
         void setScissor(int x, int y, int w, int h) override;
         void setDepthBias(float depthBias, float slopeScale, float clamp) override;
@@ -185,22 +180,18 @@ namespace visutwin::canvas
         bool swapchainExtentStale() const;
         std::pair<int, int> windowSizeInPoints() const override;
 
-        // False for a frame skipped at acquire: the command buffer is not
-        // recording, so every pass this frame is a no-op.
+        // False for a frame skipped at acquire: every pass of it is a no-op.
         bool frameRenderable() const override { return _frameActive; }
 
-        // Buffer writes go through a staging copy the queue orders against prior
-        // reads, so this is what the frame loop runs ahead by, not a safety bound
-        // a caller has to respect.
+        // How far the frame loop runs ahead; uploads are queue-ordered, so callers need not respect it.
         int maxFramesInFlight() const override { return static_cast<int>(kMaxFramesInFlight); }
 
         // ── Vulkan accessors (for internal use by Vulkan subsystems) ─────
         [[nodiscard]] VkDevice device() const { return _device; }
         [[nodiscard]] VkPhysicalDevice physicalDevice() const { return _physicalDevice; }
 
-        /// The cache every pipeline of this device is created through, loaded from the
-        /// shader cache directory and written back there (see createShaderCaches). Null
-        /// handle when it could not be created; pipeline creation accepts that.
+        /// Every pipeline of this device is created through it (see createShaderCaches); a null
+        /// handle when it could not be created, which pipeline creation accepts.
         [[nodiscard]] VkPipelineCache pipelineCache() const { return _pipelineCache; }
         /// Whoever creates a pipeline through pipelineCache() says so, so the cache is
         /// written back once the creations stop.
@@ -222,26 +213,16 @@ namespace visutwin::canvas
         }
 
         /**
-         * Open a dynamic-rendering pass on this frame's swapchain image for an
-         * overlay drawn after the frame graph by code outside the engine (visutwin-viz's
-         * ImGui HUD is the one caller).
-         * The image is transitioned to COLOR_ATTACHMENT_OPTIMAL and LOADED, so the
-         * scene underneath survives, and `_swapchainImageLayout` is updated: frameEnd
-         * transitions to PRESENT_SRC from whatever that says, so an overlay that
-         * changed the layout behind its back would transition from the wrong one.
-         *
-         * Only valid while a frame is recording, BETWEEN the frame graph and
-         * frameEnd — which is what the engine's "postrender" event is. Returns false
-         * when no frame is recording or no swapchain image is acquired, and in that
-         * case endOverlayRendering must not be called.
+         * Opens a pass on this frame's swapchain image, its contents LOADED, for an overlay drawn
+         * from "postrender" by code outside the engine; keeps `_swapchainImageLayout` current for
+         * frameEnd. False when no frame records or no image is acquired, and endOverlayRendering
+         * must then not be called.
          */
         bool beginOverlayRendering();
         void endOverlayRendering();
 
-        // Commands go to the frame's buffer normally, and to a one-shot buffer
-        // while offline work is open (asset-time environment bakes, which run
-        // outside the frame loop entirely). Everything that records must go
-        // through here rather than reaching for the frame directly.
+        // The frame's buffer, or an open offline scope's one-shot buffer. Everything that records
+        // goes through here.
         [[nodiscard]] VkCommandBuffer currentCommandBuffer() const
         {
             return _offlineCommandBuffer != VK_NULL_HANDLE
@@ -258,14 +239,8 @@ namespace visutwin::canvas
         void endOfflineWork() override;
 
         /**
-         * Record `record` into a fresh one-shot command buffer, submit it and WAIT
-         * for it. The building block behind endOfflineWork and behind texture
-         * readback, which has to block by its nature: a caller asking for pixels
-         * cannot be handed a fence.
-         *
-         * Do not call it while a frame or an offline scope is recording — that
-         * work is not submitted yet, so this would run ahead of the very commands
-         * whose output is being read. Returns false if it could not be submitted.
+         * Records into a one-shot command buffer, submits it and WAITS. Not while a frame or offline
+         * scope records: it would run ahead of the unsubmitted work. False when not submitted.
          */
         bool runOneShotCommands(const std::function<void(VkCommandBuffer)>& record);
         [[nodiscard]] VkFormat depthFormat() const { return _depthFormat; }
@@ -280,8 +255,7 @@ namespace visutwin::canvas
         [[nodiscard]] std::shared_ptr<const std::atomic_uint32_t> validationErrorCounter() const {
             return _validationErrorCount;
         }
-        // Lightweight diagnostics used by validation/stress tests and runtime
-        // telemetry. Values describe the currently recording frame slot.
+        // Diagnostics for tests and telemetry, describing the recording frame slot.
         [[nodiscard]] size_t currentFrameDescriptorPoolCount() const {
             return _frames[_frameIndex].descriptorPools.size();
         }
@@ -295,18 +269,12 @@ namespace visutwin::canvas
             std::function<void()> retire = {});
         void flushUploads();
 
-        // Queue a GPU-resource destroy to run once every frame that could
-        // reference the resource has completed (fence-gated). Resource
-        // destructors must use this instead of destroying immediately —
-        // an in-flight frame reading a freed image/buffer is a GPU UAF.
+        // Destroys once every frame that could reference the resource has completed. Resource
+        // destructors must use it: an in-flight frame may still read the resource.
         void deferDestroy(std::function<void()> destroyFn);
 
-        // True when the optional dualSrcBlend device feature was available and
-        // enabled at device creation, so VK_BLEND_FACTOR_SRC1_* may be used.
-        /// The physical device's textureCompression{ASTC_LDR,BC} features AND the
-        /// optimal-tiling sampled-image bit for the mapped VkFormat: desktop GPUs have
-        /// no ASTC and MoltenVK on Apple GPUs has no BC, and either way the image
-        /// creation fails rather than degrades.
+        /// The format's compression feature AND optimal-tiling sampled support: image creation
+        /// fails rather than degrades.
         [[nodiscard]] bool supportsCompressedFormat(PixelFormat format) const override;
 
         /// Whether a render target may render into one depth slice of a volume texture.
@@ -325,17 +293,14 @@ namespace visutwin::canvas
             return _independentBlendEnabled;
         }
 
-        // Engine-supplied shader source must be GLSL; createShader compiles it
-        // with shaderc at runtime and rejects MSL outright.
+        // Custom shader source is GLSL, compiled through shaderc; MSL is refused.
         [[nodiscard]] ShaderLanguage shaderLanguage() const override
         {
             return ShaderLanguage::Glsl;
         }
 
-        // Expires when the device is destroyed. Resource destructors that can
-        // outlive the device (shaders/textures held by static caches torn down
-        // at process exit) must lock this before touching VkDevice — a dead
-        // device frees its child objects itself, so skipping is correct.
+        // Expires with the device. A resource that can outlive it (static caches at exit) locks
+        // this before touching VkDevice and skips its frees once it has expired.
         [[nodiscard]] std::weak_ptr<bool> aliveToken() const { return _aliveToken; }
 
 
@@ -343,9 +308,8 @@ namespace visutwin::canvas
             Texture* depthDestination) override;
         void generateMipmaps(Texture* texture) override;
 
-        // A blit needs matching formats, so report what the swapchain actually is.
-        /// Depth-stencil when the swapchain depth has a stencil (UI masks); a depth grab
-        /// copies into this, and vkCmdCopyImage needs matching depth formats.
+        /// Depth-stencil when the swapchain depth has a stencil (UI masks): a depth grab copies
+        /// into this, and vkCmdCopyImage needs matching formats.
         PixelFormat backBufferDepthFormat() const override
         {
             return vulkanFormatHasStencil(_depthFormat) ? PixelFormat::PIXELFORMAT_DEPTHSTENCIL
@@ -358,9 +322,7 @@ namespace visutwin::canvas
         }
         bool supportsCompute() const override { return true; }
 
-        // EXPERIMENTAL bindless table (bindlessTable.h): descriptor set
-        // kBindlessTableVulkanSet, update-after-bind and partially bound, which is the
-        // set kind MoltenVK gives a Metal argument buffer and its larger limits.
+        // The bindless table (bindlessTable.h): an update-after-bind, partially bound set.
         bool supportsBindlessTextures() const override { return _descriptorIndexing; }
         uint32_t bindlessTextureCapacity() const override { return _descriptorIndexing ? kBindlessTableTextureCapacity : 0; }
         uint32_t bindlessSamplerCapacity() const override { return _descriptorIndexing ? kBindlessTableSamplerCapacity : 0; }
@@ -377,18 +339,15 @@ namespace visutwin::canvas
         void waitForNextFrame() override;
         void onFrameEnd() override;
 
-        // Backbuffer capture. recordScreenshotCopy appends a swapchain →
-        // host-visible-buffer copy to the frame's command buffer (leaving the
-        // image in TRANSFER_SRC for the caller's present transition);
-        // writeScreenshotFromBuffer reads it back once the frame fence signals.
+        // Back-buffer capture: recordScreenshotCopy copies the swapchain image into a host-visible
+        // buffer (leaving it in TRANSFER_SRC); writeScreenshotFromBuffer reads it once the fence signals.
         void recordScreenshotCopy(VkCommandBuffer cmd, VkBuffer& outBuffer,
             VmaAllocation& outAllocation);
         void writeScreenshotFromBuffer(VmaAllocation allocation);
 
     public:
-        // Texture::readAsync: queued, recorded into the frame's command buffer at frame end
-        // (recordReadbacks), and handed back at a frame start once that frame slot's fence has
-        // been waited on (deliverReadbacks). A texture going away cancels its queued reads.
+        // Texture::readAsync: recorded at frame end, delivered at a frame start after that slot's
+        // fence. A texture going away cancels its queued reads.
         void queueReadback(gpu::VulkanTexture* texture, const gpu::TextureReadRegion& region,
             gpu::TextureReadCallback callback);
         void cancelReadbacks(const gpu::VulkanTexture* texture);
@@ -413,26 +372,21 @@ namespace visutwin::canvas
         std::vector<Readback> _readbacksInFlight;
 
         void initialize(const GraphicsDeviceOptions& options);
-        // Used only when initialize() throws. The most-derived destructor is
-        // not invoked for a failed constructor, so every acquired native handle
-        // must be released explicitly.
+        // Only when initialize() throws: no destructor runs for a failed constructor, so every
+        // handle acquired is released here.
         void cleanupPartialInitialization() noexcept;
 
         void initInstance(SDL_Window* window, const GraphicsDeviceOptions& options);
         void initDevice(const GraphicsDeviceOptions& options);
-        // initialize()'s stages after the device exists, in the order it runs
-        // them. Each throws on failure; cleanupPartialInitialization() then
-        // releases whatever the earlier stages made.
+        // initialize()'s stages after the device exists, in order; each throws on failure.
         void createAllocator();
         void createUploadCommandPool();
         void createSamplers();
         void createFallbackImages();
-        /// A 1×1 white RGBA8 image with `layers` layers (6 makes it a cubemap), its
-        /// view, and the queued upload that fills it.
+        /// A 1×1 white RGBA8 image with `layers` layers (6: a cubemap), its view and its upload.
         void createWhiteImage(uint32_t layers, VkImage& image, VmaAllocation& allocation,
             VkImageView& view, const char* name);
-        /// The per-draw uniform ring and the persistent material and lighting sets
-        /// that name it.
+        /// The per-draw uniform ring and the persistent material and lighting sets naming it.
         void createUniformRing();
         [[nodiscard]] bool initSwapchain(
             int width, int height,
@@ -443,45 +397,36 @@ namespace visutwin::canvas
         void createPerFrameResources();
         void destroyPerFrameResources();
 
-        // Destroy the four constructor-created samplers, nulling each handle so
-        // the call is idempotent. Both teardown paths — the destructor and
-        // cleanupPartialInitialization() — go through here: when each kept its
-        // own list they drifted, and _materialExtraSampler leaked on every
-        // normal device teardown.
+        // Destroys the constructor's samplers, idempotently. The ONE release path for both the
+        // destructor and cleanupPartialInitialization().
         void destroySamplers() noexcept;
         void destroyFallbackImages() noexcept;
         [[nodiscard]] bool createSwapchainSemaphores();
         void destroySwapchainSemaphores();
 
-        // Outcome of a swapchain rebuild attempt.  Deferred is NOT a success:
-        // the window has no usable size yet, _swapchainRecreationPending stays
-        // set, and no frame can render until a later attempt succeeds.
+        // Deferred is NOT a success: the window has no usable size yet, the rebuild stays pending
+        // and no frame renders until one succeeds.
         enum class SwapchainRecreation { Recreated, Deferred, Failed };
 
-        // Rebuilds the swapchain against oldSwapchain without idling the
-        // device. Old resources are retired after the frame fences that can
-        // reference them have completed.
+        // Rebuilds against oldSwapchain without idling the device; old resources are retired
+        // behind the frame fences.
         [[nodiscard]] SwapchainRecreation recreateSwapchain();
 
-        // Throttled warning naming the sizes involved, so a device stuck in the
-        // Deferred state reports itself instead of silently dropping frames.
+        // Throttled warning, so a device stuck in Deferred reports itself.
         void reportSwapchainDeferred();
         void collectRetiredSwapchains(bool force);
 
-        // A failed queue submission leaves its reset fence unsignaled and its
-        // acquire semaphore unconsumed. Submit an empty wait to consume the
-        // semaphore, then rebuild the swapchain to release the acquired image.
+        // A failed submit leaves its fence unsignaled and its acquire semaphore unconsumed:
+        // consume the semaphore with an empty wait, then rebuild the swapchain.
         void recoverFailedFrameSubmission(VkResult result);
 
-        // Runs queued deferred destroys whose owning frames have provably
-        // completed on the GPU (or everything, when force is true — callers
-        // must have idled the device first).
+        // Runs the deferred destroys whose frames have completed, or all of them when `force`
+        // (the device must be idle).
         void flushDeferredDestroys(bool force);
         void collectUploads(bool wait);
         void destroyComputeResources();
 
-        // Record current viewport/scissor/depth-bias state into the live
-        // command buffer.  Only valid while a render pass is active.
+        // Records the viewport, scissor and depth bias into the live pass.
         void applyViewport();
         void applyScissor();
         void applyDepthBias();
@@ -492,23 +437,19 @@ namespace visutwin::canvas
             VkDescriptorSetLayout layout,
             std::span<const VkDescriptorImageInfo> imageInfos);
         /**
-         * Reallocate the uniform ring when the previous frame asked for more than it
-         * holds, and rewrite the two persistent descriptor sets that name the buffer.
-         * Waits for the device to go idle first: offsets handed to frames still in
-         * flight point into the buffer being replaced. Called once per frame, does
-         * nothing in the ordinary case.
+         * Reallocates the uniform ring when the previous frame asked for more than it holds, behind
+         * a device idle, and rewrites the two descriptor sets naming it.
          */
         void growUniformRingIfNeeded();
 
-        /// Points the persistent material and lighting descriptor sets at the ring's
-        /// current VkBuffer. Also used at initialization, so the two cannot drift.
+        /// Points the persistent material and lighting sets at the ring's current buffer; also
+        /// used at initialization, so the two cannot drift.
         void writeUniformRingDescriptors();
 
         [[nodiscard]] std::optional<uint32_t> allocateUniform(
             const void* data, VkDeviceSize size);
 
-        // startRenderPass()'s stages: describe the attachments (transitioning them
-        // into attachment layouts), begin rendering, then reset the pass state.
+        // startRenderPass()'s stages.
 
         /// The dynamic-rendering attachments one pass begins with.
         struct PassAttachments
@@ -530,12 +471,10 @@ namespace visutwin::canvas
         /// Marks the pass active and gives it a full-target viewport and scissor.
         void beginPassState(VulkanRenderTarget* offscreen, const PassAttachments& attachments);
 
-        // draw()'s stages, in the order it runs them. A bind* stage returns false
-        // when the draw has to be skipped (a pipeline or an allocation failed).
+        // draw()'s stages, in order. A bind* stage returns false when the draw must be skipped.
 
-        /// The one-shot geometry bindings a draw consumes (palette, morph, particle,
-        /// splat). draw() moves them out of the device before any fallible work, so
-        /// an aborted draw cannot leak them into the next one.
+        /// The one-shot geometry bindings a draw consumes, moved out of the device before any
+        /// fallible work so an aborted draw cannot leak them into the next.
         struct DrawResources
         {
             std::optional<uint32_t> paletteOffset;
@@ -555,14 +494,12 @@ namespace visutwin::canvas
             size_t splatParamsSize = 0;
         };
         DrawResources takePendingDrawResources();
-        /// Binds the pipeline for the bound state and the vertex and instance buffers.
         void onBeginPrecompilePass(RenderPass* renderPass) override;
         void onEndPrecompilePass() override;
-        // A draw in a precompile pass: asks the pipeline cache for the pipeline the draw would
-        // bind, built on a compile thread when it is new.
+        // A precompile pass's draw: requests the pipeline it would bind, built on a compile thread.
         void requestDrawPipeline(const Primitive& primitive);
-        // What a draw's pipeline is keyed on besides the state: the per-instance format, and
-        // the attachment formats and sample count of the pass (offscreen or the swapchain).
+        // What a draw's pipeline is keyed on besides the bound state: the instance format and the
+        // pass's attachment formats and sample count.
         struct DrawPipelineTarget
         {
             std::shared_ptr<VertexFormat> instanceFormat;
@@ -572,10 +509,11 @@ namespace visutwin::canvas
             VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
         };
         DrawPipelineTarget drawPipelineTarget() const;
-        // The pipeline state of a draw with the bound state, for get() and request() alike, so a
-        // precompiled pipeline is the one the draw looks up. Views `target`'s colour formats.
+        // One description for get() and request(), so a precompiled pipeline is the one the draw
+        // looks up. Views `target`'s colour formats.
         VulkanPipelineDesc drawPipelineDesc(const Primitive& primitive, VulkanShader* shader,
             const DrawPipelineTarget& target) const;
+        /// Binds the pipeline for the bound state and the vertex and instance buffers.
         [[nodiscard]] bool bindDrawPipeline(VkCommandBuffer cmd, const Primitive& primitive,
             const std::shared_ptr<VulkanShader>& shader);
         void applyStencilReference(VkCommandBuffer cmd);
@@ -598,9 +536,8 @@ namespace visutwin::canvas
         /// Binds `indexBuffer` unless it is already bound; false when it has no buffer.
         bool bindDrawIndexBuffer(VkCommandBuffer cmd, const std::shared_ptr<IndexBuffer>& indexBuffer);
 
-        // multiDraw's argument records, in a host-visible buffer per frame slot, rewound when the
-        // slot's fence has been waited on (onFrameStart) and grown within a frame by retiring the
-        // full buffer (deferDestroy) for a larger one.
+        // multiDraw's argument records: a host-visible buffer per frame slot, rewound at frame start
+        // and grown within a frame by retiring the full buffer.
         struct MultiDrawArgs
         {
             VkBuffer buffer = VK_NULL_HANDLE;
@@ -613,8 +550,7 @@ namespace visutwin::canvas
         bool allocateMultiDrawArgs(VkDeviceSize bytes, VkBuffer& buffer, VkDeviceSize& offset, uint8_t*& mapped);
         void destroyMultiDrawArgs();
 
-        // Set-1 descriptor contents: the white/default fallbacks, then the bound
-        // material's textures, then a quad pass's inputs over them.
+        // Set-1 contents: the fallbacks, then the material's textures, then a quad pass's inputs.
         void writeDefaultMaterialTextureInfos(std::span<VkDescriptorImageInfo> imageInfos) const;
         void writeQuadTextureInfos(std::span<VkDescriptorImageInfo> imageInfos) const;
         /// A set-3 view for a sampler2D slot, or white when the texture has none.
@@ -653,12 +589,11 @@ namespace visutwin::canvas
         std::vector<VkImage> _swapchainImages;
         std::vector<VkImageView> _swapchainImageViews;
         bool _swapchainRecreationPending = false;
-        // Consecutive frames lost to a deferred rebuild; drives the throttle in
-        // reportSwapchainDeferred and resets on a successful recreate.
+        // Frames lost to a deferred rebuild; throttles reportSwapchainDeferred.
         uint64_t _swapchainDeferredFrames = 0;
 
-        // A device-owned image with its allocation, one view and its tracked layout: the
-        // antialiased back buffer's multisampled colour and depth-stencil.
+        // A device-owned image with its allocation, view and tracked layout (the antialiased back
+        // buffer's colour and depth-stencil).
         struct OwnedImage
         {
             VkImage image = VK_NULL_HANDLE;
@@ -686,8 +621,7 @@ namespace visutwin::canvas
 
         // ── Depth buffer ─────────────────────────────────────────────────
         VkImage _depthImage = VK_NULL_HANDLE;
-        // Tracked layout of the shared backbuffer depth image (like
-        // _swapchainImageLayout) so LOAD_OP_LOAD passes keep their contents.
+        // Tracked like _swapchainImageLayout, so LOAD_OP_LOAD passes keep its contents.
         VkImageLayout _depthImageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         VmaAllocation _depthAllocation = VK_NULL_HANDLE;
         VkImageView _depthImageView = VK_NULL_HANDLE;
@@ -697,10 +631,8 @@ namespace visutwin::canvas
         static constexpr uint32_t kMaxFramesInFlight = 2;
 
         static constexpr uint32_t kInitialDescriptorSets = 256;
-        // The widest image set. Must not be less than any set's binding count:
-        // getOrCreateImageDescriptorSet returns NULL past this, which silently skips
-        // the draw — with no error, so a too-small value renders nothing at all. So it
-        // is derived from the binding table rather than written as a literal.
+        // The widest image set. A set wider than this is not created and its draws are skipped
+        // silently, so it is derived from the binding table, never a literal.
         static constexpr uint32_t kMaxCachedImageBindings = std::max<uint32_t>(
             kSceneTextureBindingCount, static_cast<uint32_t>(kMaterialTextureBindings.size()));
 
@@ -717,12 +649,8 @@ namespace visutwin::canvas
             size_t operator()(const ImageDescriptorKey& key) const;
         };
 
-        // The last set handed out per layout, and the exact image infos it was asked
-        // for. Consecutive draws nearly always ask for the same set — the scene set is
-        // constant within a pass and draws are sorted by material — so this answers
-        // most calls with one memcmp instead of building, hashing and comparing a
-        // 400-byte key. `serial` ties it to _frameSerial, bumped where the per-frame
-        // descriptor pools are rewound.
+        // The last set handed out per layout with the exact image infos asked for: consecutive draws
+        // nearly always repeat it, answered by one memcmp. `serial` ties it to _frameSerial.
         struct LastImageDescriptorSet {
             VkDescriptorSetLayout layout = VK_NULL_HANDLE;
             uint64_t serial = 0;
@@ -752,18 +680,15 @@ namespace visutwin::canvas
         uint32_t _frameIndex = 0;
         uint32_t _swapchainImageIndex = 0;
 
-        // True between a successful acquire in onFrameStart and the submit in
-        // onFrameEnd. When acquire fails (even after a swapchain rebuild) the
-        // frame is skipped: nothing records, submits, or presents.
+        // Between a successful acquire and the submit. A frame whose acquire fails is skipped:
+        // nothing records, submits or presents.
         bool _frameActive = false;
 
-        // Set when the device or frame lifecycle can no longer safely submit.
-        // frameStart/frameEnd become no-ops instead of waiting forever on a
-        // fence which cannot be signaled.
+        // The device can no longer submit safely: frameStart / frameEnd become no-ops rather than
+        // wait on a fence that cannot signal.
         bool _renderingDisabled = false;
 
-        // Fault injection is private and exposed only through the validation
-        // smoke test's friend accessor.
+        // Fault injection, reached only through the validation smoke test's friend accessor.
         std::optional<VkResult> _submitResultOverride;
         static std::atomic_int _initializationFailureCheckpoint;
         friend struct VulkanGraphicsDeviceTestAccess;
@@ -776,32 +701,20 @@ namespace visutwin::canvas
             uint64_t frame = 0;
             std::function<void()> fn;
         };
-        // GPU resources whose owners died while frames may still reference
-        // them. Drained in onFrameStart after the fence wait (see
-        // flushDeferredDestroys) — destroying immediately would be a GPU
-        // use-after-free for any resource used by an in-flight frame.
+        // Resources whose owners died while frames may still read them, drained after the fence
+        // wait (flushDeferredDestroys).
         std::deque<DeferredDestroy> _deferredDestroys;
 
-        // renderFinished semaphore is one per swapchain image (not per frame
-        // in flight): submit signals it, present waits on it, and we can't
-        // know which image the next acquire will hand us — so a per-frame
-        // slot can collide with a still-pending present.  Per-image, the
-        // semaphore's life is tied to the image it gates and validation is
-        // valid when submitted through vkQueueSubmit2.
+        // One per swapchain IMAGE, not per frame in flight: the next acquire's image is unknown, so
+        // a per-frame semaphore could collide with a pending present.
         std::vector<VkSemaphore> _renderFinishedSemaphores;
 
-        // Layout that the currently-acquired swapchain image is in.  Set to
-        // UNDEFINED at frame start; flipped to COLOR_ATTACHMENT_OPTIMAL the
-        // first time startRenderPass picks the swapchain target; read by
-        // onFrameEnd to decide what source layout to use when transitioning
-        // to PRESENT_SRC_KHR.  Without this, frames that never reach
-        // startRenderPass (e.g. early UI-only frames during asset loading)
-        // declare a wrong source layout and validation fails.
+        // The acquired image's layout, UNDEFINED at frame start: onFrameEnd transitions to PRESENT
+        // from it, which must hold for a frame that never reached startRenderPass too.
         VkImageLayout _swapchainImageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
         // ── Upload resources (batched asynchronous staging transfers) ─────
-        // Ends, submits and waits on a one-shot buffer from _uploadCommandPool,
-        // then frees it. Shared by runOneShotCommands and endOfflineWork.
+        // Ends, submits, waits on and frees a one-shot buffer from _uploadCommandPool.
         bool submitAndWait(VkCommandBuffer commandBuffer);
 
         VkCommandPool _uploadCommandPool = VK_NULL_HANDLE;
@@ -832,7 +745,7 @@ namespace visutwin::canvas
         };
         std::unordered_map<int, ComputePipelineResources> _computePipelines;
 
-        // computeDispatch()'s stages for one Compute.
+        // computeDispatch()'s stages.
         /// Resolves the compute's bindings, then builds, writes and queues one dispatch.
         bool enqueueComputeDispatch(Compute& compute);   // false when nothing was enqueued
         /// The cached pipeline for this shader, built on first use for these descriptor
@@ -861,11 +774,8 @@ namespace visutwin::canvas
         size_t _pendingGSplatParamsSize = 0;
 
         // ── Shaders kept between runs ────────────────────────────────────
-        // Without these every run converts each pipeline's SPIR-V to the driver's own
-        // language again (on MoltenVK that conversion is most of a pipeline's creation)
-        // and recompiles every run-time GLSL shader. The pipeline cache is written back
-        // when pipelines have been created and none has been for a while, and when the
-        // device goes away — a process that is killed never reaches the second.
+        // The pipeline cache is written back once pipeline creation has stopped for a while, and when
+        // the device goes away (a killed process never reaches that).
         void createShaderCaches(const GraphicsDeviceOptions& options);
         void savePipelineCache();
         void savePipelineCacheWhenSettled();
@@ -873,8 +783,7 @@ namespace visutwin::canvas
         ShaderDiskCache _shaderDiskCache;
         VkPipelineCache _pipelineCache = VK_NULL_HANDLE;
         std::string _pipelineCacheKey;
-        // The size of the payload the cache file holds, so a run that only hit cached
-        // pipelines does not write the same cache back (see savePipelineCache).
+        // The payload size of the cache file, so a run that only hit cached pipelines writes nothing.
         uint64_t _pipelineCacheOnDiskSize = 0;
         uint64_t _pipelinesCreated = 0;
         uint64_t _pipelinesSaved = 0;
@@ -885,39 +794,26 @@ namespace visutwin::canvas
         VkPipeline _currentPipeline = VK_NULL_HANDLE;
         bool _dynamicRenderingActive = false;
 
-        // Set in startRenderPass when the active RenderPass targets an
-        // offscreen RT.  Cleared in endRenderPass.  Used to drive layout
-        // transitions back to SHADER_READ_ONLY so subsequent passes can
-        // sample the attachments.
+        // The offscreen target of the open pass, whose attachments go back to SHADER_READ_ONLY at
+        // endRenderPass.
         VulkanRenderTarget* _activeOffscreenTarget = nullptr;
         // The open pass's sample count (PassAttachments::samples); 1 for the overlay.
         VkSampleCountFlagBits _activeRasterSamples = VK_SAMPLE_COUNT_1_BIT;
-        // The antialiased back buffer (GraphicsDevice::samples() > 1): passes draw into
-        // these and resolve into the swapchain image and _depthImage, which copies and the
-        // overlay keep reading single-sampled. Sized and retired with the swapchain.
+        // The antialiased back buffer: passes draw into these and resolve into the swapchain image
+        // and _depthImage. Sized and retired with the swapchain.
         OwnedImage _msaaColor;
         OwnedImage _msaaDepth;
 
-        // Extent of the render pass currently being recorded — viewport and
-        // scissor fall back to this when the engine state has zero size.
+        // The open pass's extent: the viewport and scissor fall back to it at zero size.
         VkExtent2D _activeExtent{0, 0};
 
-        // True while recording a depth-only offscreen pass (shadow map).  Such
-        // passes use a positive-height viewport so the atlas orientation
-        // matches the sample matrices (see startRenderPass).
+        // A depth-only offscreen pass (shadow map): binds white in place of the shadow maps.
         bool _depthOnlyPass = false;
 
-        // Depth bias state (decals / coplanar overlays).  Pipelines enable
-        // depth bias with VK_DYNAMIC_STATE_DEPTH_BIAS, so these are recorded
-        // via vkCmdSetDepthBias at pass start and on every setDepthBias call.
+        // Recorded at pass start and on every setDepthBias (VK_DYNAMIC_STATE_DEPTH_BIAS).
         float _depthBiasConstant = 0.0f;
         float _depthBiasSlope = 0.0f;
         float _depthBiasClamp = 0.0f;
-
-        // ── Descriptor pool ──────────────────────────────────────────────
-        // One pool per frame-in-flight; reset at frame start (after fence
-        // wait) so descriptor sets allocated last frame don't get yanked
-        // while still being read by the GPU.
 
         // ── Push constants ───────────────────────────────────────────────
         struct PushConstants {
@@ -930,30 +826,25 @@ namespace visutwin::canvas
 
         // ── Default resources ────────────────────────────────────────────
         VkSampler _defaultSampler = VK_NULL_HANDLE;
-        // Shared by the separate material images (height/detail-normal in the
-        // fragment stage, displacement in the vertex stage). Linear + repeat,
-        // matching the Metal displacement sampler.
+        // The separate material images' sampler (linear, repeat), as Metal's displacement
+        // sampler.
         VkSampler _materialExtraSampler = VK_NULL_HANDLE;
-        // What a QUAD draw's separate images read through at the same binding: Metal's post
-        // sampler (linear, clamp to edge, linear mips, no anisotropy).
+        // A QUAD draw's separate images read through this: Metal's post sampler (linear, clamp).
         VkSampler _quadExtraSampler = VK_NULL_HANDLE;
         VkImage _whiteImage = VK_NULL_HANDLE;
         VmaAllocation _whiteAllocation = VK_NULL_HANDLE;
         VkImageView _whiteImageView = VK_NULL_HANDLE;
 
         // ── Per-draw / per-pass uniform plumbing ─────────────────────────
-        // Host-visible ring buffer feeding the dynamic material (set 0) and
-        // lighting (set 2) descriptors.  Two persistent descriptor sets point
-        // at the ring; only the dynamic offset changes per draw/pass.
+        // Feeds the dynamic material (set 0) and lighting (set 2) sets; only the offsets change.
         std::unique_ptr<VulkanUniformRingBuffer> _uniformRing;
         VkDescriptorPool _persistentDescriptorPool = VK_NULL_HANDLE;
         VkDescriptorSet _materialDescriptorSet = VK_NULL_HANDLE;
         VkDescriptorSet _lightingDescriptorSet = VK_NULL_HANDLE;
         VkDeviceSize _uboOffsetAlignment = 256;
 
-        // One-draw geometry state. Palette and params are copied into the
-        // fence-gated ring when set; the morph delta buffer remains owned by
-        // Morph and is retained until the draw consumes it.
+        // One draw's geometry state: palette and params copied into the ring when set; the morph
+        // delta buffer is retained until the draw consumes it.
         std::optional<uint32_t> _pendingPaletteOffset;
         VkDeviceSize _pendingPaletteSize = 0;
         std::shared_ptr<VertexBuffer> _pendingMorphDeltaBuffer;
@@ -964,22 +855,16 @@ namespace visutwin::canvas
         std::optional<uint32_t> _clusterCellOffset;
         VkDeviceSize _clusterCellSize = 0;
 
-        // Packed lighting block; re-uploaded into the ring once per frame (or
-        // when setLightingUniforms changes it) and shared by every draw.
+        // Uploaded once a frame, or when setLightingUniforms changes it.
         VulkanLightingUBO _lightingUbo{};
         bool _lightingNeedsUpload = true;
 
-        // Once-per-frame throttle for terminal allocation failures. Pool
-        // exhaustion itself is recovered by advancing to a larger pool.
+        // Once-a-frame throttle for allocation failures; pool exhaustion moves to a larger pool.
         bool _descriptorAllocationErrorWarned = false;
         bool _uniformOverflowReportedThisFrame = false;
 
-        // Per-draw reuse within ONE frame (the ring and the descriptor pools are frame-
-        // scoped, so nothing below may outlive it; `_frameSerial` moves on at every frame
-        // start and invalidates all of it). Consecutive draws of one material with an
-        // unchanged pack share its ring slot, as Metal's binder does; draws with the same
-        // cluster buffers share one set 5; the zero sentinels a non-clustered draw binds
-        // are allocated once a frame.
+        // Per-draw reuse within ONE frame (ring and pools are frame-scoped); `_frameSerial` moves on
+        // at every frame start and invalidates it all.
         uint64_t _frameSerial = 0;
         struct MaterialUniformSlot
         {
@@ -987,24 +872,14 @@ namespace visutwin::canvas
             uint32_t offset = 0;
             uint64_t frame = ~0ull;
         };
-        // Every material packed this frame, not just the last one: a frame interleaves
-        // materials across shadow faces, prepass and forward pass. An entry is this
-        // frame's only while its `frame` is _frameSerial. The map is NOT cleared every
-        // frame — that frees and reallocates a node per material per frame — but only
-        // once it holds far more entries than a frame writes (materials that went away).
+        // Every material packed this frame, current while its `frame` is _frameSerial. Not cleared
+        // per frame (a node per material); pruned only when it grows far past a frame's writes.
         std::unordered_map<const void*, MaterialUniformSlot> _materialUniformSlots;
         size_t _materialUniformSlotsWritten = 0;
 
-        // What the command buffer being recorded has bound, so a draw issues only what
-        // differs from the draw before it. Binding a set, a vertex buffer or the stencil
-        // reference again with the same value costs twice on MoltenVK: once to record
-        // the command and once to encode it into Metal at submit.
-        //
-        // draw() is the ONLY writer of this state on the graphics bind point, and every
-        // pass forgets it as it begins (beginPassState, and wherever something else has
-        // bound a pipeline: the overlay). Code that binds a set, a vertex or index
-        // buffer, or sets the stencil reference from anywhere else must go through these
-        // or call resetBoundDrawState(), or the next draw skips a bind it needed.
+        // What the recording command buffer has bound, so a draw issues only what differs. draw()
+        // is the ONLY writer on the graphics bind point; anything else binding a set, a vertex or
+        // index buffer or the stencil reference goes through it or calls resetBoundDrawState().
         struct BoundDrawState
         {
             struct Set
@@ -1022,26 +897,22 @@ namespace visutwin::canvas
             uint32_t stencilReferenceFront = 0;
             uint32_t stencilReferenceBack = 0;
 
-            // Set 0: what the bound material block came from (the reuse key and
-            // version of bindMaterialUniformSet). Null for a block nothing may repeat.
+            // Set 0: the reuse key and version of the bound material block; null for a block nothing
+            // may repeat.
             const void* uniformKey = nullptr;
             uint64_t uniformVersion = 0;
 
-            // Set 1: the material (and its uniformsVersion, which every material
-            // mutator moves, texture setters included) and the instance lightmap the
-            // bound texture set was built from. Within a pass those decide it — a
-            // texture's image does not change while a pass is being recorded — so a
-            // draw repeating them does not rebuild the image infos to find the same set.
+            // Set 1: the material, its uniformsVersion (texture setters move it too) and the instance
+            // lightmap the bound set was built from; a draw repeating them reuses the set.
             bool textureSetKnown = false;
             const Material* textureMaterial = nullptr;
             uint64_t textureMaterialVersion = 0;
             VkDescriptorSet textureSet = VK_NULL_HANDLE;
         } _bound;
         void resetBoundDrawState();
-        // Binds `set` at `index` unless it is what is bound there; `dynamicOffset` is
-        // null for a set with no dynamic buffer.
-        /// EXPERIMENTAL: binds the set bindless table at set kBindlessTableVulkanSet, if one is set.
+        /// Binds the bindless table at kBindlessTableVulkanSet, if there is one.
         void bindBindlessSet(VkCommandBuffer cmd);
+        // Binds `set` at `index` unless it is bound there; `dynamicOffset` null for no dynamic buffer.
         void bindSetIfChanged(VkCommandBuffer cmd, uint32_t index, VkDescriptorSet set,
             const uint32_t* dynamicOffsets, uint32_t dynamicOffsetCount);
         void bindSetIfChanged(VkCommandBuffer cmd, uint32_t index, VkDescriptorSet set,
@@ -1059,23 +930,18 @@ namespace visutwin::canvas
         std::optional<uint32_t> _clusterSentinelLightOffset;
         std::optional<uint32_t> _clusterSentinelCellOffset;
 
-        // Anisotropic filtering has to be enabled as a device FEATURE before any
-        // sampler may ask for it; the ratio itself is published by the base class
-        // as maxAnisotropy(), which both backends' samplers read.
+        // A device FEATURE before any sampler may ask for anisotropy; the ratio is the base
+        // class's maxAnisotropy().
         bool _samplerAnisotropyEnabled = false;
         // multiDrawIndirect and drawIndirectFirstInstance, enabled together: multiDraw's one call.
         bool _multiDrawIndirectEnabled = false;
         bool _dualSrcBlendEnabled = false;
-        // EXPERIMENTAL bindless table: the device enabled descriptor indexing with
-        // update-after-bind sampled images and partially bound bindings, and has an eighth
-        // descriptor set to spare; the capacities the draw layout's set 7 is sized with.
+        // Descriptor indexing with update-after-bind and partially bound images, and an eighth set
+        // to spare: the bindless table is available.
         bool _descriptorIndexing = false;
         BindlessTable* _bindlessTable = nullptr;
-        // The engine's own table: one update-after-bind set per frame slot, each remembering
-        // the registry version it last wrote per entry (bindlessResidency.h) and writing only
-        // what moved at frame start (syncBindlessTable) and again before a draw when the
-        // registry moved since (bindBindlessSet); an entry with no texture of this device
-        // holds the white image. The samplers are created once per registry index.
+        // One update-after-bind set per frame slot, writing only entries whose registry version
+        // moved (bindlessResidency.h): at frame start and before a draw when the registry moved.
         struct BindlessFrameTable
         {
             VkDescriptorSet set = VK_NULL_HANDLE;
@@ -1102,17 +968,13 @@ namespace visutwin::canvas
         bool _textureCompressionAstcLdr = false;
         bool _textureCompressionBc = false;
         uint32_t _maxDualSrcDrawBuffers = 0;
-        // Whether a 2D view of one depth slice of a volume may be created, which is how a
-        // render target renders into the slice (a portability-subset feature).
+        // A 2D view of one volume slice may be created (a portability-subset feature).
         bool _volumeSliceRendering = true;
-        // MoltenVK (1.4.2) places a 3D blit's source z by the DESTINATION level's depth, so
-        // a blit that halves a volume's depth reads its source from twice the depth asked
-        // for; a volume's mip blits then name their source z range in destination units.
-        // tests/textureCopyTests.cpp (`gpu`) fails if it stops being true.
+        // MoltenVK places a 3D blit's source z by the DESTINATION level's depth; a volume's mip
+        // blits then name their source z in destination units (held by tests/textureCopyTests.cpp).
         bool _volumeBlitSourceZByDestinationDepth = false;
 
-        // Resolve mode a multisampled depth attachment is resolved with, or
-        // VK_RESOLVE_MODE_NONE when the device offers none.
+        // The resolve mode for multisampled depth, or NONE when the device offers none.
         VkResolveModeFlagBits _depthResolveMode = VK_RESOLVE_MODE_NONE;
 
         // Dies with the device — see aliveToken().
@@ -1122,8 +984,7 @@ namespace visutwin::canvas
         Texture* _skyboxCubeTexture = nullptr;
         Texture* _reflectionProbeTexture = nullptr;
 
-        // LTC area-light LUTs (set 3 bindings 8/9). Read through _envSampler,
-        // which is the linear clamp-to-edge filtering the tables require.
+        // LTC area-light LUTs (set 3 bindings 8/9), read through _envSampler (linear, clamp).
         Texture* _areaLightLut1 = nullptr;
         Texture* _areaLightLut2 = nullptr;
 
@@ -1132,28 +993,22 @@ namespace visutwin::canvas
         Texture* _clusterCookieAtlas = nullptr;
         Texture* _userShaderTexture = nullptr;   // UserShaderData::texture, set 3 binding 24
 
-        // Typed handle for the profiler the base class exposes as _gpuProfiler;
-        // null when the device/queue has no timestamp support.
+        // The base class's _gpuProfiler, typed; null without timestamp support.
         std::shared_ptr<gpu::VulkanGpuProfiler> _vulkanGpuProfiler;
 
         uint32_t _lightingSlotOffset = 0;
 
-        // Scene-global environment atlas (equirectangular IBL + skybox source),
-        // bound at set 3.  Non-owning — owned by the scene/asset system.  Read
-        // through a dedicated clamp-to-edge sampler so the atlas seam doesn't
-        // wrap (the per-texture sampler may use REPEAT).
+        // The scene's environment atlas (set 3), borrowed; read through a clamp sampler so its
+        // seam does not wrap.
         Texture* _envAtlasTexture = nullptr;
         VkSampler _envSampler = VK_NULL_HANDLE;
 
-        // Directional cascaded shadow map (depth atlas), bound at set 3.  Read
-        // through a dedicated clamp sampler.  Non-owning.
+        // The directional shadow map (set 3), borrowed; read through a clamp sampler.
         Texture* _shadowMapTexture = nullptr;
         Texture* _shadowMapTexture1 = nullptr;   // directional shadow slot 1 (scene binding 22)
         VkSampler _shadowSampler = VK_NULL_HANDLE;
 
-        // Local light shadows (set 3): up to 2 spot-light 2D depth maps and 2
-        // omni point-light cubemap depth maps.  Non-owning — owned by the
-        // per-light ShadowMap in the renderer.
+        // Local light shadows (set 3): two spot depth maps and two omni cubes, borrowed.
         Texture* _localShadowTexture0 = nullptr;
         Texture* _localShadowTexture1 = nullptr;
         bool _localShadowVsm0 = false;   // the slot holds a VSM spot's moments
@@ -1161,22 +1016,16 @@ namespace visutwin::canvas
         Texture* _omniShadowCube0 = nullptr;
         Texture* _omniShadowCube1 = nullptr;
 
-        // Light cookies (set 3): up to 2 spot-light 2D cookies and 2 omni
-        // cubemap cookies.  Non-owning — the app owns the textures.
+        // Light cookies (set 3): two spot and two omni cookies, borrowed.
         Texture* _cookieTexture2D0 = nullptr;
         Texture* _cookieTexture2D1 = nullptr;
         Texture* _cookieTextureCube0 = nullptr;
         Texture* _cookieTextureCube1 = nullptr;
 
-        // 1×1 white cubemap: fallback for unbound omni shadow slots (a 2D white
-        // view cannot back a samplerCube descriptor).
+        // 1×1 white cube for unbound omni shadow slots (a 2D view cannot back a samplerCube).
         VkImage _whiteCubeImage = VK_NULL_HANDLE;
         VmaAllocation _whiteCubeAllocation = VK_NULL_HANDLE;
         VkImageView _whiteCubeImageView = VK_NULL_HANDLE;
-
-        // 1×1 single-layer white 2D array: fallback for the clustered shadow
-        // atlas slot, for the same reason as the cube above — a VIEW_TYPE_2D
-        // view cannot back a texture2DArray descriptor.
 
         int _width = 0;
         int _height = 0;

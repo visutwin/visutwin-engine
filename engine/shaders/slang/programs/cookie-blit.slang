@@ -3,10 +3,9 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// Copies a light cookie into its rect of the clustered cookie atlas. A 2D cookie is copied
-// as is; a cube cookie is drawn one face at a time, each texel reading the cube along the
-// ray of the face camera through it (invViewProj), x flipped as every cube read in this
-// engine is. The quad's uv has v = 0 at the TOP, so NDC y = 1 - 2v. Level 0 explicitly.
+// Copies a light cookie into its cookie atlas rect: 2D as is, a cube a face at a time along the
+// face camera's rays (invViewProj), x flipped as every cube read. v = 0 is the top, so NDC
+// y = 1 - 2v. Level 0 explicitly.
 //
 // @variant 2d: COOKIE_2D=1
 // @variant cube: COOKIE_CUBE=1

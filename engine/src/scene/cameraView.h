@@ -15,30 +15,26 @@ namespace visutwin::canvas
     class RenderTarget;
 
     /**
-     * One of the views a camera renders in a frame, when it renders more than one: an eye of
-     * an XR session, or a depth slice of one. The camera's layers are drawn once per view,
-     * each with the view's own matrices into the view's own target, while the camera is
-     * culled, sorted and shadowed once, for the volume all of its views cover.
+     * One view of a multi-view camera (an XR eye or depth slice): drawn with its own matrices into
+     * its own target, while the camera is culled, sorted and shadowed once for all views.
      */
     struct CameraView
     {
-        /// The view's projection, in the engine's GL-style clip space (z in [-1, 1]).
+        /// GL-style clip space (z in [-1, 1]).
         Matrix4 projection = Matrix4::identity();
 
-        /// World to view, and its inverse (the view's pose in the world).
+        /// World to view, and its inverse.
         Matrix4 view = Matrix4::identity();
         Matrix4 viewInverse = Matrix4::identity();
 
-        /// The rectangle of `renderTarget` the view draws into, in pixels: x, y, width,
-        /// height, with the origin at the target's top-left corner.
+        /// Pixels of `renderTarget` (x, y, width, height), origin top-left.
         Vector4 viewport{0.0f, 0.0f, 1.0f, 1.0f};
 
-        /// Whether the view holds the background: the camera's clear colour and the sky. A
-        /// view without it (every depth slice but the farthest) clears to transparent black
-        /// and draws no sky, so it can be laid over the views behind it.
+        /// Holds the clear colour and the sky; a view without it (a nearer depth slice) clears to
+        /// transparent black so it can be laid over the views behind it.
         bool background = true;
 
-        /// Where the view is drawn. Views do not share a target: each one's pass clears its own.
+        /// Views never share a target: each pass clears its own.
         std::shared_ptr<RenderTarget> renderTarget;
     };
 }

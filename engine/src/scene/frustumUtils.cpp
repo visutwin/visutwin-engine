@@ -47,8 +47,7 @@ namespace visutwin::canvas
             const float distanceToCenter = plane.planeDotCoord(center);
             const float projectedRadius = Vector3(plane).abs().dot(extents);
 
-            // Be conservative near frustum boundaries to avoid visible popping / over-cull.
-            // Near plane is most sensitive when camera/projection conventions differ slightly.
+            // Conservative near the boundaries, to avoid popping.
             const float slop = (i == 0) ? (baseSlop * 4.0f) : baseSlop;
             if (distanceToCenter + projectedRadius < -slop) {
                 return false;

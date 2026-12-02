@@ -85,12 +85,11 @@ namespace visutwin::canvas
         for (int i = 0; i < 4; ++i)
         {
             // Broadcast each component of rhs column i
-            const float32x4_t col0 = vmulq_n_f32(c[0], vgetq_lane_f32(rhs.c[i], 0)); // m[0][0] * rhs[i][0]
-            const float32x4_t col1 = vmulq_n_f32(c[1], vgetq_lane_f32(rhs.c[i], 1)); // m[1][0] * rhs[i][1]
-            const float32x4_t col2 = vmulq_n_f32(c[2], vgetq_lane_f32(rhs.c[i], 2)); // m[2][0] * rhs[i][2]
-            const float32x4_t col3 = vmulq_n_f32(c[3], vgetq_lane_f32(rhs.c[i], 3)); // m[3][0] * rhs[i][3]
+            const float32x4_t col0 = vmulq_n_f32(c[0], vgetq_lane_f32(rhs.c[i], 0));
+            const float32x4_t col1 = vmulq_n_f32(c[1], vgetq_lane_f32(rhs.c[i], 1));
+            const float32x4_t col2 = vmulq_n_f32(c[2], vgetq_lane_f32(rhs.c[i], 2));
+            const float32x4_t col3 = vmulq_n_f32(c[3], vgetq_lane_f32(rhs.c[i], 3));
 
-            // Accumulate the results into result.r[i]
             const float32x4_t sum1 = vaddq_f32(col0, col1);
             const float32x4_t sum2 = vaddq_f32(col2, col3);
             result.c[i] = vaddq_f32(sum1, sum2);
@@ -351,7 +350,7 @@ namespace visutwin::canvas
     }
 
     /*
-     * Function which evaluates perspective projection matrix half-size on the near plane
+     * The perspective projection's half-size on the near plane.
      */
     inline Vector2 getPerspectiveHalfSize(const float fov, const float aspect, const float zNear, const bool fovIsHorizontal) {
         if (fovIsHorizontal) {
@@ -559,11 +558,8 @@ namespace visutwin::canvas
         const Vector3 n2 = c0.cross(c1);
         const float det = c0.dot(n0);
         const float invDet = 1.0f / det;
-        // A singular 3x3 (a zero scale on some axis) has no inverse; the
-        // identity is returned for it, so the surface keeps its
-        // authored normals and tangents. Only an exact zero (or a determinant so small
-        // its reciprocal overflows) counts: a tiny but valid scale, such as a model in
-        // millimetres scaled by 0.001, keeps its true inverse transpose.
+        // A singular 3x3 (an exact zero scale, or a determinant whose reciprocal overflows) returns
+        // the identity, keeping authored normals; a tiny valid scale keeps its true inverse.
         if (det == 0.0f || !std::isfinite(invDet)) {
             return Matrix4();
         }
@@ -575,8 +571,8 @@ namespace visutwin::canvas
     static_assert(sizeof(Matrix4) == 16 * sizeof(float), "Matrix4 must be sixteen packed floats");
     static_assert(std::is_trivially_copyable_v<Matrix4>, "Matrix4 must stay memcpy-able");
 
-    // Copied through the union member, not the object: GCC's -Wclass-memaccess treats
-    // Matrix4 as non-trivial because its default constructor writes the identity.
+    // Copied through the union member: GCC's -Wclass-memaccess treats Matrix4 as non-trivial
+    // because its default constructor writes the identity.
     inline Matrix4 Matrix4::load(const float* p)
     {
         Matrix4 result;

@@ -32,17 +32,14 @@ namespace visutwin::canvas
         createTransform();
 
         on(EVENT_TRANSFORMSTART, [this]() {
-            // store the initial positions of the nodes
             storeNodePositions();
 
-            // hide shapes that are not selected
             drag(true);
 
             fire(EVENT_TRANSFORMREADOUT, _selectedAxis, _selectedIsPlane, Vector3(0.0f));
         });
 
         on(EVENT_TRANSFORMMOVE, [this](const Vector3& point) {
-            // calculate translate delta and update node positions
             Vector3 translateDelta = point - _selectionStartPoint;
             translateDelta = snapVector(translateDelta, snapIncrement);
             setNodePositions(translateDelta);
@@ -57,12 +54,10 @@ namespace visutwin::canvas
         });
 
         on(EVENT_TRANSFORMEND, [this]() {
-            // show all shapes
             drag(false);
         });
 
         on(EVENT_NODESDETACH, [this]() {
-            // reset stored positions
             _nodeLocalPositions.clear();
             _nodePositions.clear();
         });
@@ -164,10 +159,8 @@ namespace visutwin::canvas
             return _point;
         }
 
-        // rotate point back to world coords
         hit = _rootStartRot.invert() * hit;
 
-        // project point onto axis
         if (!isPlane && axis != GizmoAxis::XYZ) {
             hit = projectToAxis(hit, axis);
         }

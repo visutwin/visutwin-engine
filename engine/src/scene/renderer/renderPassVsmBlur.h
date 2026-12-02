@@ -3,9 +3,7 @@
 //
 // Created by Arnis Lektauers on 25.04.2026
 //
-// Render pass running one direction of the separable VSM gaussian blur.
-// Two passes per shadow update: source = shadow map → temp (horizontal),
-// then source = temp → shadow map (vertical).
+// One direction of the separable VSM gaussian blur: shadow map to temp, then temp back.
 //
 #pragma once
 

@@ -20,34 +20,16 @@ namespace visutwin::canvas
      * @brief Creation-ordered list of a component type's live instances.
      * @ingroup group_framework_ecs
      *
-     * An engine's ComponentRegistry keeps one per component type, and the renderer, the
-     * systems and the examples sweep it. The ORDER is part of the contract: it is the order
-     * draws of equal sort key keep, the order lights fill their slots in and the order
-     * scripts run in, so a removal must not move the survivors.
-     *
-     * A removal does not erase: an erase is a scan for the component and a shift of
-     * everything after it, so destroying K of N components would cost K x N. Instead a
-     * removal finds its slot
-     * by binary search (slots are in creation order, so their serials are sorted) and
-     * leaves a NULL in it; the holes are closed in one pass, still in order, the next
-     * time the list is asked for.
-     *
-     * Two consequences for callers, both already the convention everywhere:
-     *  - a loop over items() checks each entry for null. The list never hands out a
-     *    hole, but a component destroyed DURING the loop becomes one under it (never a
-     *    shift, so the loop skips no live component);
-     *  - items() may compact, so a loop must not call it again for the same type once a
-     *    component of that type may have been destroyed inside it.
-     *
-     * Main thread only, like the components themselves.
+     * The ORDER is a contract (draw ties, light slots, script order). A removal leaves a NULL,
+     * found by binary search on the serial, and items() closes the holes in order (AGENTS.md,
+     * component lists). A loop over items() checks each entry for null and does not call items()
+     * again for the type once a component may have been destroyed inside it. Main thread only.
      */
     template <class T>
     class ComponentInstanceList
     {
     public:
-        /// Adds a component at its creation position (its serial, given at construction).
-        /// Appending is the common case; a component listed late, when its entity reached
-        /// an engine after newer components did, is inserted where it belongs.
+        /// At its creation position: usually appended, inserted for a component listed late.
         void add(T* component)
         {
             const std::uint64_t serial = static_cast<const Component*>(component)->_instanceSerial;
@@ -86,9 +68,7 @@ namespace visutwin::canvas
             return _items;
         }
 
-        /// Visits the live components in creation order WITHOUT compacting, for a caller
-        /// that may itself be running inside someone's loop over items() — a destructor,
-        /// or a teardown hook.
+        /// Without compacting, for a caller that may run inside another loop over items().
         template <class Visitor>
         void forEachLive(Visitor&& visit) const
         {
@@ -100,7 +80,7 @@ namespace visutwin::canvas
             }
         }
 
-        /// Holes waiting for the next items() call (for tests).
+        /// For tests.
         [[nodiscard]] std::size_t pendingHoles() const { return _holes; }
 
     private:
@@ -119,8 +99,7 @@ namespace visutwin::canvas
             _holes = 0;
         }
 
-        // Parallel arrays: the serial of the component in each slot, kept beside the
-        // pointers so neither a removal nor a compaction has to touch a component.
+        // Serials beside the pointers, so neither removal nor compaction touches a component.
         std::vector<T*> _items;
         std::vector<std::uint64_t> _serials;
         std::size_t _holes = 0;

@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 04.11.2026
 //
-// The sRGB transfer functions (IEC 61966-2-1), the curves a GPU applies when it samples an sRGB
-// texture or writes an sRGB render target, so a colour converted here matches the hardware's.
-// Every gamma decode and encode in the engine's shaders goes through this module; the only
-// 2.2 power curves left are the AgX tone mapping's and the opacity dither's, which are not
-// colour-space conversions. The CPU twins are `gammaToLinear` / `linearToGamma` in
-// core/math/color.h. Negative inputs are clamped to 0.
+// The exact sRGB transfer functions (IEC 61966-2-1), matching the hardware's sRGB decode and
+// encode. Every shader gamma conversion goes through here; CPU twins are gammaToLinear /
+// linearToGamma in core/math/color.h. Negative inputs clamp to 0.
 module vtsrgb;
 
 // (c + 0.055) / 1.055 and c / 12.92 written as a multiply-add and a multiply.

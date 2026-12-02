@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 29.09.2026
 //
-// Text markup: `[name]...[/name]` and
-// `[name="value" attr="value"]...[/name]` tags inside a text element's string. Evaluation
-// strips the tags and returns, for every visible symbol, the tags open over it, merged in
-// the order they were opened so an inner tag overrides an outer one of the same name. A
-// backslash escapes an opening bracket (`\[`); any other backslash is kept.
-//
-// A syntax error or a tag left unclosed is not fatal: evaluation reports it and returns
-// the text AS WRITTEN with no tags, so the line still draws.
-//
-// Symbols are bytes, as the text layout's are.
+// Text markup: `[name]...[/name]` and `[name="value" attr="value"]...[/name]` tags; an inner tag
+// overrides an outer one of the same name, and `\[` escapes a bracket. An error returns the
+// text AS WRITTEN with no tags. Symbols are BYTES (the element maps each code point to its first).
 //
 #pragma once
 
@@ -37,10 +30,8 @@ namespace visutwin::canvas
     {
         /// The visible text, tags removed (the input unchanged on an error).
         std::string symbols;
-        /// One entry per symbol: its tags, or null where none is open. EMPTY when the text
-        /// has no tags, or when evaluation failed.
+        /// Per symbol, its tags or null. EMPTY without tags or on an error.
         std::vector<std::optional<MarkupTags>> tags;
-        /// Why evaluation failed, empty when it did not.
         std::string error;
     };
 

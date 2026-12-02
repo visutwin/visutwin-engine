@@ -27,11 +27,8 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // RenderPass takes an owning device handle and keeps its name protected, so
-        // the bakes get a tiny subclass. The handle is deliberately NON-OWNING: the
-        // pass lives entirely inside one function call and the device outlives it by
-        // construction, so a null deleter is correct here and avoids threading a
-        // shared_ptr through an API that only ever had a raw one.
+        // The handle is deliberately non-owning (null deleter): the pass lives inside one call and the
+        // device outlives it.
         struct EnvBakePass final : RenderPass
         {
             EnvBakePass(GraphicsDevice* device, const char* name)
@@ -42,8 +39,7 @@ namespace visutwin::canvas
         };
 
 
-        // engine/shaders/slang/programs/env-reproject.slang: a cube source is its own
-        // variant, since a descriptor holding a cube view cannot serve a 2D sampler.
+        // A cube source is its own variant: a cube view cannot serve a 2D sampler.
         std::shared_ptr<Shader> reprojectShader(GraphicsDevice* device, const bool cubeSource)
         {
             return getOrCreateSlangShader(device, "env-reproject", cubeSource ? "cube" : "2d");
@@ -65,9 +61,8 @@ namespace visutwin::canvas
         }
 
 
-        // A bake draws outside the frame graph, so nothing else has set the render
-        // state the pipeline cache needs. Defaults are right for every bake: opaque
-        // writes, no depth test or write, no culling of a fullscreen triangle.
+        // A bake draws outside the frame graph, so it sets the render state itself: opaque, no depth,
+        // no culling.
         void setBakeRenderState(GraphicsDevice* device)
         {
             device->setBlendState(BlendState::noBlend());
@@ -82,9 +77,7 @@ namespace visutwin::canvas
             return getOrCreateSlangShader(device, "env-convolve", cubeSource ? "cube" : "2d");
         }
 
-        // The sample table as a 1-row RGBA32F texture. Built and uploaded BEFORE the
-        // offline scope opens: that scope flushes pending uploads on entry, and
-        // nothing may be uploaded once it is recording.
+        // Uploaded BEFORE the offline scope opens: nothing may be uploaded once it records.
         std::shared_ptr<Texture> makeSampleTable(GraphicsDevice* device,
             const float* samples, const int numSamples)
         {
@@ -141,7 +134,6 @@ namespace visutwin::canvas
             }
         }
 
-        // One shader per device, cached like every other quad effect's.
         std::shared_ptr<Shader> equirectToCubeShader(GraphicsDevice* device)
         {
             return getOrCreateSlangShader(device, "env-equirect-to-cube");
@@ -238,8 +230,6 @@ namespace visutwin::canvas
         QuadRender quad(shader);
         quad.setTexture(0, source);
 
-        // All six faces in one offline scope so the backends can batch them into a
-        // single command buffer rather than one per face.
         device->beginOfflineWork();
         for (uint32_t face = 0; face < 6u; ++face) {
             RenderTargetOptions targetOptions;
@@ -253,8 +243,6 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // Each face is its own storage slice, so the tile-memory preservation
-            // rule that forces the atlas bake into a single pass does not apply.
             EnvBakePass pass(device, "EnvEquirectToCubeFace");
             pass.init(renderTarget);
 
@@ -440,10 +428,7 @@ namespace visutwin::canvas
 
         EnvBakePass pass(device, "EnvAtlas");
         pass.init(renderTarget);
-        // The rects do not tile the whole atlas, and what they miss is whatever the
-        // allocation happened to hold — black on one backend, uninitialised garbage
-        // on the other. One bake writes every rect it owns, so clearing first costs
-        // nothing and makes the gaps deterministic.
+        // The rects do not tile the atlas, and the gaps would hold whatever the allocation held: clear.
         const Color clearColor(0.0f, 0.0f, 0.0f, 1.0f);
         pass.setClearColor(&clearColor);
 

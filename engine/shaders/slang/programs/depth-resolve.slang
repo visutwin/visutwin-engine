@@ -3,9 +3,8 @@
 //
 // Created by Arnis Lektauers on 31.10.2026
 //
-// Resolves a multisampled depth texture into a single-sampled one (R32F) by the target's depth
-// resolve mode: the first sample, or the nearest or farthest of them (RenderPassDepthResolve).
-// The quad's uv has v = 0 at the TOP, as every texture's row 0.
+// Resolves a multisampled depth into R32F by the target's mode: first sample, nearest or
+// farthest (RenderPassDepthResolve). v = 0 is the top row.
 import vtquad;
 #include "bindings.slang"
 

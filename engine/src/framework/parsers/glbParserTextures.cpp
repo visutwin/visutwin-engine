@@ -79,8 +79,7 @@ namespace visutwin::canvas
             return false;
         }
 
-        // KTX2 (KHR_texture_basisu): keep the raw supercompressed bytes verbatim —
-        // they are transcoded to a GPU block-compressed format at texture creation.
+        // KTX2 (KHR_texture_basisu): kept verbatim, transcoded at texture creation.
         if (Ktx2Transcoder::isKtx2(bytes, static_cast<size_t>(size))) {
             image->width = 0;
             image->height = 0;
@@ -91,12 +90,8 @@ namespace visutwin::canvas
             return true;
         }
 
-        // Every other image is kept ENCODED too, marked `as_is` (tinygltf's own flag
-        // for "the bytes are the file's, not pixels"), and decoded by prepareFromModel.
-        // tinygltf calls this for one image at a time while it parses, so decoding
-        // here decodes a model's images one after another on the calling thread, which
-        // is most of what loading a textured model costs; prepareFromModel has all of
-        // them in hand and decodes them side by side.
+        // Every other image stays ENCODED (`as_is`): prepareFromModel decodes them all in parallel,
+        // where decoding here would run them one by one.
         image->width = 0;
         image->height = 0;
         image->component = 0;
@@ -207,18 +202,14 @@ namespace visutwin::canvas
             return true;
         }
 
-        /// True when a glTF image holds raw KTX2 bytes (stored verbatim by loadImageData
-        /// for KHR_texture_basisu payloads).
+        /// Raw KTX2 bytes, kept verbatim by loadImageData.
         bool imageHoldsKtx2(const tinygltf::Image& image)
         {
             return Ktx2Transcoder::isKtx2(image.image.data(), image.image.size());
         }
 
-        /// Decodes an image loadImageData left encoded (`as_is`) straight to RGBA8, with
-        /// row 0 at the top as every texture here has it: a WebP through libwebp, every other
-        /// format through stb. An image neither can read (a .basis payload, say) becomes a 1x1
-        /// magenta placeholder so the model's geometry still loads. Safe on any thread: the flip
-        /// is per thread.
+        /// Decodes an `as_is` image to RGBA8, row 0 at the top (WebP through libwebp, else stb). One
+        /// neither can read becomes a 1x1 magenta placeholder. Thread-safe: the flip is per thread.
         void decodeEncodedImage(const tinygltf::Image& image, const size_t imageIndex,
             PreparedGlbData::ImageData& out)
         {
@@ -242,8 +233,7 @@ namespace visutwin::canvas
             }
             stbi_uc* decoded = nullptr;
             {
-                // Row 0 at the top, as the file stores it and as glTF's UVs address it.
-                // The flip state is per thread and restored afterwards (stbImageFlip.h).
+                // Row 0 at the top, as glTF's UVs address it (stbImageFlip.h).
                 const StbVerticalFlipScope flipScope(false);
                 decoded = stbi_load_from_memory(image.image.data(), static_cast<int>(image.image.size()),
                     &width, &height, &components, 4);
@@ -266,8 +256,7 @@ namespace visutwin::canvas
             out.valid = true;
         }
 
-        // The image a texture samples: its `source`, or the `source` of one of the
-        // extensions that store it there instead.
+        // Its `source`, or that of an extension storing it instead.
         int textureImageSource(const tinygltf::Texture& texture)
         {
             if (texture.source >= 0) {
@@ -325,9 +314,7 @@ namespace visutwin::canvas
             texture.setAddressV(state.addressV);
         }
 
-        // Every texture a material of the model reads as sRGB colour, by texture index: base
-        // colour, emissive, sheen colour, specular colour, the spec-gloss diffuse and specular,
-        // and the diffuse transmission colour.
+        // By texture index, every texture a material reads as sRGB colour.
         std::vector<bool> gltfColourTextures(const tinygltf::Model& model)
         {
             std::vector<bool> colour(model.textures.size(), false);
@@ -374,10 +361,7 @@ namespace visutwin::canvas
                                                     : FilterMode::FILTER_LINEAR;
             } else {
                 options.format = PixelFormat::PIXELFORMAT_RGBA8;
-                // A full mip chain, built with the pixels in prepareFromModel (Texture::srgb).
-                // Without mipmaps, trilinear/anisotropic sampling can't minify ground/wall
-                // textures at glancing angles and we get radial streak aliasing from the
-                // viewer's nadir point.
+                // A full mip chain, built with the pixels in prepareFromModel.
                 options.mipmaps = true;
                 options.numLevels = 0;  // 0 = allocate full mip chain based on max(w,h)
                 options.minFilter = FilterMode::FILTER_LINEAR_MIPMAP_LINEAR;

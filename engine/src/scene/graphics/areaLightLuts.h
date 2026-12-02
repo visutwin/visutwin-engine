@@ -16,13 +16,10 @@ namespace visutwin::canvas
      * @brief LTC lookup tables for physically-based area lights.
      * @ingroup group_scene_renderer
      *
-     * Creates the two 64x64 RGBA16F textures used by the LTC (linearly transformed
-     * cosines) rect-light evaluation: LUT 1 holds the inverse LTC matrix columns
-     * (parameterized by sqrt(GGX alpha) x sqrt(1 - cos(view angle))), LUT 2 holds the
-     * Fresnel/geometry magnitude terms used for specular energy conservation.
-     * DEVIATION: upstream ships the tables as an external JSON asset the app must load
-     * (`app.setAreaLightLuts`); this port embeds the half-float data in the engine so
-     * area lights work with zero configuration.
+     * The two 64x64 RGBA16F LUTs of the LTC rect-light evaluation: inverse LTC matrix, and the
+     * Fresnel / geometry magnitude terms.
+     * DEVIATION: upstream loads the tables as an app-supplied JSON asset; embedded here so area
+     * lights need no configuration.
      */
     namespace AreaLightLuts
     {
@@ -32,7 +29,7 @@ namespace visutwin::canvas
             std::shared_ptr<Texture> lut2;
         };
 
-        /// Create both LUT textures (uploaded, linear-filtered, clamp-to-edge).
+        /// Both LUT textures, uploaded, linear-filtered, clamp-to-edge.
         Textures create(GraphicsDevice* device);
     }
 }

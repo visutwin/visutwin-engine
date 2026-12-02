@@ -3,34 +3,20 @@
 //
 // Created by Arnis Lektauers on 18.10.2026
 //
-// A configurable water surface on the entity the script is attached to, whose render component
-// holds a roughly horizontal plane-like mesh (tessellated, for the geometry waves to show):
+// A water surface on the script's entity, whose render component holds a roughly horizontal,
+// tessellated plane: planar or sky reflection, planar refraction, depth effects from the scene
+// depth grab (absorption, soft shore, foam), Gerstner waves, one directional light, and from
+// below the Snell window and underwater fog.
 //
-// - a planar reflection of the scene, a reflection of the sky alone, or none;
-// - a planar refraction of the scene, or plain transparency;
-// - oblique clipping of the reflected and refracted scene by the water plane;
-// - depth effects from the scene depth grab, which the script requests on the main camera:
-//   absorption with depth, a soft shoreline and shoreline foam;
-// - Gerstner waves displacing the mesh and its lighting, the ones shorter than a pixel faded
-//   out into the roughness of the sun's highlight;
-// - the diffuse and specular light of one directional light;
-// - seen from under the water, the Snell window and the underwater fog.
+// applyUnderwaterEffects gives other materials the fog below the water and caustics; they read
+// the scene's user shader data (Scene::setUserShaderData), which the script owns while it lives.
 //
-// Other materials take the underwater effects through applyUnderwaterEffects: the scene's fog
-// limited to their fragments below the water, and caustics on them, fading with depth. Those
-// read the scene's user shader data, vectors 0-2 and the texture (Scene::setUserShaderData),
-// which belong to the script while it lives.
-//
-// Put the water on a layer of its own drawn after the skybox: the internal reflection and
-// refraction cameras render every layer of the main camera except the water's own, the UI and
-// the depth layer.
+// Put the water on a layer of its own drawn after the skybox: the reflection and refraction
+// cameras render every layer of the main camera except the water's, the UI and the depth layer.
 //
 // DEVIATIONS:
-// - the underwater effects of another material are a chunk override of that material
-//   (applyUnderwaterEffects), where upstream installs shader chunks globally and a material
-//   opts in with a define.
-// - the internal cameras use linear tone mapping while the main camera renders through a camera
-//   frame (whose own tone mapping is the camera's here), as upstream's do there.
+// - another material's underwater effects are a chunk override of it, not global chunks and a define.
+// - the internal cameras use linear tone mapping while the main camera renders through a camera frame.
 //
 #pragma once
 
@@ -71,21 +57,20 @@ namespace visutwin::canvas
         void initialize() override;
         void postUpdate(float dt) override;
 
-        /// The entity of the scene's main camera (required).
+        /// Required.
         void setCameraEntity(Entity* entity);
-        /// The entity of a directional light lighting the water; none leaves it unlit by the sun.
+        /// None leaves the water unlit by the sun.
         void setLightEntity(Entity* entity);
 
-        /// Gives `material` the underwater effects: the scene fog only below the water level
-        /// (`heightFog`) and the caustics (`caustics`); both false removes the override. The
-        /// material keeps them while any Water script provides their values.
+        /// Fog only below the water level and caustics; both false removes the override. Active
+        /// while any Water script provides their values.
         static void applyUnderwaterEffects(Material& material, bool heightFog, bool caustics);
 
-        // ---- The settings, upstream's attributes. Read every frame.
+        // ---- Settings, read every frame.
 
-        /// The ripple normal map (two scrolling layers); a flat one when null. Borrowed.
+        /// Two scrolling layers; a flat one when null. Borrowed.
         Texture* normalMap = nullptr;
-        /// The caustics pattern; the normal map when null. Borrowed.
+        /// The normal map when null. Borrowed.
         Texture* causticsMap = nullptr;
 
         WaterReflection reflectionSource = WaterReflection::Planar;

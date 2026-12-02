@@ -61,8 +61,7 @@ namespace visutwin::canvas
                 skinnedMorphedVertSpirv, skinnedMorphedVertWordCount);
         if (computeSpirv && computeWordCount > 0) {
             _computeModule = createModule(computeSpirv, computeWordCount);
-            // The size the module dispatches with, whichever path compiled it (the bundle, a
-            // runtime Slang compile, the persistent cache, custom GLSL).
+            // The size the module dispatches with, whichever path compiled it.
             setComputeThreadGroupSize(spirvComputeLocalSize(computeSpirv, computeWordCount));
         }
 
@@ -100,10 +99,7 @@ namespace visutwin::canvas
 
     VulkanShader::~VulkanShader()
     {
-        // Shaders held by static caches (ProgramLibrary, material device
-        // caches) are destroyed after the VkDevice at process exit —
-        // vkDestroyShaderModule on a dead device aborts. The device frees its
-        // child objects itself, so skipping is correct, not a leak.
+        // A shader outliving its device: the device freed the modules itself.
         if (_deviceAlive.expired()) {
             return;
         }

@@ -57,9 +57,8 @@ namespace visutwin::canvas
 
     ShadowCasterComponentFilter::ShadowCasterComponentFilter(ComponentRegistry* registry,
         const Camera* camera)
-        // A lightmap bake camera renders one mesh in UV space through its own private
-        // layer, but the shadows baked into that mesh have to come from the WHOLE scene —
-        // filtering casters by the camera's layers would leave the bake shadowless.
+        // A lightmap bake camera takes casters from EVERY layer: its own layer holds only the
+        // mesh being baked.
         : _everyLayer(camera && camera->lightmapBakePass()),
           _cameraComponent(_everyLayer ? nullptr : findCameraComponentForCamera(registry, camera))
     {
@@ -105,11 +104,7 @@ namespace visutwin::canvas
             return false;
         }
 
-        // The material's blending does not decide whether a mesh casts: castShadow does.
-        // A blended caster writes solid depth, unless its material alpha-tests or
-        // dithers its shadow (opacityShadowDither), in which case the shadow pass runs
-        // the material's opacity frontend and discards (shadowFrontendMaterial). A
-        // blended mesh that should cast nothing turns castShadow off.
+        // Blending does not decide whether a mesh casts (AGENTS.md); castShadow does.
         return meshInstance->mesh()->hasVertexBuffer();
     }
 
@@ -177,8 +172,7 @@ namespace visutwin::canvas
             return nullptr;
         }
         if (frontendMaterial || clipPlanes != CLIP_PLANES_NONE) {
-            // Per-material (or clipped) variant. ProgramLibrary caches these on the variant
-            // key, so two masked casters with the same feature set share one program.
+            // A per-material (or clipped) variant, cached by the library on its key.
             return programLibrary->getShadowShader(frontendMaterial, dynamicBatch,
                 skinning, morphing, instancing, instancingColor, vsm, clipPlanes);
         }

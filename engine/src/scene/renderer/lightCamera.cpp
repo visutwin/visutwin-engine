@@ -25,17 +25,14 @@ namespace visutwin::canvas
 
     Matrix4 LightCamera::evalSpotCookieMatrix(const Light& light, const Vector4& viewport)
     {
-        // position()/rotation() lazily resolve the world transform and so are
-        // non-const on GraphNode.
+        // Non-const: GraphNode resolves the world transform lazily.
         GraphNode* node = light.node();
         if (!node) {
             return Matrix4::identity();
         }
 
-        // A camera at the light, looking down the beam. The camera looks along its
-        // -Z while a spot light emits along -Y, hence the local -90° X rotation.
-        // Cached — this runs per cookie light
-        // per frame and the camera holds no per-light state between calls.
+        // At the light looking down the beam (-90 degrees about X: a spot emits along -Y). Cached;
+        // it holds no per-light state.
         static const std::unique_ptr<Camera> cookieCamera = [] {
             auto camera = std::unique_ptr<Camera>(create("SpotCookieCamera", LightType::LIGHTTYPE_SPOT));
             return camera;
@@ -69,10 +66,8 @@ namespace visutwin::canvas
 
     Matrix4 LightCamera::viewportProjectionBias(const Vector4& viewport)
     {
-        // NDC → texture UV: x,y [-1,1] → the viewport rect, with Y flipped (texture
-        // origin is top-left in both backends, and the negative scale is the same
-        // one the directional cascades use); z [-1,1] → [0,1] to match the shadow
-        // vertex shader's clip.z = 0.5 * (clip.z + clip.w) remap.
+        // NDC to the viewport rect with Y flipped (top-left origin), z [-1,1] to [0,1] as the
+        // shadow vertex stage remaps.
         Matrix4 bias = Matrix4::identity();
         bias.setElement(0, 0, viewport.getZ() * 0.5f);
         bias.setElement(3, 0, viewport.getX() + viewport.getZ() * 0.5f);
@@ -91,7 +86,6 @@ namespace visutwin::canvas
         camera->setAspectRatioMode(AspectRatioMode::ASPECT_MANUAL);
         camera->setScissorRectClear(true);
 
-        // Set up constant settings based on a light type
         switch (lightType) {
         case LightType::LIGHTTYPE_OMNI:
         case LightType::LIGHTTYPE_POINT:

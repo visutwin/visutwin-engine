@@ -27,48 +27,39 @@ namespace visutwin::canvas
 {
     class GraphicsDevice;
 
-    /// Configuration options for STL loading.
     struct StlParserConfig
     {
-        /// Uniform scale applied to all vertex positions (e.g., 0.001 for mm -> m).
+        /// E.g. 0.001 for mm -> m.
         float uniformScale = 1.0f;
 
-        /// If true, swap Y and Z axes (Z-up CAD -> Y-up engine) and negate new Z.
+        /// Z-up CAD to Y-up: (x, y, z) -> (x, z, -y).
         bool flipYZ = false;
 
-        /// If true, reverse face winding order.
         bool flipWinding = false;
 
-        /// Generate smooth normals using crease-angle threshold.
-        /// If false, flat shading is used (face normal per triangle).
+        /// Smooth normals by crease angle; false gives flat face normals.
         bool generateSmoothNormals = false;
 
-        /// Crease angle in degrees for smooth normal generation (only used when
-        /// generateSmoothNormals is true). Angles between adjacent face normals
-        /// smaller than this threshold are smoothed; larger angles produce hard edges.
-        /// 30-45 degrees works well for machined robot parts.
+        /// Degrees: adjacent faces closer than this are smoothed, the rest stay hard edges.
         float creaseAngle = 40.0f;
 
-        /// Generate tangents from normals (Gram-Schmidt fallback since STL has no UVs).
+        /// From the normals (STL has no UVs).
         bool generateTangents = true;
 
-        /// Default material diffuse color (STL has no material data).
+        /// STL carries no material: the default's colour, metalness and roughness.
         float diffuseR = 0.8f;
         float diffuseG = 0.8f;
         float diffuseB = 0.8f;
 
-        /// Default material metalness (0 = dielectric, 1 = metal).
         float metalness = 0.0f;
 
-        /// Default material roughness (0 = mirror, 1 = matte).
         float roughness = 0.5f;
     };
 
     class StlParser
     {
     public:
-        /// Parse an STL file (binary or ASCII) and return a container resource.
-        /// Returns nullptr on failure.
+        /// Binary or ASCII; nullptr on failure.
         static std::unique_ptr<GlbContainerResource> parse(
             const std::string& path,
             const std::shared_ptr<GraphicsDevice>& device,

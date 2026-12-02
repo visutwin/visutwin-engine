@@ -14,10 +14,7 @@
 
 namespace visutwin::canvas
 {
-    /**
-     * A DDS file read into level data: per face (6 for a cubemap, else 1) one blob per mip level,
-     * ready for Texture::setLevelData().
-     */
+    /** Per face (6 for a cubemap) one blob per mip level, for Texture::setLevelData(). */
     struct DdsImage
     {
         bool valid = false;
@@ -31,10 +28,8 @@ namespace visutwin::canvas
     };
 
     /**
-     * Reads DDS files: DXT1, DXT3 and DXT5 (BC1-3), half and float RGBA (FourCC 113 / 116) and
-     * uncompressed 32-bit RGBA / BGRA and 24-bit RGB, with mip levels and cubemaps. A 24-bit RGB
-     * image is widened to RGBA8 and BGRA reordered to RGBA. Other FourCCs (ETC1, PVRTC, DX10
-     * headers) are refused with an error.
+     * DXT1/3/5, half and float RGBA, and 32/24-bit RGB(A) / BGR(A) widened or reordered to RGBA8,
+     * with mips and cubemaps. ETC1, PVRTC and DX10 headers are refused.
      */
     class DdsParser
     {
@@ -44,10 +39,7 @@ namespace visutwin::canvas
 
         static DdsImage parse(const uint8_t* data, size_t size, const std::string& debugName);
 
-        /**
-         * Decodes a DXT1 / DXT3 / DXT5 level of `width` x `height` to RGBA8, rows top first, for a
-         * device that cannot sample the block format. False for any other format.
-         */
+        /** DXT1/3/5 to RGBA8, rows top first, for a device that cannot sample the format. */
         static bool decodeBlocks(PixelFormat format, const uint8_t* blocks, size_t size, uint32_t width,
             uint32_t height, std::vector<uint8_t>& rgba);
     };

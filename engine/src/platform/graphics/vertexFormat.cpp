@@ -35,9 +35,7 @@ namespace visutwin::canvas
         _renderingHashString = hash.str();
         _renderingHash = static_cast<uint32_t>(std::hash<std::string>{}(_renderingHashString));
 
-        // Batching hash: the attribute set without its byte layout. Sorted, so two
-        // formats that declare the same attributes in a different order hash alike —
-        // that is the whole point, since a batcher rewrites offsets anyway.
+        // The attribute set without its layout, sorted, so declaration order does not matter.
         std::vector<std::string> batchElements;
         batchElements.reserve(_elements.size());
         for (const auto& element : _elements) {

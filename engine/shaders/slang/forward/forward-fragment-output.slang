@@ -3,16 +3,10 @@
 //
 // Created by Arnis Lektauers on 31.10.2026
 //
-// What a forward fragment writes: an application replaces this file with a chunk override
-// (Material::setShaderChunk("forward-fragment-output", source)) to write something else. `color`
-// is the fragment's colour as the forward program made it, written to the first attachment;
-// `outputs` holds the rest, read only where the variant has somewhere to put them: color1-3 for a
-// target with more colour attachments (one entry per attachment count), `secondary` for a
-// material whose blend state reads the second source colour (BLENDMODE_SRC1_*). The override may
-// read vtOutputNormal and vtOutputGloss (the lit path's shading normal and gloss).
-//
-// By default every attachment gets the colour, so no attachment is left undefined, and the
-// second source is zero.
+// What a forward fragment writes; a chunk override of this file writes something else. `color`
+// goes to the first attachment; `outputs` holds color1-3 for further attachments and `secondary`
+// for a BLENDMODE_SRC1_* blend, used only where the variant has room. vtOutputNormal and
+// vtOutputGloss are readable. By default every attachment gets the colour, the second source 0.
 void forwardFragmentOutput(inout float4 color, inout ForwardFragmentOutputs outputs)
 {
     outputs.color1 = color;

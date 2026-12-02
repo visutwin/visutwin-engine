@@ -17,9 +17,8 @@ namespace visutwin::canvas
     class RenderPassDepthAwareBlur;
 
     /**
-     * Render pass implementation of Screen-Space Ambient Occlusion (SSAO) based on
-     * the non-linear depth buffer. Uses Scalable Ambient Obscurance algorithm
-     * (Morgan McGuire) adapted by Naughty Dog.
+     * SSAO over the non-linear depth buffer: Scalable Ambient Obscurance (McGuire), as adapted by
+     * Naughty Dog.
      */
     class RenderPassSsao : public RenderPassShaderQuad
     {

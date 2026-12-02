@@ -9,7 +9,7 @@ namespace visutwin::canvas
 {
     void Frustum::create(const Matrix4& viewProjection)
     {
-        // We are interested in columns of the matrix, so transpose because we can access only rows:
+        // Rows of the transpose are the matrix's columns:
         const Matrix4 mat = viewProjection.transpose();
 
         const auto c0 =  mat.getColumn(0);

@@ -3,13 +3,10 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The importance-sampled convolution of an environment (input 0: an equirect, or a cube
-// sampled along L unchanged as the reproject bake samples it) into a rect of the atlas, laid
-// out equirect or, for an octahedral target, octahedral: Lambert for the ambient, GGX for the reflection levels. The sample table
-// (tangent x, y, z and the source mip per entry) arrives on input 1 as an RGBA32F data
-// texture, read with an unfiltered texel FETCH: Apple GPUs cannot linearly filter a 32-bit
-// float format, and the table is data, not an image. The caller marks an unusable sample
-// with a non-positive z.
+// Importance-sampled convolution of an environment (input 0: equirect, or a cube sampled along
+// L unchanged) into an atlas rect: Lambert for the ambient, GGX for reflection levels. The
+// sample table (tangent xyz, source mip) is input 1, an RGBA32F texture read by FETCH (Apple GPUs
+// cannot filter 32-bit float); a non-positive z marks an unusable sample.
 //
 // @variant 2d: SRC_2D=1
 // @variant cube: SRC_CUBE=1

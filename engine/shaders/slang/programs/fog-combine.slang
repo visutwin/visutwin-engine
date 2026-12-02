@@ -3,11 +3,9 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The volumetric fog's depth-aware upsample onto the scene: the four nearest texel centres
-// of the low-resolution fog texture, each weighted bilinearly and by how closely its depth
-// matches this pixel's, so fog does not leak across geometry edges. rgb = in-scattered
-// light, a = transmittance; the blend state resolves it to scene * transmittance +
-// inscatter. Inputs: 0 scene depth (point sampled), 1 fog.
+// The volumetric fog's depth-aware upsample: the four nearest fog texels weighted bilinearly and
+// by depth match, so fog does not leak across edges; rgb in-scatter, a transmittance, resolved by
+// the blend. Inputs: 0 depth (point), 1 fog.
 import vtquad;
 import vtfog;
 #include "bindings.slang"

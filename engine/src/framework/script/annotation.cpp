@@ -18,11 +18,9 @@ namespace visutwin::canvas
             return;
         }
 
-        // Notify any listeners that this annotation has been created
         engine->fire("annotation:add", this);
 
-        // Clean up on destroy. The script outlives neither its entity nor the engine,
-        // and `destroy` fires while both are still alive.
+        // `destroy` fires while the entity and the engine are still alive.
         once("destroy", [this, engine]() {
             engine->fire("annotation:remove", this);
         });

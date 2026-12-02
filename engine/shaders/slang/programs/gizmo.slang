@@ -3,12 +3,10 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The gizmos' unlit material: a flat colour, alpha-blended, with a depth it can override (the
-// material block's depth.x, or negative for the interpolated one). The shape is kept inside
-// the depth range rather than clipped, then the clip z is mapped from GL's [-1, 1] to [0, 1]
-// as every engine vertex stage does. Feature word 0 bit 0 (an icon glyph) scales the alpha by
-// the coverage of the base colour map, its filtered edges sharpened to a pixel wide as
-// geometry draws them. The colour is gamma encoded; a linear HDR target takes it decoded.
+// The gizmos' unlit material: flat colour, blended, depth overridable (depth.x, negative for the
+// interpolated one); the shape is kept inside the depth range rather than clipped. Feature word 0
+// bit 0 (an icon) scales alpha by the base map's coverage, edges sharpened to a pixel. Gamma
+// encoded colour, decoded for a linear target.
 import vtdraw;
 import vtsrgb;
 #include "bindings.slang"

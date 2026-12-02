@@ -27,12 +27,8 @@ namespace visutwin::canvas
     class ComponentInstanceList;
     class ComponentRegistry;
 
-    /// The id of the component type named `typeName` (its typeid name), handed out by the engine
-    /// library once per type: small consecutive integers, in the order types are first asked for.
-    /// Out of line on purpose. Every image that instantiates componentTypeID<T> (the engine, the
-    /// C library, an extension built against the shared engine) must get the same number for the
-    /// same type, and a counter in an inline function is a different counter in each image that
-    /// hides its inline symbols.
+    /// Small consecutive ids handed out by the engine library. Out of line so every image (engine,
+    /// C library, extensions) sees one counter for a type.
     ComponentTypeID componentTypeIDByName(const char* typeName);
 
     template <typename T>
@@ -44,11 +40,6 @@ namespace visutwin::canvas
     /**
      * @brief Base class for ECS components that attach functionality to entities.
      * @ingroup group_framework_ecs
-     *
-     * Components are created and managed by their owning ComponentSystem<T>.
-     * Each component has lifecycle hooks (onEnable, onDisable, onPostStateChange)
-     * and can be cloned when an Entity is duplicated. Component lookup on Entity
-     * is O(1) via a type-ID map.
      */
     class Component : public EventHandler
     {
@@ -64,47 +55,31 @@ namespace visutwin::canvas
         virtual void setEnabled(bool value);
 
         /**
-         * True when this component is enabled AND its entity is enabled in the
-         * hierarchy — an ACTIVE component — and the exact
-         * condition onEnable / onDisable fire on.
-         *
-         * Any loop that gathers components for a frame must test THIS, not
-         * enabled(): enabled() is the component's own flag and says nothing about
-         * a parent that was switched off: a light gathered by enabled() alone would
-         * go on lighting the scene from a disabled entity.
+         * Enabled AND the entity enabled in the hierarchy: what onEnable / onDisable fire on. A loop
+         * gathering components for a frame tests this, never enabled().
          */
         [[nodiscard]] bool active() const;
 
         virtual void initializeComponentData() = 0;
 
-        // Lifecycle methods.
-        // Called when the component becomes active (component enabled AND entity enabled).
+        // Lifecycle: active() became true.
         virtual void onEnable() {}
 
-        // Called when the component becomes inactive (component disabled OR entity disabled).
         virtual void onDisable() {}
 
-        // Called after all hierarchy state changes have been processed.
+        // After all hierarchy state changes have been processed.
         virtual void onPostStateChange() {}
 
-        /// Relative order for enable/disable dispatch, lowest first.
-        /// A rigid body returns -1 so its body exists before any
-        /// sibling that might move or query it, and is torn down after them.
-        /// Components with equal order keep their creation order.
+        /// Enable/disable dispatch order, lowest first (disable in reverse); ties keep creation order.
+        /// A rigid body is -1 so its body exists before siblings move or query it.
         [[nodiscard]] virtual int order() const { return 0; }
 
-        /**
-         * Copy component data from a source component during Entity::clone().
-         *— each system copies its properties.
-         * Subclasses override to copy their specific properties.
-         */
+        /** Copies settings in Entity::clone; without an override the clone is default-constructed. */
         virtual void cloneFrom(const Component* /*source*/) {}
 
         /**
-         * Second pass of Entity::clone, run once the WHOLE subtree exists: a reference
-         * the source held to a node INSIDE the cloned subtree is pointed at that node's
-         * copy, and one to a node outside it is left alone. A component that holds a node
-         * or entity pointer overrides this; cloneFrom copies the pointer as it is.
+         * Second pass of Entity::clone, once the whole subtree exists: point references into the
+         * cloned subtree at the copies (remapCloned). Override when holding a node or entity pointer.
          */
         virtual void resolveClonedReferences(const Component* /*source*/, const CloneNodeMap& /*map*/) {}
 
@@ -119,26 +94,21 @@ namespace visutwin::canvas
             return it != map.end() ? static_cast<T*>(it->second) : node;
         }
 
-        /// The registry of the engine this component belongs to, or null while its entity is
-        /// in no engine's hierarchy (and for a type no registry lists).
+        /// Null while the entity is in no engine's hierarchy.
         [[nodiscard]] ComponentRegistry* registry() const { return _registry; }
 
-        /// Moves this component into `registry` (out of the one it was in), at its creation
-        /// position. Entity calls it when its hierarchy lands under an engine's root.
+        /// Moves this component into `registry` at its creation position.
         void joinRegistry(ComponentRegistry* registry);
 
     protected:
-        /// Lists this component in its engine's registry under type T, from T's constructor
-        /// (defined in componentRegistry.h, which that constructor's file includes). A
-        /// component whose engine is not known yet is listed when it is.
+        /// Call from T's constructor (defined in componentRegistry.h, which that file includes).
         template <class T>
         void listInstance(T* self);
 
-        /// Takes this component out of its registry for good, from T's destructor.
+        /// Call from T's destructor.
         void unlistInstance();
 
-        // Called internally when the enabled setter changes the value.
-        // Only fires onEnable/onDisable if entity is also enabled.
+        // Fires onEnable / onDisable only when the entity is enabled too.
         virtual void onSetEnabled(bool oldValue, bool newValue);
 
         Entity* _entity;
@@ -149,17 +119,13 @@ namespace visutwin::canvas
         template <class T>
         friend class ComponentInstanceList;
 
-        /// The registry this component's engine owns, resolved from its system or from its
-        /// entity's hierarchy; null when neither leads to an engine yet.
         [[nodiscard]] ComponentRegistry* resolveRegistry() const;
 
-        // Process-wide creation order: a list keeps its components sorted by it, so a
-        // component listed late still lands where its creation put it.
+        // Process-wide creation order, which instance lists are sorted by.
         inline static std::uint64_t _lastInstanceSerial = 0;
         std::uint64_t _instanceSerial = 0;
 
         ComponentRegistry* _registry = nullptr;
-        // Set by listInstance<T>: how to add to and remove from T's list in a registry.
         void (*_listAdd)(ComponentRegistry&, Component*) = nullptr;
         void (*_listRemove)(ComponentRegistry&, Component*) = nullptr;
 

@@ -11,50 +11,38 @@
 
 namespace visutwin::canvas
 {
-    // The world layer (matches Engine bootstrap IDs).
+    // Layer ids, matching the engine's bootstrap layers.
     constexpr int LAYERID_WORLD = 1;
 
-    // The depth layer (matches Engine bootstrap IDs).
     constexpr int LAYERID_DEPTH = 2;
 
-    // The skybox layer (matches Engine bootstrap IDs).
     constexpr int LAYERID_SKYBOX = 3;
 
-    // The UI layer (matches Engine bootstrap IDs).
     constexpr int LAYERID_UI = 4;
 
-    // The immediate layer (matches Engine bootstrap IDs).
     constexpr int LAYERID_IMMEDIATE = 5;
 
-    // Light mask bits.
     /**
-     * How a layer orders the draws of one sublayer.
-     *
-     * Sorting decides two different things and they pull against each other: how
-     * many GPU state changes the pass costs, and whether transparency composites
-     * correctly. MATERIALMESH minimises the first and BACK2FRONT is required for the
-     * second, which is why opaque and transparent sublayers carry separate modes.
+     * How a layer orders the draws of one sublayer: MATERIALMESH minimises state changes (opaque
+     * default), BACK2FRONT composites blending correctly (transparent default).
      */
     enum class SortMode
     {
-        /// Draw in whatever order the instances were collected. Cheapest, and the
-        /// right choice when a pass is one material anyway.
+        /// Collection order.
         SORTMODE_NONE = 0,
-        /// By MeshInstance::drawOrder, which the application sets. The escape hatch
-        /// for content whose order is authored rather than derived.
+        /// By MeshInstance::drawOrder.
         SORTMODE_MANUAL = 1,
-        /// By material, then mesh: the fewest state changes. The opaque default.
+        /// By material, then mesh.
         SORTMODE_MATERIALMESH = 2,
-        /// Farthest first. Required for blended geometry to composite correctly, and
-        /// the transparent default.
+        /// Farthest first.
         SORTMODE_BACK2FRONT = 3,
-        /// Nearest first. More state changes than MATERIALMESH, but the early depth
-        /// test then rejects most of the overdraw behind what is already drawn.
+        /// Nearest first: early depth test rejects overdraw.
         SORTMODE_FRONT2BACK = 4,
-        /// The application supplies the comparator (Layer::setCustomSortCallback).
+        /// Layer::setCustomSortCallback.
         SORTMODE_CUSTOM = 5
     };
 
+    // Light mask bits.
     constexpr uint32_t MASK_NONE = 0u;
     constexpr uint32_t MASK_AFFECT_DYNAMIC = 1u;
     constexpr uint32_t MASK_AFFECT_LIGHTMAPPED = 2u;
@@ -65,18 +53,15 @@ namespace visutwin::canvas
     constexpr uint32_t SPECOCC_AO = 1u;
     constexpr uint32_t SPECOCC_GLOSSDEPENDENT = 2u;
 
-    // How a material's environment is projected: from infinitely far away, or onto a world
-    // axis-aligned box (a room), so the reflection tracks the walls as the surface moves.
+    // Environment projection: infinitely far, or onto a world box (a room).
     enum CubeProjection
     {
         CUBEPROJ_NONE,
         CUBEPROJ_BOX
     };
 
-    // How a mesh instance draws its mesh (MeshInstance::setRenderStyle,
-    // RenderComponent::setRenderStyle): its triangles, or each edge of them once as a line
-    // list (Mesh::generateWireframe). DEVIATION: there is no points style; a mesh draws its
-    // vertices as points through a point-list primitive of its own.
+    // MeshInstance::setRenderStyle: triangles, or each edge once as a line list.
+    // DEVIATION: no points style; a mesh draws points through a point-list primitive.
     enum RenderStyle
     {
         RENDERSTYLE_SOLID = 0,
@@ -99,12 +84,9 @@ namespace visutwin::canvas
         LIGHTTYPE_SPOT         // Spot (local) light source
     };
 
-    // The shape of a light's source, for any light type. A
-    // non-punctual light is an LTC area light the size of its entity: the world X axis
-    // is the width and the Z axis the height (the (-0.5, 0, 0) and (0, 0, 0.5)
-    // half axes through the world matrix); a disk is inscribed in that quad and a
-    // sphere takes the longer half axis as its radius. It keeps its type's cone,
-    // cookie and shadow, with only the range window as distance falloff.
+    // A non-punctual light is an LTC area light the size of its entity: world X is the width, Z
+    // the height; a disk is inscribed in that quad, a sphere takes the longer half axis as
+    // radius. It keeps its type's cone, cookie and shadow.
     enum class LightShape
     {
         LIGHTSHAPE_PUNCTUAL = 0,
@@ -113,13 +95,9 @@ namespace visutwin::canvas
         LIGHTSHAPE_SPHERE = 3
     };
 
-    // Light cookie channel, which a light describes as a swizzle
-    // string — 'rgb', 'r', 'g', 'b', 'a'; shorter strings are padded by
-    // repeating the last character, so 'a' means 'aaa'). The enum carries the
-    // same five options as a value the shader can branch on.
     /**
-     * Which channel of a scalar map (gloss, thickness, refraction) supplies the value.
-     * All three default to G so they can share one packed texture.
+     * Which channel of a scalar map supplies the value; G by default so maps can share one
+     * packed texture.
      */
     enum MapChannel
     {
@@ -129,6 +107,7 @@ namespace visutwin::canvas
         MAP_CHANNEL_A = 3
     };
 
+    // A light's cookie swizzle ('rgb', 'r', 'g', 'b', 'a'; 'a' means 'aaa').
     enum class CookieChannel
     {
         COOKIE_CHANNEL_RGB = 0,
@@ -162,41 +141,32 @@ namespace visutwin::canvas
     // Tonemapping modes.
     enum Tonemap
     {
-        // Sentinel for Camera::toneMapping — take the scene-wide Scene::toneMapping value.
-        // Never reaches a shader; the renderer resolves it per camera.
+        // Camera only: take Scene::toneMapping. Never reaches a shader.
         TONEMAP_INHERIT = -1,
         TONEMAP_LINEAR = 0,
         TONEMAP_FILMIC = 1,
         TONEMAP_HEJL = 2,
-        // Krzysztof Narkowicz's ACES fit: one curve per channel, without the colour space
-        // conversions of the ACES transforms.
+        // Narkowicz's per-channel ACES fit.
         TONEMAP_ACES = 3,
-        // Stephen Hill's fit of the ACES 1.x RRT + ODT, colour space conversions included;
-        // closer to the ACES reference than TONEMAP_ACES. Not ACES 2.0, despite the name.
+        // Hill's ACES 1.x RRT + ODT fit. Not ACES 2.0, despite the name.
         TONEMAP_ACES2 = 4,
         TONEMAP_NEUTRAL = 5,
         TONEMAP_NONE = 6,
-        // Blender's AgX view transform (Filament's implementation, a sigmoid fit that reaches
-        // white): bright saturated colours desaturate towards white, with lower contrast and
-        // saturation than ACES2, a neutral base for grading.
+        // Blender's AgX (Filament's sigmoid fit).
         TONEMAP_AGX = 7,
-        // AgX with the Punchy look: more contrast and saturation.
+        // AgX with more contrast and saturation.
         TONEMAP_AGX_PUNCHY = 8,
     };
 
-    // Opacity dither patterns. Selects the threshold pattern used to render
-    // partial opacity in the opaque pass. Every pattern moves per frame while the camera jitters
-    // for TAA, and stands still otherwise. DEVIATION: the shadow
-    // passes dither unjittered.
-    // How a height map offsets the UV of a material's other maps (StandardMaterial::
-    // setParallaxMode). OFFSET is one tap with offset limiting; OCCLUSION marches the view
-    // ray through the height field.
+    // StandardMaterial::setParallaxMode: OFFSET is one limited tap, OCCLUSION marches the height field.
     enum class ParallaxMode
     {
         PARALLAX_OFFSET = 0,
         PARALLAX_OCCLUSION = 1,
     };
 
+    // Opacity dither patterns; they move per frame while the camera jitters for TAA.
+    // DEVIATION: shadow passes dither unjittered.
     enum class DitherMode
     {
         DITHER_NONE = 0,
@@ -208,13 +178,9 @@ namespace visutwin::canvas
         DITHER_IGNNOISE = 6,    // interleaved gradient noise
     };
 
-    // Debug shader passes. Replaces the forward pass
-    // output with a single surface quantity, to inspect what the material frontend produced.
-    //
-    // DEVIATION: upstream allocates a distinct named shader pass — and so a distinct compiled
-    // shader — per debug mode. Here a single VT_FEATURE_DEBUG_PASS variant carries all of them
-    // and the mode is a runtime uniform, so switching modes needs no shader recompile, and a
-    // build that never enables a debug pass pays nothing (the block compiles out entirely).
+    // Debug shader passes: the forward output replaced by one surface quantity.
+    // DEVIATION: one VT_FEATURE_DEBUG_PASS variant carries every mode as a runtime uniform,
+    // where upstream compiles a shader pass per mode.
     enum class DebugShaderPass
     {
         DEBUGPASS_NONE = 0,          // normal forward rendering
@@ -245,40 +211,29 @@ namespace visutwin::canvas
 
     enum ShadowType
     {
-        /**
-         * A shadow sampling technique using 32bit shadow map that averages depth comparisons from a 3x3
-         * grid of texels for softened shadow edges.
-         */
+        /** PCF over a 3x3 texel grid. */
         SHADOW_PCF3_32F = 0,
 
         /**
-         * A shadow sampling technique using a 16-bit exponential variance shadow map that leverages
-         * variance to approximate shadow boundaries, enabling soft shadows. Only supported when
-         * {@link GraphicsDevice#textureHalfFloatRenderable} is true. Falls back to {@link SHADOW_PCF3_32F},
-         * if not supported.
+         * 16-bit exponential variance shadow map; falls back to PCF3 without half-float render
+         * targets.
          */
         SHADOW_VSM_16F = 2,
 
         /**
-         * A shadow sampling technique using a 32-bit shadow map that averages depth comparisons from
-         * a 5x5 grid of texels (nine bilinear comparisons) for the softest PCF edges. Directional
-         * lights take the 5x5 kernel; DEVIATION: a spot or omni light filters with the 3x3, as it
-         * does for PCF1 (the local and clustered paths have one kernel).
+         * PCF over a 5x5 texel grid (nine bilinear comparisons). DEVIATION: spot and omni lights
+         * filter with the 3x3 (one kernel on the local paths).
          */
         SHADOW_PCF5_32F = 4,
 
         /**
-         * A shadow sampling technique using a 32-bit shadow map that performs a single depth
-         * comparison for sharp shadow edges. Directional lights only; a spot or omni light filters
-         * with the 3x3 (DEVIATION, see SHADOW_PCF5_32F).
+         * One depth comparison. Directional lights only; spot and omni use the 3x3 (DEVIATION).
          */
         SHADOW_PCF1_32F = 5,
 
         /**
-         * Percentage-closer soft shadows: contact-hardening penumbras driven by a
-         * Vogel-disk blocker search. Directional lights only in this port.
-         * DEVIATION: upstream renders a dedicated R32F linear-depth map; this port
-         * samples the standard hardware depth map without comparison.
+         * Percentage-closer soft shadows (Vogel-disk blocker search). DEVIATION: samples the
+         * hardware depth map instead of upstream's R32F linear-depth map.
          */
         SHADOW_PCSS_32F = 6,
     };

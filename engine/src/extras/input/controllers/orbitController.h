@@ -10,27 +10,20 @@
 namespace visutwin::canvas
 {
     /**
-     * The pose orbits a focus point at a distance: `rotate` deltas turn the view around
-     * the focus within yawRange and pitchRange, the first two `move` components pan the
-     * focus point, and the third scales the distance within zoomRange. Motion is smoothed
-     * with rotateDamping, moveDamping and zoomDamping (0 = none, 1 = full). With
-     * horizontalPan, the pan moves the focus point across the ground instead of the plane
-     * of the view.
+     * Orbits a focus point: `rotate` turns the view within yawRange and pitchRange, `move` x and y
+     * pan the focus, z scales the distance within zoomRange. Damping 0 = none, 1 = full.
      */
     class OrbitController : public InputController
     {
     public:
-        // DEVIATION: 0.9 where upstream uses 0.98. Smoothing time constant ~9.5 ms (settles in
-        // ~45 ms after the pointer stops) instead of ~50 ms (~230 ms), so the camera follows the
-        // pointer instead of trailing it. damp() reads these per millisecond.
+        // DEVIATION: 0.9 where upstream uses 0.98, so the camera follows the pointer instead of
+        // trailing it. damp() reads these per millisecond.
         float rotateDamping = 0.9f;
         float moveDamping = 0.9f;
         float zoomDamping = 0.9f;
 
-        /// Whether the pan moves the focus point across the horizontal plane, as when dragging
-        /// a map, instead of across the plane of the view. The first two `move` components are
-        /// then the distances to move the focus point to the right and forward, level with the
-        /// ground, so the height of the focus point does not change.
+        /// The pan moves the focus across the horizontal plane (`move` x and y are right and
+        /// forward, level with the ground) instead of the view plane.
         bool horizontalPan = false;
 
         void setPitchRange(const Vector2& range);

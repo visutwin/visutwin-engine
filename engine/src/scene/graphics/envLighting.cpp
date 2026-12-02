@@ -73,7 +73,6 @@ namespace visutwin::canvas
         hx = std::cos(phi) * sinTheta;
         hy = std::sin(phi) * sinTheta;
         hz = cosTheta;
-        // Normalize
         const float len = std::sqrt(hx * hx + hy * hy + hz * hz);
         if (len > 0.0f) {
             hx /= len;
@@ -90,7 +89,6 @@ namespace visutwin::canvas
         hx = std::cos(phi) * sinTheta;
         hy = std::sin(phi) * sinTheta;
         hz = cosTheta;
-        // Normalize
         const float len = std::sqrt(hx * hx + hy * hy + hz * hz);
         if (len > 0.0f) {
             hx /= len;
@@ -108,9 +106,7 @@ namespace visutwin::canvas
 
 
     // ----------------------------------------------------------------
-    // GGX sample table used by the GPU convolve pass. Mirrors the sample
-    // loop in writeGGXRegion (including requiredSamples / zero-padding for
-    // below-hemisphere rejections).
+    // GGX sample table of the GPU convolve pass
     // ----------------------------------------------------------------
     std::vector<float> EnvLighting::generateGGXSampleTable(int numSamples, int specularPower, int sourceTotalPixels)
     {
@@ -154,8 +150,7 @@ namespace visutwin::canvas
     }
 
     // ----------------------------------------------------------------
-    // Lambert sample table used by the GPU convolve pass. Matches the sample
-    // distribution + mip-level math of writeLambertRegion.
+    // Lambert sample table of the GPU convolve pass
     // ----------------------------------------------------------------
     std::vector<float> EnvLighting::generateLambertSampleTable(int numSamples, int sourceTotalPixels)
     {
@@ -181,7 +176,7 @@ namespace visutwin::canvas
 
 
     // ----------------------------------------------------------------
-    // generateAtlas - GPU bake entry point.
+    // generateAtlas
     // ----------------------------------------------------------------
     Texture* EnvLighting::generateAtlas(GraphicsDevice* device, Texture* source,
                                         int size, int numReflectionSamples, int numAmbientSamples)
@@ -198,8 +193,7 @@ namespace visutwin::canvas
             return nullptr;
         }
 
-        // Destination atlas — empty RGBP-encoded texture; the GPU bake fills it. An earlier
-        // atlas of the same size is filled again instead.
+        // Empty RGBP atlas for the GPU bake; an earlier atlas of the same size is reused.
         Texture* texture = target;
         if (!texture || texture->width() != static_cast<uint32_t>(size) ||
             texture->height() != static_cast<uint32_t>(size)) {
@@ -219,8 +213,7 @@ namespace visutwin::canvas
             texture->upload();
         }
 
-        // HDR cubemap for the GGX/Lambert convolution: the source itself when it is one
-        // (decoded by the bake), else converted, and decoded once, from the equirect.
+        // The HDR cube to convolve: the source itself when it is one, else converted from the equirect.
         std::shared_ptr<Texture> sourceShared(source, [](Texture*){});
         std::shared_ptr<Texture> cubemap = sourceShared;
         bool bakeDecodesSrgb = decodeSrgb;
@@ -234,9 +227,7 @@ namespace visutwin::canvas
         }
         const int cubemapSize = static_cast<int>(cubemap->width());
 
-        // Layout: mipmap section along the top/diagonal, GGX along the left
-        // column of the lower half, Lambert at its fixed sub-rect. Must match
-        // the read-time math in the forward shaders.
+        // Must match the read-time math in the forward shaders.
         struct GGXLevel { int x, y, w, h, specularPower; };
         std::vector<GGXLevel> ggxLevels;
         {
@@ -255,10 +246,8 @@ namespace visutwin::canvas
         const int lambertRectW = size / 8;
         const int lambertRectH = size / 16;
 
-        // Sample tables must outlive the bakeEnvAtlas call since EnvConvolveOp references
-        // raw float*. They depend on their inputs alone (radical-inverse sequences), so
-        // each is built once and kept: an atlas re-baked every frame would otherwise
-        // rebuild the same thousands of samples every frame.
+        // The tables outlive the bake (it holds raw float*) and depend on their inputs alone, so each is
+        // built once and kept.
         const int sourceTotalPixels = cubemapSize * cubemapSize * 6;
         using SampleTable = std::shared_ptr<const std::vector<float>>;
         const auto cachedTable = [](const int specularPower, const int numSamples, const int totalPixels) {
@@ -285,12 +274,8 @@ namespace visutwin::canvas
         opts.encodeRgbp = true;
         opts.decodeSrgb = bakeDecodesSrgb;
 
-        // Sample the atlas mipmap (top half / diagonal) from the mipmapped HDR
-        // cubemap intermediate, not the raw equirect. The cubemap has a full
-        // mip chain so the hardware sampler picks the right LOD per dest rect;
-        // sampling the 4K equirect into tiny rects without mip selection
-        // aliases the smaller mips and dims high-roughness specular reflections
-        // on curved surfaces.
+        // The mip rects sample the mipmapped cube, not the raw equirect: without mip selection small
+        // rects alias and dim rough reflections.
         opts.reprojectSource = cubemap;
         opts.reprojectSourceIsCubemap = true;
         {
@@ -366,9 +351,8 @@ namespace visutwin::canvas
         texture->setEncoding(TextureEncoding::RGBP);
         texture->upload();
 
-        // The layout at s = size / 512: the mipmaps of sources[0] down the
-        // diagonal, the blurry levels of sources[1..5] down the left of the lower half,
-        // and the ambient rect.
+        // At s = size / 512: sources[0]'s mips down the diagonal, sources[1..5]'s blurry levels down the
+        // left of the lower half, and the ambient rect.
         const int s = std::max(1, size / 512);
         EnvAtlasRequest request;
         request.target = texture;
@@ -426,8 +410,7 @@ namespace visutwin::canvas
             return nullptr;
         }
 
-        // An RGBA32F equirect (an HDR) is taken as linear; an RGBA8 one (an image) holds
-        // gamma-encoded bytes, which the bake decodes after the sampler has filtered them.
+        // RGBA32F (HDR) is linear; RGBA8 holds gamma bytes, decoded after filtering.
         const bool bytes = source->format() == PixelFormat::PIXELFORMAT_RGBA8;
         if (!bytes && source->format() != PixelFormat::PIXELFORMAT_RGBA32F) {
             spdlog::warn("EnvLighting::generateSkyboxCubemap: the source needs RGBA32F or RGBA8 pixel data");
@@ -437,9 +420,7 @@ namespace visutwin::canvas
         if (size <= 0) {
             size = static_cast<int>(source->width()) / 4;
         }
-        // Clamp to what this device will allocate as a cube face, not to a
-        // literal: the default size follows the source equirect's width, so a
-        // large HDR can ask for more than the hardware accepts.
+        // The device's cube limit: the default size follows the equirect's width.
         size = std::clamp(size, 4, device->maxCubeMapSize());
 
         TextureOptions options;

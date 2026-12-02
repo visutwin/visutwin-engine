@@ -18,13 +18,11 @@
 
 namespace visutwin::canvas::lightmap_filters
 {
-    /// The bilateral kernel is 15 x 15 texels; the shader's
-    /// loop bound has to match.
+    /// The shader's loop bound must match.
     inline constexpr int kDenoiseFilterSize = 15;
 
-    /// The uniform block of every lightmap filter pass (engine/shaders/slang/programs/lightmap-filter.slang). The
-    /// kernel is 15 floats, stored as four vec4s because a GLSL std140 float array would
-    /// put each element on its own 16 bytes.
+    /// The uniform block of programs/lightmap-filter.slang; the 15-float kernel is four vec4s
+    /// (a std140 float array would pad every element to 16 bytes).
     struct alignas(16) LightmapFilterUniforms
     {
         float pixelOffset[2] = {0.0f, 0.0f};   // 1 / texture size
@@ -43,8 +41,7 @@ namespace visutwin::canvas::lightmap_filters
         return 0.39894f * std::exp(-0.5f * x * x / (sigma * sigma)) / sigma;
     }
 
-    /// The spatial kernel from `filterRange`, the range normaliser from `filterSmoothness`.
-    /// The range is kept above 0.001.
+    /// Range kept above 0.001.
     inline void prepareDenoise(LightmapFilterUniforms& u, const float filterRange,
         const float filterSmoothness)
     {
@@ -67,16 +64,13 @@ namespace visutwin::canvas::lightmap_filters
         u.pixelOffset[1] = 1.0f / static_cast<float>(std::max(height, 1));
     }
 
-    /// The ambient-occlusion curve, applied to the accumulated visibility
-    /// before it multiplies the ambient light.
     inline float ambientOcclusionCurve(const float occlusion, const float contrast, const float brightness)
     {
         const float shaped = (occlusion - 0.5f) * std::max(contrast + 1.0f, 0.0f) + 0.5f + brightness;
         return std::clamp(shaped, 0.0f, 1.0f);
     }
 
-    /// Evenly spread points over the
-    /// top `end` part of the unit sphere (0.5 the upper hemisphere, 1 all of it).
+    /// Top `end` part of the unit sphere (0.5 the upper hemisphere, 1 all of it).
     inline Vector3 spherePointDeterministic(const int index, const int numPoints, const float end)
     {
         constexpr float kGoldenAngle = 2.399963229728653f;
@@ -88,12 +82,8 @@ namespace visutwin::canvas::lightmap_filters
         return Vector3(std::cos(theta) * radius, y, std::sin(theta) * radius);
     }
 
-    /// The AUTHORED intensity of one ambient-bake virtual light,
-    /// `(pow(2 pi spherePart, 2.2) / N) ^ (1 / 2.2)`. The light is shaded through
-    /// lightRadiance (platform/graphics/lightRadiance.h), which decodes then scales at 1
-    /// or more and scales then decodes below it, so for a white light the value it shades
-    /// with is this intensity at 1 or more and its 2.2 power below; with more than one
-    /// light that makes the N virtual lights sum to exactly `pow(2 pi spherePart, 2.2)`.
+    /// The AUTHORED intensity of one ambient-bake virtual light, chosen so that through
+    /// lightRadiance the N lights sum to exactly `pow(2 pi spherePart, 2.2)`.
     inline float ambientVirtualLightIntensity(const int numVirtualLights, const float spherePart)
     {
         constexpr float kGamma = 2.2f;

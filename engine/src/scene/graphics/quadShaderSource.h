@@ -3,18 +3,14 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The source every fullscreen pass and bake shares: the vertex input (the packed mesh
-// layout QuadRender draws its triangle with), the varying, and the pass-through vertex
-// stage, once per language. They are string-literal macros so a shader source stays one
-// compile-time literal: write the prelude, then the vertex stage, then the body, as
-// adjacent literals —
+// The vertex input, varying and pass-through vertex stage every custom MSL / GLSL quad shader
+// shares, as string-literal macros so a source stays one literal:
 //
 //     constexpr const char* MY_MSL = VT_QUAD_MSL_PRELUDE VT_QUAD_MSL_VERTEX(myVertex) R"(
 //     fragment float4 myFragment(QuadVarying in [[stage_in]], ...) { ... }
 //     )";
 //
-// and on GLSL put VT_QUAD_GLSL_VERTEX where the stage's #ifdef VT_VERTEX_SHADER block
-// goes; the fragment stage reads `layout(location = 0) in vec2 vUv`.
+// GLSL puts VT_QUAD_GLSL_VERTEX where the VT_VERTEX_SHADER block goes and reads `vUv`.
 //
 #pragma once
 

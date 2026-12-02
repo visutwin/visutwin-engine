@@ -47,11 +47,11 @@ namespace visutwin::canvas
         }
     }
 
-    // A quad pass the generator drives from outside: the shader setter is a subclass's.
+    // Exposes the shader setter to the generator.
     class HiZPyramidGenerator::QuadPass final : public RenderPassShaderQuad
     {
     public:
-        // Named for the GPU profiler, which times each device pass by its pass's name.
+        // Named for the GPU profiler, which times device passes by name.
         QuadPass(const std::shared_ptr<GraphicsDevice>& device, const char* name) : RenderPassShaderQuad(device)
         {
             _name = name;
@@ -63,8 +63,7 @@ namespace visutwin::canvas
             Texture* source, const HiZUniforms& uniforms)
         {
             init(target);
-            // The chain is this generator's to write: both backends would otherwise regenerate
-            // a mipmapped target's whole chain from its top level at the end of the pass.
+            // The chain is the generator's: stop the backends regenerating it from the top level.
             if (const auto ops = colorOps()) {
                 ops->genMipmaps = false;
             }
@@ -129,8 +128,7 @@ namespace visutwin::canvas
         _pyramid->setAddressV(AddressMode::ADDRESS_CLAMP_TO_EDGE);
         _pyramid->upload();
 
-        // The targets exist before anything is rendered into the pyramid: the first render
-        // target over a texture created empty recreates its GPU image.
+        // The targets exist first: the first target over a texture created empty recreates its image.
         const uint32_t levels = _pyramid->getNumLevels();
         _levelTargets.resize(levels);
         for (uint32_t level = 0; level < levels; ++level) {
@@ -141,8 +139,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Levels after the first are rendered into the scratch first: the size of level 1,
-        // the largest of them.
+        // Later levels go through the scratch, the size of level 1.
         if (levels > 1) {
             TextureOptions scratchOptions = options;
             scratchOptions.name = "HiZScratch";
@@ -189,19 +186,19 @@ namespace visutwin::canvas
         const auto width = [&](const uint32_t level) { return static_cast<int32_t>(levelSize(_depthWidth, level)); };
         const auto height = [&](const uint32_t level) { return static_cast<int32_t>(levelSize(_depthHeight, level)); };
 
-        // level 0, from the depth map
+        // Level 0, from the depth map.
         first->draw(_levelTargets[0], std::nullopt, source,
             {{static_cast<int32_t>(_depthWidth), static_cast<int32_t>(_depthHeight), 0, 0}, {width(0), height(0), 0, 0}});
 
         const int32_t scratchWidth = _scratch ? static_cast<int32_t>(_scratch->width()) : 0;
         const int32_t scratchHeight = _scratch ? static_cast<int32_t>(_scratch->height()) : 0;
         for (uint32_t level = 1; level < _levelTargets.size(); ++level) {
-            // the level, reduced from the one above, into the scratch texture's corner
+            // The level, reduced from the one above, into the scratch's corner...
             const Vector4 viewport(0.0f, 0.0f, static_cast<float>(width(level)), static_cast<float>(height(level)));
             _reducePass->draw(_scratchTarget, viewport, _pyramid.get(),
                 {{width(level - 1), height(level - 1), static_cast<int32_t>(level - 1), 0},
                     {width(level), height(level), 0, 0}});
-            // and from there into the pyramid's own level
+            // ...and from there into the pyramid's own level.
             _copyPass->draw(_levelTargets[level], std::nullopt, _scratch.get(),
                 {{scratchWidth, scratchHeight, 0, 0}, {width(level), height(level), 0, 0}});
         }
@@ -225,8 +222,7 @@ namespace visutwin::canvas
         if (!_depth || !_hiZ) {
             return;
         }
-        // Only a depth rendered in this frame: an older one is the pyramid already built. And
-        // once a frame: a camera frame that built it after its prepass has run it already.
+        // Only a depth rendered this frame, and once a frame (a camera frame may have built it already).
         const auto depth = _depth->texture.lock();
         if (!depth || _depth->renderVersion != device()->renderVersion() ||
             (_hiZ->renderVersion == device()->renderVersion() && !_hiZ->texture.expired())) {

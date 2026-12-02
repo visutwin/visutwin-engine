@@ -18,15 +18,9 @@ namespace visutwin::canvas
     /**
      * @brief Shader source written once per backend language.
      *
-     * A backend accepts exactly one language (GraphicsDevice::shaderLanguage()) and
-     * rejects the others outright, so a material that must run on both backends
-     * carries both strings. Supplying only one is legal — the material simply has no
-     * shader on any other backend, and says so.
-     *
-     * MSL uses the named entry points from the ShaderMaterial constructor. GLSL is
-     * compiled once per stage from a single string, with VT_VERTEX_SHADER /
-     * VT_FRAGMENT_SHADER defined in turn, so it guards its stages with #ifdef and
-     * always names its entry point main().
+     * A backend accepts only its own language, so a material for both carries both strings.
+     * GLSL is one string compiled per stage with VT_VERTEX_SHADER / VT_FRAGMENT_SHADER
+     * defined, entry point main(); MSL uses the constructor's named entry points.
      */
     struct ShaderSourceSet
     {
@@ -41,9 +35,7 @@ namespace visutwin::canvas
      * @brief Custom material with user-defined vertex and fragment shader entry points.
      * @ingroup group_scene_materials
      *
-     * ShaderMaterial allows injecting arbitrary shader source code, bypassing the
-     * standard PBR chunk composition pipeline. Prefer the ShaderSourceSet overload —
-     * the single-string form is MSL-only and produces no shader on a Vulkan device.
+     * The single-string form is MSL-only; prefer the ShaderSourceSet overload.
      */
     class ShaderMaterial : public Material
     {
@@ -56,9 +48,7 @@ namespace visutwin::canvas
             const std::string& vertexEntry, const std::string& fragmentEntry,
             const ShaderSourceSet& sources);
 
-        /// Over a shader built elsewhere (an engine Slang program, getOrCreateSlangShader),
-        /// which carries its own entry points. A null shader leaves the material without an
-        /// override, as a missing source does.
+        /// Over a shader built elsewhere (getOrCreateSlangShader), with its own entry points.
         ShaderMaterial(const std::string& uniqueName, const std::shared_ptr<Shader>& shader);
 
     private:

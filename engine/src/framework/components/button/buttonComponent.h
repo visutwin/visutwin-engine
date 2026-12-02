@@ -3,29 +3,13 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// A button: it turns the input events
-// its entity's element receives into a visual state — default, hover, pressed or inactive —
-// and shows that state on an IMAGE element, its `imageEntity`, by tinting it or by changing
-// its sprite.
+// A button: shows its element's input state (default, hover, pressed, inactive) on the IMAGE
+// element of `imageEntity` by tint or sprite, and re-fires the element's events (handlers take
+// `ElementInputEvent*`) plus `click`, `hoverstart` / `hoverend` and `pressedstart` / `pressedend`.
+// The image's own look is its DEFAULT, restored when the button is disabled or lets it go.
 //
-// The button re-fires its element's mouse and touch events and `click` while it is active,
-// and fires `hoverstart`, `hoverend`, `pressedstart` and `pressedend` as the state changes.
-// Handlers get the element's `ElementInputEvent*`:
-//
-//     button->on("click", [](ElementInputEvent* event) { ... });
-//
-// The image's own colour, opacity, sprite and frame are its DEFAULT look: the button records
-// them when it gains the image and whenever the application changes them, and puts them back
-// when it is disabled or lets go of the image.
-//
-// DEVIATIONS:
-// - the state sprites are Sprites, not sprite assets, and a null one keeps the image's
-//   sprite (upstream assigns the null asset, which matches its examples only because they
-//   set the image's `sprite` directly, leaving its `spriteAsset` null too);
-// - the tint fade advances with the engine's frame time, not the wall clock, so it is
-//   deterministic under a fixed time step;
-// - `hitPadding` and the tints are plain values: upstream's null-passing setters have no
-//   counterpart.
+// DEVIATIONS: a null state sprite keeps the image's sprite (upstream assigns null); the tint fade
+// runs on the engine's frame time, so it is deterministic under a fixed step.
 //
 #pragma once
 
@@ -75,27 +59,23 @@ namespace visutwin::canvas
         void onDisable() override;
 
 
-        /// Whether the button is active: an inactive button shows its inactive state and
-        /// fires no events. DEVIATION in name only (upstream's `active`): `active()` is
-        /// Component's "enabled here and in every parent", which this must not hide.
+        /// An inactive button shows its inactive state and fires no events. DEVIATION in name
+        /// only (upstream's `active`): it must not hide Component::active().
         bool isActive() const { return _active; }
         void setActive(bool value);
 
-        /// The entity whose IMAGE element shows the state (often the button's own entity).
-        /// Dropped (reads null) when that entity is destroyed.
+        /// The entity whose IMAGE element shows the state; reads null once it is destroyed.
         Entity* imageEntity() const { return _imageEntity; }
         void setImageEntity(Entity* entity);
 
-        /// How far the area that takes input reaches beyond the element: left, bottom, right,
-        /// top, in the element's units.
+        /// The input area's reach beyond the element: left, bottom, right, top.
         const Vector4& hitPadding() const { return _hitPadding; }
         void setHitPadding(const Vector4& value) { _hitPadding = value; }
 
         ButtonTransitionMode transitionMode() const { return _transitionMode; }
         void setTransitionMode(ButtonTransitionMode value);
 
-        /// Tints REPLACE the image's colour; alpha becomes its opacity. The default state
-        /// shows the image's own colour and opacity.
+        /// Tints REPLACE the image's colour; alpha becomes its opacity.
         const Color& hoverTint() const { return _hoverTint; }
         void setHoverTint(const Color& value) { setTint(_hoverTint, value); }
         const Color& pressedTint() const { return _pressedTint; }
@@ -121,11 +101,8 @@ namespace visutwin::canvas
 
         VisualState visualState() const { return _visualState; }
 
-        /// Advance a tint fade; the button system calls it every update.
         void update(float dt);
-        /// Pick up an element added to this entity or to the image entity since the button
-        /// last looked (nothing fires `element:add` here). The
-        /// system calls it every update; it costs nothing once both are bound.
+        /// Binds a newly added element (nothing fires `element:add`); called every update.
         void refreshBindings();
 
     private:

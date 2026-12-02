@@ -3,8 +3,8 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// Records reused across frames, taken in order each frame and created as needed. Each record
-// is held by pointer, so one taken stays where it is while the pool grows.
+// Records reused across frames, taken in order each frame. Held by pointer, so a record stays put
+// while the pool grows.
 //
 #pragma once
 
@@ -30,7 +30,6 @@ namespace visutwin::canvas
             return *_items[count++];
         }
 
-        /// The records created so far.
         const std::vector<std::unique_ptr<T>>& items() const { return _items; }
         std::vector<std::unique_ptr<T>>& items() { return _items; }
 

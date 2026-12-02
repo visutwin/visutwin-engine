@@ -42,8 +42,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Resolve each source: the render target's own attachment, or the frame's
-        // drawable / back-buffer depth when copying from the back buffer.
+        // The target's own attachments, or the drawable and back-buffer depth.
         const auto resolveColor = [&]() -> MTL::Texture* {
             if (source && source->colorBufferCount() > 0) {
                 if (const auto* colorBuffer = source->getColorBuffer(0)) {
@@ -60,8 +59,7 @@ namespace visutwin::canvas
                     return hw->raw();
                 }
             }
-            // A target of its own with no depth texture has nothing to copy: the back
-            // buffer's depth is another image (an offscreen camera got the window's).
+            // A target with no depth texture has nothing to copy (the back buffer's is another image).
             if (source && source != backBuffer().get()) {
                 return nullptr;
             }
@@ -87,9 +85,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // In the open command buffer, after the pass that produced the source and
-        // before the one that samples the copy, because that is the order they are
-        // encoded in.
+        // In the open command buffer, so it is ordered between the passes around it.
         auto* commandBuffer = openCommandBuffer();
         auto* blitEncoder = commandBuffer ? commandBuffer->blitCommandEncoder() : nullptr;
         if (!blitEncoder) {

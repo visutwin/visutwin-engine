@@ -39,7 +39,6 @@ namespace visutwin::canvas
             return static_cast<T*>(create(T::scriptName()));
         }
 
-        /// The script of that name on this component, or null.
         Script* get(const std::string& name) const
         {
             const auto it = _scriptsIndex.find(name);
@@ -50,21 +49,14 @@ namespace visutwin::canvas
         void cloneFrom(const Component* source) override;
         void resolveClonedReferences(const Component* source, const CloneNodeMap& map) override;
 
-        /// Initializes any script created while this component was inactive.
-        /// Fires for both halves of "active": the component's own flag and the
-        /// entity's hierarchy state.
+        /// Initializes scripts created while inactive (fires for the entity becoming active too).
         void onEnable() override;
-        /// Tells each script it stopped running (`disable` / `state`).
+        /// Fires `disable` / `state` on each script.
         void onDisable() override;
-        /// Run initialize() on every script that has not had it, and nothing else.
-        /// Separate from postInitialize because the whole point of the second phase
-        /// is that it runs after EVERY script in the application has initialized —
-        /// running the pair back to back per script, which is what happens for a
-        /// script created after start(), lets one script's postInitialize observe a
-        /// sibling that has not initialized yet.
+        /// initialize() on every script that has not had it. Kept apart from postInitialize, which
+        /// must run after EVERY script in the application has initialized.
         void initializeScripts();
 
-        /// Run postInitialize() on every script that has initialized and not had it.
         void postInitializeScripts();
 
         void fixedUpdateScripts(float fixedDt);
@@ -72,9 +64,7 @@ namespace visutwin::canvas
         void postUpdateScripts(float dt);
 
         int executionOrder() const { return _executionOrder; }
-        /// Moves the component in its system's update order. The order is read when the
-        /// component is inserted, so the setter asks the system to re-sort; it used to
-        /// store the value and change nothing.
+        /// Asks the system to re-sort its update order.
         void setExecutionOrder(int value);
 
     private:
@@ -83,10 +73,8 @@ namespace visutwin::canvas
 
         void initializeScriptInstance(Script* script);
 
-        // Calls `call` on each script in order, safely against what a script may do
-        // from inside its own method: create another script (it is appended, so the
-        // walk is by index and it runs in the same pass) or destroy its own entity,
-        // which destroys this component in the middle of the loop. See RunState.
+        // Safe against a script creating another (appended, so it runs this pass) or destroying its
+        // own entity, and with it this component (RunState).
         template <typename Call>
         void forEachScript(Call&& call);
 
@@ -96,14 +84,9 @@ namespace visutwin::canvas
             std::unique_ptr<Script> instance;
         };
 
-        // Outlives the component while a loop is running over it. The destructor
-        // clears `alive` and, when a loop is in progress, hands the scripts to
-        // `retired` instead of freeing them — the script whose method destroyed the
-        // entity is still executing — and lets go of the state without freeing it; the
-        // outermost loop frees it, and with it the scripts, once it has unwound past
-        // that method. Owned by hand rather than shared: a loop runs for every
-        // component in every phase, and a shared pointer copied per loop is two atomic
-        // operations each time for a case that almost never happens.
+        // Outlives the component while a loop runs over it: the destructor clears `alive`, hands
+        // the scripts to `retired` and leaves the state for the outermost loop to free. Owned by hand,
+        // not shared: a shared pointer per loop costs atomics for a case that almost never happens.
         struct RunState
         {
             int depth = 0;
@@ -111,8 +94,7 @@ namespace visutwin::canvas
             std::vector<std::unique_ptr<Script>> retired;
         };
 
-        // Calls the phase's method on each script that implements it; a component none
-        // of whose scripts do returns at once, before it touches its entity.
+        // A component none of whose scripts implements the phase returns before touching its entity.
         template <typename Call>
         void runPhase(uint8_t phase, Call&& call);
 
@@ -120,7 +102,7 @@ namespace visutwin::canvas
 
         std::vector<ScriptEntry> _scripts;
         std::unique_ptr<RunState> _run = std::make_unique<RunState>();
-        // The phases any script of this component implements (Script::Phase bits).
+        // Script::Phase bits.
         uint8_t _phases = 0;
         int _executionOrder = 0;
     };

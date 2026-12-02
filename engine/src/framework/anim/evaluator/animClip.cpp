@@ -198,9 +198,8 @@ namespace visutwin::canvas
                 _time += duration;
             }
         } else if (_speed >= 0.0f) {
-            // A non-looping clip pauses only when the step CROSSES the end it plays toward.
-            // Merely sitting at either end does not count: a clip entered at time 0 on a
-            // zero-dt frame (the engine's first) must not freeze there.
+            // Pauses only when the step CROSSES the end: a clip entered at time 0 on a zero-dt frame (the
+            // engine's first) must not freeze there.
             if (_time > duration) {
                 _time = duration;
                 _playing = false;

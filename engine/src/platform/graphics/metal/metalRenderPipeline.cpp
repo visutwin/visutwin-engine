@@ -190,7 +190,7 @@ namespace visutwin::canvas
 
     void MetalRenderPipeline::rememberLookup(MTL::RenderPipelineState* pipeline)
     {
-        // Over the oldest entry: the one after the most recent.
+        // Overwrites the oldest entry.
         _recentLookup = (_recentLookup + 1) % kRecentLookups;
         RecentLookup& slot = _recentLookups[_recentLookup];
         std::copy(_lookupHashes.begin(), _lookupHashes.end(), slot.key.begin());
@@ -237,7 +237,7 @@ namespace visutwin::canvas
         assert(shader != nullptr);
         assert(blendState != nullptr);
 
-        // ibFormat is used only for stripped primitives, clear it otherwise to avoid additional render pipelines
+        // ibFormat matters only for strips; cleared otherwise so it adds no pipelines.
         int primitiveType = primitive.type;
         if (primitiveType < 0 || primitiveType >= 5) {
             primitiveType = PRIMITIVE_TRIANGLES;
@@ -246,22 +246,16 @@ namespace visutwin::canvas
             ibFormat = -1;
         }
 
-        // Render pipeline unique hash
         _lookupHashes[0] = primitiveType;
         _lookupHashes[1] = shader->id();
-        // Cull, depth and stencil state are dynamic Metal encoder state and do
-        // not require distinct render pipeline objects.
+        // Cull, depth and stencil are encoder state, not part of the pipeline.
         _lookupHashes[2] = 0;
         _lookupHashes[3] = 0;
         _lookupHashes[4] = blendState->key();
         _lookupHashes[5] = vertexFormat0 ? vertexFormat0->renderingHash() : 0;
         _lookupHashes[6] = vertexFormat1 ? vertexFormat1->renderingHash() : 0;
-        // Key on what the PSO actually depends on — the attachment pixel formats —
-        // not the render target's per-instance id. Instance-id keys minted a new PSO
-        // for every recreated/transient target (resize, env bakes) and the cache never
-        // evicts, growing without bound. The value is computed by the caller once per
-        // bound target (MetalRenderTarget::formatKey); 0 is the back buffer, which
-        // create() below treats as the fixed BGRA8+D32F path.
+        // Keyed on the attachment formats, never the target's id: the cache never evicts, and
+        // recreated targets would each add pipelines. 0 is the back buffer.
         _lookupHashes[7] = static_cast<int>(renderTargetFormatKey);
         _lookupHashes[8] = bindGroupFormats.size() > 0 && bindGroupFormats[0] ? bindGroupFormats[0]->key() : 0;
         _lookupHashes[9] = bindGroupFormats.size() > 1 && bindGroupFormats[1] ? bindGroupFormats[1]->key() : 0;
@@ -287,11 +281,9 @@ namespace visutwin::canvas
 
         uint32_t hash = hash32Fnv1a(_lookupHashes.data(), _lookupHashes.size());
 
-        // Check cached pipeline
         auto it = _cache.find(hash);
         if (it != _cache.end()) {
             auto& cacheEntries = it->second;
-            // Find an exact match in case of hash collision
             for (auto& entry : cacheEntries) {
                 if (std::equal(entry->hashes.begin(), entry->hashes.end(), _lookupHashes.begin())) {
                     if (async) {
@@ -311,8 +303,6 @@ namespace visutwin::canvas
             }
         }
 
-        // No match or hash collision, create a new pipeline
-        // Derive vertex stride from format (defaults to 56 for standard 14-float layout)
         const int vbStride = vertexFormat0 ? vertexFormat0->size() : 14 * static_cast<int>(sizeof(float));
 
         // Instancing stride: 0 means no instancing layout in the vertex descriptor.
@@ -370,8 +360,7 @@ namespace visutwin::canvas
             }
             formats.samples = std::max(metalTarget->samples(), 1);
         } else {
-            // Back buffer: BGRA8 colour + depth-stencil (always attached by startRenderPass), at
-            // the device's sample count, fixed for its lifetime.
+            // Back buffer: BGRA8 + depth-stencil (always attached), at the device's fixed sample count.
             formats.colors[0] = MTL::PixelFormatBGRA8Unorm;
             formats.colorCount = 1;
             formats.depth = metal::kBackBufferDepthFormat;
@@ -450,7 +439,6 @@ namespace visutwin::canvas
                 }
             }
 
-            // Set depth/stencil pixel format from the render target's depth attachment
             if (targetFormats.depth != MTL::PixelFormatInvalid) {
                 pipelineDescriptor->setDepthAttachmentPixelFormat(targetFormats.depth);
                 if (targetFormats.stencil) {
@@ -458,11 +446,9 @@ namespace visutwin::canvas
                 }
             }
 
-            // Must match the sample count of the attachments this pipeline renders into,
-            // or pipeline creation fails outright on an MSAA target.
+            // Must match the attachments' sample count, or creation fails on an MSAA target.
             pipelineDescriptor->setRasterSampleCount(static_cast<NS::UInteger>(targetFormats.samples));
         } else {
-            // Back buffer: BGRA8 color + depth-stencil (always attached by startRenderPass)
             auto* colorAttachment = pipelineDescriptor->colorAttachments()->object(0);
             colorAttachment->setPixelFormat(targetFormats.colors[0]);
             // A mask draws into the stencil alone, with every colour channel off.
@@ -470,8 +456,7 @@ namespace visutwin::canvas
             setBlend(colorAttachment, blendState);
             pipelineDescriptor->setDepthAttachmentPixelFormat(targetFormats.depth);
             pipelineDescriptor->setStencilAttachmentPixelFormat(targetFormats.depth);
-            // The back buffer's sample count (GraphicsDeviceOptions::antialias), fixed for
-            // the device's lifetime, so the cache key (format key 0) needs no part of it.
+            // Fixed for the device's life, so format key 0 needs no part of it.
             pipelineDescriptor->setRasterSampleCount(static_cast<NS::UInteger>(targetFormats.samples));
         }
 
@@ -488,23 +473,14 @@ namespace visutwin::canvas
         auto* attributes = vertexDescriptor->attributes();
         auto* layouts = vertexDescriptor->layouts();
 
-        // Forward shader input contract (interleaved):
-        // attribute(0)=position(float3), attribute(1)=normal(float3),
-        // attribute(2)=uv0(float2), attribute(3)=tangent(float4), attribute(4)=uv1(float2).
-        // When vertex colors are enabled (stride == 72):
-        // attribute(5)=color(float4) follows uv1.
-        // Point cloud vertices (stride == 28):
-        // attribute(0)=position(float3)@0, attribute(5)=color(float4)@12.
-        // Unused attributes map to offset 0 (read harmless data from position).
+        // Attributes 0-4: position, normal, uv0, tangent, uv1 (interleaved); a point cloud vertex
+        // (28 bytes) has only position and colour, its unused attributes reading the position.
         constexpr int STRIDE_POINT_VERTEX = 7 * static_cast<int>(sizeof(float));   // 28
         constexpr int STRIDE_DYNAMIC_BATCH = 15 * static_cast<int>(sizeof(float)); // 60
         constexpr int STRIDE_WITH_COLOR = 18 * static_cast<int>(sizeof(float));    // 72
         constexpr int STRIDE_SKINNED = 22 * static_cast<int>(sizeof(float));       // 88
 
         if (vertexStride <= STRIDE_POINT_VERTEX) {
-            // Point cloud vertex: position(float3)@0 + color(float4)@12.
-            // Unused attributes (normal, uv0, tangent, uv1) point to offset 0,
-            // reading harmless data from position. The unlit shader ignores them.
             attributes->object(0)->setFormat(MTL::VertexFormatFloat3);
             attributes->object(0)->setOffset(0);
             attributes->object(0)->setBufferIndex(0);
@@ -529,7 +505,7 @@ namespace visutwin::canvas
             attributes->object(5)->setOffset(3 * static_cast<NS::UInteger>(sizeof(float)));  // color at offset 12
             attributes->object(5)->setBufferIndex(0);
         } else {
-            // Standard vertex layouts (56/60/72 bytes)
+            // 56, 60, 72 and 88-byte layouts.
             attributes->object(0)->setFormat(MTL::VertexFormatFloat3);
             attributes->object(0)->setOffset(0);
             attributes->object(0)->setBufferIndex(0);
@@ -550,11 +526,8 @@ namespace visutwin::canvas
             attributes->object(4)->setOffset(12 * static_cast<NS::UInteger>(sizeof(float)));
             attributes->object(4)->setBufferIndex(0);
 
-            // GPU skinning: attribute(11)=blendWeights(float4)@56 + attribute(12)=blendIndices(float4)@72
-            // when stride is 88 bytes.
-            // Dynamic batching: attribute(5) as Float1 (bone index) at offset 56 when stride is 60 bytes.
-            // Vertex colors: attribute(5) as Float4 at offset 56 when stride is 72 bytes.
-            // These are mutually exclusive (dynamic batch / colors both use attribute 5).
+            // At offset 56, one of: skin weights and indices (11, 12; 88 bytes), a colour (5; 72)
+            // or a dynamic batch's bone index (5; 60).
             if (vertexStride >= STRIDE_SKINNED) {
                 attributes->object(11)->setFormat(MTL::VertexFormatFloat4);
                 attributes->object(11)->setOffset(14 * static_cast<NS::UInteger>(sizeof(float)));
@@ -578,11 +551,8 @@ namespace visutwin::canvas
         layouts->object(0)->setStepFunction(MTL::VertexStepFunctionPerVertex);
         layouts->object(0)->setStepRate(1);
 
-        // Hardware instancing: set up vertex descriptor layout(5) with perInstance step function.
-        // instance_line1..4 (4x float4 for model matrix) map to [[attribute(6)]]..[[attribute(9)]].
-        // An 80-byte stride also carries a per-instance color at [[attribute(10)]]; the matrix-only
-        // 64-byte stride (the default instancing format) does not, and the shader variant it
-        // is paired with declares no such attribute — see VT_FEATURE_INSTANCING_COLOR.
+        // Instancing at buffer 5: the matrix at attributes 6-9, and with an 80-byte stride a colour
+        // at 10 (VT_FEATURE_INSTANCING_COLOR); the 64-byte variant declares no attribute 10.
         if (instancingStride > 0) {
             constexpr NS::UInteger INST_BUFFER_INDEX = 5;
             constexpr NS::UInteger INST_ATTR_BASE = 6;

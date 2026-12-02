@@ -20,23 +20,10 @@ namespace visutwin::canvas
     class VertexFormat;
 
     /**
-     * The vertex and index buffers every UI visual's geometry lives in.
+     * The shared vertex and index buffers every UI visual's geometry lives in, as runs.
      *
-     * An element's quad (or its sliced grid, or a run of glyphs) is a run of vertices
-     * and a run of indices inside a few large shared buffers, not a pair of buffers
-     * of its own. Two things follow. Consecutive UI draws bind the same buffers, where
-     * a buffer pair per element makes every draw a new vertex and index binding and a
-     * new entry in the driver's resource tracking. And an element that changes size
-     * takes a new run and gives the old one back: no GPU buffer is created or
-     * destroyed, however often it is resized.
-     *
-     * A run that was drawn is not handed out again until `maxFramesInFlight` frames
-     * have begun since it was given back: on Metal a write lands in memory the GPU
-     * reads directly, and a frame still in flight may be drawing the old contents.
-     * beginFrame() is the clock, once per rendered frame.
-     *
-     * Indices are stored ABSOLUTE (the block's first vertex already added), 32 bits
-     * wide, so a draw needs only the block's first index and count.
+     * A run given back is reused only after `maxFramesInFlight` beginFrame() calls (a frame in
+     * flight may still read it on Metal). Indices are stored ABSOLUTE, 32 bits wide.
      */
     class UiGeometryArena : public std::enable_shared_from_this<UiGeometryArena>
     {
@@ -71,19 +58,15 @@ namespace visutwin::canvas
             uint32_t _indexCount = 0;
         };
 
-        /// Floats per vertex: position(3) normal(3) uv0(2) tangent(4) uv1(2), the
-        /// engine's standard packed layout.
+        /// The standard packed layout: position(3) normal(3) uv0(2) tangent(4) uv1(2).
         static constexpr uint32_t kFloatsPerVertex = 14;
-        /// The first chunk's size in vertices; each further chunk doubles, up to the
-        /// maximum. A single block larger than the next chunk gets a chunk of its own.
+        /// Each further chunk doubles up to the maximum; a larger block gets a chunk of its own.
         static constexpr uint32_t kFirstChunkVertices = 2048;
         static constexpr uint32_t kMaxChunkVertices = 65536;
 
         static std::shared_ptr<UiGeometryArena> create(GraphicsDevice* device);
 
-        /// Stores the geometry and returns its block, or null when there is nothing to
-        /// store. `vertices` holds kFloatsPerVertex floats per vertex; `indices` are
-        /// relative to the block's own first vertex.
+        /// Null when there is nothing to store. `indices` are relative to the block's first vertex.
         std::unique_ptr<Block> allocate(const std::vector<float>& vertices, const std::vector<uint32_t>& indices);
 
         /// A new frame: runs given back `maxFramesInFlight` frames ago become free.

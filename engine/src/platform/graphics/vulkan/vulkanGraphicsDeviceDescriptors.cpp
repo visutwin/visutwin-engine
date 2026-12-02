@@ -56,8 +56,8 @@ namespace visutwin::canvas
     VkDescriptorPool VulkanGraphicsDevice::createFrameDescriptorPool(
         const uint32_t maxSets)
     {
-        // Every cached image set has at most seven combined samplers. Post
-        // passes additionally consume one ordinary UBO descriptor per set.
+        // Each image set holds at most kMaxCachedImageBindings images; post passes also take one
+        // UBO per set.
         std::array<VkDescriptorPoolSize, 5> poolSizes{};
         poolSizes[0] = {
             VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -65,8 +65,7 @@ namespace visutwin::canvas
         };
         poolSizes[1] = {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, maxSets};
         poolSizes[2] = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, maxSets * 2};
-        // Set 3 splits its later bindings into separate images plus shared
-        // samplers to stay under the per-stage sampler limit.
+        // Separate images, under the per-stage sampler limit.
         poolSizes[3] = {
             VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
             maxSets * kMaxCachedImageBindings
@@ -149,8 +148,7 @@ namespace visutwin::canvas
             return VK_NULL_HANDLE;
         }
 
-        // The memo: one slot per layout (a draw asks for the material set and the
-        // scene set), the least recently used one replaced.
+        // One slot per layout, the least recently used replaced.
         LastImageDescriptorSet* memo = nullptr;
         for (auto& last : _lastImageDescriptorSets) {
             if (last.layout == layout && last.serial == _frameSerial) {
@@ -199,8 +197,7 @@ namespace visutwin::canvas
         const bool materialSet =
             layout == _renderPipeline->textureSetLayout() &&
             key.count == materialBindings.size();
-        // Set 3's layout is mixed; vulkanSceneDescriptorType is the single
-        // source of truth shared with VulkanRenderPipeline's layout creation.
+        // Set 3 is typed by vulkanSceneDescriptorType, as the layout is.
         const bool sceneSet = layout == _renderPipeline->sceneSetLayout();
         for (uint32_t i = 0; i < key.count; ++i) {
             writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -232,8 +229,7 @@ namespace visutwin::canvas
         if (!_uniformRing) {
             return;
         }
-        // Set 0 carries the material block at binding 0 and the draw's map lanes at binding
-        // 1 (materialMapLanes.h), both dynamic uniforms of the ring.
+        // The material block at binding 0, the map lanes at 1.
         const std::array<std::tuple<VkDescriptorSet, uint32_t, VkDeviceSize>, 3> sets{{
             {_materialDescriptorSet, 0u, kPerDrawUniformCapacity},
             {_materialDescriptorSet, kBindlessLanesVulkanBinding, sizeof(MaterialMapLanes)},
@@ -267,11 +263,7 @@ namespace visutwin::canvas
         if (!_uniformRing || !_uniformRing->wantsGrowth()) {
             return;
         }
-        // The old buffer is named by descriptor sets that in-flight command buffers
-        // are still using, so nothing may be rebuilt until the queue has drained.
-        // This costs a stall, once per size increase — the alternative is a frame
-        // whose later draws are simply missing, every frame, for as long as the
-        // scene stays this heavy.
+        // Frames in flight still use sets naming the old buffer: drain first (a stall per growth).
         vkDeviceWaitIdle(_device);
         if (_uniformRing->growIfNeeded()) {
             writeUniformRingDescriptors();
@@ -294,7 +286,7 @@ namespace visutwin::canvas
         return offset;
     }
 
-    // ---- EXPERIMENTAL bindless table (bindlessTable.h) --------------------------------
+    // ---- Bindless table (bindlessTable.h) --------------------------------
 
     namespace
     {
@@ -371,9 +363,7 @@ namespace visutwin::canvas
             samplerInfos.push_back({sampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED});
         }
 
-        // The images, one write per bound entry (an unbound entry stays unwritten, which
-        // the partially-bound flag allows); the layout is the one every sampled texture
-        // rests in between passes.
+        // One write per bound entry; an unbound one stays unwritten (partially bound).
         std::vector<VkDescriptorImageInfo> imageInfos;
         std::vector<uint32_t> imageEntries;
         for (size_t i = 0; i < desc.textures.size(); ++i) {
@@ -427,10 +417,8 @@ namespace visutwin::canvas
             return;
         }
         if (const VkDescriptorSet set = _bindlessFrames[_frameIndex].set; set != VK_NULL_HANDLE) {
-            // The frame's set, written again before this draw when the registry moved since
-            // it was synced: a texture that joins or is recreated (a render target resized in
-            // the update) before a draw of the frame is seen by that draw. The set is
-            // update-after-bind, so the write is legal while the command buffer records.
+            // Synced again when the registry moved, so a texture recreated mid-frame is seen.
+            // Update-after-bind makes the write legal while recording.
             if (BindlessResidency::generation() != _bindlessGeneration ||
                 BindlessSamplers::generation() != _bindlessFrames[_frameIndex].samplerGeneration) {
                 syncBindlessTable();
@@ -441,8 +429,7 @@ namespace visutwin::canvas
 
     VkSampler VulkanGraphicsDevice::createBindlessSampler(const TextureSamplerState& state)
     {
-        // The state's filters and wrap modes, as VulkanTexture::createSampler builds a
-        // texture's own; the anisotropy clamped to this device's.
+        // As VulkanTexture::createSampler builds a texture's own.
         const auto toVkFilter = [](const TextureSamplerState::Filter filter) {
             return filter == TextureSamplerState::Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
         };
@@ -529,8 +516,7 @@ namespace visutwin::canvas
         constexpr std::array<uint32_t, static_cast<size_t>(BindlessKind::Count)> kCapacities{
             kBindlessTableTextureCapacity, kBindlessTableTextureArrayCapacity, kBindlessTableVolumeCapacity};
         constexpr uint32_t kSamplers = kBindlessTableSamplerCapacity;
-        // Members, not function statics: reused across frames without reallocating, and per
-        // device. `infos` is reserved before any push, so the pointers `writes` holds stay valid.
+        // `infos` is reserved before any push, so the pointers `writes` holds stay valid.
         auto& writes = _bindlessWrites;
         auto& infos = _bindlessImageInfos;
         writes.clear();
@@ -571,11 +557,9 @@ namespace visutwin::canvas
             frame.samplerGeneration = generation;
         }
 
-        // Textures of every kind (binding 1 + the kind): the entries this slot has not
-        // written at their current version. The snapshots are shared by the slots; they are
-        // retaken when the registry moved. An entry with no texture of this device holds the
-        // white 2D image for 2D textures; an array or volume entry nothing wrote stays
-        // unwritten (partially bound), since no lane names it.
+        // Textures of every kind (binding 1 + the kind) this slot has not written at their
+        // version. An empty 2D entry holds the white image; an empty array or volume entry
+        // stays unwritten, since no lane names it.
         if (const uint64_t generation = BindlessResidency::generation(); generation != _bindlessGeneration) {
             for (size_t k = 0; k < _bindlessSnapshots.size(); ++k) {
                 BindlessResidency::snapshot(_bindlessSnapshots[k], static_cast<BindlessKind>(k));

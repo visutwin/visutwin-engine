@@ -25,7 +25,6 @@ namespace visutwin::canvas
             return;
         }
         _material = std::make_shared<GizmoMaterial>(engine->graphicsDevice());
-        // Depth write on, at depth 0.
         _material->setDepth(0.0f);
 
         auto entity = std::make_unique<Entity>();

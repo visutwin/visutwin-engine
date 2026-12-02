@@ -69,8 +69,7 @@ namespace visutwin::canvas
             return;
         }
         _orientation = value;
-        // The drag helper captures its axis when it is built, so a new orientation needs a new
-        // one; the handle loses its length on the axis it no longer runs along.
+        // The drag helper's axis is fixed at construction, so a new orientation needs a new one.
         if (_handleElement) {
             if (_orientation == Orientation::Horizontal) {
                 _handleElement->setHeight(0.0f);

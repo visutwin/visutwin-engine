@@ -14,8 +14,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // Angle lerp: the short way round (at most 180 degrees, however many turns apart the
-        // two are), alpha clamped. The result is not wrapped.
+        // The short way round (at most 180 degrees), alpha clamped; not wrapped.
         float lerpAngle(const float a, const float b, const float alpha)
         {
             float diff = std::fmod(b - a, 360.0f);

@@ -12,7 +12,7 @@ ForwardFragmentOutputs forwardOutputs(ForwardVarying input, bool isFrontFace, ou
     ForwardFragmentOutputs outputs;
     forwardFragmentOutput(color, outputs);
     if (vtFeatureEnabled(VT_FEATURE_PROBE_GBUFFER_BIT)) {
-        // A probe volume bake's geometry, whatever the output hook writes (common-probe-bake.slang).
+        // A probe volume bake's geometry (common-probe-bake).
         outputs.color1 = vtProbeGBuffer1;
         outputs.color2 = vtProbeGBuffer2;
     }
@@ -28,10 +28,9 @@ float4 forwardFragment(ForwardVarying input, bool isFrontFace : SV_IsFrontFace) 
     return color;
 }
 
-// The first colour and the second source of a dual-source blend: both go to attachment 0, the
-// second at index 1. The member's name is what puts it there on Metal: Slang emits it as
-// [[color(1)]], which the bundle and the run-time compile rewrite to [[color(0), index(1)]]
-// (tools/generate_slang_bundle.py, SlangCompiler).
+// The colour and a dual-source blend's second source, at attachment 0 index 1. The member NAME
+// is what puts it there on Metal: the MSL passes rewrite it to [[color(0), index(1)]]
+// (generate_slang_bundle.py, SlangCompiler).
 struct ForwardDualSourceOut
 {
     [[vk::location(0)]] float4 color : SV_Target0;
@@ -97,13 +96,9 @@ ForwardMrt4Out forwardFragmentMrt4(ForwardVarying input, bool isFrontFace : SV_I
     return result;
 }
 
-// Order-independent transparency's accumulation (RenderPassOit, weighted blended): attachment 0
-// adds colour * alpha * weight and alpha * weight, attachment 1 the coverage alpha, blended as a
-// premultiplied "over" so it holds 1 - prod(1 - alpha). The weight falls off with the view depth
-// (McGuire and Bavoil's equation 7), so the nearer of overlapping surfaces dominates. The pass
-// has no depth attachment: a fragment behind the opaque scene (the camera's scene depth map) is
-// discarded here, which is why this is an entry of its own and no other variant loses early
-// depth testing to it.
+// OIT accumulation (RenderPassOit, weighted blended): attachment 0 the weighted colour and alpha,
+// attachment 1 the coverage. The weight falls with view depth (McGuire and Bavoil, eq. 7). No
+// depth attachment, so a fragment behind the scene depth map is discarded here, in its own entry.
 struct ForwardOitOut
 {
     float4 accumulation : SV_Target0;

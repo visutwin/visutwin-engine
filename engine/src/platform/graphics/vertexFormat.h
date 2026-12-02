@@ -12,7 +12,6 @@
 
 namespace visutwin::canvas
 {
-    // Vertex attribute semantic constants
     enum class VertexSemantic {
         SEMANTIC_POSITION,
         SEMANTIC_NORMAL,
@@ -47,7 +46,6 @@ namespace visutwin::canvas
         SEMANTIC_ATTR15
     };
 
-    // Vertex data type constants
     enum class VertexDataType {
         TYPE_INT8 = 0,
         TYPE_UINT8 = 1,
@@ -68,9 +66,7 @@ namespace visutwin::canvas
         bool normalized = false;
     };
 
-    /**
-     * A vertex format is a descriptor that defines the layout of vertex data inside a VertexBuffer
-     */
+    /// The layout of vertex data in a VertexBuffer.
     class VertexFormat
     {
     public:
@@ -82,15 +78,11 @@ namespace visutwin::canvas
 
         int verticesByteSize() const { return _verticesByteSize; }
 
-        // Get the rendering hash for fast comparison
         uint32_t renderingHash() const { return _renderingHash; }
 
         /**
-         * Hash of the ATTRIBUTE SET alone — semantic, data type, component count and
-         * normalization per element, order-independent — with offsets and stride left
-         * out. Two formats that hash the same describe the
-         * same attributes and can be merged into one batch; the rendering hash is the
-         * stricter test, since it also pins the byte layout.
+         * Hash of the attribute SET (semantic, type, components, normalization; order, offsets and
+         * stride ignored): equal hashes may share a batch. The rendering hash also pins the layout.
          */
         uint32_t batchingHash() const { return _batchingHash; }
 
@@ -107,25 +99,17 @@ namespace visutwin::canvas
         static std::vector<VertexElement> skinnedElements();
         static std::vector<VertexElement> instanceMatrixElements();
 
-        // Per-instance buffer strides. Both carry a column-major float4x4 model matrix;
-        // the color variant appends a float4 sRGB base color that overrides the material's,
-        // which the shader picks up through VT_FEATURE_INSTANCING_COLOR.
+        // Per-instance strides: a column-major float4x4 model matrix, the colour variant followed
+        // by a float4 sRGB base colour overriding the material's (VT_FEATURE_INSTANCING_COLOR).
         static constexpr int INSTANCING_MATRIX_SIZE = 64;
         static constexpr int INSTANCING_MATRIX_COLOR_SIZE = 80;
 
-        /**
-         * Matrix-only per-instance format: 64 bytes,
-         * a column-major float4x4 model matrix. Instances share the material's base color.
-         */
+        /** 64 bytes: the model matrix; instances share the material's colour. */
         static std::shared_ptr<VertexFormat> defaultInstancingFormat();
 
-        /**
-         * Per-instance format carrying a model matrix plus a float4 sRGB base color that
-         * replaces the material's per draw: 80 bytes.
-         */
+        /** 80 bytes: the model matrix and an sRGB base colour replacing the material's. */
         static std::shared_ptr<VertexFormat> colorInstancingFormat();
 
-        // True when this format carries the trailing per-instance color (80-byte stride).
         bool hasInstanceColor() const { return _instancing && _size >= INSTANCING_MATRIX_COLOR_SIZE; }
 
     private:

@@ -23,9 +23,7 @@ namespace visutwin::canvas
 
     void RenderPassDepthGrab::before()
     {
-        // Standalone only: publish the scene depth from the camera's target. Inside a
-        // camera frame the frame owns that publication (its attachment or its prepass
-        // texture), and this pass must not overwrite it with the back buffer's depth.
+        // Standalone only: inside a camera frame the frame publishes its own depth.
         if (_source || !_camera) {
             return;
         }
@@ -33,9 +31,8 @@ namespace visutwin::canvas
         if (!device) {
             return;
         }
-        // The back buffer's depth only for a camera that renders to it: a camera with a
-        // target of its own whose depth is no texture has no depth to publish, and the
-        // window's would be another image.
+        // The back buffer's depth only for a camera rendering to it: another target without a depth
+        // texture has none to publish.
         const auto sourceTarget = _camera->renderTarget();
         Texture* sceneDepth = sourceTarget ? sourceTarget->depthBuffer()
             : (device->backBuffer() ? device->backBuffer()->depthBuffer() : nullptr);
@@ -44,11 +41,8 @@ namespace visutwin::canvas
 
     void RenderPassDepthGrab::execute()
     {
-        // Copy the post-opaque depth into a sampleable texture for screen-space
-        // reflections. No mip chain — depth cannot be averaged. The copy is in
-        // execute(), as the colour grab's is; RenderPass::render runs before() and
-        // execute() back to back for a pass with no target of its own, so it lands at
-        // the same point either way.
+        // Copy the post-opaque depth for SSR, without mips. In execute(), like the colour grab: for a
+        // targetless pass before() and execute() run back to back anyway.
         const auto device = this->device();
         if (!device) {
             return;
@@ -56,10 +50,8 @@ namespace visutwin::canvas
         const std::shared_ptr<RenderTarget> sourceTarget = _source
             ? _source : (_camera ? _camera->renderTarget() : nullptr);
         if (sourceTarget && sourceTarget != device->backBuffer() && !sourceTarget->depthBuffer()) {
-            // A target whose depth is an internal buffer (a multisampled scene target, or
-            // one made with RenderTargetOptions::depth alone) has none a copy can reach;
-            // inside a camera frame the frame publishes its prepass depth instead. Copying
-            // would take the back buffer's depth, another image.
+            // A target whose depth is an internal buffer has none a copy can reach (a camera frame publishes
+            // its prepass depth instead); copying would take the back buffer's.
             if (!_source && !_warnedNoDepthTexture) {
                 spdlog::warn("RenderPassDepthGrab: camera target '{}' has no depth texture, so no scene depth "
                     "map; give it RenderTargetOptions::depthBuffer", sourceTarget->name());
@@ -71,8 +63,7 @@ namespace visutwin::canvas
                 _grabTexture, true, false, "sceneDepthGrab")) {
             device->copyRenderTarget(sourceTarget.get(), nullptr, destination);
             device->setSceneDepthGrabMap(destination);
-            // The camera's own record: the copy holds the depth buffer's values as they are.
-            // Inside a camera frame (a source set) the frame publishes its depth texture.
+            // The camera's own record; inside a camera frame the frame publishes its depth.
             if (_camera && !_source) {
                 _camera->publishSceneDepthMap(_grabTexture, device->renderVersion(), false, false, false);
             }

@@ -59,7 +59,6 @@ namespace visutwin::canvas
 
         Vector3 toVector3(const aiVector3D& v, bool flipYZ)
         {
-            // flipYZ: (x, y, z) -> (x, z, -y)
             return flipYZ ? Vector3(v.x, v.z, -v.y) : Vector3(v.x, v.y, v.z);
         }
 
@@ -81,7 +80,6 @@ namespace visutwin::canvas
             if (pathStr.empty())
                 return nullptr;
 
-            // Check cache
             auto cacheIt = cache.find(pathStr);
             if (cacheIt != cache.end())
                 return cacheIt->second;
@@ -90,7 +88,7 @@ namespace visutwin::canvas
             stbi_uc* pixels = nullptr;
 
             if (pathStr[0] == '*') {
-                // Embedded texture: "*N" indexes into scene->mTextures
+                // "*N" indexes scene->mTextures.
                 int texIndex = std::atoi(pathStr.c_str() + 1);
                 if (texIndex < 0 || texIndex >= static_cast<int>(scene->mNumTextures)) {
                     spdlog::warn("Assimp: embedded texture index out of range: {}", pathStr);
@@ -99,14 +97,14 @@ namespace visutwin::canvas
                 }
                 const aiTexture* aiTex = scene->mTextures[texIndex];
                 if (aiTex->mHeight == 0) {
-                    // Compressed format (PNG/JPEG) -- mWidth is byte length
+                    // Compressed (PNG/JPEG): mWidth is the byte length.
                     const StbVerticalFlipScope flipScope(false);
                     pixels = stbi_load_from_memory(
                         reinterpret_cast<const unsigned char*>(aiTex->pcData),
                         static_cast<int>(aiTex->mWidth),
                         &w, &h, &channels, 4);
                 } else {
-                    // Uncompressed BGRA (aiTexel: {b, g, r, a})
+                    // Uncompressed BGRA.
                     w = static_cast<int>(aiTex->mWidth);
                     h = static_cast<int>(aiTex->mHeight);
                     const size_t pixelCount = static_cast<size_t>(w) * h;
@@ -121,7 +119,6 @@ namespace visutwin::canvas
                     channels = 4;
                 }
             } else {
-                // External texture file
                 std::filesystem::path fullPath;
                 std::filesystem::path texFilePath(pathStr);
                 if (texFilePath.is_absolute()) {
@@ -134,7 +131,7 @@ namespace visutwin::canvas
                     cache[pathStr] = nullptr;
                     return nullptr;
                 }
-                // UVs already flipped by aiProcess_FlipUVs -- do NOT flip texture data
+                // aiProcess_FlipUVs already flipped the UVs: the image is not flipped.
                 const StbVerticalFlipScope flipScope(false);
                 pixels = stbi_load(fullPath.string().c_str(), &w, &h, &channels, 4);
             }
@@ -185,14 +182,12 @@ namespace visutwin::canvas
                 return tex.get();
             };
 
-            // Base color
             aiColor4D baseColor(1.0f, 1.0f, 1.0f, 1.0f);
             aiGetMaterialColor(aiMat, AI_MATKEY_BASE_COLOR, &baseColor);
             material.setDiffuse(Color(baseColor.r, baseColor.g, baseColor.b, baseColor.a));
             material.setBaseColorFactor(Color(baseColor.r, baseColor.g, baseColor.b, baseColor.a));
             material.setOpacity(baseColor.a);
 
-            // Metallic + roughness
             float metallic = 0.0f, roughness = 1.0f;
             aiGetMaterialFloat(aiMat, AI_MATKEY_METALLIC_FACTOR, &metallic);
             aiGetMaterialFloat(aiMat, AI_MATKEY_ROUGHNESS_FACTOR, &roughness);
@@ -202,7 +197,6 @@ namespace visutwin::canvas
             material.setRoughnessFactor(roughness);
             material.setUseMetalness(true);
 
-            // Emissive
             aiColor4D emissive(0.0f, 0.0f, 0.0f, 1.0f);
             aiGetMaterialColor(aiMat, AI_MATKEY_COLOR_EMISSIVE, &emissive);
             if (emissive.r > 0.0f || emissive.g > 0.0f || emissive.b > 0.0f) {
@@ -210,7 +204,6 @@ namespace visutwin::canvas
                 material.setEmissiveFactor(Color(emissive.r, emissive.g, emissive.b, 1.0f));
             }
 
-            // Opacity
             float opacity = 1.0f;
             aiGetMaterialFloat(aiMat, AI_MATKEY_OPACITY, &opacity);
             material.setOpacity(opacity);
@@ -219,7 +212,6 @@ namespace visutwin::canvas
                 material.setTransparent(true);
             }
 
-            // Textures
             if (auto* tex = loadAndOwn(aiTextureType_BASE_COLOR)) {
                 material.setDiffuseMap(tex);
                 material.setBaseColorTexture(tex);
@@ -236,20 +228,19 @@ namespace visutwin::canvas
                 material.setHasNormalTexture(true);
             }
 
-            // Metallic-roughness combined texture (glTF aiTextureType_UNKNOWN)
+            // glTF's metallic-roughness texture arrives as aiTextureType_UNKNOWN.
             if (auto* tex = loadAndOwn(aiTextureType_UNKNOWN)) {
                 material.setMetallicRoughnessTexture(tex);
                 material.setHasMetallicRoughnessTexture(true);
             }
 
-            // AO (glTF uses aiTextureType_LIGHTMAP)
+            // glTF AO arrives as aiTextureType_LIGHTMAP.
             if (auto* tex = loadAndOwn(aiTextureType_LIGHTMAP)) {
                 material.setAoMap(tex);
                 material.setOcclusionTexture(tex);
                 material.setHasOcclusionTexture(true);
             }
 
-            // Emissive map
             if (auto* tex = loadAndOwn(aiTextureType_EMISSIVE)) {
                 material.setEmissiveMap(tex);
                 material.setEmissiveTexture(tex);
@@ -274,25 +265,23 @@ namespace visutwin::canvas
                 return tex.get();
             };
 
-            // Diffuse -> Base Color
             aiColor4D diffuse(0.8f, 0.8f, 0.8f, 1.0f);
             aiGetMaterialColor(aiMat, AI_MATKEY_COLOR_DIFFUSE, &diffuse);
             material.setDiffuse(Color(diffuse.r, diffuse.g, diffuse.b, diffuse.a));
             material.setBaseColorFactor(Color(diffuse.r, diffuse.g, diffuse.b, diffuse.a));
 
-            // Specular
             aiColor4D specular(0.0f, 0.0f, 0.0f, 1.0f);
             aiGetMaterialColor(aiMat, AI_MATKEY_COLOR_SPECULAR, &specular);
             material.setSpecular(Color(specular.r, specular.g, specular.b, 1.0f));
 
-            // Shininess -> roughness, the same conversion as the OBJ parser.
+            // Shininess to roughness, as the OBJ parser converts it.
             float shininess = 0.0f;
             aiGetMaterialFloat(aiMat, AI_MATKEY_SHININESS, &shininess);
             const float roughness = roughnessFromShininess(shininess);
             material.setGloss(1.0f - roughness);
             material.setRoughnessFactor(roughness);
 
-            // Metalness heuristic (same algorithm as ObjParser)
+            // Metalness heuristic, as ObjParser's.
             const Vector3 lumaWeights(0.2126f, 0.7152f, 0.0722f);
             const Vector3 ks(specular.r, specular.g, specular.b);
             float kdLum = lumaWeights.dot(Vector3(diffuse.r, diffuse.g, diffuse.b));
@@ -310,7 +299,6 @@ namespace visutwin::canvas
             material.setMetallicFactor(metalness);
             material.setUseMetalness(true);
 
-            // Emissive
             aiColor4D emissive(0.0f, 0.0f, 0.0f, 1.0f);
             aiGetMaterialColor(aiMat, AI_MATKEY_COLOR_EMISSIVE, &emissive);
             if (emissive.r > 0.0f || emissive.g > 0.0f || emissive.b > 0.0f) {
@@ -318,7 +306,6 @@ namespace visutwin::canvas
                 material.setEmissiveFactor(Color(emissive.r, emissive.g, emissive.b, 1.0f));
             }
 
-            // Opacity
             float opacity = 1.0f;
             aiGetMaterialFloat(aiMat, AI_MATKEY_OPACITY, &opacity);
             material.setOpacity(opacity);
@@ -329,14 +316,13 @@ namespace visutwin::canvas
 
             material.setCullMode(CullMode::CULLFACE_BACK);
 
-            // Textures: diffuse / base color map
             if (auto* tex = loadAndOwn(aiTextureType_DIFFUSE)) {
                 material.setDiffuseMap(tex);
                 material.setBaseColorTexture(tex);
                 material.setHasBaseColorTexture(true);
             }
 
-            // Normal map: check NORMALS first, fall back to HEIGHT (bump maps)
+            // NORMALS first, HEIGHT (bump maps) as the fallback.
             if (auto* tex = loadAndOwn(aiTextureType_NORMALS)) {
                 material.setNormalMap(tex);
                 material.setNormalTexture(tex);
@@ -349,23 +335,21 @@ namespace visutwin::canvas
                 material.setNormalScale(0.5f);
             }
 
-            // AO (Collada ambient maps)
+            // AO (Collada ambient maps).
             if (auto* tex = loadAndOwn(aiTextureType_AMBIENT)) {
                 material.setAoMap(tex);
                 material.setOcclusionTexture(tex);
                 material.setHasOcclusionTexture(true);
             }
 
-            // Emissive map
             if (auto* tex = loadAndOwn(aiTextureType_EMISSIVE)) {
                 material.setEmissiveMap(tex);
                 material.setEmissiveTexture(tex);
                 material.setHasEmissiveTexture(true);
             }
 
-            // Opacity map. The texture cache hands back the diffuse map itself when
-            // both slots name the same file; its alpha is already read through the
-            // base colour, and setting it again would square alpha on Metal.
+            // The cache hands back the diffuse map itself when both slots name one file; setting it again
+            // would square the alpha.
             if (auto* tex = loadAndOwn(aiTextureType_OPACITY)) {
                 if (tex != material.diffuseMap()) {
                     material.setOpacityMap(tex);
@@ -411,7 +395,6 @@ namespace visutwin::canvas
             const bool hasTangents = aiM->HasTangentsAndBitangents();
 
             for (unsigned int i = 0; i < vertexCount; ++i) {
-                // Apply config transforms
                 const Vector3 pos = toVector3(aiM->mVertices[i], config.flipYZ) * config.uniformScale;
 
                 Vector3 n(0.0f, 1.0f, 0.0f);
@@ -419,7 +402,7 @@ namespace visutwin::canvas
                     n = toVector3(aiM->mNormals[i], config.flipYZ);
                 }
 
-                // UVs already flipped by aiProcess_FlipUVs -- no manual flip needed
+                // aiProcess_FlipUVs already flipped them.
                 float u = 0.0f, v = 0.0f;
                 if (hasUVs) {
                     u = aiM->mTextureCoords[0][i].x;
@@ -438,7 +421,7 @@ namespace visutwin::canvas
                     tx = t.getX();
                     ty = t.getY();
                     tz = t.getZ();
-                    // Compute handedness from bitangent
+                    // Handedness from the bitangent.
                     const Vector3 b = toVector3(aiM->mBitangents[i], config.flipYZ);
                     tw = (n.cross(t).dot(b) < 0.0f) ? -1.0f : 1.0f;
                 } else {
@@ -457,7 +440,6 @@ namespace visutwin::canvas
                 maxPos = Vector3::max(maxPos, pos);
             }
 
-            // Build index buffer
             std::vector<uint32_t> indices;
             indices.reserve(static_cast<size_t>(aiM->mNumFaces) * 3);
             for (unsigned int f = 0; f < aiM->mNumFaces; ++f) {
@@ -477,12 +459,12 @@ namespace visutwin::canvas
 
             if (indices.empty()) return nullptr;
 
-            // Generate tangents via Lengyel if Assimp didn't provide them and UVs exist
+            // Lengyel tangents when Assimp gave none and there are UVs.
             if (!hasTangents && hasUVs && config.generateTangents) {
                 generateTangents(vertices, indices);
             }
 
-            // Use Assimp's pre-computed AABB if valid, otherwise use our computed bounds
+            // Assimp's AABB when valid, otherwise the computed bounds.
             if (aiM->mAABB.mMin.x <= aiM->mAABB.mMax.x &&
                 aiM->mAABB.mMin.y <= aiM->mAABB.mMax.y &&
                 aiM->mAABB.mMin.z <= aiM->mAABB.mMax.z &&
@@ -569,7 +551,6 @@ namespace visutwin::canvas
             const aiMaterial* aiMat = scene->mMaterials[i];
             auto material = std::make_shared<StandardMaterial>();
 
-            // Name
             aiString matName;
             if (aiGetMaterialString(aiMat, AI_MATKEY_NAME, &matName) == AI_SUCCESS
                 && matName.length > 0) {
@@ -578,7 +559,6 @@ namespace visutwin::canvas
                 material->setName("assimp-material-" + std::to_string(i));
             }
 
-            // Detect shading model
             int shadingModel = 0;
             aiGetMaterialInteger(aiMat, AI_MATKEY_SHADING_MODEL, &shadingModel);
 
@@ -590,20 +570,17 @@ namespace visutwin::canvas
                                       *material, texCache, ownedTextures);
             }
 
-            // Double-sided
             int twoSided = 0;
             if (aiGetMaterialInteger(aiMat, AI_MATKEY_TWOSIDED, &twoSided) == AI_SUCCESS && twoSided) {
                 material->setCullMode(CullMode::CULLFACE_NONE);
                 material->setTwoSidedLighting(true);
             }
 
-            // Shader variant key
             material->setShaderVariantKey(computeShaderVariantKey(*material));
 
             materials.push_back(material);
         }
 
-        // Default material if scene has no materials
         if (materials.empty()) {
             auto mat = std::make_shared<StandardMaterial>();
             mat->setName("assimp-default");
@@ -620,14 +597,13 @@ namespace visutwin::canvas
 
         // ── Convert meshes ─────────────────────────────────────────────
 
-        // Map from aiScene mesh index to GlbMeshPayload index
         std::vector<size_t> meshToPayloadIndex(scene->mNumMeshes, SIZE_MAX);
         size_t nextPayloadIndex = 0;
 
         for (unsigned int i = 0; i < scene->mNumMeshes; ++i) {
             const aiMesh* aiM = scene->mMeshes[i];
 
-            // Skip non-triangle meshes (points/lines from aiProcess_SortByPType)
+            // Points and lines (split out by aiProcess_SortByPType) are skipped.
             if (aiM->mPrimitiveTypes != aiPrimitiveType_TRIANGLE)
                 continue;
 
@@ -647,7 +623,7 @@ namespace visutwin::canvas
 
         // ── Build node hierarchy ───────────────────────────────────────
 
-        // Pre-order DFS to collect all nodes into a flat array
+        // Pre-order DFS into a flat array.
         std::vector<const aiNode*> allNodes;
         std::unordered_map<const aiNode*, int> nodeIndexMap;
 
@@ -661,13 +637,11 @@ namespace visutwin::canvas
         };
         collectNodes(scene->mRootNode);
 
-        // Build GlbNodePayloads
         for (size_t i = 0; i < allNodes.size(); ++i) {
             const aiNode* node = allNodes[i];
             GlbNodePayload nodePayload;
             nodePayload.name = node->mName.C_Str();
 
-            // Decompose local transform
             aiVector3D scaling, position;
             aiQuaternion rotation;
             node->mTransformation.Decompose(scaling, rotation, position);
@@ -676,7 +650,6 @@ namespace visutwin::canvas
             nodePayload.rotation = Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
             nodePayload.scale = Vector3(scaling.x, scaling.y, scaling.z);
 
-            // Map node's meshes to payload indices
             for (unsigned int m = 0; m < node->mNumMeshes; ++m) {
                 unsigned int meshIdx = node->mMeshes[m];
                 if (meshIdx < meshToPayloadIndex.size() && meshToPayloadIndex[meshIdx] != SIZE_MAX) {
@@ -684,7 +657,6 @@ namespace visutwin::canvas
                 }
             }
 
-            // Set children indices
             for (unsigned int c = 0; c < node->mNumChildren; ++c) {
                 auto childIt = nodeIndexMap.find(node->mChildren[c]);
                 if (childIt != nodeIndexMap.end()) {
@@ -695,10 +667,8 @@ namespace visutwin::canvas
             container->addNodePayload(nodePayload);
         }
 
-        // Root node is index 0
         container->addRootNodeIndex(0);
 
-        // Transfer texture ownership
         for (auto& tex : ownedTextures) {
             container->addOwnedTexture(tex);
         }

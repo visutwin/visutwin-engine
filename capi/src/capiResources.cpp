@@ -122,8 +122,8 @@ vt_status vt_mesh_update(vt_engine* engine, const vt_resource id, const vt_mesh_
         if (!vertices.vertexBuffer) {
             return fail(VT_ERROR_INTERNAL, "the mesh's vertices could not be rebuilt");
         }
-        // A new vertex buffer into the same mesh, so every instance drawing it follows; the old
-        // buffer is freed once the frames still drawing it are done (both backends defer it).
+        // A new vertex buffer into the same mesh, so every instance follows; the backends defer
+        // freeing the old one past the frames still drawing it.
         auto* mesh = static_cast<Mesh*>(resource->target);
         mesh->setVertexBuffer(std::move(vertices.vertexBuffer));
         mesh->setAabb(vertices.aabb);

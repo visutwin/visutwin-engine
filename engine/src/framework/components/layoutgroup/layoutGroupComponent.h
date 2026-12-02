@@ -3,20 +3,10 @@
 //
 // Created by Arnis Lektauers on 30.09.2026
 //
-// Lays out the element children of its entity: in a row or a column, wrapping into more of them when asked, sized to the
-// group by the width and height fittings and each child's LayoutChildComponent, and placed
-// by the alignment, padding and spacing. A child takes part while its entity and its element
-// are enabled and its layout child does not exclude it. The group sets each child's anchors
-// to zero, its calculated size and its local position; the reflow event then carries the
-// bounds of what was laid out:
+// Lays out its entity's element children in rows or columns; it zeroes each child's anchors and
+// sets its calculated size and local position, then fires `reflow` with the bounds (x, y, w, h).
 //
-//     group->on("reflow", [](const Vector4& bounds) { ... });   // x, y, width, height
-//
-// DEVIATION: upstream reflows when one of a dozen events says an input changed (a child
-// inserted, resized, enabled ...). Here the layout group system compares every group's
-// inputs after each update and reflows the groups whose inputs differ from their last
-// reflow, outermost first, until none does. A reflow is a pure function of those inputs, so
-// the layouts are the same; nothing has to fire an event this port does not have.
+// DEVIATION: reflows when its inputs differ, not on upstream's events (AGENTS.md, layout groups).
 //
 #pragma once
 
@@ -63,18 +53,13 @@ namespace visutwin::canvas
         bool wrap() const { return _options.wrap; }
         void setWrap(const bool value) { _options.wrap = value; }
 
-        /// Lay the children out now, and fire `reflow` with the bounds.
         void reflow();
-        /// Reflow if an input changed since the last reflow; returns whether it did. The
-        /// system calls this after each update.
+        /// Reflows if an input changed since the last reflow; returns whether it did.
         bool reflowIfChanged();
 
     private:
-        /// Everything a reflow reads, as bits so the comparison is exact (NaN included): the
-        /// options, the group's size, and each child's identity, state, size, pivot, anchors
-        /// and layout-child settings.
-        /// Written into `inputs`, which keeps its capacity: this runs for every group
-        /// after every update, and must not allocate when nothing changed.
+        /// Everything a reflow reads, as bits (an exact compare, NaN included). Reuses `inputs`'
+        /// capacity: it runs every update and must not allocate when nothing changed.
         void gatherInputs(std::vector<uint32_t>& inputs) const;
 
         LayoutOptions _options;

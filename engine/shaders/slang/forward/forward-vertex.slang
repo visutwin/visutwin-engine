@@ -3,25 +3,16 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The forward program's vertex entries, one per vertex layout. Vulkan builds a module of each
-// and its pipeline picks one per draw (VulkanRenderPipeline::create); Metal picks the entry
-// from the variant (ProgramLibrary). They share the transforms below and differ only in what
-// they read. Every entry writes every varying, so one fragment stage serves them all.
-//
-// Clip z is remapped from the projection's GL [-1, 1] to [0, 1] in every entry, as the depth
-// convention requires. The model transform and view-projection come from vtdraw (Metal buffers
-// 1 / 2, Vulkan push constants); the normal matrix too (uploaded on Metal, built on Vulkan).
+// The forward program's vertex entries, one per vertex layout: Vulkan's pipeline picks one per
+// draw, Metal's comes from the variant. Every entry writes every varying, so one fragment stage
+// serves all, and remaps clip z from GL [-1, 1] to [0, 1].
 
 // ---- Vertex-stage resources ----
-// The displacement height map (a separate image through the material sampler; Metal vertex
-// texture 41), the matrix palette of a skinned or dynamically batched draw (Metal vertex buffer
-// 6, Vulkan set 4 binding 0) and a morphed draw's target deltas and weights (Metal buffers 9 /
-// 10, Vulkan set 4 bindings 1 / 2).
+// The palette of a skinned or batched draw (Metal 6, Vulkan set 4 binding 0) and a morphed
+// draw's deltas and weights (Metal 9 / 10, Vulkan set 4 bindings 1 / 2).
 [[vk::binding(0, 4)]] StructuredBuffer<float4x4> palette : register(t6, space1);
-// The motion program reads a palette of its own layout for EVERY draw (motionVectorDraw.cpp):
-// entry 0 carries a local position of the previous frame to the previous frame's clip space,
-// entry 1 holds the previous morph weights in its first two rows, and a skinned or batched
-// draw's matrices follow as (current, previous) pairs.
+// The motion program's palette layout for EVERY draw (motionVectorDraw.cpp): entry 0 previous
+// clip-from-local, entry 1 the previous morph weights, then (current, previous) matrix pairs.
 #if defined(VT_MOTION_PROGRAM)
 static const uint kPaletteBase = 2u;
 static const uint kPaletteStride = 2u;
@@ -87,10 +78,8 @@ struct ForwardSkinnedVertexIn
     [[vk::location(12)]] float4 blendIndices : BLENDINDICES;
 };
 
-// The instance matrix's columns arrive as four attributes. The two backends number them
-// differently (Metal 6-9 with the colour at 10, Vulkan 5-8), and Vulkan's instance layout
-// describes no colour: the pipeline never picks the colour entry there, which is still
-// compiled for both so the entry list is one list (location 9 on Vulkan, unused).
+// The instance matrix's columns: Metal attributes 6-9 with colour at 10, Vulkan 5-8 with no
+// colour (the colour entry is still compiled for both so the entry list is one list).
 #if defined(VT_TARGET_METAL)
 #define VT_INSTANCE_LOCATION0 6
 #define VT_INSTANCE_LOCATION1 7
@@ -151,17 +140,15 @@ float3 forwardModelScale(float4x4 model)
     return float3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
 }
 
-// Linear vertex colour, decoded from gamma once per vertex when the material says it is
-// encoded (vertexColorGamma).
+// Linear vertex colour, decoded from gamma only under vertexColorGamma.
 float4 forwardVertexColor(float4 color)
 {
     return vtFeatureEnabled(VT_FEATURE_VERTEX_COLOR_GAMMA_BIT)
         ? float4(srgbToLinear(color.rgb), color.a) : color;
 }
 
-// The per-mesh offset of the opacity dither pattern, in [0, 64), so two overlapping dithered
-// meshes (or their shadows) discard different pixels and a second layer adds coverage instead of
-// repeating the first. 0 in a variant that does not dither.
+// The per-mesh dither offset in [0, 64), so overlapping dithered meshes add coverage instead of
+// repeating one pattern; 0 when the variant does not dither.
 bool forwardDithers()
 {
 #if defined(VT_SHADOW_PROGRAM)
@@ -180,17 +167,15 @@ float ditherIdFromHash(uint h)
     return 64.0 * float(h >> 8u) / 16777216.0;
 }
 
-// A mesh's offset: the one its draw hands over (MeshInstance::ditherId), fixed at its first
-// draw. DEVIATION: upstream hashes the model's translation every frame, so a moving mesh's whole
-// pattern, and its shadow's, jumped as it moved.
+// A mesh's offset, fixed at its first draw (MeshInstance::ditherId). DEVIATION: upstream hashes
+// the translation every frame, so a moving mesh's pattern jumped.
 float forwardDitherId()
 {
     return forwardDithers() ? drawDitherId() : 0.0;
 }
 
-// A member's offset, for a dynamic batch member or a hardware instance: the mesh's, mixed with
-// the member's index (its palette index, or its record's in the instance buffer), which stays
-// with the member as it moves. DEVIATION: upstream hashes each one's translation every frame.
+// A batch member's or instance's offset: the mesh's mixed with the member index, which stays
+// with it as it moves. DEVIATION: upstream hashes each translation every frame.
 float forwardMemberDitherId(uint member)
 {
     if (!forwardDithers()) {
@@ -218,9 +203,8 @@ ForwardVarying forwardFinish(float4 world, float4 clip, float3x3 normalMatrix, f
     o.motionPrevious = float3(0.0, 0.0, 1.0);
 #endif
 #if defined(VT_SHADOW_PROGRAM)
-    // A shadow fragment reads the position, the world position and the UVs alone; constants
-    // here let the compiler drop the normal frame (and a skinned draw's normal blend), which
-    // a depth-only pass would otherwise pay for on every vertex.
+    // A shadow fragment reads only position, world position and UVs; constants here let the
+    // compiler drop the normal frame from depth-only passes.
     o.worldNormal = float3(0.0, 0.0, 1.0);
     o.worldTangent = float4(1.0, 0.0, 0.0, 1.0);
     o.modelScale = float3(1.0, 1.0, 1.0);
@@ -236,10 +220,8 @@ ForwardVarying forwardFinish(float4 world, float4 clip, float3x3 normalMatrix, f
     return o;
 }
 
-// The motion program's two screen positions. `previousLocal` is where the vertex was a frame ago
-// in the space palette entry 0 takes to that frame's clip space: the mesh's own for a plain
-// draw, the node's for an instanced or skinned one, the world for a dynamic batch. The mapping
-// to (u w, v w, w) is the one every projected lookup uses: uv = ndc * (0.5, -0.5) + 0.5.
+// The motion program's two screen positions. `previousLocal` is in the space palette entry 0
+// maps to the previous clip: the mesh's, the node's (instanced, skinned) or world (batch).
 #if defined(VT_MOTION_PROGRAM)
 float3 motionUvw(float4 clip)
 {
@@ -254,8 +236,7 @@ void forwardMotion(inout ForwardVarying o, float4 previousLocal)
 #endif
 }
 
-// Morph deltas apply in bind space, before skinning: up to eight targets, two float4s per
-// vertex per target (position, normal).
+// Morph deltas in bind space, before skinning: up to eight targets, (position, normal) per vertex.
 void applyMorph(inout float3 position, inout float3 normal, uint vertexIndex)
 {
     for (uint k = 0u; k < morphParams.counts.x; ++k) {
@@ -280,8 +261,7 @@ float3 morphPrevious(float3 position, uint vertexIndex)
     return position;
 }
 
-// The 4-bone weighted blend of the palette, relative to the mesh instance's node (the model
-// matrix applies on top).
+// 4-bone blend of the palette, relative to the node (the model matrix applies on top).
 float4x4 skinMatrix(float4 weights, float4 indices)
 {
     const uint4 joints = uint4(indices) * kPaletteStride + kPaletteBase;
@@ -299,8 +279,7 @@ float4x4 skinMatrixPrevious(float4 weights, float4 indices)
 
 #include "forward/forward-vertex-local.slang"
 
-// The local-space hook applied to a previous position: the hook has no previous state of its
-// own, so a material deforming there contributes its current deformation to both frames.
+// The local hook has no previous state, so its current deformation applies to both frames.
 float3 forwardLocalPrevious(float3 position, float3 normal, float4 tangent, float2 uv0, float2 uv1)
 {
     forwardLocalVertex(position, normal, tangent, uv0, uv1);
@@ -313,8 +292,7 @@ float3 forwardLocalPrevious(float3 position, float3 normal, float4 tangent, floa
 ForwardVertexOut forwardVertex(ForwardVertexIn input)
 {
     float3 localPos = input.position;
-    // Vertex displacement along the local normal from a height map; explicit LOD (no
-    // derivatives in the vertex stage). detailDisplacementParams: y scale, z bias.
+    // Displacement along the local normal; explicit LOD. detailDisplacementParams: y scale, z bias.
     if (vtFeatureEnabled(VT_FEATURE_DISPLACEMENT_BIT)) {
         const float height = sampleDisplacementMapLevel(input.uv0, 0.0).r;
         localPos += input.normal * ((height - material.detailDisplacementParams.z) *
@@ -327,12 +305,11 @@ ForwardVertexOut forwardVertex(ForwardVertexIn input)
     const float4 world = mul(float4(localPos, 1.0), model);
     float4 clip = forwardClip(world);
     if (vtFeatureEnabled(VT_FEATURE_LIGHTMAP_BAKE_BIT)) {
-        // Lightmap bake: rasterise the mesh across its own UV1 unwrap; the world position
-        // and normal are untouched, so the fragment stage lights the real surface point.
+        // Lightmap bake: rasterise the UV1 unwrap; world position and normal stay real.
         clip = float4(input.uv1.x * 2.0 - 1.0, 1.0 - input.uv1.y * 2.0, 0.0, 1.0);
     }
     if (vtFeatureEnabled(VT_FEATURE_SCREEN_SPACE_BIT)) {
-        // Screen-space UI: the element's world transform already carries it to clip space.
+        // Screen-space UI: the world transform is already clip space.
         clip = float4(world.x, world.y, 0.5, 1.0);
     }
     ForwardVarying o = forwardFinish(world, clip, drawNormalMatrix(), normal, tangent, input.uv0, input.uv1, model);
@@ -346,18 +323,16 @@ ForwardVertexOut forwardSkyVertex(ForwardVertexIn input)
     const float4x4 model = drawModel();
     const float4 world = mul(float4(input.position, 1.0), model);
     float4 clip = forwardClip(world);
-    // On the far plane, a hair inside it so rounding cannot push the sky past it. A dome
-    // or box sky that writes depth keeps its real depth instead, so the depth effects
-    // (depth of field, fog) see its projected floor where it is.
-    // DEVIATION: upstream keeps that sky on the far plane too and writes its linear depth
-    // into a separate scene-depth output; here geometry beyond the sky mesh is hidden by it.
+    // A hair inside the far plane. A sky with SKY_DEPTH keeps its real depth for the depth effects.
+    // DEVIATION: upstream keeps that sky on the far plane and writes linear depth to a separate
+    // output; here geometry beyond the sky mesh is hidden by it.
     if (!vtFeatureEnabled(VT_FEATURE_SKY_DEPTH_BIT)) {
         clip.z = clip.w - 1.0e-7;
     }
     ForwardVarying o = forwardFinish(world, clip, drawNormalMatrix(), input.normal, input.tangent, input.uv0,
         input.uv1, model);
-    // The view ray: the pre-transform vertex position, carried in the normal. The world
-    // position minus the camera would cancel catastrophically at globe scale (both ~1e7 m).
+    // The view ray is the pre-transform position, carried in the normal (world minus camera
+    // cancels at globe scale).
     o.worldNormal = input.position;
     return forwardVertexOut(o);
 }
@@ -398,7 +373,7 @@ ForwardPointVarying forwardPointVertex(ForwardPointVertexIn input)
     forwardMotion(v, float4(input.position, 1.0));
     ForwardPointVarying o;
     o.v = forwardVertexOut(v);
-    // DEVIATION between the backends, kept: Metal draws a point 3 pixels across, Vulkan 1.
+    // DEVIATION between the backends, kept: a point is 3 pixels on Metal, 1 on Vulkan.
     __target_switch
     {
     case metal:
@@ -412,8 +387,7 @@ ForwardPointVarying forwardPointVertex(ForwardPointVertexIn input)
 [shader("vertex")]
 ForwardVertexOut forwardDynamicBatchVertex(ForwardDynamicBatchVertexIn input)
 {
-    // The world transform comes from the palette, by the vertex's own index; the bare 3x3
-    // carries the normal (uniform-scale batches).
+    // The world transform from the palette by the vertex's index; the bare 3x3 carries the normal.
     const uint member = uint(input.paletteIndex) * kPaletteStride + kPaletteBase;
     const float4x4 model = palette[member];
     const float4 world = mul(float4(input.position, 1.0), model);
@@ -428,8 +402,7 @@ ForwardVertexOut forwardDynamicBatchVertex(ForwardDynamicBatchVertexIn input)
     return forwardVertexOut(o);
 }
 
-// `previousPosition` is the bind-space position a frame ago (the previous morph weights), read
-// by the motion program alone.
+// `previousPosition`: the bind-space position a frame ago, read by the motion program alone.
 ForwardVarying forwardSkinned(float3 position, float3 previousPosition, float3 normal, ForwardSkinnedVertexIn input)
 {
     float4 tangent = input.tangent;
@@ -488,12 +461,10 @@ ForwardVertexOut forwardMorphedVertex(ForwardVertexIn input, uint vertexIndex : 
     return forwardVertexOut(o);
 }
 
-// `instance` is the record's matrix and `instanceIndex` its index in the bound instance buffer.
 ForwardVarying forwardInstanced(ForwardVertexIn input, float4x4 instance, uint instanceIndex)
 {
-    // A GPU cull's compacted output tags each record with its index in the instance buffer + 1,
-    // in the affine matrix's projective element (vtinstancecull's InstanceData); 0 when the
-    // buffer is the instances' own. Cleared, the matrix is the instance's again.
+    // A GPU cull's compacted record carries its buffer index + 1 in [0].w (0: the instances'
+    // own buffer); cleared, the matrix is the instance's again.
     const float tag = instance[0].w;
     instance[0].w = 0.0;
     const uint member = tag > 0.0 ? uint(tag) - 1u : instanceIndex;
@@ -504,7 +475,7 @@ ForwardVarying forwardInstanced(ForwardVertexIn input, float4x4 instance, uint i
     // Each instance is placed in its NODE's space: model * instance.
     const float4x4 model = mul(instance, drawModel());
     const float4 world = mul(float4(position, 1.0), model);
-    // The bare 3x3 carries the normal (uniform-scale instances).
+    // The bare 3x3 carries the normal.
     const float3x3 normalMatrix = float3x3(model[0].xyz, model[1].xyz, model[2].xyz);
     ForwardVarying o = forwardFinish(world, forwardClip(world), normalMatrix, normal, tangent, input.uv0,
         input.uv1, drawModel());
@@ -512,9 +483,7 @@ ForwardVarying forwardInstanced(ForwardVertexIn input, float4x4 instance, uint i
     o.ditherId = forwardMemberDitherId(member);
     // An instance moves with its node: its own matrix is taken as unchanged since the last frame.
     forwardMotion(o, mul(float4(position, 1.0), instance));
-    // A per-instance visibility range: the instance's own fade, from its origin's distance to the
-    // pass's viewer; an instance it hides is moved out of the clip volume whole, so it costs no
-    // fragments (every vertex of it lands at the same point outside).
+    // Per-instance visibility range: a hidden instance collapses outside the clip volume.
     if (vtFeatureEnabled(VT_FEATURE_LOD_FADE_INSTANCED_BIT)) {
         const float3 origin = mul(float4(0.0, 0.0, 0.0, 1.0), model).xyz;
         o.lodFade = lodFadeAtDistance(distance(origin, material.lodViewerParams.xyz));

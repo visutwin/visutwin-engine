@@ -3,11 +3,9 @@
 //
 // Created by Arnis Lektauers on 31.10.2026
 //
-// Reads a camera's scene depth over a grid of samples (SceneDepthReader): sample (i, j) of a
-// width x height grid sits at the centre of its cell of a region of the camera's viewport, given
-// in normalized coordinates from the viewport's bottom-left corner, and row j = 0 is the region's
-// bottom. Each sample is the linear camera depth in world units, decoded by `vtscenemaps` from
-// whatever the producer stored, and infinity where nothing was rendered (at the far clip).
+// SceneDepthReader's grid: sample (i, j) at its cell centre in a region of the viewport, given
+// normalized from the bottom-left, j = 0 at the bottom. Linear depth in world units (vtscenemaps),
+// infinity at the far clip.
 import vtscenemaps;
 
 struct DepthReadParams

@@ -13,24 +13,15 @@
 namespace visutwin::canvas
 {
     /**
-     * DepthState is a descriptor that defines how the depth value of the fragment is used by the
-     * rendering pipeline. A depth state can be set on a material using {@link Material#depthState},
-     * or in some cases on the graphics device using {@link GraphicsDevice#setDepthState}.
-     *
-     * For the best performance, do not modify the depth state after it has been created, but create
-     * multiple depth states and assign them to the material or graphics device as needed.
+     * How a fragment's depth is tested and written. Create several and share them rather than
+     * mutating one in use.
      */
     class DepthState
     {
     public:
         /**
-         * A unique number representing the depth state. You can use this number to quickly compare
-         * two depth states for equality. The key is always maintained valid without a dirty flag
-         * to avoid condition check at runtime, considering these changes rarely.
-         *
-         * Only the toggle flags (depthWrite, depthTest) participate in the key. depthBias /
-         * slopeDepthBias are runtime values applied via render-encoder state, not pipeline state,
-         * so they do not need to disambiguate compiled pipelines.
+         * Equal keys mean equal pipeline state: only depthWrite, depthTest and func take part
+         * (the biases are encoder state, not pipeline state).
          */
         uint32_t key() const { return _key; }
 
@@ -47,12 +38,8 @@ namespace visutwin::canvas
         }
 
         /**
-         * Comparison the depth test performs against the depth buffer.
-         * Defaults to LessEqual — required for the skybox at
-         * cleared depth 1.0. Greater is the x-ray trick: the mesh only draws where
-         * something already rendered in front of it.
-         *
-         * Ignored while depthTest is false, which always passes.
+         * LessEqual by default (the skybox at cleared depth 1 needs it); Greater draws only behind
+         * what is already rendered. Ignored while depthTest is false.
          */
         CompareFunction func() const { return _func; }
         void setFunc(CompareFunction value) {
@@ -60,26 +47,18 @@ namespace visutwin::canvas
             updateKey();
         }
 
-        // Constant depth bias added to each fragment's depth in hardware depth-buffer units.
-        // Useful for decals and similar coplanar overlays to prevent z-fighting with the
-        // surface they sit on. Negative values pull fragments toward the camera (depth is
-        // standard [0,1], cleared to 1 and tested LESS_EQUAL, so smaller is closer; -0.1
-        // nudges decals on top).
-        // Combined with slopeDepthBias to handle slanted surfaces.
+        // Constant bias in depth-buffer units; negative pulls toward the camera (standard [0,1]
+        // depth), e.g. a decal over its surface.
         float depthBias() const { return _depthBias; }
         void setDepthBias(float value) { _depthBias = value; }
 
-        // Per-fragment depth bias scaled by the slope of the surface (max derivative of depth).
-        // Important for decals on slanted surfaces where a constant bias is insufficient.
+        // Bias scaled by the depth slope, for slanted surfaces.
         float slopeDepthBias() const { return _slopeDepthBias; }
         void setSlopeDepthBias(float value) { _slopeDepthBias = value; }
 
         bool hasDepthBias() const { return _depthBias != 0.0f || _slopeDepthBias != 0.0f; }
 
-        /**
-         * Create a DepthState with depth write disabled.
-         * Useful for transparent materials that should not write to the depth buffer.
-         */
+        /** Depth write off, for transparent materials. */
         static DepthState noWrite() {
             DepthState state;
             state.setDepthWrite(false);
@@ -92,8 +71,7 @@ namespace visutwin::canvas
             return state;
         }
 
-        /// No test (always passes), no write — what a
-        /// fullscreen quad composites with. Shared: never mutate it.
+        /// No test, no write: what a fullscreen quad composites with. Shared: never mutate it.
         static const std::shared_ptr<DepthState>& noDepth() {
             static const auto state = [] {
                 auto s = std::make_shared<DepthState>();

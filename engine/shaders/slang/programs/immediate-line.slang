@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 13.10.2026
 //
-// Immediate lines (Immediate, WireRenderer): world-space segments with a colour per vertex, in
-// the 28-byte point layout (position at attribute 0, colour at 5). The colours are gamma
-// encoded; a linear HDR target (a camera frame's scene) takes them decoded, a gamma target as
-// they are. The material block says which, per draw.
+// Immediate lines (Immediate, WireRenderer) in the 28-byte point layout (position 0, colour 5).
+// Gamma-encoded colours, decoded for a linear target per the material block.
 import vtdraw;
 import vtsrgb;
 #include "bindings.slang"

@@ -3,15 +3,11 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The in-scattering of one clustered spot or omni light, added into the fog texture. The
-// pass draws a fullscreen triangle per light, scissored to the screen bounds of its
-// volume, and marches each pixel's ray over the part inside the light's bounding sphere —
-// clipped to the cone for a spot — sampling the clustered shadow and cookie atlases. The
-// lookups are twins of the cluster loop's: a spot projects into its rect with no shader
-// bias, an omni face stores perspective depth with a RELATIVE bias, one tap a step offset
-// on a spiral. The samples are not contiguous, so the transmittance is analytic. Only the
-// in-scattered light is added; the blend keeps the transmittance the directional march
-// wrote. Inputs: 0 scene depth (point sampled), 1 shadow atlas, 2 cookie atlas.
+// One clustered spot or omni light's fog in-scattering, added into the fog texture: a scissored
+// fullscreen triangle per light, marching the ray inside its bounding sphere (and cone),
+// sampling the clustered shadow and cookie atlases with the cluster loop's lookups (spot: no
+// shader bias; omni: RELATIVE bias). Transmittance is analytic; only in-scattering is added.
+// Inputs: 0 depth (point), 1 shadow atlas, 2 cookie atlas.
 import vtquad;
 import vtfog;
 #include "bindings.slang"
@@ -124,8 +120,8 @@ float3 volSampleCookie(float3 pos, float3 lightVec)
     return lerp(float3(1.0, 1.0, 1.0), channel, u.lightSpot.w);
 }
 
-// Optical depth of the height fog over a part of the ray entirely below or entirely above
-// the base height; h0 is the camera's height above the base.
+// Optical depth of the height fog over a ray part wholly below or above the base; h0 is the
+// camera's height above it.
 float volFogSegmentDepth(float s0, float s1, float h0, float rayDirY)
 {
     if (s1 <= s0) {

@@ -68,11 +68,8 @@ namespace visutwin::canvas
         const float right = frame.border.getZ();
         const float top = frame.border.getW();
 
-        // The 9-slice vertex shader, solved for the final positions: the outer edges sit at
-        // the element's rectangle; each inner edge sits a border's width (pixels over ppu)
-        // inside it. When the rectangle is narrower than twice the left border, the grid is laid out at that minimum width
-        // and scaled down by width / minimum, which keeps
-        // the outer edges on the rectangle and pulls the inner ones in proportionally.
+        // Outer edges on the rectangle, inner edges a border (pixels over ppu) inside it. Narrower
+        // than twice the left border, the grid is laid out at that minimum and scaled down.
         const auto axis = [](const float extent, const float nearBorder, const float farBorder) {
             const float minimum = 2.0f * nearBorder;
             const float laidOut = std::max(extent, minimum);
@@ -130,10 +127,8 @@ namespace visutwin::canvas
         const float right = frame.border.getZ();
         const float top = frame.border.getW();
 
-        // One axis as segments of (position from the low edge, frame pixel) pairs: the near
-        // border, the middle cut into tiles of the inner region's natural size, the far
-        // border. The grid and its shrink are the sliced grid's; the tile period shrinks with
-        // it, as the whole mesh scales by the same clamp.
+        // One axis as segments: near border, tiles of the inner region, far border. The tile
+        // period shrinks with the sliced grid's clamp.
         struct Segment
         {
             float p0, p1;    // positions from the low edge
@@ -153,8 +148,7 @@ namespace visutwin::canvas
             segments.push_back({0.0f, innerStart, frameStartPx, frameStartPx + nearPx});
             const float period = shrink * innerPx * unitsPerPx;
             if (innerPx > 0.0f && period > 1e-6f && innerEnd > innerStart) {
-                // Tiles start at the inner region's low edge; the last one is cut short, its
-                // texture coordinates with it. Bounded, so a degenerate frame cannot explode.
+                // The last tile is cut short with its UVs; bounded against a degenerate frame.
                 constexpr int kMaxTiles = 4096;
                 float p = innerStart;
                 for (int n = 0; n < kMaxTiles && p < innerEnd - 1e-6f; ++n) {

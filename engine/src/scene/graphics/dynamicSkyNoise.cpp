@@ -31,8 +31,7 @@ namespace visutwin::canvas
         {
             return static_cast<int32_t>(static_cast<uint32_t>(value) >> bits);
         }
-        // Math.round of a non-negative value: halves up, exactly (floor(value + 0.5) rounds a
-        // value just below a half up when the addition itself rounds).
+        // Math.round of a non-negative value, exactly (floor(value + 0.5) can round just below a half up).
         uint8_t roundByte(const double value)
         {
             double whole = std::floor(value);
@@ -142,7 +141,7 @@ namespace visutwin::canvas
                         const int row = (cz * period + (iy + dy + period) % period) * period;
                         for (int dx = -1; dx <= 1; ++dx) {
                             const size_t o = static_cast<size_t>(row + (ix + dx + period) % period) * 3;
-                            // In double, as upstream's: an int plus a float is a float here.
+                            // In double: here an int plus a float would be a float.
                             const double ox = dx + static_cast<double>((*points)[o]) - fx;
                             const double oy = dy + static_cast<double>((*points)[o + 1]) - fy;
                             const double oz = dz + static_cast<double>((*points)[o + 2]) - fz;
@@ -211,7 +210,7 @@ namespace visutwin::canvas
         {
             const size_t count = static_cast<size_t>(size) * size * size;
             std::vector<float> values(count);
-            // The values are stored as float32, the range taken from them unrounded (upstream's).
+            // Values stored as float32, the range taken from them unrounded.
             double minValue = std::numeric_limits<double>::infinity();
             double maxValue = -std::numeric_limits<double>::infinity();
             size_t i = 0;
@@ -237,8 +236,7 @@ namespace visutwin::canvas
             }
             std::vector<uint8_t> data(count);
             for (size_t j = 0; j < count; ++j) {
-                // A value rounded to float32 can land below the range's (double) minimum: bin -1,
-                // which upstream reads as undefined, a NaN its Uint8Array stores as 0.
+                // A float32-rounded value can land below the double minimum (bin -1): upstream stores it as 0.
                 const double bin = std::floor((values[j] - minValue) * binScale);
                 data[j] = bin < 0.0 ? 0
                     : roundByte(static_cast<double>(histogram[static_cast<size_t>(bin)]) / static_cast<double>(count) * 255.0);
@@ -281,7 +279,7 @@ namespace visutwin::canvas
     {
         double hash2(const int x, const int y, const int seed)
         {
-            // Plain products (doubles in upstream, exact at these sizes), wrapped to 32 bits.
+            // Plain products, exact in doubles at these sizes, wrapped to 32 bits.
             int32_t h = toInt32(static_cast<int64_t>(x) * 374761393 + static_cast<int64_t>(y) * 668265263 +
                 static_cast<int64_t>(seed) * 1442695041);
             h = imul(h ^ shiftRight(h, 13), 1274126177);
@@ -307,8 +305,7 @@ namespace visutwin::canvas
                     channels[3][i] = static_cast<float>(fractalNoise(u, v, 4, 4, 3, 41));
                 }
             }
-            // b and a equalized: each value replaced by its rank, so a threshold covers exactly
-            // its fraction of the texture (ties keep their order, as upstream's stable sort).
+            // b and a equalized by rank, so a threshold covers exactly its fraction (stable for ties).
             constexpr std::array<bool, 4> equalize = {false, false, true, true};
             std::vector<uint8_t> data(count * 4);
             std::vector<uint32_t> order(count);

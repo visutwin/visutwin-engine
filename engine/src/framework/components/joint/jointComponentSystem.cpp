@@ -21,17 +21,14 @@ namespace visutwin::canvas
         }
 
         engine->systems()->on("update", [this](float) {
-            // Resolved lazily for the same reason RigidBodyComponentSystem does:
-            // a null world read once at construction leaves the subsystem silently
-            // inert.
+            // Resolved lazily, as RigidBodyComponentSystem's: read at construction it may stay null.
             if (_world == nullptr) {
                 _world = _engine ? _engine->physicsWorld() : nullptr;
             }
             if (_world == nullptr) {
                 return;
             }
-            // Inactive joints are visited too: the sync drops the constraint of a joint
-            // that is no longer active.
+            // Inactive joints too: the sync drops their constraints.
             for (auto* joint : instancesOf<JointComponent>(componentRegistry())) {
                 if (joint && joint->entity()) {
                     joint->syncToSimulation(*_world);

@@ -3,33 +3,11 @@
 //
 // Created by Arnis Lektauers on 30.11.2026
 //
-// Motion blur as a camera frame effect at the RESOLVE stage: every pixel is smeared along the
-// path its surface travelled on screen while the shutter was open, a fraction of the motion
-// since the previous frame. What moved comes from two places: the camera's motion-vector map
-// for the mesh instances that moved or deformed (RenderPassMotionVectors, which requiring
-// FrameResource::MotionVectors turns on), and for everything else the scene depth and the two
-// frames' view-projections, which is the camera's own motion. The depth of field, bloom and
-// the composition read the blurred scene; with TAA it resolves after it.
-//
-// Opt-in, like any registered effect:
-//
-//     auto blur = std::make_shared<MotionBlurEffect>();
-//     blur->shutter = 0.5f;
-//     camera->addFrameEffect(blur);
-//
-// The blur's length follows the frame time by itself: at half the frame rate a surface moves
-// twice as far between frames. A frame in which neither the camera nor any mesh instance
-// moved is the scene, copied.
-//
-// Not blurred as moving, since the motion-vector map does not hold them: transparent draws,
-// particles, splats, hardware instances moving within their buffer, the UI. They take the
-// motion of the opaque surface behind them.
-//
-// Debug view (RenderingSettings::composeDebug): "motionblur", each pixel's velocity around mid
-// grey in red and green and, in blue, how far the blur around it reaches, both as fractions of
-// the longest blur.
-//
-// Five passes (engine/shaders/slang/programs/motion-blur.slang).
+// Motion blur as a resolve-stage camera frame effect (motion-blur.slang, five passes): each pixel
+// is smeared along its surface's screen motion over the shutter, taken from the motion-vector
+// map where a mesh moved and from the depth and the camera's motion elsewhere. A still frame is
+// a copy. Transparents, particles, splats and moving hardware instances take the motion of the
+// opaque surface behind them. Debug view "motionblur". AGENTS.md, motion blur.
 //
 #pragma once
 
@@ -48,19 +26,13 @@ namespace visutwin::canvas
         MotionBlurEffect();
         ~MotionBlurEffect() override;
 
-        /// How long the shutter is open, as a fraction of the time between two frames: 0.5 is a
-        /// film camera's 180-degree shutter, 1 blurs over the whole motion since the previous
-        /// frame, 0 turns the effect off. Up to 4.
+        /// Fraction of the frame interval the shutter is open (0.5 a 180-degree shutter; 0 off; up to 4).
         float shutter = 0.5f;
-        /// The scene samples taken along each pixel's blur, 4-64. Fewer shows as noise in
-        /// long blurs.
+        /// Samples along each blur, 4-64; fewer shows noise in long blurs.
         int samples = 16;
-        /// The longest blur either side of a pixel, as a fraction of the scene's height; faster
-        /// motion blurs this far and no further. It costs nothing by itself, but long blurs
-        /// spread the samples thinner. The reach in pixels is kept between 4 and 64.
+        /// The longest blur either side of a pixel, as a fraction of the scene height (4-64 pixels).
         float maxBlur = 0.03f;
 
-        /// Enabled and the shutter open.
         [[nodiscard]] bool active() const override { return enabled() && shutter > 0.0f; }
         [[nodiscard]] bool ownsPasses() const override { return true; }
         void createPasses(const CameraFrameEffectResources& resources, CameraFrameEffectPasses& passes) override;
@@ -68,21 +40,19 @@ namespace visutwin::canvas
         void resolveScene(CameraFrameEffectScene& scene) override;
         void frameUpdate(const CameraFrameEffectContext& context) override;
 
-        /// The velocities, the tiles' and their neighbourhoods' longest, and the blurred scene,
-        /// while the passes exist.
+        /// Available while the passes exist.
         [[nodiscard]] Texture* velocityTexture() const { return _velocity.get(); }
         [[nodiscard]] Texture* tileTexture() const { return _tiles.get(); }
         [[nodiscard]] Texture* neighbourTexture() const { return _neighbours.get(); }
         [[nodiscard]] Texture* outputTexture() const { return _output.get(); }
 
-        /// The longest blur in pixels of a scene `sceneHeight` high, which is also the size of
-        /// a velocity tile.
+        /// The longest blur in pixels, which is also the velocity tile size.
         [[nodiscard]] static int tileSize(float maxBlur, int sceneHeight);
 
-        /// Whether the last frame the passes ran in found nothing moved, and copied the scene.
+        /// Whether the last frame found nothing moved and copied the scene.
         [[nodiscard]] bool still() const { return _still; }
 
-        /// The uniform block of the five passes (MotionBlurUniforms in the program).
+        /// MotionBlurUniforms in the program.
         struct Uniforms
         {
             float previousClipFromClip[16];
@@ -95,7 +65,7 @@ namespace visutwin::canvas
     private:
         class Pass;
 
-        // What the frame's first pass works out for all five, once the camera has rendered.
+        // Works out once the camera has rendered what all five passes need.
         void beginFrame();
 
         CameraComponent* _camera = nullptr;

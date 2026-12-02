@@ -46,20 +46,13 @@ namespace visutwin::canvas
     };
 
     /**
-     * Runs an XR session on a camera: while one is active the camera follows the head and
-     * renders each of the session's views (the eyes of a headset) into the images its backend
-     * provides, and the session's input sources are tracked. The tracking, the images and the
-     * display belong to an XrBackend the application supplies.
+     * Runs an XR session on a camera over an XrBackend the application supplies. The reference
+     * space is the PARENT of the camera's entity: move it to move the user.
      *
-     * The session's reference space is the PARENT of the camera's entity: move that parent to
-     * move the user through the world.
+     * Events: "start", "end", "update" (views and input current), "error" (const std::string&),
+     * "visibility:change" (XrVisibility).
      *
-     * Events: "start", "end", "update" (each frame, after the views and input are current),
-     * "error" (const std::string&), "visibility:change" (XrVisibility).
-     *
-     * DEVIATION: of upstream's XR features this has the session, its views and its input
-     * sources. Hit testing, anchors, plane and mesh detection, image tracking, light
-     * estimation, hand joints, camera colour and depth, and DOM overlay are not here.
+     * DEVIATION: only the session, its views and its input sources are ported (AGENTS.md, XR).
      */
     class XrManager : public EventHandler
     {
@@ -101,20 +94,16 @@ namespace visutwin::canvas
         /// (XrSessionOptions::depthSlices + 1 of them).
         [[nodiscard]] const std::vector<float>& depthSliceBoundaries() const { return _sliceBoundaries; }
 
-        // The frame, as the engine drives it. waitFrame blocks until the runtime wants the next
-        // frame prepared (Engine::waitForNextFrame; update() calls it when nothing has).
-        // update() brings the views, the camera and the input up to date (Engine::update) and
-        // answers whether the frame has a pose. beginRender() takes the frame's images and
-        // gives the camera its views (Engine::render, before the frame starts); finishRender()
-        // lets the backend record its last commands (after the frame is drawn, before its GPU
-        // work is submitted); endRender() hands the frame to the runtime (after it is).
+        // Driven by the engine: waitFrame (Engine::waitForNextFrame), update (Engine::update; false
+        // without a pose), beginRender (before frameStart), finishRender (before submit) and endRender
+        // (after submit).
         void waitFrame();
         bool update(float dt);
         void beginRender();
         void finishRender();
         void endRender();
 
-        // Kept for the engine's tick, which predates the session: nothing to schedule here.
+        // For the engine's tick: nothing to schedule.
         void* requestAnimationFrame(const MakeTickCallback& /*callback*/) { return nullptr; }
 
     private:

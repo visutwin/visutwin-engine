@@ -26,10 +26,7 @@ namespace visutwin::canvas
     };
 
     /**
-     * The RenderComponent enables an Entity to render 3D meshes. The type property can
-     * be set to one of several predefined shapes (such as box, sphere, cone and so on).
-     * Alternatively, the component can be configured to manage an arbitrary array of
-     * MeshInstances. These can either be created programmatically or loaded from an Asset.
+     * Renders a built-in primitive (setType) or a list of mesh instances.
      */
     class RenderComponent : public Component
     {
@@ -41,8 +38,7 @@ namespace visutwin::canvas
 
         const std::vector<MeshInstance*>& meshInstances() const;
         MeshInstance* addMeshInstance(std::unique_ptr<MeshInstance> meshInstance);
-        /// Destroys one mesh instance this component owns, found by address (never
-        /// dereferenced); false when it owns no such instance.
+        /// Found by address (never dereferenced); false when the component owns no such instance.
         bool removeMeshInstance(const MeshInstance* meshInstance);
         void clearMeshInstances();
 
@@ -61,52 +57,36 @@ namespace visutwin::canvas
         Material* material() const { return _material; }
         void setMaterial(Material* material);
 
-        //receiveShadows getter/setter.
-        // Propagates to all MeshInstances.
         bool receiveShadows() const { return _receiveShadows; }
         void setReceiveShadows(bool value);
 
         bool castShadows() const { return _castShadows; }
         void setCastShadows(bool value);
 
-        /// A bounding box in each mesh instance's node space that replaces the bounds the
-        /// instances derive (MeshInstance::setLocalCustomAabb), for every mesh instance the
-        /// component has and gets; empty clears it. A skinned character given one is culled by
-        /// the box instead of its bones. A clone copies it.
+        /// A bounds box in each instance's node space replacing their derived bounds
+        /// (MeshInstance::setLocalCustomAabb), for current and later instances; empty clears it.
         const std::optional<BoundingBox>& customAabb() const { return _customAabb; }
         void setCustomAabb(const std::optional<BoundingBox>& aabb);
 
-        /// The render style (RenderStyle) of every mesh instance the component has and gets: a
-        /// mesh instance added later takes it too (MeshInstance::setRenderStyle). A clone copies it.
+        /// Applies to current and later mesh instances.
         int renderStyle() const { return _renderStyle; }
         void setRenderStyle(int style);
 
-        /**
-         *
-         * Clones mesh instances (sharing mesh/material), layers, type, shadow flags.
-         */
         void cloneFrom(const Component* source) override;
         void resolveClonedReferences(const Component* source, const CloneNodeMap& map) override;
 
         /**
-         * Planes that clip this entity's mesh instances, in world space (copied, at most
-         * ClipPlanes::kMaxPlanes), and whether they clip by intersection; see
-         * MeshInstance::setClippingPlanes. Every change, and every mesh instance the component
-         * gets, hands the instances the component's planes and mode together, replacing any
-         * they were given directly, also when the component has none. A clipped instance is
-         * not batched: the batch group is rebuilt when the instances' clipping comes or goes.
-         * A clone copies the planes.
+         * World-space planes clipping the mesh instances (copied, at most ClipPlanes::kMaxPlanes),
+         * replacing any set on the instances directly, for current and later instances. A clipped
+         * instance is not batched: its batch group is rebuilt when clipping comes or goes.
          */
         void setClippingPlanes(std::span<const Plane> planes);
         const std::vector<Plane>& clippingPlanes() const { return _clip.planes(); }
         void setClipIntersection(bool value);
         bool clipIntersection() const { return _clip.intersection(); }
 
-        //batchGroupId getter/setter.
-        // Propagates to all MeshInstances.
         int batchGroupId() const { return _batchGroupId; }
-        /// Leaving a group tears that group's batches down (they point at this
-        /// component's mesh instances); joining one marks it for rebuilding.
+        /// Leaving a group tears its batches down at once (they point at these instances).
         void setBatchGroupId(int id);
 
         void onEnable() override;
@@ -117,8 +97,7 @@ namespace visutwin::canvas
         void rebuildPrimitiveMesh();
         BatchManager* batcher() const;
         void rebuildMeshInstanceView() const;
-        /// Hands every mesh instance the component's clipping, rebuilding the batch group
-        /// when that changes whether any of them is clipped.
+        /// Rebuilds the batch group when this changes whether any instance is clipped.
         void applyClipping();
 
 
@@ -136,8 +115,7 @@ namespace visutwin::canvas
         int _batchGroupId = -1;  // BatchGroup::NOID
         ClipPlanes _clip;
 
-        // RenderComponent defaults to WORLD layer membership.
-        // Intentional temporary deviation: WORLD layer id is currently 1 in this C++ bootstrap.
+        // LAYERID_WORLD.
         std::vector<int> _layers = {1};
     };
 }

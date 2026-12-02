@@ -32,9 +32,9 @@ namespace visutwin::canvas
 {
     enum class ProjectionType
     {
-        // An orthographic camera projection where the frustum shape is essentially a cuboid
+        // Cuboid frustum.
         Orthographic,
-        // A perspective camera projection where the frustum shape is essentially pyramidal
+        // Pyramidal frustum.
         Perspective
     };
 
@@ -44,9 +44,6 @@ namespace visutwin::canvas
     /**
      * @brief Perspective or orthographic camera with projection matrix, jitter (TAA), and render target binding.
      * @ingroup group_scene_renderer
-     *
-     * Camera manages the view-to-clip transformation and owns the list of RenderPass
-     * instances that define how the camera's view is rendered (forward, shadow, post-process).
      */
     class Camera
     {
@@ -54,8 +51,7 @@ namespace visutwin::canvas
         ~Camera();
 
         float fov() const { return _fov; }
-        // Guarded like setAspectRatio(): the outline renderer and the planar-reflection cameras
-        // mirror the scene camera by re-assigning an unchanged fov every frame.
+        // Guarded: mirroring cameras re-assign an unchanged fov every frame.
         void setFov(const float value)
         {
             if (_fov != value) {
@@ -76,9 +72,8 @@ namespace visutwin::canvas
         float nearClip() const { return _nearClip; }
         void setNearClip(const float value) { _nearClip = value; _projMatDirty = true; }
 
-        /// Physical camera: aperture in f-stops (default 16), shutter in seconds
-        /// (1/1000) and sensitivity in ISO (1000). Read only under Scene::physicalUnits,
-        /// where they replace the scene exposure (see physicalExposure()).
+        /// Physical camera (f-stops, seconds, ISO); read only under Scene::physicalUnits, where it
+        /// replaces the scene exposure.
         float aperture() const { return _aperture; }
         void setAperture(const float value) { _aperture = value; }
         float shutter() const { return _shutter; }
@@ -100,27 +95,15 @@ namespace visutwin::canvas
         void setOrthoHeight(const float value) { _orthoHeight = value; _projMatDirty = true; }
 
         /**
-         * The offset of the projection window from the view direction, creating an off-center
-         * (asymmetric) projection — a "shift lens". Expressed in half-frustum units: an offset of
-         * (0, 1) moves the projection window up by half the frustum height. Applies to both
-         * perspective and orthographic projections. Defaults to (0, 0).
-         *
-         * A typical use is perspective correction in architectural views — keep the camera level
-         * so vertical lines stay parallel, and shift the window up to frame a tall subject:
-         *
-         *     const float fovY = camera->fov() * DEG_TO_RAD;
-         *     const float shift = std::tan(pitch * DEG_TO_RAD) / std::tan(fovY * 0.5f);
-         *     camera->setProjectionOffset(Vector2(0.0f, shift));
+         * Off-center ("shift lens") projection offset in half-frustum units: (0, 1) moves the
+         * window up by half the frustum height. Applies to both projections.
          */
         const Vector2& projectionOffset() const { return _projectionOffset; }
         void setProjectionOffset(const Vector2& value) { _projectionOffset = value; _projMatDirty = true; }
 
         /**
-         * A function that adjusts the projection matrix whenever it is asked for: it receives
-         * the matrix the camera built from its settings and may change it in place, as a planar
-         * reflection's oblique near plane does. While one is set the matrix is rebuilt on every
-         * request, because the function's own inputs can change without the camera knowing. The
-         * skybox projection is left as built. Null (the default) removes it.
+         * Adjusts the built projection matrix in place (a planar reflection's oblique near plane).
+         * While set, the matrix is rebuilt on every request. The skybox projection is untouched.
          */
         using CalculateProjection = std::function<void(Matrix4& projection)>;
         void setCalculateProjection(CalculateProjection value)
@@ -130,8 +113,7 @@ namespace visutwin::canvas
         }
         const CalculateProjection& calculateProjection() const { return _calculateProjection; }
 
-        /// The fov is the WIDTH's angle rather than the
-        /// height's, which keeps a scene's width in view on a portrait window.
+        /// The fov is the width's angle rather than the height's.
         bool horizontalFov() const { return _horizontalFov; }
         void setHorizontalFov(const bool value)
         {
@@ -142,20 +124,14 @@ namespace visutwin::canvas
         }
 
         /**
-         * The world point under canvas point (x, y) — y down, in a
-         * canvas `cw` x `ch` — through the camera's rect. Perspective: `z` is the DISTANCE from
-         * the camera along the ray through the point. Orthographic: `z` picks the depth
-         * between the clip planes (z / (far - near) of the way through NDC). Taken from the
-         * inverse view-projection, so a projection offset is included.
+         * The world point under canvas point (x, y), y down. Perspective: `z` is the distance
+         * along the ray; orthographic: `z` picks the depth between the clip planes.
          */
         Vector3 screenToWorld(float x, float y, float z, float cw, float ch);
 
         /**
-         * The canvas point (x right, y DOWN, in a `cw` x `ch`
-         * canvas) a world point projects to, through the camera's rect. z is the clip-space
-         * z before the divide. A point behind the
-         * camera still returns a position (mirrored through the centre); test the view-space
-         * depth to reject it.
+         * The canvas point (y down) a world point projects to; z is clip-space z. A point behind
+         * the camera still returns a (mirrored) position: test the view depth to reject it.
          */
         Vector3 worldToScreen(const Vector3& worldCoord, float cw, float ch);
 
@@ -174,27 +150,21 @@ namespace visutwin::canvas
         void setJitter(const float value) { _jitter = value; }
 
         /**
-         * The TAA sub-pixel offset of this camera's projection in the frame of
-         * `renderVersion`, for a viewport of the given pixel size: {x, y}, to be ADDED to
-         * projection elements (2, 0) and (2, 1). Zero when jitter is off. Every pass that
-         * rasterises the camera's view (the forward pass, the depth prepass) takes it
-         * from here, so all of them sample the same sub-pixel positions in one frame.
+         * The TAA sub-pixel offset in frame `renderVersion`, to ADD to projection elements (2, 0)
+         * and (2, 1). Every pass rasterising the camera's view takes it from here, so they agree.
          */
         std::array<float, 2> jitterOffset(int renderVersion, int viewportWidth, int viewportHeight) const;
 
-        /// The view-projection the shaders were given the last time the camera rendered
-        /// (storeShaderMatrices), jitter included, and the one of the frame before it.
+        /// The view-projection the shaders were last given (jitter included), and the one before.
         const Matrix4& viewProjectionCurrent() const { return _viewProjCurrent; }
         const Matrix4& viewProjectionPrevious() const { return _viewProjPrevious; }
 
-        /// Whether screen-space reflections drawn for this camera trace its Hi-Z pyramid of the
-        /// frame, when it has one (CameraComponent::setSsrHiZ).
+        /// Trace SSR through this frame's Hi-Z pyramid, when there is one.
         [[nodiscard]] bool ssrHiZ() const { return _ssrHiZ; }
         void setSsrHiZ(const bool value) { _ssrHiZ = value; }
 
-        /// The directional lights the camera's frame renders screen-space contact shadows for
-        /// (RenderPassContactShadows), one per channel of its mask; null where a channel is
-        /// free. Only compared, never read through.
+        /// The directional lights whose contact shadows the camera's frame renders, one per mask
+        /// channel. Only compared, never read through.
         void setContactShadowLights(const std::array<const class Light*, 2>& lights) { _contactShadowLights = lights; }
         [[nodiscard]] bool hasContactShadowLights() const
         {
@@ -217,24 +187,19 @@ namespace visutwin::canvas
         void storeShaderMatrices(const Matrix4& viewProjection, float jitterX, float jitterY, int renderVersion);
 
         const std::vector<std::shared_ptr<RenderPass>>& renderPasses() const { return _renderPasses; };
-        /// Passes that replace the camera's own rendering: the frame graph schedules them in
-        /// order where the camera would render, after its directional shadows. A forward pass
-        /// among them takes this camera's component.
+        /// Passes that replace the camera's own rendering, scheduled after its directional
+        /// shadows. A forward pass among them takes this camera's component.
         void setRenderPasses(const std::vector<std::shared_ptr<RenderPass>>& passes) { _renderPasses = passes; }
 
-        /// Passes that run after everything this camera renders in the frame — its render
-        /// passes when it uses those, its camera frame, its grabs — and before the cameras that
-        /// render after it. Add or remove entries to change them; a disabled pass is skipped.
+        /// Passes run after everything this camera renders in the frame and before the next
+        /// camera. A disabled pass is skipped.
         std::vector<std::shared_ptr<RenderPass>>& afterPasses() { return _afterPasses; }
         const std::vector<std::shared_ptr<RenderPass>>& afterPasses() const { return _afterPasses; }
 
         /**
-         * The views the camera renders this frame, when it renders more than its own: the eyes
-         * (and depth slices) of an XR session. While set, the forward passes draw the camera's
-         * layers once per view, with the view's matrices and into the view's target, in place
-         * of the camera's projection, node transform, rect and render target; culling uses the
-         * volume all views cover (buildCameraFrustum). An empty list set here still counts as
-         * multi-view: a session whose views have not arrived yet renders nothing.
+         * The views (XR eyes, depth slices) rendered in place of the camera's own projection,
+         * transform, rect and target; culling uses their union. An empty list still counts as
+         * multi-view and renders nothing.
          */
         void setViews(std::vector<CameraView> views)
         {
@@ -255,8 +220,7 @@ namespace visutwin::canvas
         const Color& clearColor() const { return _clearColor; }
         void setClearColor(const Color& value) { _clearColor = value; }
 
-        /// The clear colour of colour attachment `attachment` (1-3) of a target with several:
-        /// its own when set, otherwise clearColor().
+        /// Clear colour of attachment 1-3, falling back to clearColor().
         const Color& clearColor(const int attachment) const
         {
             return attachment >= 1 && attachment <= 3 && _attachmentClearColors[attachment - 1]
@@ -271,75 +235,52 @@ namespace visutwin::canvas
             }
         }
 
-        // Per-camera tone mapping. TONEMAP_INHERIT
-        // keeps the scene-wide Scene::toneMapping value; any other value overrides it for
-        // everything this camera renders.
-        // The HDR camera-frame path has its own setting in CameraComponent::RenderingSettings.
+        // TONEMAP_INHERIT keeps Scene::toneMapping.
         int toneMapping() const { return _toneMapping; }
         void setToneMapping(const int value) { _toneMapping = value; }
 
-        // normalized viewport rectangle (x, y, width, height)
-        // in render target coordinates.
+        // Normalized viewport (x, y, width, height).
         const Vector4& rect() const { return _rect; }
         void setRect(const Vector4& value) { _rect = value; }
 
-        // normalized camera scissor rectangle.
-        // If not explicitly set in a scene, this matches rect usage in renderer path.
+        // Normalized scissor rectangle.
         const Vector4& scissorRect() const { return _scissorRect; }
         void setScissorRect(const Vector4& value) { _scissorRect = value; }
 
         /**
-         * The fraction of the viewport's HEIGHT this world-space sphere covers, in
-         * [0,1]. 1 when the camera is inside the
-         * sphere. Used to rank lights when more of them are visible than the shader
-         * has slots: apparent size is what decides how much of the picture a light
-         * is responsible for, where distance or authoring order decide nothing.
+         * The fraction of the viewport height this world sphere covers, in [0, 1] (1 when inside
+         * it). Ranks lights when there are more than shader slots.
          */
         float screenSize(const BoundingSphere& sphere) const;
 
-        /**
-         * Bitmask ANDed with MeshInstance::mask() during culling.
-         * All bits by default, so every instance passes. A camera
-         * that wants a subset of the scene says so here instead of being given its
-         * own layer.
-         */
+        /// ANDed with MeshInstance::mask() during culling.
         uint32_t cullingMask() const { return _cullingMask; }
         void setCullingMask(const uint32_t value) { _cullingMask = value; }
 
-        /// Whether the camera draws the scene's sky. The renderer sets it every frame, before
-        /// culling: cleared while an active effect of the camera's frame renders the sky in its
-        /// place (CameraFrameEffect::rendersSky).
+        /// Set by the renderer every frame: cleared while a camera frame effect renders the sky
+        /// in its place.
         bool skyVisible() const { return _skyVisible; }
         void setSkyVisible(const bool value) { _skyVisible = value; }
 
-        /// What the camera's exposure (the scene's, or the physical camera's under physical
-        /// units) is multiplied by: set every frame by its camera frame, the product of what its
-        /// active effects ask for (CameraFrameEffect::cameraExposureScale, the auto exposure),
-        /// and 1 again once it renders through no frame. Scene::exposureFor applies it.
+        /// Multiplies the camera's exposure; set each frame by its camera frame from its effects
+        /// (auto exposure), 1 without a frame. Read through Scene::exposureFor.
         float exposureScale() const { return _exposureScale; }
         void setExposureScale(const float value) { _exposureScale = value; }
 
-        /// The fog the camera renders with in place of the scene's (Scene::fogFor), or null for
-        /// the scene's: copied, and cleared by null. A DynamicSkyEffect with its haze on gives
-        /// its camera a FOG_DYNAMIC_SKY_HAZE fog this way and gives the previous one back.
+        /// Fog used in place of the scene's (Scene::fogFor); copied, null for the scene's.
         const FogParams* fog() const { return _fog.get(); }
         void setFog(const FogParams* fog);
 
-        /// The camera writes LINEAR colours: no exposure, tone mapping or gamma encode (upstream's
-        /// gamma NONE with tone mapping NONE), for a target a later camera reads as HDR, such as a
-        /// half-float planar reflection. Applies to a camera rendering without a camera frame
-        /// (whose scene pass is linear anyway).
+        /// Writes linear colour: no exposure, tone mapping or gamma (an HDR target a later camera
+        /// reads). Only without a camera frame.
         bool linearOutput() const { return _linearOutput; }
         void setLinearOutput(const bool value) { _linearOutput = value; }
 
-        /// The camera captures probes for a bake of a probe volume (ProbeVolumeBaker): it lights
-        /// with the probes of the bake's previous bounce rather than those the volume shows
-        /// (GraphicsDevice::probeVolumeBlock).
+        /// A probe volume bake's capture: lights with the previous bounce's probes.
         bool probeVolumeCapture() const { return _probeVolumeCapture; }
         void setProbeVolumeCapture(const bool value) { _probeVolumeCapture = value; }
-        /// The camera captures the geometry a probe volume bake's probes see: every surface writes
-        /// its albedo, back face flag, distance, normal and emission (VT_FEATURE_PROBE_GBUFFER), and
-        /// blended materials are not drawn.
+        /// A probe volume bake's geometry capture (VT_FEATURE_PROBE_GBUFFER); blended materials
+        /// are not drawn.
         bool probeVolumeGeometryPass() const { return _probeVolumeGeometryPass; }
         void setProbeVolumeGeometryPass(const bool value) { _probeVolumeGeometryPass = value; }
         /// False draws every face, whatever a material culls (a bake capturing back faces).
@@ -347,12 +288,8 @@ namespace visutwin::canvas
         void setCullFaces(const bool value) { _cullFaces = value; }
 
         /**
-         * Planes that clip what the camera renders, in world space (copied, at most
-         * ClipPlanes::kMaxPlanes): in every pass of the camera, the depth prepass and picking
-         * included, a fragment behind any of them is discarded, or under clipIntersection only
-         * one behind all of them. Shadows render from their light and are not clipped, nor are
-         * screen-space elements. A mesh instance with planes of its own is clipped by both
-         * sets. Only the first plane compiles new shader variants.
+         * World-space clipping planes for every pass of the camera except shadows and screen-space
+         * elements; combined with a mesh instance's own planes. See ARCHITECTURE.md.
          */
         void setClippingPlanes(std::span<const Plane> planes) { _clip.setPlanes(planes); }
         const std::vector<Plane>& clippingPlanes() const { return _clip.planes(); }
@@ -361,16 +298,12 @@ namespace visutwin::canvas
         const ClipPlanes& clipping() const { return _clip; }
 
         GraphNode* node() const { return _node; }
-        // Non-owning: the node (typically an Entity) is owned elsewhere.
+        // Non-owning.
         void setNode(GraphNode* value);
-        // Ownership variant for private cameras (shadow/light cameras) whose node
-        // exists only for this camera.
+        // Owns the node (private shadow / light cameras).
         void setOwnedNode(std::unique_ptr<GraphNode> value);
 
-        /// Copy every SETTING of `other`: projection, near and far planes, clipping
-        /// planes, clears, rects, render target, tone mapping, culling mask, jitter
-        /// debug pass and the physical exposure settings. Not copied: the node, the grab passes and render passes
-        /// (per-camera objects its component rebuilds) and the per-frame matrices.
+        /// Copies every setting; not the node, grab or render passes, or per-frame matrices.
         void copy(const Camera& other)
         {
             _aspectRatio = other._aspectRatio;
@@ -431,57 +364,42 @@ namespace visutwin::canvas
         void _enableRenderPassColorGrab(const std::shared_ptr<GraphicsDevice>& device, bool enable);
         void _enableRenderPassDepthGrab(const std::shared_ptr<GraphicsDevice>& device, bool enable);
 
-        /// The pass building this camera's Hi-Z pyramid from its scene depth map, run among its
-        /// after-passes ahead of the application's; null unless requested (CameraComponent::
-        /// requestHiZ, which also requests the scene depth map).
+        /// Builds the Hi-Z pyramid among the after-passes; null unless requested
+        /// (CameraComponent::requestHiZ).
         const std::shared_ptr<RenderPassHiZ>& renderPassHiZ() const { return _renderPassHiZ; }
         void _enableHiZ(const std::shared_ptr<GraphicsDevice>& device, bool enable);
 
-        /// Set by the camera's frame while it builds the pyramid right after its depth prepass
-        /// and culls the GPU-culled instances against it in the frame (RenderPassOcclusionCull):
-        /// the cull at graph build then tests the frustum alone, since the frame's own replaces
-        /// it before the scene pass draws.
+        /// Set while the camera frame culls GPU-culled instances against this frame's depth;
+        /// the graph-build cull then tests the frustum alone.
         bool gpuOcclusionInFrame() const { return _gpuOcclusionInFrame; }
         void setGpuOcclusionInFrame(const bool value) { _gpuOcclusionInFrame = value; }
 
-        /// This camera's scene depth and colour maps: the same objects for the camera's life,
-        /// naming the maps it rendered most recently (see sceneMapHandles.h). Shared, so a
-        /// consumer (a Compute) may keep one past the camera; the destructor marks them.
+        /// This camera's scene map handles (sceneMapHandles.h): stable for its life, shareable
+        /// past it.
         const std::shared_ptr<SceneDepthMapHandle>& sceneDepthMapHandle() const { return _sceneDepthMapHandle; }
         const std::shared_ptr<SceneColorMapHandle>& sceneColorMapHandle() const { return _sceneColorMapHandle; }
-        /// This camera's Hi-Z pyramid (see sceneMapHandles.h), built only on request.
+        /// Built only on request.
         const std::shared_ptr<HiZMapHandle>& hiZMapHandle() const { return _hiZMapHandle; }
 
-        /// Whether the scene colour map this camera grabs has mipmaps (default true): a rough
-        /// refractive material samples its small levels, which blur what is behind it. Without
-        /// them it samples the full map and refracts sharply, which saves generating the chain
-        /// every frame and a third of the map's memory where only clear glass or a heat haze
-        /// reads it.
+        /// Whether the grabbed scene colour has mipmaps (default true), which rough refraction
+        /// samples; off refracts sharply and saves the chain.
         bool sceneColorMapMipmaps() const { return _sceneColorMapMipmaps; }
         void setSceneColorMapMipmaps(const bool value) { _sceneColorMapMipmaps = value; }
 
-        /// The filter generating those mipmaps (default the box filter): the Gaussian one avoids
-        /// the blocks and the flickering of the box chain in a blurred refraction, at a higher
-        /// cost (Texture::mipmapFilter).
+        /// The filter of that chain (Texture::mipmapFilter).
         MipmapFilter sceneColorMapMipmapFilter() const { return _sceneColorMapMipmapFilter; }
         void setSceneColorMapMipmapFilter(const MipmapFilter value) { _sceneColorMapMipmapFilter = value; }
 
-        /// Records the depth a producer rendered for this camera, with how it stores it, and the
-        /// camera parameters, view-projection and viewport it was rendered with. Only the
-        /// handle: the device's global grab maps are the producer's to set. The matrix is the
-        /// one the shaders were given this frame (storeShaderMatrices) unless `viewProjection`
-        /// is given: a producer that publishes before the camera has drawn in the frame (a camera
-        /// frame publishes in its first pass) passes the matrix the depth is drawn with, or the
-        /// handle would carry the previous frame's.
+        /// Records the depth a producer rendered for this camera, in the handle only. A producer
+        /// publishing before the camera drew this frame must pass `viewProjection`, or the handle
+        /// carries the previous frame's matrix.
         void publishSceneDepthMap(const std::shared_ptr<Texture>& texture, int renderVersion,
             bool linear, bool packed, bool reciprocal, const Matrix4* viewProjection = nullptr);
         /// Records the colour a producer rendered for this camera; `gamma` when gamma-encoded.
         void publishSceneColorMap(const std::shared_ptr<Texture>& texture, bool gamma);
 
-        /// Records the motion-vector map rendered for this camera in frame `renderVersion`
-        /// (RenderPassMotionVectors): xy = uv - historyUv of the surface at a texel that
-        /// moved or deformed since the previous frame, alpha 1 there and 0 where nothing did.
-        /// `drawn` is how many instances the pass drew into it: 0 is a map of the clear alone.
+        /// Records this frame's motion-vector map (RenderPassMotionVectors); `drawn` 0 means a map
+        /// of the clear alone.
         void publishMotionVectorMap(const std::shared_ptr<Texture>& texture, const int renderVersion,
             const int drawn)
         {
@@ -489,22 +407,18 @@ namespace visutwin::canvas
             _motionVectorVersion = renderVersion;
             _motionVectorDraws = drawn;
         }
-        /// How many instances were drawn into the map of frame `renderVersion`; 0 without one.
-        /// A reader with a cheaper path for a frame in which nothing moved takes it on 0.
+        /// Instances drawn into the map of frame `renderVersion`; 0 when nothing moved.
         int motionVectorDraws(const int renderVersion) const
         {
             return _motionVectorVersion == renderVersion ? _motionVectorDraws : 0;
         }
-        /// The map rendered for this camera in frame `renderVersion`, or null: held weakly, so
-        /// a camera frame that was rebuilt or went away leaves nothing behind.
+        /// Held weakly: null once the camera frame was rebuilt.
         std::shared_ptr<Texture> motionVectorMap(const int renderVersion) const
         {
             return _motionVectorVersion == renderVersion ? _motionVectorMap.lock() : nullptr;
         }
 
-        // Returns 8 frustum corners in camera-local space for the given near/far depth slice.
-        // Points 0-3 are near plane corners (BR, TR, TL, BL), points 4-7 are far plane.
-        // .
+        // Frustum corners in camera space for a depth slice: near (BR, TR, TL, BL), then far.
         std::array<Vector3, 8> getFrustumCorners(const float nearDist, const float farDist) const
         {
             const float fovRad = _fov * (std::numbers::pi_v<float> / 180.0f);
@@ -527,8 +441,7 @@ namespace visutwin::canvas
                 xNear = xFar = _orthoHeight * _aspectRatio;
             }
 
-            // Centre of the projection window, displaced for off-center projections. The offset is
-            // in half-frustum units, so it scales with the half-extent at each depth slice.
+            // Offset is in half-frustum units, so it scales with each slice's half-extent.
             const float cxNear = _projectionOffset.x * xNear;
             const float cyNear = _projectionOffset.y * yNear;
             const float cxFar = _projectionOffset.x * xFar;
@@ -573,7 +486,6 @@ namespace visutwin::canvas
 
         ProjectionType _projection = ProjectionType::Perspective;
 
-        // Off-center projection offset, in half-frustum units. See setProjectionOffset().
         Vector2 _projectionOffset;
 
         bool _horizontalFov = false;
@@ -588,7 +500,7 @@ namespace visutwin::canvas
 
         Matrix4 _projMatSkybox;
 
-        // camera jitter and matrices used by TAA resolve.
+        // TAA jitter and matrices.
         float _jitter = 0.0f;
         int _shaderMatricesVersion = -1;
         Matrix4 _viewProjInverse = Matrix4::identity();
@@ -602,7 +514,7 @@ namespace visutwin::canvas
         std::array<float, 4> _jitters = {0.0f, 0.0f, 0.0f, 0.0f};
         bool _hasViewProjCurrent = false;
 
-        // Render passes used to render this camera. If empty, the camera will render using the default render pass
+        // Empty: the camera renders with the default passes.
         std::vector<std::shared_ptr<RenderPass>> _renderPasses;
         std::vector<std::shared_ptr<RenderPass>> _afterPasses;
 
@@ -637,39 +549,28 @@ namespace visutwin::canvas
         bool _sceneColorMapMipmaps = true;
         MipmapFilter _sceneColorMapMipmapFilter = MipmapFilter::MIPMAPFILTER_BOX;
 
-        // when true, the forward shader outputs distance-from-reflection-plane
-        // instead of PBR lighting. Used by the depth camera in blurred planar reflections.
-        // camera.setShaderPass('planar_reflection_depth').
+        // Outputs distance from the reflection plane (blurred planar reflection depth camera).
         bool _planarReflectionDepthPass = false;
         bool _lightmapBakePass = false;
         bool _lightmapBakeAccumulate = false;
 
-        // Debug shader pass selection. See setDebugShaderPass().
         DebugShaderPass _debugShaderPass = DebugShaderPass::DEBUGPASS_NONE;
     public:
         void setPlanarReflectionDepthPass(bool v) { _planarReflectionDepthPass = v; }
         [[nodiscard]] bool planarReflectionDepthPass() const { return _planarReflectionDepthPass; }
 
-        // Lightmap bake pass. Meshes drawn by
-        // this camera rasterize across their own UV1 unwrap instead of through the view
-        // projection, and the fragment stage outputs the diffuse light reaching each
-        // texel rather than a shaded pixel. See GpuLightmapper.
+        // Lightmap bake: rasterises the UV1 unwrap and outputs the diffuse light per texel
+        // (GpuLightmapper).
         void setLightmapBakePass(bool v) { _lightmapBakePass = v; }
         [[nodiscard]] bool lightmapBakePass() const { return _lightmapBakePass; }
 
-        // Accumulating bake pass: the draw blends additively into the lightmap instead
-        // of replacing it, which is how the ambient-occlusion virtual lights sum up.
+        // Blends additively into the lightmap (ambient-occlusion virtual lights).
         void setLightmapBakeAccumulate(bool v) { _lightmapBakeAccumulate = v; }
         [[nodiscard]] bool lightmapBakeAccumulate() const { return _lightmapBakeAccumulate; }
 
         /**
-         * Replaces this camera's forward output with a single surface quantity, for inspecting
-         * what the material frontend produced. DEBUGPASS_NONE (the default) renders normally.
-         *
-         * Only affects lit materials: unlit ones return their base color before any of these
-         * quantities exist. Values are written directly, so they read exactly when the camera has
-         * no postprocessing — with a CameraFrame pass active the compose stage still applies
-         * tonemapping and gamma on top.
+         * Replaces the forward output of lit materials with one surface quantity. Exact only
+         * without a camera frame, whose compose still tone maps and gamma-encodes.
          */
         void setDebugShaderPass(const DebugShaderPass value) { _debugShaderPass = value; }
         [[nodiscard]] DebugShaderPass debugShaderPass() const { return _debugShaderPass; }

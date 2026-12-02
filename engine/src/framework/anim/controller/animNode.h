@@ -19,9 +19,7 @@ namespace visutwin::canvas
     class AnimState;
 
     /**
-     * AnimNodes represent a single animation track in the current state. Each state can contain
-     * multiple AnimNodes, in which case they are stored in an AnimBlendTree hierarchy, which
-     * controls the weight (contribution to the state's final animation) of its children.
+     * One animation track of a state; several are held in an AnimBlendTree, which weights them.
      */
     class AnimNode
     {

@@ -4,16 +4,10 @@
 // Created by Arnis Lektauers on 07.10.2026
 //
 // ── Sheen BRDF ──
-// Charlie distribution + Ashikhmin visibility, after Estevez & Kulla 2017,
-// "Production Friendly Microfacet Sheen BRDF". Fabric and velvet: a much wider,
-// softer lobe than GGX, brightest at grazing angles.
-//
-// A `pow(1 - NdotH, lerp(2, 8, sheenRoughness))` velvet term is not a substitute:
-// it has no distribution, no visibility, no image-based lighting and takes no
-// energy from the base layer — it looks soft, but it is not sheen.
+// Charlie distribution + Ashikhmin visibility (Estevez & Kulla 2017). An ad-hoc velvet power
+// term is no substitute: no visibility, no IBL, no energy taken from the base.
 
-// Charlie sheen distribution — an inverted Gaussian rather than GGX. Its width is
-// alpha = roughness^2; the floor on alpha keeps it finite as the roughness reaches zero.
+// Charlie distribution, alpha = roughness^2, floored so it stays finite at zero roughness.
 float sheenDistribution(float NoH, float roughness) {
     float invR = 1.0 / max(roughness * roughness, 0.001);
     float cos2h = NoH * NoH;
@@ -26,9 +20,7 @@ float sheenVisibility(float NoV, float NoL) {
     return 1.0 / (4.0 * (NoL + NoV - NoL * NoV));
 }
 
-// Analytical sheen directional albedo E(NoV, roughness): a piecewise exp fit that
-// stands in for a precomputed DFG lookup, so no LUT texture is
-// needed.
+// Analytical sheen directional albedo E(NoV, roughness): an exp fit in place of a DFG LUT.
 float sheenIBLApprox(float NoV, float roughness) {
     float r2 = roughness * roughness;
     float a, b;

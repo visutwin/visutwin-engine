@@ -43,7 +43,6 @@ namespace visutwin::canvas
             return buffer.str();
         }
 
-        /// The source tree holding the programs and modules, or an empty path.
         std::filesystem::path slangSourceDir()
         {
             for (const auto& root : shaderSourceRoots()) {
@@ -55,9 +54,7 @@ namespace visutwin::canvas
             return {};
         }
 
-        /// A program read with every file it #includes: its entry points in source order and
-        /// the text of every file read (for the cache key). A file named in `overrides` is
-        /// read from there instead of the tree.
+        /// A program read with every file it #includes; a file in `overrides` is read from there.
         struct SourceScan
         {
             std::string programText;
@@ -65,9 +62,8 @@ namespace visutwin::canvas
             std::string keyMaterial;
         };
 
-        /// The files a source `#include`s, in order: `^[ \t]*#[ \t]*include[ \t]+"([^"]+)"` with
-        /// `^` at each line start, run only from the starts of lines that contain "include"
-        /// (the pattern cannot cross a newline before it).
+        /// The files a source `#include`s, in order. The scan runs only from line starts that
+        /// contain "include".
         std::vector<std::string> includedFiles(const std::string& text)
         {
             static const std::regex include(R"re([ \t]*#[ \t]*include[ \t]+"([^"]+)")re");
@@ -88,9 +84,7 @@ namespace visutwin::canvas
             return files;
         }
 
-        /// A source's entry points (stage, name), in order: the pattern below, which begins with
-        /// the literal `[shader("`, run anchored at each occurrence of it outside a match
-        /// already found.
+        /// A source's entry points (stage, name), in order, matched only at each `[shader("`.
         std::vector<std::pair<std::string, std::string>> shaderEntries(const std::string& text)
         {
             // A delimited raw string: the pattern itself contains `)"`.
@@ -129,8 +123,7 @@ namespace visutwin::canvas
             }
             scan.keyMaterial += "file " + fileName + "\n" + text + "\n";
 
-            // The expressions run only where they can match, anchored there: std::regex over
-            // whole files cost most of a run-time program's scan.
+            // The expressions run only where they can match: std::regex over whole files is slow.
             for (const std::string& name : includedFiles(text)) {
                 for (const auto& base : {path.parent_path(), dir, dir / "modules"}) {
                     if (std::filesystem::exists(base / name)) {
@@ -144,9 +137,8 @@ namespace visutwin::canvas
             }
         }
 
-        /// The defines a program's `// @variant <name>: ...` line gives `variant`; nothing
-        /// (and false) when the program declares variants but not this one. A program with
-        /// no @variant lines has only "".
+        /// The defines `variant`'s `// @variant` line gives; false when the program declares
+        /// variants but not this one.
         bool variantDefines(const std::string& source, const std::string_view variant,
             std::vector<std::pair<std::string, std::string>>& defines)
         {
@@ -233,9 +225,7 @@ namespace visutwin::canvas
     namespace
     {
 #ifdef VISUTWIN_HAS_SLANG
-        /// Every source a compile of `program` / `variant` reads: the program and every file
-        /// it includes (`scan`), every module (an import closure is not reported, and the tree
-        /// is small) and the bindings. The persistent cache keys on it; the watcher compares it.
+        /// The persistent cache's key and the watcher's fingerprint input.
         std::string sourceKeyMaterial(const std::filesystem::path& dir, const std::string_view program,
             const std::string_view variant, const SourceScan& scan)
         {
@@ -248,7 +238,6 @@ namespace visutwin::canvas
                     modules.push_back(entry.path());
                 }
             }
-            // Sorted, so the key does not depend on the directory's order.
             std::sort(modules.begin(), modules.end());
             for (const auto& path : modules) {
                 key += "module " + path.filename().string() + "\n" + readTextFile(path) + "\n";
@@ -305,15 +294,12 @@ namespace visutwin::canvas
             }
             request.target = metal ? SlangTarget::Msl : SlangTarget::Spirv;
             request.searchPaths = {dir.string(), (dir / "modules").string()};
-            // The generated bindings.slang is not in the source tree: the bundle carries its
-            // text. A file override is served the same way, by name.
+            // The generated bindings.slang is not in the tree: served from the bundle's text.
             request.virtualFiles = {{"bindings.slang", slang_generated::kBindingsSlang}};
             for (const auto& entry : overrides) {
                 request.virtualFiles.push_back(entry);
             }
 
-            // Everything the output is a function of, for the device's persistent cache: the
-            // Slang version, the target and the sources (sourceKeyMaterial).
             const std::string cacheKey = std::string("slang ") + SlangCompiler::version() +
                 (metal ? " metal\n" : " spirv\n") + sourceKeyMaterial(dir, program, variant, scan);
             const std::string cacheName = std::string(program) + (variant.empty() ? "" : "@" + std::string(variant)) +
@@ -373,8 +359,6 @@ namespace visutwin::canvas
 #endif
         }
 
-        /// The code of `build`'s first entry per stage, and its entry names in `definition`
-        /// (where not set already).
         void makeCodeFromBuild(const SlangProgramBuild& build, ShaderDefinition& definition, ShaderCode& code)
         {
             code.specializeFeatures = true;
@@ -396,7 +380,6 @@ namespace visutwin::canvas
             code.depthOnlyFragment = spirvFragmentWritesNoOutput(code.fragmentSpirv);
         }
 
-        /// The first entry of `stage`, or nothing.
         const SlangProgramBuild::Entry* firstEntry(const SlangProgramBuild& build, const std::string_view stage)
         {
             for (const auto& entry : build.entries) {
@@ -476,9 +459,8 @@ namespace visutwin::canvas
 
     bool spirvFragmentWritesNoOutput(const std::vector<uint32_t>& spirv)
     {
-        // The header is five words; each instruction's first word holds its word count
-        // (high half) and opcode (low half). OpVariable is 59, its storage class the
-        // fourth word, and Output is storage class 3.
+        // Five header words; each instruction's first word is (word count << 16 | opcode).
+        // OpVariable is 59 with its storage class in word 4; Output is class 3.
         constexpr uint32_t kOpVariable = 59;
         constexpr uint32_t kStorageClassOutput = 3;
         if (spirv.size() <= 5 || spirv[0] != 0x07230203u) {
@@ -503,9 +485,7 @@ namespace visutwin::canvas
         void recordLiveSlangShader(GraphicsDevice* device, const std::shared_ptr<Shader>& shader, std::string program,
             std::string variant, SlangFileOverrides files, uint64_t fingerprint);
 
-        /// The fingerprint to record for a shader about to be compiled, taken BEFORE the
-        /// compile: a change landing while it compiles then differs from it and is reloaded on
-        /// the next poll. 0 while the watcher is off.
+        /// Taken BEFORE the compile, so an edit landing during it is reloaded. 0 while not watching.
         uint64_t watchFingerprint(const std::string_view program, const std::string_view variant,
             const SlangFileOverrides& files)
         {
@@ -552,11 +532,8 @@ namespace visutwin::canvas
                 }
             }
             if (metal) {
-                // The precompiled library, so the first use costs a load, not an MSL
-                // compile; MetalShader takes the source only when no library is given.
-                // VISUTWIN_METAL_BUNDLE_SOURCE=1 leaves the library aside, so Metal compiles the
-                // bundle's own MSL at run time: tells a difference in the MSL from one in the
-                // offline compile (xcrun metal) when the bundle and the runtime path disagree.
+                // The precompiled library, so first use is a load. VISUTWIN_METAL_BUNDLE_SOURCE=1
+                // compiles the bundle's MSL at run time instead (a diagnostic).
                 static const bool bundleSource = [] {
                     const char* value = std::getenv("VISUTWIN_METAL_BUNDLE_SOURCE");
                     return value && value[0] == '1';
@@ -581,7 +558,6 @@ namespace visutwin::canvas
             if (!compileSlangProgramFromSource(device, program, code, variant)) {
                 return nullptr;
             }
-            // The entry names come from the source the compile read.
             const auto dir = slangSourceDir();
             SourceScan scan;
             std::vector<std::filesystem::path> seen;
@@ -608,13 +584,10 @@ namespace visutwin::canvas
 
     namespace
     {
-        /// A shader of `build`'s first entry per stage, cached on the device under `cacheKey`.
         std::shared_ptr<Shader> createShaderFromBuild(GraphicsDevice* device, const std::string& cacheKey,
             const SlangProgramBuild& build, const std::string& name, const ShaderFeatureSet& features = {});
 
-        /// A Slang shader the watcher may recompile: what it was compiled from, and the
-        /// fingerprint of those sources when it was (slangSourceFingerprint). Recorded only
-        /// while the watcher is on.
+        /// What a watched shader was compiled from, and its sources' fingerprint then.
         struct LiveSlangShader
         {
             GraphicsDevice* device = nullptr;
@@ -661,9 +634,8 @@ namespace visutwin::canvas
             return cached;
         }
 
-        // The source stands in for a program file of its own name: served from memory where
-        // the tree would be read, so its includes and imports resolve as an engine program's.
-        // The prefix keeps the name clear of every file of the tree.
+        // Served from memory as a program file of its own name, so includes and imports resolve;
+        // the prefix keeps it clear of the tree's files.
         const std::string program = "app-" + name;
         SlangProgramBuild build;
         SlangFileOverrides files{{program + ".slang", source}};
@@ -779,8 +751,7 @@ namespace visutwin::canvas
             if (fingerprint == 0 || fingerprint == entry.fingerprint) {
                 continue;
             }
-            // A failed compile keeps the code the shader has, and its old fingerprint: the next
-            // change to the sources tries again.
+            // A failed compile keeps the old code and fingerprint; the next change retries.
             SlangProgramBuild build;
             if (!compileProgramEntries(device, entry.program, entry.variant, entry.files, build)) {
                 spdlog::warn("Shader watcher: '{}' did not compile; it keeps its previous code", shader->name());

@@ -41,8 +41,7 @@ namespace visutwin::canvas
         const auto device = engine->graphicsDevice();
         const auto scene = engine->scene();
 
-        // Dedicated outline layer, rendered only by the outline camera (the main
-        // camera's default layer list does not include this id).
+        // Rendered only by the outline camera.
         _layer = std::make_shared<Layer>("Outline", layerId);
         if (scene && scene->layers()) {
             scene->layers()->pushOpaque(_layer);
@@ -62,8 +61,7 @@ namespace visutwin::canvas
         }
         engine->root()->addChild(_cameraEntity.get());
 
-        // Post passes: horizontal extend (rt -> temp), vertical extend (temp -> rt),
-        // alpha blend over the back buffer.
+        // Extend rt -> temp, extend temp -> rt, blend over the back buffer.
         _extendHorizontalPass = std::make_shared<RenderPassShaderQuad>(device);
         _extendHorizontalPass->setShader(getOrCreateSlangShader(device.get(), "outline-extend", "h"));
         _extendHorizontalPass->init(_tempRenderTarget);
@@ -97,11 +95,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // Only a component that is actually rendered: a disabled
-        // component or entity keeps its mesh instances, still visible, but out of the
-        // scene's layers — and this renderer has its own layer, so cloning them outlined
-        // an object that is not drawn. Checked when the entity is added;
-        // removal goes by the record and needs no check.
+        // Only an active component: an inactive one keeps its mesh instances out of the scene's
+        // layers, and cloning them would outline something not drawn.
         if (auto* render = entity->findComponent<RenderComponent>(); render && render->active()) {
             // Flat unlit silhouette material in the outline color.
             auto material = std::make_shared<StandardMaterial>();
@@ -126,8 +121,7 @@ namespace visutwin::canvas
 
         if (recursive) {
             for (const auto& child : entity->children()) {
-                // dynamic_cast: a plain GraphNode child is not an Entity, and a static_cast
-                // would be undefined for one.
+                // A plain GraphNode child is not an Entity.
                 if (auto* childEntity = dynamic_cast<Entity*>(child.get())) {
                     collectClones(childEntity, color, recursive, sources, clones, materials);
                 }
@@ -163,9 +157,8 @@ namespace visutwin::canvas
         record.entity = entity;
         std::vector<Entity*> sources;
         collectClones(entity, color, recursive, sources, record.clones, record.materials);
-        // The clones point at these entities' nodes: destroying any of them drops the
-        // whole record before the node is freed, so no pointer is left dangling. The root
-        // is watched even when it contributed no clone of its own.
+        // Destroying any of these nodes drops the whole record before it is freed; the root
+        // is watched even without a clone of its own.
         if (std::find(sources.begin(), sources.end(), entity) == sources.end()) {
             sources.push_back(entity);
         }

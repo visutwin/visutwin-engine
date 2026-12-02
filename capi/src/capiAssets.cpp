@@ -32,8 +32,8 @@ vt_status vt_gltf_load(vt_engine* engine, const char* path, const vt_entity pare
         if (!std::filesystem::is_regular_file(path, error)) {
             return fail(VT_ERROR_NOT_FOUND, std::string("no file ") + path);
         }
-        // The asset only builds the model: the entities co-own their meshes and materials, and the
-        // materials keep the container's textures, so the asset goes when the call returns.
+        // Entities co-own their meshes and materials, and the materials keep the textures, so the
+        // asset goes when the call returns.
         Asset asset(std::filesystem::path(path).filename().string(), AssetType::CONTAINER, path);
         auto* container = asset.resourceAs<ContainerResource>();
         if (!container) {
@@ -132,8 +132,7 @@ vt_status vt_entity_bounds(vt_engine* engine, const vt_entity id, vt_vec3* cente
                 if (!meshInstance) {
                     continue;
                 }
-                // The first box seeds the union: added to an empty box at the origin, every
-                // bounds would reach the origin.
+                // The first box seeds the union; an empty box at the origin would reach the origin.
                 if (any) {
                     bounds.add(meshInstance->aabb());
                 } else {

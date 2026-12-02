@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// Reprojects an environment (input 0: an equirect or octahedral 2D map, or a cube) into
-// an equirect or octahedral rect of the atlas, decoding from gamma and packing RGBP on
-// request. `uvMod` applies the seam expansion: the bake adds a border so bilinear taps at
-// a rect edge stay inside it. A cube source is its own variant, because a descriptor
-// holding a cube view cannot serve a shader that declares a 2D sampler. The cube is
-// sampled along the direction UNCHANGED: the atlas stores the source at the direction it
-// came from, and the shading lookups negate X when they read it, as the skybox does with
-// its cube; flipping here too would mirror every reflection against the sky.
+// Reprojects an environment (input 0: equirect or octahedral 2D, or a cube) into an atlas rect,
+// decoding and packing RGBP on request; `uvMod` adds the seam border. A cube is its own variant
+// (a cube view cannot serve a 2D sampler declaration) and is sampled along the direction
+// UNCHANGED: the shading lookups negate X, and a flip here would mirror every reflection.
 //
 // @variant 2d: SRC_2D=1
 // @variant cube: SRC_CUBE=1

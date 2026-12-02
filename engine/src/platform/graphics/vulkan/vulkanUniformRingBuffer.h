@@ -3,17 +3,8 @@
 //
 // Created by Arnis Lektauers on 16.06.2026
 //
-// Triple-buffered host-visible ring buffer for per-draw / per-pass uniform data.
-//
-// Mirrors the Metal MetalUniformRingBuffer: one persistently-mapped VkBuffer is
-// split into kFramesInFlight regions.  Each frame uses one region as a linear
-// bump allocator; the offset returned by allocate() is bound through a
-// VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC descriptor so a single descriptor
-// set serves every draw (only the dynamic offset changes).
-//
-// Frame-to-frame reuse safety is provided by the device's per-frame
-// inFlightFence: onFrameStart waits on it before calling beginFrame(), which
-// guarantees the GPU has finished reading the region we are about to overwrite.
+// Host-visible ring for per-draw and per-pass uniforms: one mapped buffer with a region per
+// frame in flight, each a bump allocator whose offsets are bound as dynamic offsets.
 //
 #pragma once
 
@@ -43,14 +34,9 @@ namespace visutwin::canvas
         }
 
         /**
-         * Reallocate to fit the demand the PREVIOUS frame actually had, returning
-         * false when nothing needed to change. The ring cannot grow mid-frame,
-         * because every offset this ring hands out is interpreted against the ONE
-         * buffer the persistent descriptor sets name. So growth happens at a frame
-         * boundary, and the caller owes two things around it: the device must be
-         * idle (offsets from frames still in flight point into the buffer this
-         * replaces), and the descriptor sets that name the buffer must be rewritten
-         * afterwards. VulkanGraphicsDevice::growUniformRingIfNeeded does both.
+         * Reallocates to fit the previous frame's demand; false when nothing changed. The
+         * caller idles the device first and rewrites the descriptor sets naming the buffer
+         * after (VulkanGraphicsDevice::growUniformRingIfNeeded).
          */
         bool growIfNeeded()
         {
@@ -83,9 +69,7 @@ namespace visutwin::canvas
 
             VkBufferCreateInfo bufInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
             bufInfo.size = _totalSize;
-            // Geometry palettes share this fence-gated upload ring with
-            // uniforms. Individual allocations are exposed through either
-            // UBO or SSBO descriptors depending on the shader contract.
+            // Palettes share the ring, read as storage buffers.
             bufInfo.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
                 VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 
@@ -119,8 +103,7 @@ namespace visutwin::canvas
         VulkanUniformRingBuffer(const VulkanUniformRingBuffer&) = delete;
         VulkanUniformRingBuffer& operator=(const VulkanUniformRingBuffer&) = delete;
 
-        // Begin a frame's region.  The caller must have already waited on the
-        // fence that gates this frame index, so the region is free to reuse.
+        // The caller has waited on this frame index's fence.
         void beginFrame(uint32_t frameIndex)
         {
             _frameIndex = frameIndex % _framesInFlight;
@@ -128,10 +111,8 @@ namespace visutwin::canvas
             _requestedBytes = 0;
         }
 
-        // Copy `size` bytes into the current region and return the absolute
-        // byte offset into the buffer (suitable as a dynamic descriptor offset).
-        // Failure is explicit: callers must skip the draw/pass rather than
-        // accidentally aliasing offset zero or an earlier allocation.
+        // The absolute offset of the copy, for a dynamic offset. On failure the caller skips
+        // the draw rather than alias another allocation.
         [[nodiscard]] std::optional<uint32_t> allocate(
             const void* data, VkDeviceSize size)
         {
@@ -140,8 +121,7 @@ namespace visutwin::canvas
                 return std::nullopt;
             }
             const VkDeviceSize aligned = alignUp(size, _alignment);
-            // Counted whether or not it fits: the shortfall is what the ring has to
-            // grow by at the next frame boundary.
+            // Counted whether or not it fits: growth follows the demand.
             _requestedBytes += aligned;
             if (_cursor > _regionSize - aligned) {
                 return std::nullopt;
@@ -152,9 +132,7 @@ namespace visutwin::canvas
             }
             std::memcpy(_mapped + offset, data, size);
             _cursor += aligned;
-            // VMA rounds this range to nonCoherentAtomSize as needed. On
-            // coherent heaps this is a no-op; on discrete/non-coherent heaps
-            // it is required before the GPU can observe the copied uniforms.
+            // Needed on non-coherent heaps.
             if (vmaFlushAllocation(_allocator, _allocation, offset, size) !=
                 VK_SUCCESS) {
                 return std::nullopt;

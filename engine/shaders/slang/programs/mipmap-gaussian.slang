@@ -3,15 +3,10 @@
 //
 // Created by Arnis Lektauers on 05.11.2026
 //
-// One mip level of a 2D texture from the level above it, for the Gaussian mipmap filter
-// (MIPMAPFILTER_GAUSSIAN, GaussianMipmapGenerator): 13 bilinear taps of the source level,
-// weighted to approximate a Gaussian blur over about 6x6 of its texels, so the small levels a
-// rough reflection or refraction samples stay smooth where a box chain shows blocks that flicker
-// as the scene moves. The `copy` variant samples the source level once: it carries a level
-// rendered into the scratch texture back into the texture's own chain, since a texture cannot
-// be sampled while one of its levels is the attachment. The level fills only the scratch's
-// corner (the scratch is the size of the largest level 1 served), so the copy scales its uv to
-// that corner, landing on the texel centres it was rendered at.
+// One mip level from the level above for the Gaussian mipmap filter (GaussianMipmapGenerator):
+// 13 bilinear taps approximating a Gaussian over about 6x6 texels. `copy` carries a level from
+// the scratch texture back into the chain (a texture cannot be sampled while its level is the
+// attachment); the level fills only the scratch's corner, so the uv is scaled to it.
 //
 // @variant gaussian: MIPMAP_GAUSSIAN=1
 // @variant copy: MIPMAP_COPY=1
@@ -32,8 +27,8 @@ QuadVarying mipmapVertex(QuadVertexIn input)
     return quadPassThrough(input);
 }
 
-// A tap of the source level, clamped to its edge texels: the taps reach two texels past the
-// level's edge, and the texture's own sampler (which Vulkan reads a quad input through) may wrap.
+// A tap clamped to the level's edge texels: the taps reach two texels past the edge, and the
+// texture's own sampler (Vulkan's quad inputs) may wrap.
 float4 tap(float2 uv, float x, float y)
 {
     const float2 texel = u.source.xy;

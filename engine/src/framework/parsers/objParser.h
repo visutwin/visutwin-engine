@@ -23,33 +23,29 @@ namespace visutwin::canvas
 {
     class GraphicsDevice;
 
-    /// Configuration options for OBJ loading.
     struct ObjParserConfig
     {
-        /// Uniform scale applied to all vertex positions (e.g., 0.001 for mm -> m).
+        /// E.g. 0.001 for mm -> m.
         float uniformScale = 1.0f;
 
-        /// If true, swap Y and Z axes (Z-up CAD -> Y-up engine) and negate new Z.
+        /// Z-up CAD to Y-up: (x, y, z) -> (x, z, -y).
         bool flipYZ = false;
 
-        /// If true, reverse face winding order.
         bool flipWinding = false;
 
-        /// Generate smooth normals when the OBJ file has no normals.
+        /// Smooth normals when the file has none.
         bool generateNormals = true;
 
-        /// Generate tangents for normal mapping.
         bool generateTangents = true;
 
-        /// Override MTL search path (empty = same directory as .obj file).
+        /// Empty: the .obj's directory.
         std::string mtlSearchPath;
     };
 
     class ObjParser
     {
     public:
-        /// Parse an OBJ file (+ companion MTL) and return a container resource.
-        /// Returns nullptr on failure.
+        /// The OBJ and its MTL; nullptr on failure.
         static std::unique_ptr<GlbContainerResource> parse(
             const std::string& path,
             const std::shared_ptr<GraphicsDevice>& device,

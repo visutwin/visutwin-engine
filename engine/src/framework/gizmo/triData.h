@@ -3,13 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The triangles a gizmo shape is PICKED against.
-//
-// A shape is selected by intersecting the pointer ray with triangles, not by a screen
-// distance: each shape keeps one or more TriData, a unit primitive (cone, cylinder,
-// box, sphere, plane, torus) plus the transform that places it inside the shape's
-// entity. Picking carries the ray into that space (the inverse of entity world matrix
-// times this transform) and tests every triangle.
+// The triangles a gizmo shape is picked against: a unit primitive and its transform inside the
+// shape's entity.
 //
 #pragma once
 
@@ -42,11 +37,8 @@ namespace visutwin::canvas
 
         void fromGeometry(const PrimitiveGeometry& geometry);
 
-        /**
-         * The nearest hit of a WORLD-space ray against these triangles placed by
-         * `parentWorld * transform()`, as the distance from the ray origin to the
-         * hit in world units.
-         */
+        /// The nearest hit of a WORLD ray against the triangles at `parentWorld * transform()`,
+        /// as a world distance.
         bool intersect(const Matrix4& parentWorld, const Vector3& origin, const Vector3& direction,
                        float& outDistance) const;
 

@@ -46,23 +46,20 @@ namespace visutwin::canvas
     {
         constexpr float kDegToRad = std::numbers::pi_v<float> / 180.0f;
 
-        // The atmosphere constants of the three.js `Sky` shader, for the scattering terms that
-        // are the same for the whole sky.
+        // Atmosphere constants of the three.js `Sky` shader.
         constexpr double kTotalRayleigh[3] = {5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5};
         constexpr double kMieConst[3] = {1.8399918514433978e14, 2.7798023919660528e14, 4.0790479543861094e14};
         constexpr double kSunEe = 1000.0;
         constexpr double kSunCutoff = 1.6110731556870734;
         constexpr double kSunSteepness = 1.5;
 
-        // The scale balancing the sky's radiance against the sun's light. The sky model's ambient
-        // light, its radiance averaged over the upper hemisphere by the cosine, is about
-        // 2 sin(elevation) at a scale of 1: divided by the sine, the sky lights the scene with
-        // about a tenth of the sun's light at any elevation, a clear sky's share of daylight.
+        // Balances the sky's radiance against the sun's light: the sky lights the scene with about a
+        // tenth of the sun's light at any elevation.
         constexpr float kSkyBalance = 0.05f;
 
-        // Repeats of the volumetric clouds' detail per repeat of their shapes (the shader's).
+        // Detail repeats per repeat of the cloud shapes (the shader's).
         constexpr float kCloudDetailScale = 10.0f;
-        // The loop limits of the shader: the steps through the layer and toward the light.
+        // The shader's loop limits.
         constexpr int kCloudMaxSteps = 128;
         constexpr int kCloudMaxLightSteps = 6;
         // The samples at the cloud quality 0, 0.5 and 1.
@@ -125,7 +122,7 @@ namespace visutwin::canvas
             return Vector3(c.getX(), c.getY(), c.getZ());
         }
 
-        // A render pass for one quad of the lighting; the device outlives it (one call).
+        // One quad of the lighting; the device outlives it (one call).
         struct LightingQuadPass final : RenderPass
         {
             explicit LightingQuadPass(GraphicsDevice* device)
@@ -136,17 +133,16 @@ namespace visutwin::canvas
         };
     }
 
-    // ---- The sky's material: the dynamic-sky program on the effect's own sky mesh, the effect's
-    // block, and the cloud textures on the material rows the program reads them at. Whether the
-    // target takes linear HDR is known only at draw time.
+    // ---- The sky's material: the dynamic-sky program on the effect's sky mesh. Whether the target
+    // takes linear HDR is known only at draw time.
     class DynamicSkyEffect::SkyMaterial final : public Material
     {
     public:
         explicit SkyMaterial(const std::shared_ptr<GraphicsDevice>& device) : _device(device)
         {
             setName("DynamicSkyMaterial");
-            // Drawn from inside the sky mesh, behind everything, writing no depth. Not a skybox
-            // material: the camera hides those while its frame renders the sky itself.
+            // Inside the sky mesh, behind everything, no depth. Not a skybox material: the camera hides
+            // those while its frame renders the sky itself.
             setCullMode(CullMode::CULLFACE_FRONT);
             auto depthState = std::make_shared<DepthState>();
             depthState->setDepthWrite(false);
@@ -185,8 +181,7 @@ namespace visutwin::canvas
 
         void getTextureSlots(std::vector<TextureSlot>& slots) const override
         {
-            // The cloud map, shapes, detail, blue noise and cloud buffer, at the Metal slots of
-            // the material rows dynamic-sky.slang declares them on (VT_DECLARE_<row>_AS).
+            // Metal slots of the material rows dynamic-sky.slang declares the textures on.
             constexpr std::array<int, 5> kSlots = {0, 1, 3, 4, 5};
             for (size_t i = 0; i < _textures.size(); ++i) {
                 if (_textures[i]) {
@@ -203,8 +198,7 @@ namespace visutwin::canvas
         std::array<Texture*, 5> _textures{};
     };
 
-    // ---- The volumetric clouds into their texture: the effect's block, the noise through the
-    // textures' own samplers (repeating).
+    // ---- The volumetric clouds into their texture; the noise repeats through its own samplers.
     class DynamicSkyEffect::CloudPass final : public RenderPassShaderQuad
     {
     public:
@@ -243,8 +237,7 @@ namespace visutwin::canvas
         bool _encoded = false;
     };
 
-    // ---- The lighting, generated before the scene renders on the frames it is due: a pass with
-    // no target, whose execute() runs with no device pass open.
+    // ---- The lighting: a targetless pass, so execute() runs with no device pass open.
     class DynamicSkyEffect::LightingPass final : public RenderPass
     {
     public:
@@ -309,15 +302,13 @@ namespace visutwin::canvas
         _scene = engine->scene().get();
         _noise = DynamicSkyNoise::forDevice(device);
 
-        // The sky, drawn by the effect's camera where the scene's sky is drawn.
         if (!_material) {
             _material = std::make_shared<SkyMaterial>(_device);
             _mesh = SkyMesh::createInfiniteSkyMesh(_device);
             _node = std::make_unique<GraphNode>("DynamicSkyNode");
             _meshInstance = std::make_unique<MeshInstance>(_mesh.get(), _material.get(), _node.get());
             _meshInstance->setCull(false);
-            // Shown only while its camera leaves the sky to the effect: from the frame the effect
-            // stops (removed, disabled, or the camera out of its frame) the scene's sky is back.
+            // Shown only while its camera leaves the sky to the effect.
             _meshInstance->setReplacesSky(true);
             _meshInstance->setCastShadows(false);
             _meshInstance->setReceiveShadows(false);
@@ -336,7 +327,6 @@ namespace visutwin::canvas
         _lightingPass = std::make_shared<LightingPass>(resources.device, this);
         passes.preScene.push_back(_lightingPass);
 
-        // The volumetric clouds into a texture of their own.
         if (cloudsBuffered()) {
             const bool halfFloat = device->textureHalfFloatRenderable();
             _cloudEncoded = !halfFloat;
@@ -398,8 +388,7 @@ namespace visutwin::canvas
     {
         const double sunY = _skyDir.getY();
 
-        // The Rayleigh scattering weakens as the sun sets, kept above zero: a negative one would
-        // turn extinction into gain, and none would divide zero by zero.
+        // Kept above zero: negative turns extinction into gain, zero divides zero by zero.
         const double sunFade = 1.0 - std::clamp(1.0 - std::exp(sunY), 0.0, 1.0);
         const double rayleighCoefficient = std::max(static_cast<double>(rayleigh) - (1.0 - sunFade), 1e-4);
         const double mieC = 0.434 * (0.2 * std::max(static_cast<double>(turbidity), 0.0) * 1e-18) *
@@ -413,8 +402,7 @@ namespace visutwin::canvas
             kSunEe * std::max(0.0, 1.0 - std::exp(-((kSunCutoff - std::acos(zenithCos)) / kSunSteepness))));
         // A fully forward scattering would divide by zero toward the sun.
         _block.betaR[3] = std::clamp(mieDirectionalG, 0.0f, 0.999f);
-        // The sky balanced against the sun's light, held below about 6 degrees, where the sun's
-        // light fades out and the sky darkens with it into the twilight.
+        // Held below about 6 degrees, where the sky darkens with the fading sun.
         _block.betaM[3] = luminance * sunIntensity * kSkyBalance / std::max(_skyDir.getY(), 0.1f);
     }
 
@@ -430,8 +418,7 @@ namespace visutwin::canvas
         Color sunColor = lerpColor(Color(1.0f, 0.6f, 0.35f, 1.0f), Color(1.0f, 1.0f, 0.98f, 1.0f), saturate(y / 0.4f));
         sunColor = lerpColor(sunColor, moonColor, nightFactor);
 
-        // A low sun's light crosses a long path through the air, so on the clouds it fades in as
-        // the sun rises, at full strength at about 17 degrees; at night the moon lights them.
+        // A low sun's light crosses a long path: it fades in on the clouds up to about 17 degrees.
         const float cloudIntensity =
             (sunIntensity * smoothstep(0.0f, 0.3f, y) + cloudNightBrightness * nightFactor) * cloudBrightness;
         _block.cloudLight[0] = gammaToLinear(sunColor.r) * cloudIntensity;
@@ -441,9 +428,7 @@ namespace visutwin::canvas
         _block.cloudLightDir[1] = source.getY();
         _block.cloudLightDir[2] = source.getZ();
 
-        // The brightness of the light on the clouds, which 8-bit clouds are divided by, so the
-        // dark clouds of the night keep their precision: the sun's, the sky's around them (about a
-        // tenth of the sun's), or the night sky's.
+        // The light on the clouds, which 8-bit clouds are divided by so night clouds keep precision.
         const float* light = _block.cloudLight;
         const float skyLight = luminance * sunIntensity * kSkyBalance * 2.0f * std::max(y, 0.0f) / std::max(y, 0.1f);
         _block.cloudLight[3] = std::max({0.2126f * light[0] + 0.7152f * light[1] + 0.0722f * light[2], skyLight,
@@ -538,7 +523,7 @@ namespace visutwin::canvas
 
     void DynamicSkyEffect::update()
     {
-        // The sun in world space, and in sky space, which flips X.
+        // The sun in world space, and in sky space (X flipped).
         _sunDir = computeSunDir();
         _skyDir = Vector3(-_sunDir.getX(), _sunDir.getY(), _sunDir.getZ());
         store3(_block.sunDir, _skyDir);
@@ -549,7 +534,6 @@ namespace visutwin::canvas
         updateClouds();
         updateHazeFog();
 
-        // The sky's variant and its textures.
         if (_material && _noise) {
             const bool buffered = _cloudPass != nullptr;
             std::string variant = "sky";
@@ -569,9 +553,8 @@ namespace visutwin::canvas
             _material->setTextures(textures);
         }
 
-        // The lighting is due when the sun or the moon moved enough, or a setting changed by more
-        // than a small fraction since it was generated: settings animated every frame generate it
-        // as their change adds up.
+        // Due when the sun or moon moved enough or a setting changed by more than a small fraction since
+        // generated, so settings animated every frame regenerate as the change adds up.
         fillSettings(_settings);
         _moonWorldDir = computeMoonDir();
         const float cosine = std::min(_skyDir.dot(_bakedSkyDir), _moonWorldDir.dot(_bakedMoonDir));
@@ -580,8 +563,7 @@ namespace visutwin::canvas
         // A change too large to come from the sky's gradual change applies at once.
         _bakeJump = cosine < std::cos(lightingThreshold * kJumpThresholds * kDegToRad) || settingsChanged(kJumpTolerance);
 
-        // The atlas is the scene's before the frame renders, so the materials are set up for it;
-        // its content is generated before the scene renders.
+        // The atlas is the scene's before the frame renders, so materials are set up for it.
         if (lighting && _device) {
             createLightingTargets();
             if (_scene && _envAtlas && _scene->envAtlas() != _envAtlas.get()) {
@@ -594,7 +576,7 @@ namespace visutwin::canvas
     {
         CameraComponent* cameraComponent = camera();
         if (_hazeCamera && _hazeCamera != cameraComponent) {
-            // The camera it was given to is no longer the effect's (destroyed with its fog).
+            // Its camera is gone (destroyed with its fog).
             _hazeCamera = nullptr;
         }
         if (haze && active() && cameraComponent) {
@@ -649,7 +631,7 @@ namespace visutwin::canvas
         const float nightBlend = _block.night[3];
         float rgb[3] = {0.0f, 0.0f, 0.0f};
 
-        // the day sky (vtdynamicsky: dynamicSkyDayRadiance, without the sun disc)
+        // The day sky (vtdynamicsky: dynamicSkyDayRadiance, without the sun disc).
         if (nightBlend < 1.0f) {
             constexpr float kPi = std::numbers::pi_v<float>;
             constexpr float kSkyBase[3] = {0.0f, 0.0003f, 0.00075f};
@@ -682,7 +664,7 @@ namespace visutwin::canvas
             }
         }
 
-        // the night sky without its lights (dynamicSkyNightRadiance)
+        // The night sky without its lights (dynamicSkyNightRadiance).
         if (nightBlend > 0.0f) {
             const float gradient = 1.1f + (0.4f - 1.1f) * std::max(y, 0.0f);
             const float hx = sun[0] + 1e-5f;
@@ -707,9 +689,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // The clouds drift with the wind, in pattern repeats of sky space (X flipped). The shapes
-        // wrap after four repeats, the weather's; the detail drifts a little faster and in a
-        // slightly different direction, so the clouds evolve as they move.
+        // The clouds drift in pattern repeats of sky space (X flipped), wrapping after four; the detail
+        // drifts slightly faster and askew, so the clouds evolve as they move.
         if (hasClouds() && context.dt > 0.0f) {
             const float angle = windDirection * kDegToRad;
             const float step = (windSpeed * context.dt) / std::max(cloudSize, 1.0f);
@@ -720,7 +701,7 @@ namespace visutwin::canvas
             _driftSinceBake += std::abs(step);
         }
 
-        // Accumulated by TAA, the clouds' steps are offset differently every frame.
+        // TAA accumulates the clouds' step offset, which changes every frame.
         ++_frameIndex;
         _block.cloudShading[3] = cam->jitter() > 0.0f ? std::fmod(static_cast<float>(_frameIndex) * 0.618034f, 1.0f) : 0.0f;
 
@@ -729,7 +710,6 @@ namespace visutwin::canvas
         const Matrix4 r = Matrix4::trs(Vector3(0.0f), skyRotation, Vector3(1.0f));
         storeColumns(_block.skyRotation, column3(r, 0), column3(r, 1), column3(r, 2));
 
-        // The volumetric clouds' texture at their resolution, and the camera they render for.
         const Matrix4& world = cameraNode->worldTransform();
         if (_cloudTarget) {
             const float scale = std::clamp(cloudResolution, 0.25f, 1.0f);
@@ -746,16 +726,15 @@ namespace visutwin::canvas
             _block.bufferProj[2] = 1.0f / static_cast<float>(width);
             _block.bufferProj[3] = 1.0f / static_cast<float>(height);
 
-            // A texel's view ray (ndc / scale, -1) to sky space: R x the camera's rotation.
+            // A texel's view ray (ndc / scale, -1) to sky space.
             const Matrix4 rayToSky = r * world;
             storeColumns(_block.bufferRay, column3(rayToSky, 0) * (1.0f / p00), column3(rayToSky, 1) * (1.0f / p11),
                 column3(rayToSky, 2));
-            // Sky space back to the camera's view space: the view's rotation x R^T.
+            // Sky space back to the camera's view space.
             const Matrix4 skyToView = world.inverse() * r.inverse();
             storeColumns(_block.bufferView, column3(skyToView, 0), column3(skyToView, 1), column3(skyToView, 2));
         }
 
-        // The sky mesh follows the camera.
         if (_node) {
             _node->setPosition(world.getTranslation());
         }
@@ -779,7 +758,7 @@ namespace visutwin::canvas
             cameraComponent->setFog(&fog);
         }
 
-        // Without tone mapping in the frame (a gamma target) the sky exposes and tone maps itself.
+        // Without tone mapping in the frame (a gamma target) the sky tone maps itself.
         if (_scene) {
             _block.output[0] = _scene->exposureFor(cam);
             const int toneMapping = cameraComponent->toneMapping() == TONEMAP_INHERIT
@@ -787,8 +766,6 @@ namespace visutwin::canvas
             _block.output[1] = static_cast<float>(toneMapping);
         }
 
-        // The lighting is generated before the scene renders on the frames it is due, and blends on
-        // the frames after while it is interpolated.
         _timeSinceBake += context.dt;
         _frameDt = context.dt;
         const bool drift = hasClouds() && lightingCloudThreshold > 0.0f && _driftSinceBake >= lightingCloudThreshold;
@@ -844,7 +821,7 @@ namespace visutwin::canvas
             _bakeRequested = true;
         }
 
-        // Environment atlases in the engine's layout and encoding (EnvLighting::generateAtlas).
+        // Environment atlases in the engine's layout (EnvLighting::generateAtlas).
         const auto createAtlas = [device](const char* name, const int atlasSize) {
             TextureOptions options;
             options.name = name;
@@ -858,9 +835,8 @@ namespace visutwin::canvas
             texture->setEncoding(TextureEncoding::RGBP);
             texture->setAddressU(AddressMode::ADDRESS_CLAMP_TO_EDGE);
             texture->setAddressV(AddressMode::ADDRESS_CLAMP_TO_EDGE);
-            // Zeroed, not left uninitialised until the first generation: the atlas is the scene's
-            // from the frame it is created, and a camera that renders before the effect's camera
-            // in that frame (a planar reflection) samples it before it is generated.
+            // Zeroed: a camera rendering before the effect's camera in that frame (a planar reflection)
+            // samples the atlas before it is generated.
             const std::vector<uint8_t> zeros(static_cast<size_t>(atlasSize) * static_cast<size_t>(atlasSize) * 4u, 0u);
             texture->setLevelData(0, zeros.data(), zeros.size());
             texture->upload();
@@ -884,9 +860,8 @@ namespace visutwin::canvas
             _bakeRequested = true;
         }
 
-        // Interpolated, the lighting is generated into an atlas of its own and blended from the
-        // previous one into the scene's, which stays the scene's: another atlas would set up
-        // every material again.
+        // Interpolated, the lighting goes into an atlas of its own and is blended into the scene's, which
+        // stays the scene's (another atlas would set up every material again).
         if (lightingInterpolation) {
             if (!_atlasLatest || static_cast<int>(_atlasLatest->width()) != atlasSizeNow) {
                 _atlasLatest = createAtlas("DynamicSkyEnvAtlasLatest", atlasSizeNow);
@@ -899,7 +874,7 @@ namespace visutwin::canvas
                 _envAtlasTarget = createTarget(_envAtlas.get(), "DynamicSkyEnvAtlas");
             }
         } else if (_atlasLatest) {
-            // The scene's atlas may show a blend in progress: generated again.
+            // The scene's atlas may hold a blend in progress: regenerated.
             _atlasPreviousTarget.reset();
             _atlasPrevious.reset();
             _atlasLatest.reset();
@@ -939,7 +914,6 @@ namespace visutwin::canvas
         device->setDepthState(DepthState::noDepth());
         device->setCullMode(CullMode::CULLFACE_NONE);
         device->setStencilState();
-        // The noise repeats, through its own samplers on both backends.
         for (size_t i = 0; i < inputs.size(); ++i) {
             device->setQuadTextureOwnSampler(i, inputs[i] != nullptr);
         }
@@ -956,9 +930,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // Interpolated, a gradual change of the sky blends in over the time since the previous
-        // update: the time the next one is due in, if the sky keeps changing at its rate. The blend
-        // continues from the lighting shown, so a blend in progress carries on smoothly.
+        // Interpolated, a gradual change blends in over the time until the next update is due, continuing
+        // from the lighting shown.
         const bool interpolated = lightingInterpolation && _atlasLatest;
         const bool blending = interpolated && !_bakeRequested && !_bakeJump && _timeSinceBake > 0.0f;
         if (blending) {
@@ -966,7 +939,6 @@ namespace visutwin::canvas
         }
         Texture* atlas = interpolated ? _atlasLatest.get() : _envAtlas.get();
 
-        // The sky into the cube's faces, then its mips and the atlas.
         const char* variant = !hasClouds() ? "bake"
             : (cloudType == CloudType::Flat ? "bake-flat" : "bake-volumetric");
         const std::array<Texture*, 4> inputs = !hasClouds() ? std::array<Texture*, 4>{}
@@ -985,7 +957,6 @@ namespace visutwin::canvas
         EnvLighting::generateAtlas(device, _lightingCube.get(), atlas, static_cast<int>(atlas->width()),
             kReflectionSamples, kAmbientSamples);
 
-        // The blend starts, or the latest lighting applies at once.
         if (blending) {
             _blendWeight = 0.0f;
             _blendDuration = std::min(_timeSinceBake, kBlendMaxTime);
@@ -994,7 +965,6 @@ namespace visutwin::canvas
             _blendWeight = 1.0f;
         }
 
-        // What the lighting was generated for, and when.
         _timeSinceBake = 0.0f;
         _bakeRequested = false;
         _bakeDue = false;
@@ -1020,8 +990,7 @@ namespace visutwin::canvas
             bake();
             _bakePending = false;
         }
-        // The blend advances with the frame's time; with the time paused there is no gradual
-        // change to follow, so it is done at once.
+        // Advances with the frame's time; with time paused it completes at once.
         if (_blendWeight < 1.0f) {
             const float step = _frameDt > 0.0f && _blendDuration > 0.0f ? _frameDt / _blendDuration : 1.0f;
             _blendWeight = std::min(1.0f, _blendWeight + step);

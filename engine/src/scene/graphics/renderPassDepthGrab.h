@@ -15,17 +15,9 @@ namespace visutwin::canvas
     class RenderTarget;
 
     /**
-     * Copies the post-opaque scene DEPTH into a sampleable texture and publishes it
-     * as the device's sceneDepthGrabMap — what screen-space reflections march
-     * against, since sampling the still-attached depth buffer from the transparent
-     * pass would be a feedback loop. Two owners:
-     *   - standalone, built by the Camera for the depth-layer flow: the source is the
-     *     camera's render target (or the back buffer) and before() also publishes the
-     *     scene depth map from that target;
-     *   - inside a RenderPassCameraFrame, with setSource(): the source is the frame's
-     *     offscreen scene target and the frame publishes the scene depth itself, so this
-     *     pass only produces the copy. Without it, SSR under any post-processing
-     *     would read an unbound texture.
+     * Copies the post-opaque scene depth into a sampleable texture, published as the device's
+     * sceneDepthGrabMap for SSR. Standalone it copies from the camera's target and also publishes
+     * the scene depth map; with setSource() (inside a camera frame) it only makes the copy.
      */
     class RenderPassDepthGrab : public RenderPass
     {
@@ -36,8 +28,7 @@ namespace visutwin::canvas
         /// Copy from this render target instead of the camera's (camera-frame mode).
         void setSource(const std::shared_ptr<RenderTarget>& source) { _source = source; }
 
-        /// Withdraws the published depth grab for the reason RenderPassColorGrab's
-        /// destructor gives: the device keeps a raw pointer to a texture this pass owns.
+        /// Withdraws the published pointer, as RenderPassColorGrab's destructor does.
         ~RenderPassDepthGrab();
 
         void before() override;
@@ -47,7 +38,7 @@ namespace visutwin::canvas
         Camera* _camera = nullptr;
         std::shared_ptr<RenderTarget> _source;
 
-        // The copy destination, resized with the source (see RenderPassColorGrab).
+        // Resized with the source.
         std::shared_ptr<Texture> _grabTexture;
         bool _warnedNoDepthTexture = false;
     };

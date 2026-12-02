@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 15.10.2026
 //
-// A reversible tone mapping (Karis): an HDR colour compressed into [0, 1) by its largest
-// component. Filtering or blending colours compressed by it keeps one bright sample from
-// dominating the result, as it does in linear HDR, where the display tone mapping then shows
-// the average of a bright and a dark sample nearly as bright as the bright one. Expanding the
-// result restores the HDR range. Apply it to the EXPOSED colour, the one the display tone
-// mapping is applied to. The TAA resolve and compose's sharpening share it.
+// Karis's reversible tone mapping: HDR compressed into [0, 1) by its largest component, so one
+// bright sample does not dominate a filter or blend; expand afterwards. Apply to the EXPOSED
+// colour. Shared by TAA and compose's sharpening.
 module vttonemapreversible;
 
 public float3 reversibleTonemap(float3 c)

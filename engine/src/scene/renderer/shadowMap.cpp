@@ -41,10 +41,7 @@ namespace visutwin::canvas
 
         const bool isOmni = (light->type() == LightType::LIGHTTYPE_OMNI);
 
-        // The Light setter clamps the authored resolution to the device limit; the
-        // Light a LightComponent owns may still be built without a device, so the
-        // allocation clamps too — it is the last point where an
-        // oversized request can be caught before the driver refuses the texture.
+        // Clamped here too: a Light built without a device is not clamped by its setter.
         const int limit = isOmni ? device->maxCubeMapSize() : device->maxTextureSize();
         const int resolution = std::min(light->shadowResolution(), limit);
         if (resolution != light->shadowResolution()) {
@@ -52,8 +49,7 @@ namespace visutwin::canvas
                 "allocating {}", light->shadowResolution(), limit, resolution);
         }
 
-        // Create the depth texture for the shadow map.
-        // Omni lights use a cubemap depth texture (6 faces), others use 2D.
+        // Omni: a cube map; others 2D.
         TextureOptions depthOptions;
         depthOptions.name = isOmni ? "OmniShadowCube" : "ShadowMap";
         depthOptions.profilerHint = TexHint::TEXHINT_SHADOWMAP;
@@ -61,8 +57,7 @@ namespace visutwin::canvas
         depthOptions.height = static_cast<uint32_t>(resolution);
         depthOptions.format = info.format;
         depthOptions.mipmaps = false;
-        // PCF compares depths manually per tap (nearest); VSM samples filtered
-        // moments — linear filtering is part of the technique.
+        // PCF compares per tap (nearest); VSM filters its moments (linear).
         depthOptions.minFilter = info.pcf ? FilterMode::FILTER_NEAREST : FilterMode::FILTER_LINEAR;
         depthOptions.magFilter = info.pcf ? FilterMode::FILTER_NEAREST : FilterMode::FILTER_LINEAR;
         depthOptions.cubemap = isOmni;
@@ -70,9 +65,7 @@ namespace visutwin::canvas
         shadowMap->_shadowTexture->setAddressU(AddressMode::ADDRESS_CLAMP_TO_EDGE);
         shadowMap->_shadowTexture->setAddressV(AddressMode::ADDRESS_CLAMP_TO_EDGE);
 
-        // Create render target(s). Directional gets 1 (cascades use viewport sub-regions),
-        // spot gets 1, omni gets 6 (cubemap faces).
-        //create2dMap() returns [target] for directional.
+        // Directional 1 (cascades are viewport rects), spot 1, omni 6.
         const int faceCount = (light->type() == LightType::LIGHTTYPE_DIRECTIONAL)
             ? 1 : light->numShadowFaces();
         for (int face = 0; face < faceCount; ++face) {
@@ -82,11 +75,10 @@ namespace visutwin::canvas
             rtOptions.face = face;  // Cubemap face index (used by Metal render pass for slice selection)
 
             if (info.pcf) {
-                // PCF uses depth-only render target.
                 rtOptions.depthBuffer = shadowMap->_shadowTexture.get();
                 rtOptions.depth = true;
             } else {
-                // VSM uses color render target (depth written to color channels).
+                // VSM renders moments into colour.
                 rtOptions.colorBuffer = shadowMap->_shadowTexture.get();
                 rtOptions.depth = true;
             }
@@ -94,9 +86,7 @@ namespace visutwin::canvas
             shadowMap->_renderTargets.push_back(device->createRenderTarget(rtOptions));
         }
 
-        // VSM ping-pong intermediate for the separable gaussian blur.
-        // Same size + format as the main shadow map; no depth buffer needed
-        // (blur is a full-screen quad with depth-test disabled).
+        // VSM: the blur's ping-pong texture, no depth buffer.
         if (info.vsm) {
             TextureOptions tempOptions;
             tempOptions.name = "ShadowMapVsmBlurTemp";

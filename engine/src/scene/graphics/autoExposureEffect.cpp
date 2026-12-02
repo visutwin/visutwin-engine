@@ -35,12 +35,10 @@ namespace visutwin::canvas
 
         // The log2 of middle grey, the brightness the average is shown at before compensation.
         const float kLog2MiddleGrey = std::log2(0.18f);
-        // How far the histogram's range reaches beyond the brightness the exposure limits show
-        // as middle grey, in EV, so what the average leaves out is still counted apart from it.
+        // How far, in EV, the histogram reaches beyond what the exposure limits show as middle grey.
         constexpr float kRangeMargin = 4.0f;
 
-        // The compose chunk of the debug view: the scene at the camera's exposure with the
-        // histogram along the bottom. The bins are 16 float4 uniforms and the markers one.
+        // The debug view's compose chunk: the scene with the histogram along the bottom.
         std::string debugChunk()
         {
             std::string chunk = "float aeBin(int bin)\n{\n    const int row = bin / 4;\n    float4 r = aeHistogram0;\n";
@@ -115,8 +113,7 @@ float3 debugAutoexposure()
         return weight > 0.0 ? static_cast<float>(sum / weight) : -1.0f;
     }
 
-    // One of the three passes: the variant of auto-exposure.slang, its input and the effect's
-    // uniform block.
+    // One of the three passes of auto-exposure.slang.
     class AutoExposureEffect::Pass final : public RenderPassShaderQuad
     {
     public:
@@ -206,7 +203,6 @@ float3 debugAutoexposure()
             texture->setMagFilter(FilterMode::FILTER_NEAREST);
         }
 
-        // Every pass renders every texel of its fixed-size target: nothing to clear.
         _passes[0] = std::make_shared<Pass>(resources.device, "meter", &_uniforms);
         _passes[0]->init(meter.target);
         _passes[0]->setInput(_source);
@@ -261,16 +257,14 @@ float3 debugAutoexposure()
             return;
         }
 
-        // The camera's own exposure, which the adaptation scales.
         const float baseExposure = scene->physicalUnits() && camera ? camera->physicalExposure() : scene->exposure();
         const float log2Base = std::log2(std::max(baseExposure, 1e-30f));
 
-        // The brightness the average of the screen is shown at.
+        // The brightness the screen's average is shown at.
         const float key = kLog2MiddleGrey + compensation;
 
-        // Towards the exposure that shows the measured average at the key brightness, within the
-        // limits; faster as the scene gets brighter. It advances by the world's time, so it
-        // stops while the world is paused.
+        // Ease towards the exposure showing the average at the key, faster towards the light. Advances
+        // by the world's time, so it stops while the world is paused.
         if (_hasAverage) {
             const float target = std::clamp(key - _averageLog2 - log2Base, _minEvFrozen, _maxEvFrozen);
             if (_snap) {
@@ -286,8 +280,7 @@ float3 debugAutoexposure()
         _exposureScale = std::exp2(_ev);
         _exposure = baseExposure * _exposureScale;
 
-        // The range the histogram measures this frame: from the brightness the highest exposure
-        // shows as middle grey to the one the lowest does, and a margin beyond either.
+        // This frame's histogram range: what the exposure limits show as middle grey, plus a margin.
         _rangeMin = key - log2Base - _maxEvFrozen - kRangeMargin;
         _rangeMax = key - log2Base - _minEvFrozen + kRangeMargin;
         if (_source) {
@@ -297,8 +290,6 @@ float3 debugAutoexposure()
         _uniforms.source[2] = _rangeMin;
         _uniforms.source[3] = 1.0f / std::max(_rangeMax - _rangeMin, 1e-6f);
 
-        // The debug view marks the brightness the camera exposes as middle grey along the range
-        // the shown histogram was measured over.
         _markers[3] = _barsMax > _barsMin ? (key - std::log2(_exposure) - _barsMin) / (_barsMax - _barsMin) : 0.0f;
     }
 
@@ -311,7 +302,7 @@ float3 debugAutoexposure()
 
     void AutoExposureEffect::readHistogram()
     {
-        // One read at a time: the next once the last has arrived.
+        // One read at a time.
         if (_reading || !_histogramTexture) {
             return;
         }
@@ -338,7 +329,7 @@ float3 debugAutoexposure()
 
     void AutoExposureEffect::measure(const float* histogram, const float rangeMin, const float rangeMax, const int tag)
     {
-        // Measured before a reset: the view before the cut.
+        // Measured before a reset: ignored.
         if (tag != _measurement) {
             return;
         }
@@ -352,8 +343,6 @@ float3 debugAutoexposure()
             _hasAverage = true;
         }
 
-        // The debug view: the bins relative to the largest, the fractions the average is taken
-        // between and the average, as positions along the histogram.
         float largest = 1e-6f;
         double total = 0.0;
         for (int i = 0; i < kBins; ++i) {

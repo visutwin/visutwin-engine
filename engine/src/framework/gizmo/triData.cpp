@@ -38,8 +38,7 @@ namespace visutwin::canvas
     bool TriData::intersect(const Matrix4& parentWorld, const Vector3& origin, const Vector3& direction,
         float& outDistance) const
     {
-        // Combine the node's world transform with the transform of the triangles relative
-        // to it, and carry the ray into that space.
+        // Carry the ray into the triangles' space.
         const Matrix4 triWorld = parentWorld * _transform;
         const Matrix4 invTriWorld = triWorld.inverse();
 

@@ -74,12 +74,9 @@ namespace visutwin::canvas
 
     namespace gltf
     {
-        // The glTF JSON with every meshopt FALLBACK buffer replaced by an embedded one-byte
-        // buffer, or nothing when no buffer needs it. A fallback buffer only stands in for
-        // the decoded views: one without a uri has no data (unless it is a GLB's binary
-        // chunk, buffer 0), and one with a uri names a file that need not exist. tinygltf
-        // would read the first from the binary chunk, refusing the file when the
-        // uncompressed size exceeds the chunk, and fail on the second.
+        // The JSON with every meshopt FALLBACK buffer replaced by a one-byte embedded one (nothing when
+        // none needs it): tinygltf would refuse a GLB whose fallback exceeds the binary chunk, and fail
+        // on a fallback uri that names no file.
         std::optional<std::string> withoutMeshoptFallbackBuffers(const std::string_view json, const bool binary)
         {
             if (json.find("_meshopt_compression") == std::string_view::npos) {
@@ -242,8 +239,7 @@ namespace visutwin::canvas
 
     namespace gltf
     {
-        // Decodes every meshopt compressed buffer view into a buffer of its own and points
-        // the view at it, so accessors, Draco and animation read it as an ordinary view.
+        // Each compressed view decoded into a buffer of its own, so everything reads it as ordinary.
         void decodeMeshoptBufferViews(tinygltf::Model& model, const std::string& debugName)
         {
             for (size_t i = 0; i < model.bufferViews.size(); ++i) {

@@ -66,9 +66,8 @@ namespace visutwin::canvas
             }
         }
 
-        /// A memoryless multisampled twin has nowhere to be stored to. The pass that
-        /// asked was built to load this target later; that load will read nothing,
-        /// which is a scene bug rather than a crash — say so, once per kind.
+        /// A memoryless multisampled twin cannot be stored: a later load reads nothing. Warns once
+        /// per kind.
         void warnDroppedTransientStore(const RenderTarget& target, const char* kind, bool& warned)
         {
             if (!warned) {
@@ -79,12 +78,9 @@ namespace visutwin::canvas
             }
         }
 
-        /// The back buffer's attachments. With `msaaColor` (an antialiased back buffer) the
-        /// pass draws into it and resolves into the drawable, as upstream's WebGPU back
-        /// buffer: the multisampled colour is stored only when a later pass loads it (the
-        /// frame graph sets `store`), and the depth is resolved into `depthResolve`
-        /// whenever it is stored, so a copy of the back buffer's depth (a depth grab)
-        /// reads what the pass drew. A pass with no ops resolves and stores nothing else.
+        /// The back buffer's attachments. With `msaaColor` the pass resolves into the drawable,
+        /// stores the samples only when a later pass loads them, and resolves the depth into
+        /// `depthResolve` whenever it stores it, which a depth grab reads.
         void configureBackBufferAttachments(MTL::RenderPassDescriptor* passDesc, MTL::Texture* drawableTexture,
             MTL::Texture* msaaColor, MTL::Texture* depthTexture, MTL::Texture* depthResolve,
             const ColorAttachmentOps* colorOps, const DepthStencilAttachmentOps* depthOps)
@@ -119,10 +115,7 @@ namespace visutwin::canvas
             }
             depthAttachment->setStoreAction(storeAction(storeDepth, resolveDepth));
 
-            // The stencil shares the texture and follows the depth: cleared when
-            // either is (a pass that starts a fresh depth starts a fresh stencil),
-            // kept when either is kept, so UI masks drawn in a later pass never read
-            // a stencil the previous pass discarded.
+            // The stencil follows the depth: cleared when either is, kept when either is.
             auto* stencilAttachment = passDesc->stencilAttachment();
             stencilAttachment->setTexture(depthTexture);
             if (depthOps && (depthOps->clearStencil || depthOps->clearDepth)) {
@@ -143,15 +136,13 @@ namespace visutwin::canvas
             const bool multisampled = attachment.multisampledBuffer != nullptr;
             colorAttachment->setTexture(multisampled ? attachment.multisampledBuffer : attachment.texture);
 
-            // A multisample attachment is a single-level texture sized for the
-            // target mip; otherwise render directly into the requested mip.
+            // A multisample attachment is single-level, sized for the target mip.
             if (!multisampled) {
                 colorAttachment->setLevel(static_cast<NS::UInteger>(target.mipLevel()));
             }
 
-            // Cubemaps and 2D arrays select their destination through slice.
-            // Over a multisampled texture with no resolve buffer there is no single-sampled
-            // texture at all.
+            // Cubemaps and arrays take the face as slice. A multisampled texture with no resolve
+            // buffer has no single-sampled texture.
             const auto colorTextureType = attachment.texture ? attachment.texture->textureType()
                                                              : MTL::TextureType2DMultisample;
             const bool colorHasSlices = colorTextureType == MTL::TextureTypeCube ||
@@ -191,11 +182,7 @@ namespace visutwin::canvas
             MTL::Texture* depthTex = depthMsaa ? depthData.multisampledDepthBuffer : depthData.depthTexture;
             depthAttachment->setTexture(depthTex);
 
-            // Cubemap face rendering: when the depth texture is a cubemap, target a
-            // specific face via the slice parameter.  This enables rendering to individual
-            // faces of a point-light shadow cubemap. The same slice mechanism targets an
-            // individual layer of a depth texture2d_array — used by the clustered local
-            // shadow atlas (LightTextureAtlas), where each spot light owns one array slice.
+            // A cube face or array layer as the slice.
             if ((depthTex->textureType() == MTL::TextureTypeCube ||
                  depthTex->textureType() == MTL::TextureType2DArray) && target.face() >= 0) {
                 depthAttachment->setSlice(static_cast<NS::UInteger>(target.face()));
@@ -207,8 +194,7 @@ namespace visutwin::canvas
                 depthOps->resolveDepth;
             if (resolveDepth) {
                 depthAttachment->setResolveTexture(depthData.depthTexture);
-                // Sample0 is the only filter guaranteed everywhere; Min/Max need
-                // MTLDevice::supportsDepthResolveFilter and buy nothing here.
+                // Sample0 is the only filter every device supports.
                 depthAttachment->setDepthResolveFilter(MTL::MultisampleDepthResolveFilterSample0);
             }
             bool storeDepth = depthOps ? depthOps->storeDepth : true;
@@ -296,7 +282,6 @@ namespace visutwin::canvas
 
         auto* passDesc = MTL::RenderPassDescriptor::alloc()->init();
 
-        // GPU profiler: sample timestamps at this pass's stage boundaries.
         if (_metalGpuProfiler) {
             _metalGpuProfiler->attachToRenderPass(passDesc,
                 renderPass ? renderPass->name() : std::string("backbuffer"));
@@ -333,23 +318,16 @@ namespace visutwin::canvas
 
     bool MetalGraphicsDevice::acquirePassDrawable()
     {
-        // Reuse the frame's cached drawable so that multiple back-buffer render
-        // passes within one frame write to the same drawable texture.  Metal's
-        // nextDrawable() returns a *different* drawable each call (unlike WebGL's
-        // persistent back buffer), so acquiring one per pass would cause only the
-        // last pass's content to be visible.
+        // Every back-buffer pass of the frame shares one drawable.
         if (_frameDrawable) {
             _currentDrawable = _frameDrawable;
             spdlog::trace("Reusing cached CAMetalDrawable for back-buffer pass");
             return true;
         }
-        // Under display sync this is where the frame waits for the display, and
-        // it is inside Engine::render(); see displayWaitMilliseconds().
+        // Under display sync the frame waits for the display here (displayWaitMilliseconds).
         {
             const DisplayWaitScope waitScope(*this);
-            // Waited for with the run loop serviced (runLoopWait.h); the drawable is retained
-            // across the waiting thread's pool and handed to this frame's pool, as one
-            // acquired here would be.
+            // Waited for with the run loop serviced (runLoopWait.h); retained across that pool.
             CA::MetalDrawable* acquired = nullptr;
             waitServicingRunLoop([&] {
                 NS::AutoreleasePool* pool = NS::AutoreleasePool::alloc()->init();
@@ -399,11 +377,8 @@ namespace visutwin::canvas
 
     void MetalGraphicsDevice::labelPassEncoder(RenderPass& renderPass)
     {
-        // The pass name on the encoder is what Xcode's frame capture and
-        // Instruments' Metal System Trace show per encoder; without it every
-        // pass reads as "Render Command N" and a trace cannot be attributed.
-        // A pass that never set its name gets its type name. The debug group
-        // is what Instruments' GPU timeline actually displays.
+        // The label names the encoder in a capture or trace (the type name when the pass has
+        // none); the debug group is what the GPU timeline shows.
         const std::string label = !renderPass.name().empty()
             ? renderPass.name() : std::string(typeid(renderPass).name());
         NS::String* nsLabel = NS::String::string(label.c_str(), NS::UTF8StringEncoding);
@@ -420,11 +395,9 @@ namespace visutwin::canvas
             _renderPassEncoder->setDepthStencilState(initial);
             _encoderDepthStencilState = initial;
         }
-        // glTF uses counter-clockwise front faces by default, and
-        // nothing draws with the other winding, so it is encoder state set once.
+        // Nothing draws clockwise front faces, so the winding is set once per encoder.
         _renderPassEncoder->setFrontFacingWinding(MTL::WindingCounterClockwise);
-        // The vertex stage's one sampler: the material sampler the displacement map reads
-        // through (forward-vertex.slang).
+        // The vertex stage's one sampler (forward-vertex.slang).
         if (_defaultSampler) {
             _renderPassEncoder->setVertexSamplerState(_defaultSampler, 0);
         }
@@ -437,10 +410,7 @@ namespace visutwin::canvas
             setScissor(0, 0, targetWidth, targetHeight);
         }
 
-        // Bind ring buffers once per render pass. Per-draw calls will only
-        // update the offset (setVertexBufferOffset), which is much cheaper
-        // than rebinding the buffer + validating it each time, until a ring grows
-        // mid-pass and the binder binds its new buffer.
+        // Bound once per pass; draws set offsets only, until a ring grows mid-pass.
         _renderPassEncoder->setVertexBuffer(_transformRing->buffer(), 0, 2);
         _renderPassEncoder->setFragmentBuffer(_uniformRing->buffer(), 0, 3);
         _renderPassEncoder->setVertexBuffer(_uniformRing->buffer(), 0, 3);
@@ -449,10 +419,8 @@ namespace visutwin::canvas
         _renderPassEncoder->setVertexBuffer(_paletteRing->buffer(), 0, 6);
         _uniformBinder.noteRingBuffersBound(_transformRing->buffer(), _uniformRing->buffer());
 
-        // Bind clustered lighting buffers at fragment slots 7 (lights) and 8 (cells).
         bindClusterBuffersOnEncoder();
 
-        // Reset per-pass deduplication state for uniforms and textures.
         _uniformBinder.resetPassState();
         _textureBinder.resetPassState();
     }
@@ -525,12 +493,8 @@ namespace visutwin::canvas
         _commandBuffer = nullptr;
         _currentDrawable = nullptr;
 
-        // The pass stays in the open command buffer, which the frame's end commits
-        // (and presents from: the drawable is presented once, from the last buffer).
-        // Unless it holds a lot of work: then it is committed now, so the GPU starts on
-        // a heavy shadow or scene pass while the rest of the frame is still being
-        // encoded instead of idling until the frame ends. A pass of a few draws is not
-        // worth a buffer of its own; the commit costs about what fifty draws do.
+        // The open buffer is committed early once it holds a lot of work, so the GPU starts while
+        // the rest of the frame is encoded. Never wait on that commit.
         constexpr uint32_t kEarlyCommitDraws = 256;
         constexpr uint64_t kEarlyCommitVertices = 300'000;
         if (_openBufferDraws >= kEarlyCommitDraws || _openBufferVertices >= kEarlyCommitVertices) {

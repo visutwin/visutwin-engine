@@ -5,9 +5,8 @@
 //
 // World-space bounds of what a local light can reach, for the cluster grid.
 //
-// Free functions over plain values so a unit test can hold them without a Light, a
-// device or a grid — a bound that is too small drops lighting, a bound that is too
-// large only wastes cells, and neither shows up as an obvious defect in a render.
+// Free functions so a test can hold them: too small drops lighting, too large wastes cells,
+// and neither shows in a render.
 #pragma once
 
 #include <algorithm>
@@ -24,21 +23,9 @@ namespace visutwin::canvas
      * SECTOR of radius `range` and half-angle `outerConeAngleDegrees` about
      * `direction`, with its apex at `position`.
      *
-     * Derived from the sector's support function rather than from a box, so it is
-     * tight in every orientation. Along a query axis at angle phi from the light's
-     * own axis the sector reaches `range` when phi is inside the cone, and only
-     * `range * cos(phi - outer)` — the nearest point on the cap's rim — when it is
-     * outside; past a quarter turn from the rim it reaches nothing at all and the
-     * apex is the extreme point, which is what the clamp at zero expresses.
-     *
-     * DEVIATION, in the tighter direction: upstream builds
-     * a box of `sin(outer) * range` across by `range` deep and transforms it by the
-     * node, which bounds the sector but is far looser for a narrow cone — and a
-     * rotated box's own AABB is looser again. The grid is sized from the union of
-     * these, so slack here coarsens every cell in the scene.
-     *
-     * A cone's bound is NOT the range sphere. That was the old approximation, and at
-     * 20 degrees it is about thirty times the volume the light can actually light.
+     * Taken from the sector's support function, so it is tight in every orientation.
+     * DEVIATION: upstream bounds a transformed box, far looser for a narrow cone; the grid is
+     * sized from these bounds, so slack coarsens every cell.
      */
     inline BoundingBox spotConeAabb(const Vector3& position, const Vector3& direction,
         const float range, const float outerConeAngleDegrees)
@@ -53,9 +40,8 @@ namespace visutwin::canvas
         const float outer = std::clamp(outerConeAngleDegrees, 0.0f, 180.0f)
             * (std::numbers::pi_v<float> / 180.0f);
 
-        // How far the sector reaches along a query axis at cosine cosPhi from the
-        // light's own axis. Never less than zero: the apex is always in the volume, so
-        // it is the fallback extreme.
+        // The sector's reach along an axis at cosine cosPhi from the light's axis; never below
+        // zero, since the apex is always inside.
         const auto reach = [&](const float cosPhi) {
             const float phi = std::acos(std::clamp(cosPhi, -1.0f, 1.0f));
             const float extent = (phi <= outer) ? range : range * std::cos(phi - outer);

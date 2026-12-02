@@ -31,23 +31,11 @@ namespace visutwin::canvas
     namespace
     {
         /**
-         * The mesh of one primitive type on one device, SHARED by every render component
-         * of that type: a scene of ten thousand boxes has
-         * one box mesh, not ten thousand, and draws of one material and one primitive
-         * then keep one vertex buffer bound. A mesh per component would repeat the
-         * geometry, tangents and GPU buffers (about 190 KB of GPU memory for a sphere)
-         * and dominate the cost of creating a primitive entity.
+         * One mesh per primitive type and device, SHARED by every render component of that type, so
+         * nothing may modify a mesh reached through a primitive component.
          *
-         * DEVIATION: held WEAKLY. Upstream keeps each primitive for the device's
-         * lifetime; here the components that use a mesh co-own it (`_ownedMeshes`) and
-         * the cache only finds a live one, so the last component to go frees it. The
-         * device fires no "destroy" event a strong cache could clear itself on, and a
-         * mesh freed at static destruction would release its buffers into a device that
-         * is already gone.
-         *
-         * Nothing may modify a mesh reached through a primitive component: it is every
-         * such component's mesh. Per-instance state (material, lightmap, mask, stencil)
-         * lives on the MeshInstance.
+         * DEVIATION: held WEAKLY; the components co-own the mesh (`_ownedMeshes`), since the device
+         * fires no destroy event a strong cache could clear on, and a static one would outlive it.
          */
         std::shared_ptr<Mesh> sharedPrimitiveMesh(const std::shared_ptr<GraphicsDevice>& device,
             const std::string& type)
@@ -156,8 +144,7 @@ namespace visutwin::canvas
         }
     }
 
-    // The render component inserts into and removes from the batcher on
-    // enable and disable. Disabling is also what an entity's destroy() does first.
+    // Enable and disable join and leave the batcher; an entity's destroy() disables first.
     void RenderComponent::onEnable()
     {
         CullVersion::bump();
@@ -219,11 +206,9 @@ namespace visutwin::canvas
         _material = material;
 
         // A primitive's instances take the new material; nothing is rebuilt.
-        // Rebuilding the primitive would build a second mesh for the common setType,
-        // setMaterial order and drop whatever had been set on the instance.
+        // Rebuilding would build a second mesh and drop the instance's own settings.
         if (_type != "asset" && !_meshInstances.empty()) {
-            // A batch bakes its sources' material in, so its group is torn down and
-            // rebuilt from them.
+            // A batch bakes its sources' material in, so its group is rebuilt.
             if (auto* batches = batcher(); batches && active()) {
                 batches->sourcesLeaving(_batchGroupId);
             }
@@ -238,7 +223,6 @@ namespace visutwin::canvas
     void RenderComponent::setReceiveShadows(const bool value)
     {
         _receiveShadows = value;
-        //set receiveShadows() propagates to all mesh instances.
         for (const auto& mi : _meshInstances) {
             if (mi) {
                 mi->setReceiveShadows(value);
@@ -249,7 +233,6 @@ namespace visutwin::canvas
     void RenderComponent::setCastShadows(const bool value)
     {
         _castShadows = value;
-        //set castShadows() propagates to all mesh instances.
         for (const auto& mi : _meshInstances) {
             if (mi) {
                 mi->setCastShadows(value);
@@ -297,8 +280,7 @@ namespace visutwin::canvas
         for (const auto& mi : _meshInstances) {
             wasClipped = wasClipped || (mi && mi->clipped());
         }
-        // A batch keeps raw pointers to its sources and draws them with one block, so a
-        // source that becomes clipped leaves its batch, and one no longer clipped joins.
+        // A batch draws its sources with one block, so a source that becomes clipped leaves it.
         if (auto* batches = batcher(); batches && active() && wasClipped != !_clip.empty()) {
             batches->sourcesLeaving(_batchGroupId);
         }
@@ -316,8 +298,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Fields, not setters: setType / setMaterial would build a SECOND primitive
-        // mesh when the source's can be shared.
+        // Fields, not setters: setType / setMaterial would build a second primitive mesh.
         _type = src->_type;
         _layers = src->_layers;
         _material = src->_material;
@@ -329,17 +310,10 @@ namespace visutwin::canvas
         _clip = src->_clip;
         setEnabled(src->enabled());
 
-        // The mesh instances share the source's meshes and materials. A primitive's mesh is owned
-        // by the component, so the clone co-owns it: it has to outlive the source.
-        //
-        // An instance another owner attached here — a splat (GSplatComponent), an
-        // emitter (ParticleSystemComponent), a storage draw (WideLineRenderer) — is
-        // NOT copied: its owner builds the clone's own, and may already have done so
-        // on this component, which is why nothing is cleared first.
-        //
-        // Source instances SHARING a skin or morph instance (the levels of detail of one mesh,
-        // generateRenderLods) share one in the clone too, or animating the clone would deform
-        // only one of its levels.
+        // The clone co-owns the source's meshes and materials (a primitive's mesh must outlive the
+        // source). Instances another owner attached (splat, emitter, storage draw) are not copied: that
+        // owner builds the clone's own. Instances sharing a skin or morph instance (LOD levels) share
+        // one in the clone too.
         _ownedMeshes = src->_ownedMeshes;
         std::unordered_map<const SkinInstance*, std::shared_ptr<SkinInstance>> clonedSkins;
         std::unordered_map<const MorphInstance*, std::shared_ptr<MorphInstance>> clonedMorphs;
@@ -370,8 +344,7 @@ namespace visutwin::canvas
 
     void RenderComponent::resolveClonedReferences(const Component* /*source*/, const CloneNodeMap& map)
     {
-        // A skinned mesh's bones are nodes of the model it came with; the clone must
-        // be driven by the CLONED skeleton. A bone outside the cloned subtree stays shared.
+        // Bones inside the cloned subtree map to their copies; one outside stays shared.
         for (const auto& mi : _meshInstances) {
             auto* skin = mi ? mi->skinInstance() : nullptr;
             if (!skin) {

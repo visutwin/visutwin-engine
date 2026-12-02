@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 05.09.2026
 //
-// The wide-line draw's template size. The shader is the Slang program
-// engine/shaders/slang/programs/wide-line.slang: one instance per SEGMENT, its template
-// geometry generated from the vertex id (a quad for the body, two discs for round caps
-// and joins, two triangles for bevel joins), so every instance draws the same count.
+// The wide-line template size (wide-line.slang): one instance per segment, its geometry from the
+// vertex id, so every instance draws the same count.
 #pragma once
 
 namespace visutwin::canvas::wideline

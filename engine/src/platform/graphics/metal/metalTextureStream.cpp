@@ -3,7 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Triple-buffered texture streaming for real-time data ingestion.
+// Triple-buffered texture streaming.
 //
 #include "metalTextureStream.h"
 
@@ -19,9 +19,6 @@ namespace visutwin::canvas
         assert(device && "MetalTextureStream requires a valid MTL::Device");
         assert(desc.width > 0 && desc.height > 0 && "Texture dimensions must be positive");
 
-        // Create texture descriptor for all 3 slots.
-        // StorageModeShared: Apple Silicon unified memory, no blit needed.
-        // WriteCombined: bypasses CPU cache for write-only streaming pattern.
         auto* texDesc = MTL::TextureDescriptor::texture2DDescriptor(
             desc.format, desc.width, desc.height, /*mipmapped=*/false);
 
@@ -43,7 +40,6 @@ namespace visutwin::canvas
 
         texDesc->release();
 
-        // Semaphore with initial count = kNumSlots: all 3 slots are initially free.
         _slotSemaphore = dispatch_semaphore_create(kNumSlots);
 
         spdlog::info("[MetalTextureStream] Created: {}x{} {} ({} slots, {:.1f} MB total)",
@@ -74,8 +70,6 @@ namespace visutwin::canvas
 
     MTL::Texture* MetalTextureStream::beginWrite()
     {
-        // Block if all 3 slots are in-flight (GPU back-pressure).
-        // This matches MetalUniformRingBuffer::beginFrame().
         dispatch_semaphore_wait(_slotSemaphore, DISPATCH_TIME_FOREVER);
 
         const int idx = _writeIndex.load(std::memory_order_acquire);
@@ -93,9 +87,7 @@ namespace visutwin::canvas
 
     void MetalTextureStream::endWrite()
     {
-        // Atomically swap write and ready slots.
-        // If the consumer hasn't picked up the previous ready frame, it gets
-        // overwritten ("latest-frame-wins" policy). Track that as a drop.
+        // Latest frame wins: a ready frame the consumer has not taken counts as dropped.
         const int oldWrite = _writeIndex.load(std::memory_order_acquire);
         const int oldReady = _readyIndex.load(std::memory_order_acquire);
 
@@ -118,7 +110,6 @@ namespace visutwin::canvas
 
     MTL::Texture* MetalTextureStream::acquireForRead()
     {
-        // Check for externally-published texture first (CVMetalTexture path).
         auto* ext = _externalReady.exchange(nullptr, std::memory_order_acq_rel);
         if (ext) {
             return ext;
@@ -128,7 +119,6 @@ namespace visutwin::canvas
             return nullptr;
         }
 
-        // Atomically swap ready and read slots.
         const int oldReady = _readyIndex.load(std::memory_order_acquire);
         const int oldRead  = _readIndex.load(std::memory_order_acquire);
 
@@ -142,9 +132,6 @@ namespace visutwin::canvas
     {
         assert(commandBuffer && "endFrame: commandBuffer must not be null");
 
-        // Register completion handler: when GPU finishes this frame's command
-        // buffer, signal the semaphore to release one slot for the producer.
-        // Same pattern as MetalUniformRingBuffer::endFrame().
         dispatch_semaphore_t sem = _slotSemaphore;
         commandBuffer->addCompletedHandler(^(MTL::CommandBuffer*) {
             dispatch_semaphore_signal(sem);

@@ -23,8 +23,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // The view shows the gather pass's output, which is the view itself while it is selected
-        // (see the gather variant of motion-blur.slang).
+        // Shows the gather pass's output, which is the view itself while selected.
         constexpr const char* kDebugChunk =
             "float3 debugMotionblur() { return sceneTexture.SampleLevel(composeDebugUv, 0.0).rgb; }\n";
 
@@ -39,8 +38,7 @@ namespace visutwin::canvas
         }
     }
 
-    // One of the five passes: its variant of motion-blur.slang, up to three inputs, and the
-    // effect's uniform block.
+    // One of the five passes of motion-blur.slang.
     class MotionBlurEffect::Pass final : public RenderPassShaderQuad
     {
     public:
@@ -73,8 +71,7 @@ namespace visutwin::canvas
             if (!shader()) {
                 return;
             }
-            // Nothing moved: only the gather draws, and copies the scene. A precompile draws
-            // them all, for their pipelines.
+            // Nothing moved: only the gather draws, copying the scene. A precompile draws all for pipelines.
             if (!precompiling && ((_index < kGather && _effect->_still) || !_inputs[0])) {
                 return;
             }
@@ -118,8 +115,6 @@ namespace visutwin::canvas
         _camera = resources.camera;
         _depth = resources.depth;
 
-        // Sized from the scene from the first frame on; resolveScene and frameUpdate keep them
-        // following it.
         Texture* scene = resources.sceneColor;
         const int width = scene ? std::max(static_cast<int>(scene->width()), 1) : 4;
         const int height = scene ? std::max(static_cast<int>(scene->height()), 1) : 4;
@@ -135,8 +130,8 @@ namespace visutwin::canvas
         auto tiles = createColorTarget(device, "MotionBlurTiles", kVelocityFormat, tilesX, tilesY);
         auto neighbours = createColorTarget(device, "MotionBlurNeighbours", kVelocityFormat, tilesX, tilesY);
         auto output = createColorTarget(device, "MotionBlurOutput", outputFormat, width, height);
-        // Read by texel, never between two: a velocity filtered across a silhouette belongs to
-        // neither surface. Vulkan reads a quad input through the texture's own sampler.
+        // Read by texel: a velocity filtered across a silhouette belongs to neither surface, and Vulkan
+        // reads a quad input through the texture's own sampler.
         for (const auto& texture : {velocity.texture, rows.texture, tiles.texture, neighbours.texture}) {
             texture->setMinFilter(FilterMode::FILTER_NEAREST);
             texture->setMagFilter(FilterMode::FILTER_NEAREST);
@@ -148,8 +143,8 @@ namespace visutwin::canvas
         _output = output.texture;
         _targets = {velocity.target, rows.target, tiles.target, neighbours.target, output.target};
 
-        // The four velocity targets are cleared: a frame in which nothing moved draws nothing
-        // into them, and a cleared target is not loaded.
+        // Cleared: a frame where nothing moved draws nothing into them, and a cleared target is not
+        // loaded.
         const Color clear(0.0f, 0.0f, 0.0f, 0.0f);
         for (int i = 0; i <= kGather; ++i) {
             _passes[i] = std::make_shared<Pass>(resources.device, this, i);
@@ -193,14 +188,11 @@ namespace visutwin::canvas
         if (!_passes[kGather] || !scene.texture) {
             return;
         }
-        // The scene resolved before this effect, which can be a different texture every frame
-        // (TAA's alternating history) and larger than the render (TAA upscaling).
+        // The resolved scene: can change every frame (TAA history) and be larger than the render.
         if (scene.texture != _source) {
             _source = scene.texture;
             _passes[kGather]->setInput(0, scene.texture);
-            // The blurred scene keeps the format of the one it is made from: TAA's history is
-            // a half float whatever the scene renders in, and a narrower copy of it would
-            // round the whole frame.
+            // Keep the scene's format: TAA's history is half float, and a narrower copy rounds the frame.
             if (_output && _output->format() != scene.texture->format()) {
                 auto output = createColorTarget(_device, "MotionBlurOutput", scene.texture->format(),
                     std::max(scene.width, 1), std::max(scene.height, 1));
@@ -236,8 +228,7 @@ namespace visutwin::canvas
         if (!_passes[0]) {
             return;
         }
-        // The velocities have the size the scene RENDERS at, the depth's and the motion-vector
-        // map's; a tile takes one velocity per texel under it.
+        // Velocities have the render size (the depth's and the motion-vector map's).
         const int renderWidth = std::max(context.renderWidth, 1);
         const int renderHeight = std::max(context.renderHeight, 1);
         resizeTarget(_targets[0], renderWidth, renderHeight);
@@ -261,8 +252,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // The map the motion-vector pass rendered for this camera this frame, used while it
-        // holds anything and matches the velocities' size.
+        // This frame's motion-vector map, used while it holds anything and matches the velocities' size.
         const int frame = _device->renderVersion();
         if (camera->motionVectorDraws(frame) > 0) {
             _motionMap = camera->motionVectorMap(frame);
@@ -271,8 +261,8 @@ namespace visutwin::canvas
             }
         }
 
-        // The previous frame's view-projection with both frames' jitter taken out, relative to
-        // this frame's: equal to this frame's own when the camera did not move.
+        // The previous de-jittered view-projection relative to this frame's: equal when the camera is
+        // still.
         const Matrix4& current = camera->viewProjectionCurrent();
         const Matrix4 previous = motionPreviousClipFromWorld(camera->viewProjectionPrevious(), camera->jitters());
         float currentElements[16];

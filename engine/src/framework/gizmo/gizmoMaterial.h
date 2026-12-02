@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The unlit shader and material every gizmo shape and mesh line draws with.
-//
-// The Slang program `gizmo`: position only, a flat colour, discard below 1/255 alpha, clip z
-// clamped into [-w, w] so a shape is never cut by the near or far plane, and — when `depth`
-// is 0 or more — the fragment depth replaced by that constant: the plane handles draw at
-// depth 1, behind every other shape of the gizmo, and the rotate gizmo's angle guide lines
-// at depth 0, in front of all of them. With a texture (an icon glyph) the alpha is scaled by
-// its coverage. The colour is gamma encoded, and decoded per draw for a linear HDR target.
-//
-// Every material shares one library per device (two variants: plain and textured).
+// The unlit material every gizmo shape and mesh line draws with: a flat gamma colour, clip z
+// clamped so the near and far planes never cut a shape, and optionally a constant fragment depth
+// (planes behind the other shapes at 1, angle guides in front at 0).
 //
 #pragma once
 
@@ -38,18 +31,17 @@ namespace visutwin::canvas
         float depth() const { return _depth; }
         void setDepth(float depth);
 
-        /// Whether the material tests and writes the depth buffer (both on by default).
+        /// Both on by default.
         void setDepthTest(bool value);
         void setDepthWrite(bool value);
         bool depthTest() const { return _depthTest; }
         bool depthWrite() const { return _depthWrite; }
 
-        /// Polygon offset in depth-buffer units, constant and slope alike: positive values
-        /// push the shape away from the camera, so it does not fight a surface it lies on.
+        /// Polygon offset, constant and slope alike; positive is away from the camera.
         void setDepthBias(float value);
         float depthBias() const { return _depthBias; }
 
-        /// A texture whose alpha scales the colour's (an icon glyph), or null for none.
+        /// Its alpha scales the colour's (an icon glyph).
         void setCoverageTexture(Texture* texture);
 
         const void* customUniformData(size_t& outSize) const override;

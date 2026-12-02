@@ -33,10 +33,8 @@ namespace visutwin::canvas
         float scale = 1.0f;
     };
 
-    /// A font in the JSON font format: glyph metrics plus one atlas image per page
-    /// (`<name>.png`, then `<name>1.png`, ...). An MSDF font (its glyphs carry a `range`)
-    /// keeps its distance field and is drawn by the MSDF shader path; a plain bitmap font
-    /// gets its coverage in alpha at load.
+    /// A JSON-format font with one atlas image per page (`<name>.png`, `<name>1.png`, ...). An MSDF
+    /// font (glyphs with a `range`) keeps its field; a bitmap font gets coverage in alpha.
     struct FontResource
     {
         FontResource() = default;
@@ -64,9 +62,8 @@ namespace visutwin::canvas
         float pxRange = 2.0f;
         /// 0 draws the glyph at its edge, 1 fattens it most.
         float intensity = 0.0f;
-        /// The lowest glyph bottom and highest glyph top over every glyph's `bounds`,
-        /// relative to the baseline, in font units:
-        /// the extent a line of text is aligned by.
+        /// Lowest bottom and highest top of every glyph's `bounds` from the baseline, in font units:
+        /// what a line is aligned by.
         float minY = 0.0f;
         float maxY = 0.0f;
         float lineHeight = 64.0f;

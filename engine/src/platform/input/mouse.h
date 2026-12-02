@@ -15,19 +15,9 @@
 namespace visutwin::canvas
 {
     /**
-     * Manages mouse input by tracking button states and dispatching events.
-     *
-     * State (`isPressed`) and edges (`wasPressed`, `wasReleased`) split the same way
-     * as on Keyboard, and record transitions for the same reason: a click that
-     * begins and ends inside one frame reports both edges rather than neither.
-     *
-     * Events are `mousedown`, `mouseup`, `mousemove` and `mousewheel`, each carrying
-     * a MouseEvent. Movement deltas live on the EVENT rather than being accumulated
-     * here, because a frame can contain several move events and a drag wants each
-     * one: summing them into a per-frame delta is the caller's choice, not the
-     * device's. `deltaX()` and `deltaY()` offer that sum for callers that want it.
-     * `blur` (no payload) fires when the window loses focus, after every held button has
-     * been released: no `mouseup` arrives for them, so a drag in progress ends there.
+     * Mouse state and edges, recorded as transitions as on Keyboard. Fires `mousedown`,
+     * `mouseup`, `mousemove` and `mousewheel` with a MouseEvent carrying each move's own delta,
+     * and `blur` after a focus loss released every held button (no `mouseup` fires for those).
      */
     class Mouse : public EventHandler
     {
@@ -35,19 +25,17 @@ namespace visutwin::canvas
         /// Feed one SDL event. Ignores everything that is not a mouse event.
         void handleEvent(const SDL_Event& event);
 
-        /// Stop tracking and release every held button, for the reason Keyboard
-        /// gives: a button held while focus moves away sends no button-up.
+        /// Stop tracking and release every held button (see Keyboard::detach).
         void detach();
 
-        /// Ends the frame: clears the recorded transitions and the accumulated
-        /// movement and wheel deltas. Engine calls it.
+        /// Ends the frame: clears transitions and accumulated deltas. Only Engine calls it.
         void update();
 
         [[nodiscard]] bool isPressed(MouseButton button) const;
         [[nodiscard]] bool wasPressed(MouseButton button) const;
         [[nodiscard]] bool wasReleased(MouseButton button) const;
 
-        /// Cursor position in window pixels, top-left origin.
+        /// Cursor position in window points, top-left origin.
         [[nodiscard]] float x() const { return _x; }
         [[nodiscard]] float y() const { return _y; }
 
@@ -56,9 +44,7 @@ namespace visutwin::canvas
         [[nodiscard]] float deltaY() const { return _deltaY; }
         [[nodiscard]] float wheelDelta() const { return _wheelDelta; }
 
-        /// Relative mouse mode: the cursor is hidden and locked in place while
-        /// movement keeps arriving as deltas (pointer lock). Needs the
-        /// window, which the application owns.
+        /// Relative mouse mode (pointer lock): cursor hidden and locked, movement as deltas.
         void setRelativeMode(SDL_Window* window, bool enabled);
         [[nodiscard]] bool relativeMode() const { return _relativeMode; }
 

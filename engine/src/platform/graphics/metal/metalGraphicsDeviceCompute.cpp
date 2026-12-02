@@ -46,9 +46,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Into the open command buffer, in order with the passes around it. A buffer
-        // per dispatch runs the queue out of buffers: a scene with a few hundred
-        // particle emitters blocked in commandBuffer() every frame.
+        // Into the open command buffer, in order with the passes around it.
         auto* commandBuffer = openCommandBuffer();
         if (!commandBuffer) {
             spdlog::warn("Failed to allocate command buffer for compute dispatch");
@@ -79,10 +77,8 @@ namespace visutwin::canvas
             encoder->setComputePipelineState(pipelineState);
             ++dispatched;
 
-            // The scene maps attached to the compute, resolved now, where the kernel runs in
-            // the frame, and bound at their fixed slots outside the name-ordered table
-            // (compute.h): the block, the depth and the colour with the post sampler (linear,
-            // clamped, mipmapped), and the Hi-Z pyramid.
+            // The scene maps, resolved as the dispatch is recorded, at their fixed slots outside
+            // the name-ordered table (compute.h).
             if (compute->hasSceneMaps()) {
                 compute->prepareDispatch();
                 const ComputeSceneMapsBlock& block = compute->sceneMapsBlock();
@@ -97,13 +93,8 @@ namespace visutwin::canvas
                 encoder->setSamplerState(_postSampler, kComputeSceneColorMetalSamplerSlot);
             }
 
-            // DEVIATION: C++ port does not yet have compute bind group
-            // declarations/reflection, so resources bind in deterministic name order.
-            // Metal gives each resource kind its own index namespace, so this is
-            // buffer(0..b-1) for the storage buffers, buffer(b) for the loose-uniform
-            // block, and texture(0..t-1) for the textures — NOT the single flat run
-            // Vulkan binds. The table in compute.h is the contract for both.
-            // No sampler state is bound: an MSL kernel that filters declares its own.
+            // DEVIATION: no reflection, so resources bind in name order; Metal numbers each kind
+            // separately, unlike Vulkan (the table in compute.h). No sampler is bound.
             uint32_t bufferSlot = 0u;
             for (const auto& buffer : compute->bufferParameters() | std::views::values) {
                 auto* hwBuffer = buffer ? static_cast<MTL::Buffer*>(buffer->nativeBuffer()) : nullptr;
@@ -111,7 +102,6 @@ namespace visutwin::canvas
                 ++bufferSlot;
             }
 
-            // Loose scalar uniforms travel as one small block right after the buffers.
             const std::vector<uint8_t> uniformData = compute->uniformData();
             if (!uniformData.empty()) {
                 encoder->setBytes(uniformData.data(), uniformData.size(),
@@ -169,8 +159,7 @@ namespace visutwin::canvas
         if (dispatched > 0) {
             recordComputePass(dispatched);
         }
-        // Left in the open command buffer even outside a frame — a simulation steps in
-        // the update, before the frame starts — and submitted with the next frame, as
-        // the Vulkan backend queues a dispatch for its frame's command buffer.
+        // Left open even outside a frame (simulations step in the update) and submitted with
+        // the next frame.
     }
 }

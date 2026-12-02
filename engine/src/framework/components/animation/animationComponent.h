@@ -66,7 +66,7 @@ namespace visutwin::canvas
 
         void update(float dt);
 
-        // DEVIATION: tool-path workflows in this port require component-level curve remapping for blend alpha.
+        // DEVIATION: an optional curve remaps the blend alpha; upstream blends linearly.
         void setBlendCurve(const Curve& curve);
         void clearBlendCurve();
 

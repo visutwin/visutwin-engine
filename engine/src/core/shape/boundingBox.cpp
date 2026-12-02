@@ -17,9 +17,8 @@ namespace visutwin::canvas
         Vector3 c1(m.getColumn(1));
         Vector3 c2(m.getColumn(2));
 
-        // Renormalize axis if scale is to be ignored. The axes renormalized are the ROWS of the
-        // 3x3, so row i is scaled by 1 / |row i|, which is component i of every column scaled
-        // by the same factor. A zero-length row is left alone.
+        // Renormalizes the ROWS of the 3x3 (component i of every column by 1 / |row i|); a zero
+        // row is left alone.
         if (ignoreScale) {
             const Vector3 rowLengthSq = c0 * c0 + c1 * c1 + c2 * c2;
             const auto invLength = [](const float lengthSq) {
@@ -37,8 +36,7 @@ namespace visutwin::canvas
     }
 
     /**
-     * Combines two bounding boxes into one, enclosing both.
-     * Modifies this bounding box in place.
+     * Grows this box to enclose `other`.
      */
     void BoundingBox::add(const BoundingBox& other)
     {

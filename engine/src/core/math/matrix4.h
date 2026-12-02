@@ -21,10 +21,6 @@ namespace visutwin::canvas
     /**
      * @brief 4x4 column-major transformation matrix with SIMD acceleration.
      * @ingroup group_core_math
-     *
-     * Matrix4 stores 16 floats in column-major order for direct GPU upload.
-     * Supports model, view, projection, and MVP composition. SIMD backends
-     * accelerate multiply and inverse operations.
      */
     struct alignas(16) Matrix4
     {
@@ -42,7 +38,6 @@ namespace visutwin::canvas
 #endif
         };
 
-        // Default constructor creates identity matrix
         Matrix4()
         {
 #if defined(USE_SIMD_SSE)
@@ -78,9 +73,8 @@ namespace visutwin::canvas
             : cm(simd_matrix(col0, col1, col2, col3)) {}
 #endif
 
-        // No user-provided copy operations: the implicit ones copy the union exactly, and
-        // keeping Matrix4 trivially copyable is what makes store() / load() and the
-        // backends' memcpy of a whole matrix into a uniform block well-defined.
+        // No user-provided copy operations: staying trivially copyable is what makes store() /
+        // load() and a memcpy into a uniform block well-defined.
 
         static Matrix4 identity()
         {
@@ -103,7 +97,7 @@ namespace visutwin::canvas
                 std::cout << "[ ";
                 for (int col = 0; col < 4; ++col)
                 {
-                    _mm_store_ps(temp, c[col]);  // store c[col] into temp[]
+                    _mm_store_ps(temp, c[col]);
                     std::cout << std::setw(8) << temp[row] << " ";
                 }
                 std::cout << "]\n";
@@ -125,13 +119,12 @@ namespace visutwin::canvas
                 std::cout << "[ ";
                 for (int col = 0; col < 4; ++col)
                 {
-                    vst1q_f32(temp, c[col]);  // store NEON vector to temp
+                    vst1q_f32(temp, c[col]);
                     std::cout << std::setw(8) << temp[row] << " ";
                 }
                 std::cout << "]\n";
             }
 #else
-            // Fallback to standard float array
             for (int row = 0; row < 4; ++row)
             {
                 std::cout << "[ ";
@@ -151,11 +144,9 @@ namespace visutwin::canvas
             const simd_float4x4 transposed = simd_transpose(this->cm);
             result.cm = transposed;
 #elif defined(USE_SIMD_NEON)
-            // Step 1: Pairwise interleave at 32-bit granularity
             const float32x4x2_t t01 = vtrnq_f32(this->c[0], this->c[1]);
             const float32x4x2_t t23 = vtrnq_f32(this->c[2], this->c[3]);
 
-            // Step 2: Combine low/high halves to complete the transpose
             result.c[0] = vcombine_f32(vget_low_f32(t01.val[0]),  vget_low_f32(t23.val[0]));
             result.c[1] = vcombine_f32(vget_low_f32(t01.val[1]),  vget_low_f32(t23.val[1]));
             result.c[2] = vcombine_f32(vget_high_f32(t01.val[0]), vget_high_f32(t23.val[0]));
@@ -166,7 +157,6 @@ namespace visutwin::canvas
             __m128 col2 = this->c[2];
             __m128 col3 = this->c[3];
 
-            // Perform in-place transpose of four __m128 registers
             _MM_TRANSPOSE4_PS(col0, col1, col2, col3);
 
             result.c[0] = col0;
@@ -174,7 +164,6 @@ namespace visutwin::canvas
             result.c[2] = col2;
             result.c[3] = col3;
 #else
-            // Scalar fallback: manually transpose
             for (int col = 0; col < 4; ++col)
             {
                 for (int row = 0; row < 4; ++row)
@@ -190,8 +179,7 @@ namespace visutwin::canvas
 
         void setColumn(int col, const Vector4& v);
 
-        // Create an orthographic projection matrix using a left-handed coordinate system
-        // Clip z in [0,1], reverse-Z (near -> 1, far -> 0)
+        // Left-handed; clip z in [0,1], reverse-Z (near -> 1, far -> 0).
         static Matrix4 orthographicLHReverseZ(const float viewWidth, const float viewHeight, const float nearZ,
                                               const float farZ)
         {
@@ -280,7 +268,7 @@ namespace visutwin::canvas
 
         static Matrix4 translation(float x, float y, float z)
         {
-            Matrix4 result; // Zero-initialized
+            Matrix4 result;
 #if defined(USE_SIMD_SSE)
             result.c[0] = _mm_set_ps(0.0f, 0.0f, 0.0f, 1.0f);   // [1, 0, 0, 0]
             result.c[1] = _mm_set_ps(0.0f, 0.0f, 1.0f, 0.0f);   // [0, 1, 0, 0]
@@ -318,7 +306,7 @@ namespace visutwin::canvas
             return result;
         }
 
-        // Returns left-handed view matrix, looking from the eye in dir direction with up
+        // A left-handed view matrix from `eye` looking along `dir`.
         static Matrix4 lookToLH(const Vector3& eye, const Vector3& dir, const Vector3& up);
 
         [[nodiscard]] Matrix4 inverse() const;
@@ -329,6 +317,7 @@ namespace visutwin::canvas
 
         [[nodiscard]] Vector3 getTranslation() const;
 
+        // (col, row), not (row, col).
         [[nodiscard]] float getElement(const int col, int row) const {
             assert(0 <= col && col < 4 && 0 <= row && row < 4);
 #if defined(USE_SIMD_APPLE)
@@ -372,47 +361,31 @@ namespace visutwin::canvas
 #endif
         }
 
-        /**
-         * Extracts the scale component from the specified 4x4 matrix
-         */
         Vector3 getScale() const;
 
-        /**
-         * Transforms a 3-dimensional point by a 4x4 matrix
-         */
         Vector3 transformPoint(const Vector3& v) const;
 
         /**
-         * Multiplies the specified 4x4 matrices together and stores the result in the current instance.
-         * This function assumes the matrices are affine transformation matrices, where the
-         * upper left 3x3 elements are a rotation matrix, and the bottom left 3 elements are translation.
-         * The rightmost column is assumed to be [0, 0, 0, 1].
-         * The parameters are not verified to be in the expected format.
+         * Assumes both are affine (last row 0, 0, 0, 1); not verified.
          */
         Matrix4 mulAffine(const Matrix4& rhs) const;
 
-        /** Translation matrix from a vector; the same matrix as translation(x, y, z). */
         static Matrix4 translation(const Vector3& t);
 
-        /**
-         * Determinant of the upper-left 3x3, as the scalar triple product of the first
-         * three columns. Its SIGN says whether the transform mirrors (negative) or not.
-         */
+        /** Upper-left 3x3; negative when the transform mirrors. */
         [[nodiscard]] float determinant3x3() const;
 
         /**
-         * Normal matrix: the inverse transpose of the upper-left 3x3, in columns 0-2 with
-         * a zero fourth row, and (0, 0, 0, 1) as column 3. Built from the columns' cross
-         * products — column i is (c[i+1] x c[i+2]) / det — which IS the cofactor matrix over
-         * the SIGNED determinant, so a mirrored transform flips its normals with its
-         * surface. A singular 3x3 (det exactly 0, or too small to invert) returns the identity.
+         * The inverse transpose of the upper-left 3x3 as the cofactor matrix over the SIGNED
+         * determinant, so a mirrored transform flips its normals with its surface. A singular 3x3
+         * returns the identity.
          */
         [[nodiscard]] Matrix4 normalMatrix() const;
 
-        /** Reads sixteen consecutive floats in column-major order (glTF's). No alignment is required. */
+        /** Sixteen column-major floats; no alignment required. */
         static Matrix4 load(const float* p);
 
-        /** Writes the sixteen elements in column-major order, the layout every GPU uniform here expects. */
+        /** Sixteen column-major floats, the layout every GPU uniform here expects. */
         void store(float* p) const;
 
         static Matrix4 perspective(float fov, float aspect, float zNear, float zFar, bool fovIsHorizontal = false);
@@ -421,20 +394,10 @@ namespace visutwin::canvas
 
         static Matrix4 ortho(float left, float right, float bottom, float top, float near, float far);
 
-        /**
-         * Sets the specified matrix to the concatenation of a translation, a quaternion rotation and a scale
-         * @param t
-         * @param r
-         * @param s
-         */
         static Matrix4 trs(const Vector3& t, const Quaternion& r, const Vector3& s);
 
         /**
-         * Creates a reflection matrix for mirroring across a plane defined by a normal and distance.
-         * Mat4.setReflection(normal, distance).
-         * Uses the Householder reflection formula: R = I - 2nn^T, T = -2d*n.
-         * @param normal - The unit normal of the reflection plane.
-         * @param distance - The signed distance from the origin to the plane (d = -dot(normal, pointOnPlane)).
+         * Mirrors across the plane dot(n, p) + distance = 0 (Householder: R = I - 2nn^T, T = -2d n).
          */
         static Matrix4 reflection(float nx, float ny, float nz, float distance)
         {

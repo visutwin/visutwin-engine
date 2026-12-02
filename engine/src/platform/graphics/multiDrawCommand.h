@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 07.11.2026
 //
-// One sub-draw of a multi-draw (GraphicsDevice::multiDraw, DrawCommands): a range of a mesh's
-// indices (or vertices), its base vertex, an instance count and the first instance. Laid out as
-// the 20-byte indexed-indirect record Vulkan (VkDrawIndexedIndirectCommand) and Metal
-// (MTLDrawIndexedPrimitivesIndirectArguments) share, in that order, so a list of them is the
-// argument buffer of one multi-draw as it stands.
+// One sub-draw of a multi-draw, laid out as the 20-byte indexed-indirect record Vulkan and Metal
+// share, so a list of them is a multi-draw's argument buffer as it stands.
 //
 #pragma once
 

@@ -16,11 +16,8 @@
 namespace visutwin::canvas
 {
     /**
-     * Renders every clustered local shadow for the frame in ONE render pass, because
-     * they all live in one render target — the LightTextureAtlas. The pass loads
-     * rather than clears: the atlas holds one-shot shadows that must survive while
-     * a neighbour re-renders, so each face clears only its own rect (see
-     * clearDepthRect) under its viewport and scissor before drawing into it.
+     * Renders every clustered local shadow in ONE pass over the LightTextureAtlas. It loads
+     * rather than clears (one-shot shadows survive): each face clears its own rect first.
      */
     class RenderPassShadowLocalClustered : public RenderPass
     {
@@ -30,12 +27,11 @@ namespace visutwin::canvas
             : RenderPass(device), _graphicsDevice(device), _shadowRenderer(shadowRenderer),
               _shadowRendererLocal(shadowRendererLocal) {}
 
-        /// Selects the atlas lights whose shadow renders this frame and sets the
-        /// pass up on the atlas target. Disables itself when there are none.
+        /// Selects the atlas lights whose shadow renders this frame; disables itself with none.
         void update(const std::vector<Light*>& localLights);
 
         void execute() override;
-        /// The draws of execute(), into a precompile pass (Engine::precompile).
+        /// The draws of execute(), into a precompile pass.
         void precompile() override;
         void prepareShaders() override;
 

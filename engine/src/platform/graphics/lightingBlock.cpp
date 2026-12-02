@@ -21,14 +21,10 @@ namespace visutwin::canvas
         block.clusterParams2[1] = derived.clusterLightAccept;
 
         std::memcpy(block.ambientSH, derived.ambientSH, sizeof(block.ambientSH));
-        // SSR and refraction project world positions to screen UV with this.
         std::memcpy(block.viewProjection, derived.viewProjection, sizeof(block.viewProjection));
 
-        // Directional cascaded shadows, one block per slot (see ShadowParams). The cascade
-        // matrices, split distances and parameters come straight from the renderer. The
-        // PCSS lanes are read only when specialized with VT_FEATURE_PCSS_SHADOWS, which
-        // the renderer enables from the same shadow type; the sample counts belong to the
-        // variant, so both slots carry them.
+        // Directional shadows, one block per slot. The PCSS sample counts belong to the variant,
+        // so both slots carry them.
         const auto packDirectional = [&](const int slot, float* matrices, float* distances,
             float* params, float* params2, float* pcss, float* pcssRadii, float* pcssDepthRanges) -> Texture* {
             const auto& dir = shadowParams.directional[slot];
@@ -58,12 +54,11 @@ namespace visutwin::canvas
         textures.shadowMap[1] = packDirectional(1, block.dirShadow1Matrices, block.dirShadow1CascadeDistances,
             block.dirShadow1Params, block.dirShadow1Params2, block.dirShadow1PcssParams,
             block.dirShadow1PcssCascadeRadii, block.dirShadow1PcssCascadeDepthRanges);
-        // shadowParams2's other half carries two unrelated values.
+        // The other half of shadowParams2 carries two unrelated values.
         block.shadowParams2[2] = static_cast<float>(toneMapping);
         block.shadowParams2[3] = enableNormalMaps ? 1.0f : 0.0f;
 
-        // Local light shadows (spot 2D + omni cube), up to 2 casters; each light's
-        // coneParams[3] carries its slot. Omni params: near, far, relative bias, intensity.
+        // Local shadows: each light's coneParams[3] carries its slot.
         const auto packLocal = [](const DerivedLocalShadow& ls, float* matrix, float* params,
                                   float* omni, float* pcss) {
             std::memcpy(matrix, ls.matrix, sizeof(ls.matrix));
@@ -90,8 +85,8 @@ namespace visutwin::canvas
         cameraPosition.store(block.cameraPosExposure);
         block.cameraPosExposure[3] = exposure;
 
-        // From the type: a member of a reference parameter is a constant expression only
-        // under P2280 (a C++23 defect report), which Xcode 16's clang does not implement.
+        // From the type: a reference parameter's member is a constant expression only under P2280,
+        // which CI's older clang lacks.
         constexpr uint32_t kMaxLights = static_cast<uint32_t>(std::extent_v<decltype(LightingBlock::lights)>);
         block.lightCount[0] = derived.lightCount;
         for (uint32_t i = 0; i < kMaxLights; ++i) {
@@ -114,13 +109,10 @@ namespace visutwin::canvas
             dst.coneParams[0] = src.innerConeCos;
             dst.coneParams[1] = src.outerConeCos;
             dst.coneParams[2] = src.falloffModeLinear ? 1.0f : 0.0f;
-            // Shadow slot: -1 = no shadow, else the local (or directional) slot.
             dst.coneParams[3] = src.castShadows ? static_cast<float>(src.shadowMapIndex) : -1.0f;
-            // An area source: the world half axes, and the LightShape in the width's w.
             src.areaHalfWidth.store(dst.areaRightHalfWidth);
             dst.areaRightHalfWidth[3] = static_cast<float>(src.shape);
             src.areaHalfHeight.store(dst.areaUpHalfHeight);
-            // 1 + the channel of the contact shadow mask this light reads, 0 for none.
             dst.areaUpHalfHeight[3] = static_cast<float>(src.contactShadowChannel + 1);
             dst.cookieFlags[0] = (src.cookieIndex >= 0 && src.cookie) ? 1.0f : 0.0f;
             dst.cookieFlags[1] = (src.cookieIndex >= 0) ? static_cast<float>(src.cookieIndex) : 0.0f;
@@ -128,7 +120,6 @@ namespace visutwin::canvas
             dst.cookieFlags[3] = src.cookieFalloff ? 1.0f : 0.0f;
         }
 
-        // Light cookies: two 2D (spot) and two cube (omni) slots.
         const auto packCookie = [](const DerivedCookieSlot& slot, Texture*& texture, float* matrix, float* params) {
             texture = slot.texture;
             std::memcpy(matrix, slot.matrix, sizeof(slot.matrix));

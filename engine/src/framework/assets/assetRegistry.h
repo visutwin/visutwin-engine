@@ -17,10 +17,7 @@ namespace visutwin::canvas
 {
     class Asset;
 
-    /**
-     * Container for all assets that are available to this application. Note that scripts
-     * are provided with an AssetRegistry instance as `app.assets`.
-     */
+    /** Owns the application's assets (Engine::assets()). */
     class AssetRegistry : public EventHandler
     {
     public:

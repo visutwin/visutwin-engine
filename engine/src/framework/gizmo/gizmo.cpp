@@ -29,7 +29,6 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // gizmo constants
         constexpr float MIN_SCALE = 1e-4f;
         constexpr float PERS_SCALE_RATIO = 0.3f;
         constexpr float ORTHO_SCALE_RATIO = 0.32f;
@@ -58,8 +57,7 @@ namespace visutwin::canvas
             }
         }
 
-        // The layers a camera with an empty list renders (it renders all of them), spelled
-        // out so a gizmo layer can be added to them.
+        // An empty list renders every layer; spelled out so a gizmo layer can be added.
         std::vector<int> explicitCameraLayers(const CameraComponent* camera)
         {
             std::vector<int> ids = camera->layers();
@@ -69,8 +67,7 @@ namespace visutwin::canvas
             return ids;
         }
 
-        // The press a gizmo last claimed: the first gizmo hit takes it, and the gizmos after it
-        // in subscription order (creation order) see it taken and leave it.
+        // The press a gizmo last claimed; gizmos later in creation order leave it.
         uint64_t claimedPress = 0;
 
         int unusedLayerId(const LayerComposition& layers)
@@ -252,7 +249,6 @@ namespace visutwin::canvas
         _layer = layer;
         addLayerToCamera();
 
-        // The gizmo's meshes move to the new layer.
         if (_root && _layer) {
             const std::vector<int> ids{_layer->id()};
             for (auto* render : _root->findComponents<RenderComponent>()) {
@@ -379,8 +375,7 @@ namespace visutwin::canvas
             claimedPress = press;
         }
 
-        // Capture the pointer during the drag, so a drag that
-        // leaves the window keeps reporting.
+        // Captured so a drag that leaves the window keeps reporting.
         if (!_captured) {
             _captured = SDL_CaptureMouse(true);
         }
@@ -551,8 +546,7 @@ namespace visutwin::canvas
         if (selection.empty()) {
             return nullptr;
         }
-        // A hit replaces the best so far, in hit order: by priority when both are prioritised
-        // with different priorities, otherwise by distance.
+        // By priority when both hits have different priorities, otherwise by distance.
         const auto less = [](const Hit& a, const Hit& b) {
             if (a.priority != 0 && b.priority != 0 && a.priority != b.priority) {
                 return b.priority < a.priority;
@@ -594,9 +588,8 @@ namespace visutwin::canvas
 
     void Gizmo::onNodeDestroyed(GraphNode* node)
     {
-        // DEVIATION: upstream keeps a destroyed node in `nodes` (its garbage collector keeps
-        // the object alive); here the pointer would dangle, so the node leaves the list and
-        // the gizmo detaches once none is left.
+        // DEVIATION: a destroyed node leaves the list (its pointer would dangle), and the gizmo
+        // detaches once none is left.
         std::erase(_nodes, node);
         if (_nodes.empty()) {
             detach();

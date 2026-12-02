@@ -3,28 +3,15 @@
 //
 // Created by Arnis Lektauers on 30.11.2026
 //
-// Motion blur (MotionBlurEffect), five passes over the resolved scene:
-//
-//   velocity   how far each pixel's surface moved on screen while the shutter was open, as a
-//              HALF spread in scene pixels (the blur reaches that far either side), with the
-//              pixel's linear depth beside it. A surface the motion-vector map marks (alpha 1:
-//              it moved or deformed) takes the map's value; every other one moved only as the
-//              camera did, which the depth and the two frames' view-projections give.
-//   tile-rows  the longest velocity along each row of a tile of `tile size` scene pixels;
-//   tile       the longest of a tile's rows, so of the tile. Two passes of `tile size` taps:
-//              one pass of that many squared runs them one after another in the few
-//              fragments a tile target has, forty times slower;
-//   neighbour  the longest among a tile and the eight around it: the velocity anything that
-//              can blur over a pixel of the tile has;
-//   gather     the scene sampled along the neighbourhood's velocity. A tap counts where it
-//              blurs over the pixel (it is in front and its own velocity reaches the pixel),
-//              where the pixel blurs over it (the pixel is in front and reaches the tap), or
-//              where both move alike; so a moving object smears over a still background and
-//              a still object in front of a moving background keeps its edge. A pixel whose
-//              neighbourhood moves less than half a pixel is the scene's, unchanged.
-//
-// The reconstruction is the one of McGuire, Hennessy, Bukowski and Osman, "A Reconstruction
-// Filter for Plausible Motion Blur" (I3D 2012).
+// Motion blur (MotionBlurEffect), five passes over the resolved scene (McGuire et al., "A
+// Reconstruction Filter for Plausible Motion Blur", I3D 2012):
+//   velocity   each pixel's HALF spread in scene pixels and its linear depth: the motion-vector
+//              map's where it marks a surface (alpha 1), the camera's from the depth otherwise;
+//   tile-rows  the longest velocity along each row of a tile;
+//   tile       the longest of a tile's rows (separable: one 2D pass is forty times slower);
+//   neighbour  the longest among a tile and its eight neighbours;
+//   gather     the scene along the neighbourhood velocity; a tap counts where it blurs over the
+//              pixel, the pixel over it, or both move alike. Under half a pixel the scene stays.
 //
 // @variant velocity: MOTION_BLUR_PASS=0
 // @variant tile-rows: MOTION_BLUR_PASS=1
@@ -92,8 +79,7 @@ float4 motionBlurPass(float2 uv)
 
 VT_DECLARE_QUAD_POINT_INPUT0(velocityTexture)
 
-// The longest velocity along one row of a tile: the target is one tile wide per texel and as
-// high as the velocities.
+// The longest velocity along one row of a tile (one tile wide per texel).
 float4 motionBlurPass(float2 uv)
 {
     const float tile = floor(uv.x * u.tileParams.z);
@@ -167,8 +153,7 @@ VT_DECLARE_QUAD_INPUT0(sceneTexture)
 VT_DECLARE_QUAD_POINT_INPUT1(velocityTexture)
 VT_DECLARE_QUAD_POINT_INPUT2(neighbourTexture)
 
-// 1 where `other` is nearer than `self`, falling to 0 as it goes behind by a hundredth of
-// the depth.
+// 1 where `other` is nearer than `self`, falling to 0 a hundredth of the depth behind.
 float nearerThan(float self, float other)
 {
     const float extent = 0.01 * min(self, other) + 1e-4;
@@ -201,8 +186,7 @@ float4 motionBlurPass(float2 uv)
 
     const float2 pixel = uv * u.sceneSize.xy;
     const float noise = interleavedGradientNoise(floor(pixel));
-    // The tile is looked up a little off the pixel, differently per pixel, so that the tile
-    // borders do not show as steps in the blur.
+    // The tile is looked up jittered per pixel so tile borders do not step.
     const float2 tilePixel = pixel + (float2(noise, frac(noise * 7.0 + 0.37)) - 0.5) * (0.5 * u.tileParams.x);
     const float2 reach = neighbourTexture.SampleLevel(tilePixel / (u.tileParams.zw * u.tileParams.x), 0.0).xy;
     const float reachLength = length(reach);
@@ -223,9 +207,8 @@ float4 motionBlurPass(float2 uv)
     float4 sum = color * weight;
     for (int i = 0; i < taps; ++i) {
         const float t = lerp(-1.0, 1.0, (float(i) + noise) / float(taps));
-        // Taken at the centre of the pixel the tap falls in: between two pixels a tap would
-        // mix them, and the taps nearest the centre would soften a surface that stands still
-        // beside a moving one.
+        // At the centre of the tap's pixel: a tap between pixels softens still surfaces next to
+        // moving ones.
         const float2 tapPixel = floor(pixel + direction * (t * reachLength)) + 0.5;
         const float distance = length(tapPixel - (floor(pixel) + 0.5));
         const float2 tapUv = tapPixel * u.sceneSize.zw;

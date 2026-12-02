@@ -3,22 +3,15 @@
 //
 // Created by Arnis Lektauers on 30.11.2026
 //
-// The gaussian splat depth sort on the GPU (GSplatGpuSorter), for one camera: which splats
-// can be in view, in what order they blend (farthest first), and how many there are, written
-// where the splat draw reads them: the order buffer and the instance count of an indirect
-// draw. A counting sort over `bins` depth bins, in six kernels run one after another:
-//
-//   clear     zeroes the bin counts and writes the draw's arguments with no instances;
-//   keys      a splat's bin from its centre's distance along the sort direction, or none when
-//             the centre is behind the camera or further outside the frustum than a splat's
-//             footprint can reach back from; counts the bin (an atomic add);
-//   blocks    the count of each block of 256 bins;
-//   offsets   where each bin starts: the blocks before it, then the bins before it in its
-//             block. The last bin's end is the number of splats drawn;
-//   scatter   each kept splat takes the next place of its bin (an atomic add);
-//   bins      the places of a bin are taken in whatever order the threads ran: each bin of up
-//             to 128 splats is put in index order, so the same view gives the same order every
-//             frame and splats that share a bin do not trade places.
+// The gaussian splat GPU sort (GSplatGpuSorter) for one camera: the order buffer and the indirect
+// draw's instance count, by a counting sort over `bins` depth bins in six kernels:
+//   clear     zero the counts, write the arguments with no instances;
+//   keys      a splat's bin by distance along the sort direction, or none when the vertex stage
+//             would drop it; count the bin (atomic);
+//   blocks    counts per 256-bin block;
+//   offsets   each bin's start; the last bin's end is the drawn count;
+//   scatter   each kept splat takes its bin's next place (atomic);
+//   bins      each bin of up to 128 splats re-ordered by index, so a view's order is stable.
 //
 // @variant clear: GSPLAT_SORT_PASS=0
 // @variant keys: GSPLAT_SORT_PASS=1
@@ -83,8 +76,7 @@ void gsplatSort(uint3 tid : SV_DispatchThreadID)
         key = bins - 1u - bin;   // farthest first
         uint before;
         InterlockedAdd(histogram[key], 1u, before);
-        // No bin holds this many; reading the count keeps Apple's compiler from warning that
-        // the add's result is unused.
+        // Reading the count keeps Apple's compiler from warning that the add's result is unused.
         if (before == kCulled) {
             key = kCulled;
         }

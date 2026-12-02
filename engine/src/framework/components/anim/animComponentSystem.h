@@ -18,11 +18,10 @@ namespace visutwin::canvas
 
         ~AnimComponentSystem() override;
 
-        /// Animation updates run so far; components with an evaluation interval are scheduled on it.
+        /// Updates so far; evaluation intervals are scheduled on it.
         uint64_t updateIndex() const { return _updateIndex; }
 
-        /// The last update's components that evaluated their animation, that skipped it as not
-        /// visible, and that skipped it under their evaluation interval (also in FrameStats).
+        /// The last update's counts: evaluated, skipped as not visible, skipped by interval.
         int evaluatedCount() const { return _evaluated; }
         int offscreenCount() const { return _offscreen; }
         int intervalSkippedCount() const { return _intervalSkipped; }

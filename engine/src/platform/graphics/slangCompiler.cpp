@@ -41,11 +41,8 @@ namespace visutwin::canvas
 #ifdef VISUTWIN_HAS_SLANG
     namespace
     {
-        // A global session holds the core module; sessions made from it are per call. Slang
-        // documents neither as safe to use from two threads at once, so the global sessions
-        // are a POOL: a compile borrows a free one and gives it back, and another is created
-        // only when every one is in use, by compiles running at once on several threads
-        // (ProgramLibrary::requestSlangProgram). Used from one thread, the pool holds one.
+        // Slang sessions are not thread-safe, so global sessions are a POOL: a compile borrows a
+        // free one, and another is created only while every one is in use.
         class GlobalSessionPool
         {
         public:
@@ -63,8 +60,7 @@ namespace visutwin::canvas
                         return {};
                     }
                 }
-                // Created outside the lock: it loads the core module, which takes a while,
-                // and another thread may give a session back meanwhile.
+                // Created outside the lock: loading the core module takes a while.
                 Slang::ComPtr<slang::IGlobalSession> created;
                 if (SLANG_FAILED(slang::createGlobalSession(created.writeRef())) || !created) {
                     const std::lock_guard lock(_mutex);
@@ -139,9 +135,8 @@ namespace visutwin::canvas
             }
         }
 
-        // Serves the request's virtual files by file name and everything else from disk at
-        // the path Slang resolved against the search paths. One per compile; Slang holds a
-        // reference for the session's life, so the count is real.
+        // Serves the request's virtual files by name and everything else from disk. One per
+        // compile; Slang holds a reference for the session's life.
         class MemoryFileSystem final : public ISlangFileSystem
         {
         public:
@@ -235,8 +230,7 @@ namespace visutwin::canvas
             return result;
         };
 
-        // Held to the end of the compile: the session made from it, and everything made from
-        // that, belong to it.
+        // Held to the end of the compile: everything made from it belongs to it.
         const GlobalSessionLease lease;
         auto* global = lease.get();
         if (!global) {
@@ -244,13 +238,8 @@ namespace visutwin::canvas
             return finish();
         }
 
-        // The engine's matrices are sixteen column-major floats (Matrix4::store). Read
-        // ROW-major, Slang sees each stored column as a row, i.e. the transpose, so a shader
-        // writes `mul(v, M)` for the engine's M * v. That spelling is what both targets emit
-        // natively: MSL `M * v` and SPIR-V OpMatrixTimesVector, exactly what hand-written MSL
-        // and GLSL produced. The other spelling (column-major, `mul(M, v)`) is the same maths,
-        // but Slang emits it on Metal as a row vector times a rebuilt transposed matrix, which
-        // rounds differently (TAA history amplified it to 34 counts at silhouettes).
+        // ROW-major: the engine's column-major matrices read transposed, so shaders write
+        // `mul(v, M)`, which both targets emit natively (AGENTS.md, single-source shaders).
         slang::TargetDesc targetDesc{};
         targetDesc.format = targetFormat(request.target);
 
@@ -268,8 +257,7 @@ namespace visutwin::canvas
         for (const auto& [name, value] : request.defines) {
             macros.push_back({name.c_str(), value.c_str()});
         }
-        // The target the declarations are laid out for: bindings.slang declares some inputs
-        // differently per backend (the build's bundle passes the same define to slangc).
+        // bindings.slang declares some inputs per target (the bundle passes the same define).
         if (request.target == SlangTarget::Msl || request.target == SlangTarget::MetalLib) {
             macros.push_back({"VT_TARGET_METAL", "1"});
         }
@@ -343,8 +331,7 @@ namespace visutwin::canvas
         }
         appendDiagnostics(result.diagnostics, diagnostics);
 
-        // Each compute entry's workgroup size, which a dispatch sized by thread count needs
-        // and which MSL does not carry.
+        // Compute workgroup sizes, which MSL does not carry.
         if (slang::ProgramLayout* layout = linked->getLayout()) {
             for (size_t i = 0; i < entryPoints.size(); ++i) {
                 std::array<uint32_t, 3> size{};
@@ -530,9 +517,8 @@ namespace visutwin::canvas
         if (readOnly.empty()) {
             return msl;
         }
-        // Every `device*` (at a word boundary) that declares a read-only buffer, or a local
-        // pointer copied from one, becomes `const device*`. Scanned by hand: std::regex over a
-        // whole program (some 440 KB of MSL for the forward program) took seconds per compile.
+        // Every `device*` declaring a read-only buffer, or a local pointer copied from one,
+        // becomes `const device*`. A hand scanner: std::regex over a whole program is too slow.
         static constexpr std::string_view kDevice = "device*";
         std::string out;
         out.reserve(msl.size() + 256);

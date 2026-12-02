@@ -21,13 +21,13 @@ namespace visutwin::canvas
     {
         constexpr float PI = std::numbers::pi_v<float>;
 
-        // The stroke width, in glyph units.
+        // In glyph units.
         constexpr float STROKE = 1.6f;
 
         // The pixels per glyph unit of the textures, enough for high density screens.
         constexpr int ICON_SCALE = 4;
 
-        // The samples per pixel along each axis.
+        // Per pixel along each axis.
         constexpr int SUPERSAMPLE = 4;
 
         enum class Cap

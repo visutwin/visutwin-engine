@@ -3,14 +3,8 @@
 //
 // Created by Arnis Lektauers on 29.09.2026
 //
-// A node's transform, computed by something other than the node.
-//
-// A UI element's world transform is not parent x local, it goes through its anchors, its
-// parent element's model transform and its screen's projection, and setting its position
-// also re-derives its margins. C++ cannot swap a member function on one object, so a
-// GraphNode carries an optional hook that replaces its sync, setPosition and
-// setLocalPosition, installed and removed by the element. A node without one pays a single
-// pointer test.
+// A transform computed by something other than the node: a UI element's world transform comes
+// from its anchors, parent element and screen, and setting its position re-derives its margins.
 //
 #pragma once
 
@@ -23,8 +17,7 @@ namespace visutwin::canvas
     public:
         virtual ~GraphNodeTransformHook() = default;
 
-        /// Brings the node's local and world transforms up to date. Called in place of
-        /// GraphNode's own sync, after the parent's world transform has been synced.
+        /// Replaces GraphNode's sync; called after the parent's world transform is synced.
         virtual void syncTransform(GraphNode& node) = 0;
 
         /// In place of GraphNode::setPosition / setLocalPosition.

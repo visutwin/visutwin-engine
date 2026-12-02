@@ -3,9 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// Subscriptions the input sources share: one pointer per finger from the engine's touch
-// device (MultiTouchSource, DualGestureSource), and releasing a source's subscriptions on
-// detach (every source).
+// Subscriptions the input sources share: per-finger routing from the engine's touch device, and
+// release on detach.
 //
 #pragma once
 
@@ -28,8 +27,7 @@ namespace visutwin::canvas
     }
 
     /// Routes each changed finger of the engine's touch device to `down(id, x, y)`,
-    /// `move(id, x, y)` and `up(id)` (an end or a cancel), adding the subscriptions to
-    /// `handles`. Nothing when the engine has no touch device.
+    /// `move(id, x, y)` and `up(id)` (end or cancel). Nothing without a touch device.
     template <typename Down, typename Move, typename Up>
     void subscribeTouchPointers(Engine* engine, std::vector<EventHandlePtr>& handles, Down down, Move move, Up up)
     {

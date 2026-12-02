@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 12.10.2026
 //
-// One face (extra.y) of the procedural sky's lighting cube: the DAY model only, linear,
-// each channel capped at 64 — what an RGBM-encoded bake can hold — so the sun disk adds a
-// bounded highlight to the reflections instead of a 6000-count spike. The face mapping is
-// the hardware lookup's, so the cube holds sky(d) along every direction d, in sky space.
+// One face (extra.y) of the procedural sky's lighting cube: the DAY model, linear, each channel
+// capped at 64 (what RGBM holds) so the sun disc stays bounded. Hardware face mapping, sky space.
 import vtquad;
 import vtenv;
 import vtproceduralsky;

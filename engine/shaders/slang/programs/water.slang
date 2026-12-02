@@ -3,17 +3,13 @@
 //
 // Created by Arnis Lektauers on 17.10.2026
 //
-// The water surface of the Water script (extras/script/water.h): two scrolling layers of a
-// ripple normal map over optional Gerstner waves, the planar reflection or the sky, the planar
-// refraction absorbed with the water depth (the scene depth grab), a sun highlight widened by
-// the waves filtered out in the distance, shoreline foam and a soft shoreline, and, seen from
-// below, the Snell window over the underwater fog.
-//
-// Inputs: the reflection at the material's base colour map, the ripple normal map at its normal
-// map, the refraction at its emissive map (both planar textures hold gamma-encoded colour and
-// are decoded here), the scene's environment atlas and the depth grab. Which parts exist is
-// feature word 0 (water.cpp: WaterSwitch), so one library serves every combination. The output
-// is linear HDR on a camera frame's scene, gamma-encoded otherwise, and never tone mapped.
+// The Water script's surface (extras/script/water.h): scrolling ripple normals over optional
+// Gerstner waves, planar reflection or sky, planar refraction absorbed with the depth grab, a
+// sun highlight, shoreline foam, and from below the Snell window over underwater fog. Inputs:
+// reflection at the base colour map, ripples at the normal map, refraction at the emissive map
+// (planar maps are gamma-encoded), the env atlas and the depth grab. Parts are feature word 0
+// (water.cpp: WaterSwitch). Output is linear on a camera frame, gamma-encoded otherwise, never
+// tone mapped.
 import vtdraw;
 import vtsrgb;
 #include "bindings.slang"
@@ -42,8 +38,7 @@ VT_DECLARE_BINDLESS_TABLE
 VT_DECLARE_MAP_LANES
 VT_DECLARE_envAtlas
 VT_DECLARE_sceneDepthGrab
-// The forward pass's clamping samplers, at the Metal slots it binds them to (the table's rows
-// have none).
+// The forward pass's clamping samplers at their Metal slots (the table's rows have none).
 [[vk::binding(12, 3)]] SamplerState linearClampSampler : register(s7);
 [[vk::binding(13, 3)]] SamplerState nearestClampSampler : register(s8);
 
@@ -61,9 +56,8 @@ bool waterSwitch(uint bit)
 
 // ---- Gerstner waves: three chop octaves and two swell octaves derived from a main direction.
 
-// Per octave: x the direction's angle offset (radians), y the amplitude, z the frequency and w
-// the speed multipliers. Irrational-ish frequency ratios and irregular directions and phases
-// keep the interference from repeating visibly.
+// Per octave: direction angle offset (radians), then amplitude, frequency and speed multipliers;
+// irregular ratios keep the interference from repeating visibly.
 static const float4 kChopOctaves[3] = {
     float4(0.00, 1.00, 1.00, 1.00),
     float4(0.41, 0.55, 1.73, 0.87),
@@ -98,16 +92,14 @@ float3 gerstnerDisplace(float2 p, float4 octave, float4 params, float2 mainDir, 
     return float3(dir.x * params.w * amp * cos(th), amp * sin(th), dir.y * params.w * amp * cos(th));
 }
 
-// The share of a wave of frequency `freq` kept at a pixel footprint (world units): a wave
-// shorter than about two pixels aliases into flicker, so it fades out from eight pixels a
-// wave length.
+// The share of a wave kept at a pixel footprint (world units): shorter than about two pixels it
+// aliases, so it fades out from eight pixels a wave length.
 float waveKeep(float freq, float footprint)
 {
     return 1.0 - smoothstep(0.125, 0.5, footprint * freq * 0.15915494);
 }
 
-// A wave's normal, faded out by its share kept at the footprint; the mean square of the slope
-// faded out is added to `variance`.
+// A wave's normal, faded by its share kept; the faded slope's mean square is added to `variance`.
 float3 gerstnerNormal(float2 p, float4 octave, float4 params, float2 mainDir, float seed, float time,
     float footprint, inout float variance)
 {
@@ -135,8 +127,7 @@ float3 waveDisplacement(float2 p)
     return d;
 }
 
-// The waves' normal with those shorter than the footprint faded out, and the variance of their
-// slopes, which roughens the highlight instead.
+// The waves' normal, short waves faded out; their slope variance roughens the highlight instead.
 float3 waveNormal(float2 p, float footprint, out float variance)
 {
     const float time = water.cameraPosition.w;
@@ -248,8 +239,7 @@ float4 waterFragment(Varyings input) : SV_Target0
     const float3 deepColorIn = water.deepColor.rgb;
     const float3 lightColor = water.lightColor.rgb;
 
-    // Two layers of scrolling detail normals in the tangent space of a horizontal plane, the
-    // second turned so the two tilings never line up into a grid.
+    // Two scrolling detail layers, the second turned so the tilings never form a grid.
     const float2 baseUv = input.worldPos.xz * rippleTiling;
     const float st = time * rippleSpeed;
     const float2 rotUv = float2(0.79 * baseUv.x - 0.61 * baseUv.y, 0.61 * baseUv.x + 0.79 * baseUv.y);
@@ -257,8 +247,7 @@ float4 waterFragment(Varyings input) : SV_Target0
     const float3 nm2 = VT_MAP_SAMPLE(VT_MAP_LANE_normalMap, rotUv * 1.73 + float2(-st * 0.8, st * 1.1)).xyz * 2.0 - 1.0;
     const float2 detail = (nm1.xy + nm2.xy) * 0.5 * bumpiness;
 
-    // With the waves, filtered by the pixel's footprint on the water along its longer axis,
-    // which stretches far toward the horizon.
+    // Waves filtered by the footprint along its longer axis.
     float3 waveN = float3(0.0, 1.0, 0.0);
     float slopeVariance = 0.0;
     if (waterSwitch(kWaterWaves)) {
@@ -270,15 +259,14 @@ float4 waterFragment(Varyings input) : SV_Target0
     const float3 V = normalize(water.cameraPosition.xyz - input.worldPos);
     const float NdotV = max(dot(N, V), 0.0);
 
-    // The screen position: the refraction camera matches this one, the reflection camera is
-    // mirrored by the plane, which turns its image upside down.
+    // The reflection camera is mirrored by the plane, which turns its image upside down.
     const float2 ndc = input.screenPos.xy / input.screenPos.w;
     const float2 screenUV = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
     const float2 refractionUV = screenUV + N.xz * distortion;
     const float2 reflectionUV = float2(screenUV.x, 1.0 - screenUV.y) + N.xz * distortion;
 
-    // Every texture is sampled up front, before any divergent flow. The undistorted refraction
-    // is the fallback where the distortion reaches past a silhouette into what is above water.
+    // Sample every texture before any divergent flow. The undistorted refraction is the fallback
+    // where distortion reaches past a silhouette.
     float3 refrSample = shallowColorIn;
     float3 refrUndistorted = shallowColorIn;
     if (waterSwitch(kWaterRefraction)) {
@@ -301,10 +289,8 @@ float4 waterFragment(Varyings input) : SV_Target0
         reflSample = lerp(skyA, skyB, level - ilevel);
     }
 
-    // Seen from below: the world above in the Snell window overhead (the refraction), total
-    // internal reflection of the underwater scene around it (the reflection), fading into the
-    // underwater fog with distance. Chosen by the camera's side, not per pixel: at grazing
-    // angles the perturbed normal can turn against the view and speckle.
+    // From below: the Snell window (refraction), total internal reflection around it, underwater
+    // fog. Chosen by the camera's side, not per pixel, which speckles at grazing angles.
     if (water.params2.z > 0.5) {
         const float NdotUp = max(dot(-N, V), 0.0);
         const float windowCenter = 1.0 - water.params2.w;
@@ -321,8 +307,7 @@ float4 waterFragment(Varyings input) : SV_Target0
     if (waterSwitch(kWaterDepthEffects)) {
         float sceneDepth = linearSceneDepth(screenUV + N.xz * distortion);
         if (sceneDepth < input.viewDepth) {
-            // The distorted tap lies above the water: the undistorted one, for the depth and the
-            // refraction alike, so nothing above water leaks into the shoreline.
+            // A distorted tap above the water: use the undistorted one for depth and refraction.
             sceneDepth = linearSceneDepth(screenUV);
             refrSample = refrUndistorted;
         }
@@ -347,18 +332,15 @@ float4 waterFragment(Varyings input) : SV_Target0
     float3 color = lerp(base, hasReflection ? reflSample : float3(0.0),
         (hasReflection ? 1.0 : 0.0) * clamp(fresnel * water.params0.y, 0.0, 1.0));
 
-    // The sun's highlight. The slopes of the waves filtered out in the distance roughen it:
-    // added to its mean square slope (Beckmann m^2 = 2 / (power + 2)) they widen it into the
-    // glitter of the sun on the far waves, its energy kept.
+    // The sun highlight, widened by the filtered waves' slope variance (Beckmann
+    // m^2 = 2 / (power + 2)) with its energy kept.
     const float specularPower = water.params1.y;
     const float3 H = normalize(L + V);
     const float specPower = max(2.0 / (2.0 / (specularPower + 2.0) + slopeVariance) - 2.0, 1.0);
     const float specScale = (specPower + 2.0) / (specularPower + 2.0);
     color += lightColor * pow(max(dot(N, H), 0.0), specPower) * water.params1.z * specScale;
 
-    // Foam along the shoreline, lit by the light so it dims at night; the extra luminance
-    // factor keeps white foam from glowing against a dark night scene, and its colour stays
-    // its own (no orange foam at sunrise).
+    // Shoreline foam, lit by the light; the luminance factor keeps it from glowing at night.
     if (waterSwitch(kWaterFoam) && waterSwitch(kWaterDepthEffects)) {
         const float foamNoise = clamp(0.5 + 0.5 * (nm1.x + nm2.y), 0.0, 1.0);
         float foamMask = 1.0 - smoothstep(0.0, water.foam.w, waterDepth);

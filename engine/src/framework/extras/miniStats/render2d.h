@@ -26,8 +26,7 @@ namespace visutwin::canvas
     class Render2dMaterial final : public ShaderMaterial
     {
     public:
-        /// Material texture slots: the same numbers on both backends, and all of them
-        /// combined image samplers on Vulkan (the texture's own sampler).
+        /// The same numbers on both backends; combined image samplers on Vulkan.
         static constexpr int kRegularPage0Slot = 0;
         static constexpr int kBoldPage0Slot = 1;
         static constexpr int kGraphSlot = 3;
@@ -71,26 +70,13 @@ namespace visutwin::canvas
     };
 
     /**
-     * A list of screen-space quads drawn as ONE mesh instance with one material: solid
-     * rectangles, MSDF glyphs from pages 0 and 1 of a regular and a bold font, and graph
-     * rows scrolling across a history texture. The performance HUD is drawn with it.
+     * Screen-space quads (rectangles, MSDF glyphs, graph rows) drawn as ONE mesh instance, once
+     * per frame by the first camera rendering its layer. Positions in points from the bottom
+     * left, texture coordinates in texels from the top left, colours 0xAABBGGRR written as is.
      *
-     * Positions are in points from the target's bottom-left corner (setTargetSize gives
-     * the target in points). Texture coordinates are in texels from the texture's top-left
-     * corner. Colours are packed bytes 0xAABBGGRR in display space and are written as they
-     * are: no tone mapping, no gamma.
-     *
-     * The quad list is rebuilt from scratch — startFrame(), then quads — only when what
-     * it shows changes. render() commits a changed list into a block of its own geometry
-     * arena, which keeps a replaced block out of use until no frame in flight can still
-     * read it. Between rebuilds nothing is written: a graph scrolls by setGraphCursor, a
-     * uniform. DEVIATION: the history scrolls through a uniform rather than by rewriting
-     * each graph quad's texture coordinates every frame, because a vertex rewritten in place
-     * on Metal lands in memory the frames still in flight are reading.
-     *
-     * The mesh instance is screen space and draws once per frame
-     * (MeshInstance::setDrawOncePerFrame): the first camera to render its layer draws it,
-     * last in that layer's order, and no other camera draws it again.
+     * The list is rebuilt (startFrame(), then quads) only when it changes. DEVIATION: a graph
+     * scrolls by a uniform cursor rather than by rewriting its quads each frame, since a vertex
+     * rewritten in place on Metal lands in memory frames in flight still read.
      */
     class Render2d
     {
@@ -136,9 +122,8 @@ namespace visutwin::canvas
         void startFrame();
 
         /**
-         * Adds a quad and returns its index, or -1 when the clip removed it or the list is
-         * full. (u, v, uw, uh) is the source rectangle in texels of a texture of size
-         * (textureWidth, textureHeight), v from its top row.
+         * Returns the quad's index, or -1 when clipped away or the list is full. (u, v, uw, uh)
+         * is the source rectangle in texels, v from the top row.
          */
         int quad(float x, float y, float width, float height, float u, float v, float uw, float uh,
                  float textureWidth, float textureHeight, Mode mode, uint32_t color);
@@ -163,15 +148,13 @@ namespace visutwin::canvas
         /// Multiplies every fragment.
         void setColor(float r, float g, float b, float a);
 
-        /// Puts the overlay on `layer` (null takes it off), committing the quad list if it
-        /// changed. Once a frame.
+        /// Puts the overlay on `layer` (null takes it off) and commits a changed list. Once a frame.
         void render(Layer* layer);
         void setLayer(Layer* layer);
 
         [[nodiscard]] MeshInstance* meshInstance() const { return _meshInstance.get(); }
         [[nodiscard]] Render2dMaterial* material() const { return _material.get(); }
-        /// The packed vertices of the current list (UiGeometryArena::kFloatsPerVertex per
-        /// vertex, four vertices per quad), for inspection.
+        /// The packed vertices of the current list, for inspection.
         [[nodiscard]] const std::vector<float>& vertices() const { return _vertices; }
 
     private:

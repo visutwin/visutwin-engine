@@ -35,12 +35,11 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // The depth the source of a directional light is tested at, as a fraction of the far
-        // clip: the sky renders at the far clip, so anything nearer covers the sun.
+        // A directional source's test depth as a fraction of the far clip: the sky is at the far clip,
+        // so anything nearer covers the sun.
         constexpr float kDirectionalDepth = 0.98f;
 
-        // The vertex layout both drawn passes use: the standard 56-byte one (position, normal,
-        // uv0, tangent, uv1), whose attributes carry the per-element and per-flare values.
+        // The standard 56-byte vertex layout, whose attributes carry the per-element values.
         constexpr int kVertexFloats = 14;
         constexpr int kVertexBytes = kVertexFloats * static_cast<int>(sizeof(float));
 
@@ -65,7 +64,7 @@ namespace visutwin::canvas
             out.insert(out.end(), vertex, vertex + kVertexFloats);
         }
 
-        // The compose chunk: the flares added to the scene at the hdr slot.
+        // The compose chunk: the flares added at the hdr slot.
         const char* composeChunk()
         {
             return R"(
@@ -104,9 +103,8 @@ float3 debugLensflare()
         _entityWatch.watch(_source.entity, [this] { _source.entity = nullptr; });
     }
 
-    // ---- The geometry a drawn pass takes this frame: a ring of vertex buffers, one per frame in
-    // flight, each written once a frame, so a buffer is rewritten only once the frame that drew
-    // it has finished (on Metal the GPU reads the CPU's copy directly).
+    // ---- This frame's geometry: a ring of vertex buffers, one per frame in flight, each written
+    // once a frame (frames-in-flight rule).
 
     class LensFlareEffect::Geometry
     {
@@ -154,8 +152,7 @@ float3 debugLensflare()
         std::vector<Slot> _ring;
     };
 
-    // ---- One pass: a variant of lens-flare.slang with its two inputs, its uniform block and,
-    // for the occlusion and sprite variants, the geometry of this frame.
+    // ---- One pass: a variant of lens-flare.slang, its inputs, uniform block and geometry.
 
     class LensFlareEffect::Pass final : public RenderPassShaderQuad
     {
@@ -273,7 +270,7 @@ float3 debugLensflare()
 
     std::string LensFlareEffect::buildKey() const
     {
-        // The shape array is built with the passes: its size and layer count rebuild them.
+        // The shape array's size and layer count rebuild the passes.
         return std::to_string(libraryResolution()) + "x" + std::to_string(libraryLayers());
     }
 
@@ -286,8 +283,7 @@ float3 debugLensflare()
         _device = resources.device;
         _depth = resources.depth;
 
-        // The shape library: a mipmapped texture array, a layer per shape, each copied by a pass
-        // of its own, the last one generating the mips of them all.
+        // The shape library: a mipmapped array, a copy pass per layer, the last one generating the mips.
         TextureOptions shapeOptions;
         shapeOptions.name = "LensFlareShapes";
         shapeOptions.width = static_cast<uint32_t>(libraryResolution());
@@ -313,7 +309,6 @@ float3 debugLensflare()
             const bool last = layer + 1 == libraryLayers();
             if (last) {
                 pass->colorOps()->genMipmaps = true;
-                // The copies are done once the last has rendered.
                 pass->setOnAfter([this](RenderPass&) {
                     for (const auto& shapePass : _shapePasses) {
                         shapePass->setEnabled(false);
@@ -390,8 +385,7 @@ float3 debugLensflare()
 
     void LensFlareEffect::update()
     {
-        // Copy the shapes after the library changed (or the array was rebuilt). A library of
-        // another size or layer count rebuilds the passes first (buildKey).
+        // Copy the shapes after the library changed; a new size or layer count rebuilds the passes first.
         if (_shapesDirty && !_shapePasses.empty() &&
             static_cast<int>(_shapePasses.size()) == libraryLayers() &&
             static_cast<int>(_shapeTexture->width()) == libraryResolution()) {
@@ -405,8 +399,7 @@ float3 debugLensflare()
                 LensFlareUniforms shapeUniforms{};
                 shapeUniforms.params[1] = _library.srgb ? 1.0f : 0.0f;
                 _shapePasses[i]->setUniforms(shapeUniforms);
-                // A shape with no texture clears its layer, so a layer of a previous library
-                // does not keep its pixels.
+                // Clears the layer, so a previous library's shape does not linger.
                 _shapePasses[i]->setClearOnly(texture == nullptr);
                 const Color transparent(0.0f, 0.0f, 0.0f, 0.0f);
                 _shapePasses[i]->setClearColor(texture ? nullptr : &transparent);
@@ -416,7 +409,6 @@ float3 debugLensflare()
             ++_shapesVersion;
         }
 
-        // Rebuild the elements when the shapes, the flares or their looks changed.
         std::string key = std::to_string(_shapesVersion);
         for (const auto& flare : _flares) {
             key += "|" + std::to_string(reinterpret_cast<uintptr_t>(flare.get())) + ":" +
@@ -498,7 +490,6 @@ float3 debugLensflare()
         const Engine* engine = cameraComponent->system() ? cameraComponent->system()->engine() : nullptr;
         const bool physicalUnits = engine && engine->scene() && engine->scene()->physicalUnits();
 
-        // The flare texture follows the scene at `scale`.
         const int renderWidth = context.renderWidth > 0 ? context.renderWidth : static_cast<int>(_depth->width());
         const int renderHeight = context.renderHeight > 0 ? context.renderHeight : static_cast<int>(_depth->height());
         const float s = std::clamp(scale, 0.1f, 1.0f);
@@ -535,7 +526,7 @@ float3 debugLensflare()
                     if (!light->active()) {
                         fade = 0.0f;
                     }
-                    // A light shines along the negative y axis of its entity.
+                    // A light shines along its entity's -Y.
                     const Matrix4& lightWorld = entity->worldTransform();
                     const Vector4 up = lightWorld.getColumn(1);
                     const Vector3 axis = Vector3(up.getX(), up.getY(), up.getZ()).normalized();
@@ -566,16 +557,14 @@ float3 debugLensflare()
                     fade = 0.0f;
                 }
 
-                // In front of the camera, tested in view space (clip w does not tell for an
-                // orthographic projection).
+                // In front of the camera, tested in view space (clip w does not tell under ortho).
                 bool inFront = false;
                 Vector4 clip;
                 Vector3 viewPosition;
                 if (hasSource && directional) {
                     const Vector4 viewDirection = view * Vector4(direction, 0.0f);
                     inFront = viewDirection.getZ() < 0.0f;
-                    // An orthographic projection has no vanishing point for a direction: the
-                    // source is placed far along it.
+                    // Ortho has no vanishing point for a direction: the source is placed far along it.
                     clip = orthographic
                         ? viewProjection * Vector4(cameraPosition + direction * (farClip * kDirectionalDepth), 1.0f)
                         : viewProjection * Vector4(direction, 0.0f);
@@ -591,7 +580,6 @@ float3 debugLensflare()
                 if (inFront && std::abs(clip.getW()) > 1e-6f) {
                     x = clip.getX() / clip.getW();
                     y = clip.getY() / clip.getW();
-                    // Fade out at the edge of the screen, and beyond it when allowed.
                     const float m = std::max(std::abs(x), std::abs(y));
                     const float edge = std::max(flare.edgeFade, 0.0f);
                     const float start = 1.0f - edge;
@@ -602,7 +590,6 @@ float3 debugLensflare()
                     fade = 0.0f;
                 }
 
-                // The depth the visibility is tested at, and the distance fade.
                 float sourceDepth = farClip * kDirectionalDepth;
                 if (hasSource && !directional) {
                     sourceDepth = -viewPosition.getZ() - flare.occlusionOffset;
@@ -611,7 +598,7 @@ float3 debugLensflare()
                     }
                 }
 
-                // The colour, tinted by the light's (linear) and scaled by its intensity.
+                // Tinted by the light's linear colour, scaled by its intensity.
                 float intensity = flare.intensity;
                 if (light && flare.useLightIntensity) {
                     intensity *= light->renderIntensity(physicalUnits);
@@ -640,9 +627,8 @@ float3 debugLensflare()
             }
         }
 
-        // The elements, along the axis from their flare's source through the centre. Sizes are
-        // in screen heights: x is divided by the aspect ratio so rotation and size keep their
-        // shape, and multiplied back at the end.
+        // Sizes are in screen heights: x is divided by the aspect so rotation keeps the shape, and
+        // multiplied back at the end.
         std::vector<float> sprites;
         sprites.reserve(_elements.size() * 6 * kVertexFloats);
         const float aspect = static_cast<float>(flareHeight) / static_cast<float>(flareWidth);

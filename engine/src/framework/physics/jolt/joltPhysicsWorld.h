@@ -19,8 +19,6 @@
 
 namespace visutwin::canvas
 {
-    /// A Jolt-backed world, or null when the engine was built without
-    /// VISUTWIN_PHYSICS_JOLT. Logs an error in that case rather than failing
-    /// silently, because the caller's scene will simply not move.
+    /// Null, with an error logged, in a build without VISUTWIN_PHYSICS_JOLT.
     std::shared_ptr<PhysicsWorld> createJoltPhysicsWorld();
 }

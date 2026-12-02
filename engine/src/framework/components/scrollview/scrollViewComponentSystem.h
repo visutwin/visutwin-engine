@@ -19,8 +19,7 @@ namespace visutwin::canvas
     public:
         explicit ScrollViewComponentSystem(Engine* engine) : ComponentSystem(engine, "scrollview")
         {
-            // Every enabled scroll view is updated; the bindings are refreshed here too,
-            // since nothing fires `element:add` or `scrollbar:add`.
+            // Bindings are refreshed here: nothing fires `element:add` or `scrollbar:add`.
             if (engine && engine->systems()) {
                 engine->systems()->on("update", [engine](float) {
                     const auto& views = engine->components().instances<ScrollViewComponent>();

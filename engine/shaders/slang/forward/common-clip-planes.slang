@@ -3,11 +3,9 @@
 //
 // Created by Arnis Lektauers on 18.10.2026
 //
-// The clipping planes of the mesh instance (MeshInstance::setClippingPlanes) and of the camera
-// (Camera::setClippingPlanes), both in the instance's copy of the material block. Each plane is
-// in world space, (normal, distance); clipParams holds the number of each set's planes and 1
-// where a set clips only what is behind all of its planes. Each set is tested on its own, and
-// only in a variant that has it: a variant with neither has no discard (early depth testing).
+// The mesh instance's and the camera's clipping planes, both in the instance's copy of the
+// material block: world-space (normal, distance); clipParams holds each set's plane count and 1
+// for intersection clipping. Only a variant with a set has a discard.
 
 // Whether the world position is behind the plane, on the side opposite to its normal.
 bool isBehindClipPlane(float4 plane, float3 worldPos)
@@ -15,8 +13,7 @@ bool isBehindClipPlane(float4 plane, float3 worldPos)
     return dot(plane.xyz, worldPos) + plane.w < 0.0;
 }
 
-// Discards the fragment at the world position when either set of planes clips it: when it is
-// behind any plane of the set, or under intersection clipping only when it is behind all of them.
+// Discards when either set clips: behind any plane, or under intersection clipping behind all.
 void applyClipPlanes(float3 worldPos)
 {
     if (vtFeatureEnabled(VT_FEATURE_CLIP_PLANES_MESH_BIT)) {
@@ -47,14 +44,9 @@ void applyClipPlanes(float3 worldPos)
     }
 }
 
-// The visibility range's dithered crossfade (MeshInstance::setVisibilityRange), in the same copy of
-// the block. A fade f keeps the fragments whose noise is below f (fading out), -f those at or above
-// 1 - f (fading in), so a level fading out and the next fading in over one band split every pixel
-// between them. The noise is the blue-noise texture of the opacity dither, read LINEARLY (that
-// dither's gamma would skew the fraction kept) and offset by lodFadeParams.yz, the camera's TAA
-// dither jitter (0 for a shadow, and for a camera that does not jitter): both levels read the same
-// offset, so they stay complementary in every frame, and a new pattern each frame lets TAA blend
-// the two instead of showing the dither.
+// The visibility range's dithered crossfade: fade f keeps noise below f (fading out), -f keeps
+// noise at or above 1 - f (fading in), so two levels split every pixel. The opacity dither's
+// blue noise, read LINEARLY, offset by the TAA dither jitter (lodFadeParams.yz) both levels share.
 float lodFadeNoise(float2 screenPos)
 {
     const float2 uv = frac(screenPos / 32.0 + material.lodFadeParams.yz);
@@ -63,8 +55,7 @@ float lodFadeNoise(float2 screenPos)
     return float((kBlueNoise32[index >> 2u] >> ((index & 3u) * 8u)) & 0xFFu) / 255.0;
 }
 
-// The range's fade at a distance: the shader twin of VisibilityRange::fadeAt (visibilityRange.h),
-// over lodRangeParams (fade in from, drawn whole from, fade out from, hidden from). Change both.
+// The shader twin of VisibilityRange::fadeAt over lodRangeParams; change both.
 float lodFadeAtDistance(float distance)
 {
     const float4 r = material.lodRangeParams;
@@ -95,9 +86,8 @@ void applyLodFadeValue(float2 screenPos, float fade)
     }
 }
 
-// `instanceFade`: the fade the instanced vertex stage computed for this instance (the
-// ForwardVarying's lodFade), read under VT_FEATURE_LOD_FADE_INSTANCED; the whole instance's
-// fade comes from the block under VT_FEATURE_LOD_FADE. Neither variant: no discard at all.
+// `instanceFade`: the instanced vertex stage's per-instance fade (VT_FEATURE_LOD_FADE_INSTANCED);
+// the whole draw's comes from the block under VT_FEATURE_LOD_FADE. Neither: no discard.
 void applyLodFade(float2 screenPos, float instanceFade)
 {
     if (vtFeatureEnabled(VT_FEATURE_LOD_FADE_BIT)) {

@@ -95,8 +95,7 @@ namespace visutwin::canvas
 
         initGraphs();
 
-        // The profiler is off by default because sampling costs a little; the HUD exists to
-        // show it. Whatever state it had is what hiding or destroying the HUD puts back.
+        // Hiding or destroying the HUD puts the profiler's previous state back.
         if (device && device->gpuProfiler()) {
             _profilerWasEnabled = device->gpuProfiler()->enabled();
             device->gpuProfiler()->setEnabled(true);
@@ -515,13 +514,10 @@ namespace visutwin::canvas
             return;
         }
 
-        // The frame interval at this hook: it runs once per rendered frame whichever loop
-        // drives the engine, and the performance counter is finer than the stats' ticks.
+        // Measured here: this hook runs once per rendered frame whatever loop drives the engine.
         const uint64_t counter = SDL_GetPerformanceCounter();
         const uint64_t frequency = SDL_GetPerformanceFrequency();
-        // The first frame after the HUD is created or shown has no previous hook to measure
-        // from, and its CPU figures pair with a frame the HUD never saw: it refreshes the
-        // panel and the resource counts, and samples nothing.
+        // The first frame after creation or showing has no interval: refresh, sample nothing.
         const bool sample = _lastCounter != 0;
         _frameMs = (sample && frequency != 0)
             ? static_cast<float>(static_cast<double>(counter - _lastCounter) * 1000.0 / static_cast<double>(frequency))
@@ -605,11 +601,8 @@ namespace visutwin::canvas
 
     void MiniStats::latchCpuTimes()
     {
-        // At this hook the engine's update and physics figures are this frame's, its render
-        // figure the previous frame's (Engine::render writes it after "postrender"). Summed as
-        // they stand, a spike in one frame's update would pair with the frame before's render
-        // and the peak would show a frame that never happened, so the update and physics
-        // figures wait one hook for their render.
+        // The render figure here is the previous frame's (written after "postrender"), so the
+        // update and physics figures wait one hook to pair with their own frame's render.
         const FrameStats* frame = _engine && _engine->stats() ? &_engine->stats()->frame() : nullptr;
         _cpuUpdateMs = _pendingUpdateMs;
         _cpuPhysicsMs = _pendingPhysicsMs;
@@ -813,8 +806,7 @@ namespace visutwin::canvas
             if (_maxScroll <= 0.0f || !insidePanel(x, y)) {
                 return false;
             }
-            // A notch is 100 pixels down the page, as a browser reports it; the system's
-            // natural-scrolling setting is already in the sign.
+            // A notch is 100 pixels; natural scrolling is already in the sign.
             scroll(-event.wheel.y * 100.0f);
             return true;
         }

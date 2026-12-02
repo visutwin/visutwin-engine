@@ -3,21 +3,16 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// Scalable Ambient Obscurance: spiral taps over the scene depth (input 0), occlusion
-// to visibility, raised to the power. Every depth tap is POINT sampled and its uv snapped
-// to the centre of the texel it reads, so the position reconstructed from that texel's
-// depth is the point the depth was rendered at: unsnapped, a flat surface reconstructs as
-// a staircase and occludes ITSELF (a raw factor of 0.54 on a plane that should read 1.0,
-// which the depth-aware blur turned into stripes across every flat wall).
+// Scalable Ambient Obscurance: spiral taps over the depth (input 0). Every tap is POINT sampled
+// and SNAPPED to its texel centre, or a flat surface reconstructs as a staircase and occludes
+// itself.
 //
-// DEVIATION: upstream reconstructs positions with negative Z; here the view depth is
-// positive, so the cross product of the position derivatives points away from the camera
-// and is negated, and the sample radius divides by +z.
+// DEVIATION: upstream's view Z is negative; here it is positive, so the derivative cross product
+// is negated and the radius divides by +z.
 import vtquad;
 #include "bindings.slang"
 
-// The C++ SsaoUniforms (ssaoShaders.h) as six vec4s, so no compiler's vec2 packing rule
-// can move a field.
+// SsaoUniforms (ssaoShaders.h) as six vec4s, so no vec2 packing rule can move a field.
 struct SsaoUniforms
 {
     float4 v0;   // aspect, pad, invResolution.xy
@@ -119,8 +114,7 @@ float4 ssaoFragment(QuadVarying input) : SV_Target0
             float w = max(0.0, 1.0 - vv * invRadiusSquared);
             w = w * w;
             w *= step(vv * minHorizonAngleSineSquared, vn * vn);
-            // The bias subtracts a depth-proportional amount, so a sample barely above the
-            // tangent plane (depth noise on a flat surface) occludes nothing.
+            // A depth-proportional bias, so depth noise on a flat surface occludes nothing.
             occlusion += w * max(0.0, vn - origin.z * bias) / (vv + peak2);
 
             tapPos = float2(c * tapPos.x + (-s) * tapPos.y, s * tapPos.x + c * tapPos.y);

@@ -28,8 +28,7 @@ namespace visutwin::canvas
                 Vector3(matrix.getColumn(2)).length()});
         }
 
-        // The largest axis scale among a hardware-instanced mesh's instance matrices, or 1 when
-        // they are not on the CPU to read.
+        // The largest axis scale among the instance matrices, or 1 when they are not on the CPU.
         float largestInstanceScale(const MeshInstance& instance)
         {
             const auto& buffer = instance.instancingData().vertexBuffer;
@@ -53,20 +52,17 @@ namespace visutwin::canvas
             return count > 0 ? largest : 1.0f;
         }
 
-        // The ranges of `source`'s levels for a chain with `errors`, at the scale its node and
-        // instances are drawn at NOW.
+        // At the scale the node and instances are drawn at NOW.
         std::vector<VisibilityRange> sourceRanges(MeshInstance& source, GraphNode* fallbackNode,
             const std::vector<float>& errors, const LodDistanceOptions& options)
         {
-            // The largest axis scale of the node the instance is drawn on, which scales a
-            // level's error on screen.
+            // The node's scale magnifies a level's error on screen.
             GraphNode* node = source.node() ? source.node() : fallbackNode;
             float worldScale = node ? largestAxisScale(node->worldTransform()) : 1.0f;
             const BoundingBox& bounds = source.mesh()->aabb();
             float radius = bounds.halfExtents().length();
-            // A hardware-instanced mesh measures each instance from its own ORIGIN, not the
-            // centre of its bounds, so the surface can be nearer by the bounds' offset too; and
-            // each instance's own scale magnifies the error.
+            // Instances are measured from their ORIGIN, so the surface may be nearer by the bounds' offset;
+            // each instance's scale magnifies the error.
             const bool perInstance = source.instancingData().vertexBuffer != nullptr;
             if (perInstance) {
                 radius += bounds.center().length();
@@ -90,16 +86,15 @@ namespace visutwin::canvas
         }
         MeshLodCache local;
         MeshLodCache& chains = cache ? *cache : local;
-        // A copy: adding the levels changes the component's list.
+        // A copy: adding levels changes the component's list.
         const std::vector<MeshInstance*> instances = render.meshInstances();
         for (MeshInstance* source : instances) {
-            // The same exclusions as an entity clone's, plus screen-space instances.
+            // An entity clone's exclusions, plus screen-space instances.
             if (!source || !source->mesh() || source->visibilityRange().limits() || source->gsplatInstance() ||
                 source->particleEmitter() || source->storageDrawCount() > 0 || source->screenSpace()) {
                 continue;
             }
-            // A borrowed mesh (a primitive's, owned by its components) is handed on without its
-            // ownership; the cache keeps only the levels, never the source.
+            // A borrowed (primitive) mesh is handed on without ownership; the cache keeps only levels.
             std::shared_ptr<Mesh> mesh = source->meshShared()
                 ? source->meshShared() : std::shared_ptr<Mesh>(std::shared_ptr<Mesh>{}, source->mesh());
             const MeshLodChain chain = chains.chainFor(device, mesh, options.simplify);
@@ -120,9 +115,8 @@ namespace visutwin::canvas
                 }
                 instance->setVisibilityRange(ranges[level]);
                 if (MeshInstance* added = render.addMeshInstance(std::move(instance))) {
-                    // The component gives a new instance ITS clipping and render style; a level
-                    // keeps its source's, which may have been set on the instance itself (the
-                    // setter also builds the level's own wireframe).
+                    // The component would give a new instance ITS clipping and style; a level keeps its source's
+                    // (the setter also builds the level's own wireframe).
                     added->setClipping(source->clipping());
                     added->setRenderStyle(source->renderStyle());
                     result.levels.push_back(added);
@@ -136,7 +130,7 @@ namespace visutwin::canvas
 
     void updateRenderLodDistances(RenderComponent& render, const RenderLods& lods, const LodDistanceOptions& options)
     {
-        // Only what is still the component's: a level or source removed since is not touched.
+        // A level or source removed since is not touched.
         const auto& current = render.meshInstances();
         const auto owned = [&current](const MeshInstance* instance) {
             return std::find(current.begin(), current.end(), instance) != current.end();

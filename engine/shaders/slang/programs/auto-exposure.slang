@@ -3,23 +3,17 @@
 //
 // Created by Arnis Lektauers on 16.10.2026
 //
-// The auto exposure's luminance histogram, in three passes, one variant each:
-//   meter  the scene (its half-resolution copy) averaged into a 128 x 64 grid, each texel the
-//          average of the whole block of scene texels it covers (neighbouring blocks meet with
-//          no gap or overlap, so a small light counts once wherever it is); it stores the
-//          block's brightness as its position along the histogram's range, in 16 bits, the
-//          high and the low byte in red and green of an RGBA8 target;
-//   rows   each fragment (i, row) counts the meter texels of its row into bins 4i..4i+3,
-//          GATHERING rather than scattering with blending, so the counts are exact; a texel
-//          adds itself to its two nearest bins by its distance to them, so the histogram changes
-//          gradually, weighted towards the centre of the screen by centerWeight;
-//   sum    the rows summed into the histogram of the whole screen, 64 bins as 16 RGBA texels,
-//          which is read back.
-// Input 0 per variant: meter the scene, rows the meter, sum the rows.
+// The auto exposure's luminance histogram in three passes, a variant each (input 0: the scene,
+// the meter, the rows):
+//   meter  the half-resolution scene averaged into a 128 x 64 grid of exactly abutting blocks
+//          (a small light counts once), stored as a 16-bit position on the histogram's range in
+//          red and green of an RGBA8 target;
+//   rows   fragment (i, row) GATHERS its row into bins 4i..4i+3 (exact, no blended scatter), a
+//          texel split between its two nearest bins, weighted toward the centre by centerWeight;
+//   sum    the rows summed into 64 bins as 16 RGBA texels, read back.
 //
-// DEVIATION: the counts are floats in RGBA32F targets (exact: a bin of the whole screen
-// counts at most 8192 weights), where upstream's are 16.16 fixed point in RGBA32U ones; the
-// engine has no integer formats.
+// DEVIATION: the counts are floats in RGBA32F targets (exact up to the 8192 weights a bin can
+// hold) where upstream's are 16.16 fixed point in RGBA32U.
 //
 // @variant meter: AE_PASS=0
 // @variant rows: AE_PASS=1
@@ -57,8 +51,7 @@ float4 meter(int2 texel)
     const int2 start = texel * sourceSize / meterSize;
     const int2 end = max((texel + 1) * sourceSize / meterSize, start + 1);
 
-    // Sampled two by two texels, between the four, where the bilinear filter weights them
-    // equally (or between two, or at one, at the edge of a block of an odd size).
+    // Sampled between four texels, where the bilinear filter weights them equally.
     float3 sum = float3(0.0, 0.0, 0.0);
     float count = 0.0;
     for (int y = start.y; y < end.y; y += 2) {
@@ -119,8 +112,7 @@ float4 sum(int2 fragment)
 
 #endif
 
-// One entry for the three variants (the bundle finds entries in the source text), running
-// the pass its variant compiles at this fragment's texel.
+// One entry for the three variants (entries are found in the source text).
 [shader("fragment")]
 float4 autoExposureFragment(QuadVarying input) : SV_Target0
 {

@@ -16,14 +16,9 @@ float2 raySphereIntersect(float3 rayOrigin, float3 rayDir, float3 sphereCenter, 
     return float2(-b - sqrtD, -b + sqrtD);
 }
 
-// Sky colour for a view direction, ray-marched through the atmosphere. Works
-// from ground level and from space.
-//
-// PRECISION: all geometry (ray origin, sphere radii) is normalized by the
-// planet radius so the math stays near 1.0. Without this, camera distances of
-// ~20M m against radii of ~6.4M m cause catastrophic cancellation in the
-// ray-sphere intersection (b*b - c with both terms ~1e12, but float32 carries
-// only ~7 digits). Density and optical depth stay in real metres.
+// Sky colour for a view direction, ray-marched from the ground or from space. Geometry is
+// normalised by the planet radius (float32 cancels at ~1e7 m); density and optical depth stay
+// in metres.
 float3 nishitaScatter(float3 viewDir) {
     float3  planetCenter = lighting.atmoPlanetCenterAndRadius.xyz;
     float planetR      = lighting.atmoPlanetCenterAndRadius.w;
@@ -52,8 +47,7 @@ float3 nishitaScatter(float3 viewDir) {
     float tEndN = hitsGround ? planetHit.x : atmoHit.y;
     if (tEndN <= tStartN) return float3(0.0);
 
-    // Step counts are compile-time constants here — cameraAltitudeAndParams.yz
-    // carry the same values but a dynamic loop bound would cost more than it buys.
+    // Constant step counts: a dynamic bound (cameraAltitudeAndParams.yz) costs more than it buys.
     const int kPrimarySteps = 32;
     const int kSecondarySteps = 8;
     float segLenN = (tEndN - tStartN) / float(kPrimarySteps);
@@ -121,14 +115,12 @@ float3 nishitaScatter(float3 viewDir) {
         skyColor += sunIntensity * sunTransmittance * sunEdge;
     }
 
-    // NaN guard: clamp alone does not catch NaN (its comparisons are all false).
+    // NaN guard: clamp does not catch NaN.
     if (any(isnan(skyColor)) || any(isinf(skyColor))) {
         return float3(0.0);
     }
     return clamp(skyColor, float3(0.0), float3(100.0));
 }
 
-// The BRDF terms (distributionGGX, the Smith visibility, the Fresnel) live in
-// common-brdf.slang. Do not define local variants here: a second spelling is a
-// divergence by construction.
+// The BRDF terms live in common-brdf.slang; no local copies.
 

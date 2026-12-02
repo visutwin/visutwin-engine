@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The device-cached shader of a fullscreen pass or a bake: looked up by name, and on the
-// first request created from the source in the device's language and cached. Every quad
-// effect and offline bake gets its shader through here, so they agree on the cache key,
-// on what a miss costs and on what a failure leaves behind (nothing: a shader that failed
-// to compile is not cached, and the next request tries again).
+// The device-cached shader of a fullscreen pass or a bake, created from source on the first
+// request. A shader that fails to compile is not cached, so the next request tries again.
 //
 #pragma once
 
@@ -21,14 +18,11 @@ namespace visutwin::canvas
 {
     class Shader;
 
-    /// Creates the shader `cacheKey` from `source` and caches it on the device. What a
-    /// miss of getOrCreateQuadShader calls; returns null (and caches nothing) on failure.
+    /// Creates and caches `cacheKey`; null (nothing cached) on failure.
     std::shared_ptr<Shader> createCachedQuadShader(GraphicsDevice* device, const char* cacheKey,
         const char* vertexEntry, const char* fragmentEntry, const std::string& source);
 
-    /// The cached shader, building its source only on a miss: `buildSource(bool glsl)`
-    /// returns the source for the device's language. For sources assembled per call
-    /// (a define in front, a template filled in), which a hit must not pay for.
+    /// The cached shader; `buildSource(bool glsl)` runs only on a miss.
     template <typename BuildSource>
     std::shared_ptr<Shader> getOrCreateQuadShader(GraphicsDevice* device, const char* cacheKey,
         const char* vertexEntry, const char* fragmentEntry, BuildSource&& buildSource)

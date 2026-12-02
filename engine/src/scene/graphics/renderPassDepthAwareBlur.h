@@ -15,8 +15,7 @@ namespace visutwin::canvas
     class CameraComponent;
 
     /**
-     * Render pass implementing a bilateral depth-aware blur. Used to blur
-     * the SSAO output while preserving edges at depth discontinuities.
+     * A bilateral depth-aware blur, for the SSAO output.
      */
     class RenderPassDepthAwareBlur : public RenderPassShaderQuad
     {

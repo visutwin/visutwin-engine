@@ -24,23 +24,12 @@ namespace visutwin::canvas
     bool rayTriangle(const Vector3& origin, const Vector3& direction, const BvhTriangle& tri, float& t);
 
     /**
-     * Any-hit acceleration structure for the CPU lightmapper's shadow and AO rays.
-     * Without one, a per-texel bake is O(texels · rays · triangles) — minutes, not
-     * seconds.
+     * Any-hit BVH for the CPU lightmapper: median-split, collapsed to FOUR children per node so one
+     * SIMD slab test covers them all; leaves hold up to four triangles.
      *
-     * A median-split binary BVH, collapsed into FOUR children per node so a single
-     * SIMD slab test (SSE2 on x86, NEON on AArch64, scalar otherwise) covers every
-     * child at once. Leaves hold at most four triangles.
-     *
-     * Two properties the test relies on and a change here must keep:
-     *   - An any-hit answer does not depend on the tree's shape or the order it is
-     *     walked in, provided a box never rejects a ray that hits a triangle inside
-     *     it. The boxes are PADDED so float rounding in the slab test cannot, which
-     *     makes brute force over every triangle an exact oracle.
-     *   - `slabMask` reproduces the scalar `slabMaskScalar` bit for bit, NaN
-     *     included: a zero direction component makes 0 * inf = NaN, and the scalar
-     *     test's std::min / std::max IGNORE a NaN, which a plain SIMD min / max
-     *     (NaN-propagating on NEON) would not.
+     * Kept invariants: boxes are PADDED so rounding never rejects a ray that hits a triangle inside
+     * (brute force is then an exact oracle), and `slabMask` matches `slabMaskScalar` bit for bit,
+     * NaN included (0 * inf; std::min / max ignore NaN, NEON's propagate it).
      */
     class LightmapperBvh
     {

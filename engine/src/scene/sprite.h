@@ -3,15 +3,11 @@
 //
 // Created by Arnis Lektauers on 29.09.2026
 //
-// A sequence of frames from a texture atlas, drawn by an image
-// element: SIMPLE stretches the frame over the element's rectangle; SLICED keeps its
-// borders at their authored size (in pixels over pixelsPerUnit) and stretches the middle.
+// A sequence of atlas frames drawn by an image element: SIMPLE stretches the frame, SLICED
+// keeps its borders at their authored size.
 //
-// DEVIATION: upstream's Sprite builds a mesh per frame and slices it in the vertex shader
-// (innerOffset / outerScale / atlasRect); here a sprite is data only, and the image element
-// builds the sliced geometry on the CPU from the same formulas
-// (framework/components/element/imageElementGeometry.h). TILED is accepted and drawn as
-// SLICED: it needs a fragment-stage repeat of the centre that is not ported.
+// DEVIATION: data only; the image element builds the sliced geometry on the CPU
+// (imageElementGeometry.h) where upstream slices in the vertex shader. TILED draws as SLICED.
 //
 #pragma once
 
@@ -24,7 +20,6 @@
 
 namespace visutwin::canvas
 {
-    /// How an image element draws a sprite: simple, sliced or tiled.
     enum class SpriteRenderMode
     {
         Simple,
@@ -65,8 +60,7 @@ namespace visutwin::canvas
             return _atlas->frame(_frameKeys[static_cast<size_t>(index)]);
         }
 
-        /// Changes to the sprite itself; its atlas keeps its own version, and a consumer
-        /// compares both.
+        /// Changes to the sprite itself; its atlas has its own version.
         uint64_t version() const { return _version; }
 
     private:

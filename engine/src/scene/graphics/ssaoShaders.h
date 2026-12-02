@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// The uniform block of Scalable Ambient Obscurance (spiral-tap SAO from the depth
-// buffer), engine/shaders/slang/programs/ssao.slang. Texture: quad slot 0 = scene depth.
+// The uniform block of Scalable Ambient Obscurance (ssao.slang). Quad slot 0: scene depth.
 //
 #pragma once
 
@@ -13,9 +12,8 @@
 namespace visutwin::canvas::ssao_shaders
 {
     /**
-     * Must match the SsaoParams/SsaoUniforms block in both shaders below. Every
-     * vec2 is preceded by an explicit pad so it lands 8-byte aligned, which is
-     * what MSL and std140 both require — that keeps one C++ struct valid for both.
+     * Matches SsaoUniforms in ssao.slang. Each float2 follows an explicit pad so it is 8-byte
+     * aligned under both MSL and std140.
      */
     struct alignas(16) SsaoUniforms
     {

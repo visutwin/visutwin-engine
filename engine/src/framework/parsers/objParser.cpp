@@ -57,11 +57,8 @@ namespace visutwin::canvas
         struct VertexKey
         {
             int vi, ni, ti;  // position, normal, texcoord indices
-            // Which GENERATED normal the corner carries, 0 when the file supplies one:
-            // 1 + the quantized normal when flat, -smoothing group when smoothed. Without it every
-            // corner of a vertex shared the first face's generated normal, so a flat
-            // ("s off") cube with no normals came out with 8 vertices and two of the three
-            // faces at every corner lit by the third's normal.
+            // Which GENERATED normal the corner carries (0 when the file supplies one): 1 + the quantized
+            // normal when flat, -smoothing group when smooth. Keeps a flat cube's corners apart.
             int64_t gn = 0;
 
             bool operator==(const VertexKey& o) const
@@ -104,8 +101,7 @@ namespace visutwin::canvas
             const size_t totalFaceVertices = mesh.indices.size();
             outNormals.resize(totalFaceVertices * 3, 0.0f);
 
-            // Accumulate area-weighted face normals per vertex per smoothing group
-            // Key: (vertex_index, smoothing_group) -> accumulated normal
+            // Accumulated per (vertex, smoothing group).
             struct SmoothKey {
                 int vertexIndex;
                 unsigned int smoothingGroup;
@@ -126,7 +122,6 @@ namespace visutwin::canvas
             const size_t faceCount = mesh.num_face_vertices.size();
             const std::vector<size_t> offsets = faceOffsets(mesh);
 
-            // Pass 1: accumulate face normals
             for (size_t f = 0; f < faceCount; ++f) {
                 const unsigned int fv = mesh.num_face_vertices[f];
                 if (fv < 3) continue;
@@ -135,7 +130,6 @@ namespace visutwin::canvas
                 const unsigned int sg = (f < mesh.smoothing_group_ids.size())
                     ? mesh.smoothing_group_ids[f] : 0;
 
-                // Compute face normal from first 3 vertices
                 const auto& i0 = mesh.indices[base + 0];
                 const auto& i1 = mesh.indices[base + 1];
                 const auto& i2 = mesh.indices[base + 2];
@@ -151,10 +145,8 @@ namespace visutwin::canvas
                            attrib.vertices[3 * i2.vertex_index + 2]);
 
                 Vector3 faceNormal = (p1 - p0).cross(p2 - p0);
-                // Area-weighted (un-normalized cross product magnitude ~ 2x triangle area)
 
                 if (sg == 0) {
-                    // Flat shading: assign face normal directly to each vertex
                     float len = faceNormal.length();
                     if (len > 1e-8f) {
                         faceNormal = faceNormal * (1.0f / len);
@@ -165,10 +157,7 @@ namespace visutwin::canvas
                         faceNormal.store(&outNormals[(base + j) * 3]);
                     }
                 } else {
-                    // Smooth shading: accumulate the unit face normal weighted by the
-                    // corner's ANGLE, so the result does not depend on how a polygon was
-                    // triangulated. Area weighting counted a quad once per triangle a
-                    // corner sat in, so which diagonal the reader picked tilted the normal.
+                    // Weighted by the corner's ANGLE, so the result does not depend on the triangulation.
                     const float len = faceNormal.length();
                     if (len <= 1e-12f) {
                         continue;
@@ -192,7 +181,6 @@ namespace visutwin::canvas
                 }
             }
 
-            // Pass 2: normalize accumulated normals and write to output
             for (size_t f = 0; f < faceCount; ++f) {
                 const unsigned int fv = mesh.num_face_vertices[f];
                 const size_t base = offsets[f];
@@ -236,9 +224,7 @@ namespace visutwin::canvas
                 return nullptr;
             }
 
-            // Row 0 at the top, as every texture here. OBJ's bottom-left UV origin is
-            // handled once, by flipping V into the vertices (cornerUv); flipping the
-            // image as well would mirror every texture top to bottom.
+            // Row 0 at the top; OBJ's bottom-left UV origin is handled once, in cornerUv.
             int w, h, comp;
             stbi_uc* pixels = nullptr;
             {
@@ -295,7 +281,6 @@ namespace visutwin::canvas
             const bool usePbr = hasPbrData(mtl);
 
             if (usePbr) {
-                // Direct PBR path
                 Color baseColor(mtl.diffuse[0], mtl.diffuse[1], mtl.diffuse[2], mtl.dissolve);
                 material->setDiffuse(baseColor);
                 material->setBaseColorFactor(baseColor);
@@ -304,7 +289,6 @@ namespace visutwin::canvas
                 material->setGloss(1.0f - mtl.roughness);
                 material->setRoughnessFactor(mtl.roughness);
             } else {
-                // Phong -> PBR conversion
                 Color diffuse(mtl.diffuse[0], mtl.diffuse[1], mtl.diffuse[2], mtl.dissolve);
                 material->setDiffuse(diffuse);
                 material->setBaseColorFactor(diffuse);
@@ -314,7 +298,7 @@ namespace visutwin::canvas
                 material->setGloss(1.0f - roughness);
                 material->setRoughnessFactor(roughness);
 
-                // Metallic heuristic: if diffuse is very dark and specular is bright + colored -> metallic
+                // Dark diffuse with bright, coloured specular reads as metal.
                 const Vector3 lumaWeights(0.2126f, 0.7152f, 0.0722f);
                 const Vector3 ks = Vector3::load(mtl.specular);
                 float kdLum = lumaWeights.dot(Vector3::load(mtl.diffuse));
@@ -335,13 +319,11 @@ namespace visutwin::canvas
             material->setUseMetalness(true);
             material->setOpacity(mtl.dissolve);
 
-            // Emissive
             if (mtl.emission[0] > 0.0f || mtl.emission[1] > 0.0f || mtl.emission[2] > 0.0f) {
                 material->setEmissive(Color(mtl.emission[0], mtl.emission[1], mtl.emission[2], 1.0f));
                 material->setEmissiveFactor(Color(mtl.emission[0], mtl.emission[1], mtl.emission[2], 1.0f));
             }
 
-            // Alpha mode
             if (mtl.dissolve < 0.99f) {
                 material->setAlphaMode(AlphaMode::BLEND);
                 material->setTransparent(true);
@@ -357,7 +339,6 @@ namespace visutwin::canvas
                 return tex.get();
             };
 
-            // Diffuse / base color map
             if (auto* tex = loadAndOwn(mtl.diffuse_texname)) {
                 material->setDiffuseMap(tex);
                 material->setBaseColorTexture(tex);
@@ -383,16 +364,14 @@ namespace visutwin::canvas
                 material->setHasOcclusionTexture(true);
             }
 
-            // Emissive map
             if (auto* tex = loadAndOwn(mtl.emissive_texname)) {
                 material->setEmissiveMap(tex);
                 material->setEmissiveTexture(tex);
                 material->setHasEmissiveTexture(true);
             }
 
-            // Opacity map. The texture cache hands back the diffuse map itself when
-            // map_d names the same file as map_Kd; its alpha is already read through
-            // the base colour, and setting it again would square alpha on Metal.
+            // The cache hands back the diffuse map itself when map_d names its file; setting it again
+            // would square the alpha.
             if (auto* tex = loadAndOwn(mtl.alpha_texname)) {
                 if (tex != material->diffuseMap()) {
                     material->setOpacityMap(tex);
@@ -407,7 +386,7 @@ namespace visutwin::canvas
 
         std::shared_ptr<Material> createDefaultObjMaterial()
         {
-            // Default gray material when no MTL file
+            // Default grey material when there is no MTL file.
             auto mat = std::make_shared<StandardMaterial>();
             mat->setName("obj-default");
             mat->setDiffuse(Color(0.8f, 0.8f, 0.8f, 1.0f));
@@ -473,7 +452,6 @@ namespace visutwin::canvas
                 if (source.config.flipYZ) {
                     n = swapYZ(n);
                 }
-                // Re-normalize
                 const float len = n.length();
                 return len > 1e-8f ? n * (1.0f / len) : n;
             }
@@ -484,9 +462,7 @@ namespace visutwin::canvas
             if (source.config.flipYZ) {
                 n = swapYZ(n);
             }
-            // Derived from the FILE's winding, which flipWinding reverses:
-            // the normal follows the triangles it now belongs to. (A file's
-            // own normals are left as the file says.)
+            // Derived from the file's winding, so flipped with it (the file's own normals are not).
             return source.config.flipWinding ? n * -1.0f : n;
         }
 
@@ -501,8 +477,7 @@ namespace visutwin::canvas
             }
         }
 
-        /// The deduplication key of a corner. A generated normal joins the key (see
-        /// VertexKey::gn), so corners with different generated normals stay apart.
+        /// A generated normal joins the key (VertexKey::gn).
         VertexKey cornerKey(const ObjSource& source, const tinyobj::index_t& corner,
             const std::vector<float>& generatedNormals, const size_t faceVertex, const unsigned int smoothingGroup)
         {
@@ -511,8 +486,7 @@ namespace visutwin::canvas
                 return key;
             }
             if (smoothingGroup == 0) {
-                // Flat: keyed on the normal itself, quantized, so the
-                // triangles of one planar polygon still share corners.
+                // Flat: keyed on the quantized normal, so one planar polygon's triangles share corners.
                 const auto q = [](const float c) {
                     return static_cast<int64_t>(std::lround(std::clamp(c, -1.0f, 1.0f) * 32767.0f)) + 32768;
                 };
@@ -573,7 +547,7 @@ namespace visutwin::canvas
                     float u, v;
                     cornerUv(source, corner, u, v);
 
-                    // Tangent placeholder (will be overwritten by generateTangents if UVs exist)
+                    // Overwritten by generateTangents when there are UVs.
                     float tx, ty, tz, tw;
                     tangentFromNormal(n.getX(), n.getY(), n.getZ(), tx, ty, tz, tw);
 
@@ -593,14 +567,13 @@ namespace visutwin::canvas
                     geometry.maxPos = Vector3::max(geometry.maxPos, pos);
                 }
 
-                // Flip winding if requested (triangulated, so always 3 verts)
+                // Triangulated, so always 3 vertices.
                 if (source.config.flipWinding && fv == 3) {
                     const size_t last = geometry.indices.size();
                     std::swap(geometry.indices[last - 2], geometry.indices[last - 1]);
                 }
             }
 
-            // Generate proper tangents from UVs if available
             if (!geometry.vertices.empty() && source.hasTexcoords && source.config.generateTangents) {
                 generateTangents(geometry.vertices, geometry.indices);
             }
@@ -615,14 +588,12 @@ namespace visutwin::canvas
                 geometry.maxPos);
         }
 
-        /// Adds one mesh payload per material group of the shape and returns their
-        /// payload indices.
+        /// One mesh payload per material group of the shape; returns their indices.
         std::vector<size_t> addShapeMeshes(GlbContainerResource& container, GraphicsDevice& device,
             const ObjSource& source, const tinyobj::mesh_t& mesh,
             const std::vector<std::shared_ptr<Material>>& materials,
             const std::shared_ptr<VertexFormat>& vertexFormat)
         {
-            // Generate smooth normals if OBJ has none
             std::vector<float> generatedNormals;
             if (!source.hasNormals && source.config.generateNormals) {
                 generateSmoothNormals(source.attrib, mesh, generatedNormals);
@@ -679,13 +650,11 @@ namespace visutwin::canvas
             return nullptr;
         }
 
-        // Resolve base directory for MTL and texture file lookup
         const std::filesystem::path objPath(path);
         const std::filesystem::path basedir = config.mtlSearchPath.empty()
             ? objPath.parent_path()
             : std::filesystem::path(config.mtlSearchPath);
 
-        // Parse with tinyobjloader v2 API
         tinyobj::ObjReaderConfig readerConfig;
         readerConfig.triangulate = true;
         // Vertex colours are not read, so tinyobjloader need not parse them.
@@ -729,7 +698,6 @@ namespace visutwin::canvas
         }
         addNodePayloads(*container, shapes, objPath, shapePayloads);
 
-        // Transfer texture ownership
         for (auto& tex : ownedTextures) {
             container->addOwnedTexture(tex);
         }

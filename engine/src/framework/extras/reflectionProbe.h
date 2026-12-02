@@ -25,50 +25,30 @@ namespace visutwin::canvas
      * @brief Runtime scene-capture reflection probe (dynamic cubemap bake).
      * @ingroup group_framework
      *
-     * Captures the live scene into a cubemap by rendering it six times — once per
-     * cube face, from the probe position, with a 90° camera — into the six faces
-     * of a mipmapped color cubemap, then regenerates the cube mip chain and
-     * installs it as the scene reflection probe (`Scene::setReflectionProbe`).
-     * This replaces the hand-authored / static cubemap the probe otherwise needs.
-     *
-     * The six face cameras are ordinary `CameraComponent`s pointed along
-     * ±X/±Y/±Z with a colour cubemap's upright face rotations. They must render
-     * before the main camera samples the probe. Cameras render in priority order and
-     * equal priorities (the default 0) keep construction order, so **construct the
+     * Renders the scene into a cubemap with six face cameras and installs it as the scene
+     * reflection probe. The face cameras must render before the main camera: **construct the
      * probe BEFORE the main camera**, or give the main camera a higher priority.
      *
-     * The captured faces hold tonemapped/gamma-encoded LDR (the normal forward
-     * output, tone mapped as `setToneMapping` says), which the probe shader
-     * sRGB-decodes. The cube is sampled as a plain cubemap whatever the gloss, as
-     * upstream samples a material's cubeMap. DEVIATIONS: a single scene-wide probe;
-     * directional-shadow cascades are fit only for the presentation camera, so
-     * probe faces may miss directional shadows.
-     *
-     * Usage per frame:
-     *   // (construct probe, then the main camera)
-     *   engine->render();
-     *   probe->update();     // after render: regenerate mips + (re)install probe
+     * Mips are averaged in linear space (AGENTS.md, ReflectionProbe). DEVIATION: a single
+     * scene-wide probe.
      */
     class ReflectionProbe
     {
     public:
-        /// `hdr`: the cubes are half-float and hold LINEAR colours, rendered by face cameras
-        /// with linear output (no exposure, tone mapping or gamma), so reflections of bright
-        /// sources keep their brightness; RGBA8 gamma-encoded on a device that cannot render
-        /// half-float, or without it.
+        /// `hdr`: half-float cubes of LINEAR colour, so bright reflections keep their brightness;
+        /// otherwise (or where half-float cannot render) RGBA8 gamma-encoded.
         explicit ReflectionProbe(Engine* engine, int faceSize = 128, bool hdr = false);
 
-        /// Whether the cubes hold linear colours (an HDR probe).
         [[nodiscard]] bool hdr() const { return _hdr; }
 
-        /// The colour the faces clear to (default black): the sky behind a room's windows.
+        /// Default black: the sky behind a room's windows.
         void setClearColor(const Color& color);
         ~ReflectionProbe();
 
         ReflectionProbe(const ReflectionProbe&) = delete;
         ReflectionProbe& operator=(const ReflectionProbe&) = delete;
 
-        /// World-space capture origin (probe center). Also the box-projection center.
+        /// World-space capture origin, also the box-projection centre.
         void setPosition(const Vector3& worldPosition);
 
         /// Parallax-correction box in world space and whether to box-project.
@@ -76,25 +56,21 @@ namespace visutwin::canvas
 
         void setIntensity(float intensity);
 
-        /// Near/far clip of the six capture cameras (default 0.1 / 500).
         void setNearFar(float nearClip, float farClip);
 
         /// Which layers the probe captures (default WORLD + SKYBOX).
         void setLayers(const std::vector<int>& layers);
 
-        /// Tone mapping of the six capture cameras (default TONEMAP_INHERIT, the
-        /// scene's). Upstream's capture cameras take the probe camera's setting.
+        /// Of the capture cameras; default TONEMAP_INHERIT.
         void setToneMapping(int toneMapping);
 
-        /// true (default): recapture every frame (reflections track the scene).
-        /// false: capture once, then disable the face cameras (static bake).
+        /// False captures once, then disables the face cameras.
         void setDynamic(bool dynamic);
 
         /// Force a (re)capture on the next update, even in one-shot mode.
         void requestBake();
 
-        /// Call once per frame AFTER engine->render(): regenerate the cube mip
-        /// chain from the freshly-rendered faces and install the probe.
+        /// Once per frame AFTER engine->render(): rebuilds the mips and installs the probe.
         void update();
 
         Texture* cubemap() const { return _cube.get(); }

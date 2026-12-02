@@ -23,36 +23,28 @@ namespace visutwin::canvas
     enum class LineJoin : uint32_t { Miter = 0, Bevel = 1, Round = 2 };
 
     /**
-     * One polyline. Point data is held as packed arrays rather than a vector of
-     * structs, so a line of thousands of points costs one allocation per channel.
-     *
-     * A line belongs to at most one WideLineRenderer. Removing it leaves the data
-     * intact so it can be handed to another renderer.
+     * One polyline, its points in packed per-channel arrays. Belongs to at most one
+     * WideLineRenderer; removing it keeps the data for another.
      */
     class WideLine
     {
     public:
         /**
-         * Replaces all point data at once — the only call that can change the point
-         * count. Colours and widths may be given per point or as a single value
-         * used by every point.
+         * Replaces all point data: the only call that can change the point count.
          *
-         * @param positions Packed xyz, so `size()` is three times the point count,
-         *                  and at least two points.
-         * @param colors    Packed rgb, either one per point or exactly one colour.
-         * @param widths    One per point, or exactly one width.
+         * @param positions Packed xyz, at least two points.
+         * @param colors    Packed rgb, one per point or exactly one.
+         * @param widths    One per point, or exactly one.
          */
         void setPoints(const std::vector<float>& positions,
                        const std::vector<float>& colors = {1.0f, 1.0f, 1.0f},
                        const std::vector<float>& widths = {1.0f});
 
-        /// Convenience form: a uniform colour and width.
+        /// A uniform colour and width.
         void setPoints(const std::vector<Vector3>& positions, const Color& color, float width);
 
-        /// Replace one channel and keep the others, as a line animated every frame does
-        /// (positions moving, colours changing only now and then). The point count cannot
-        /// change here: positions must hold the line's current point count, colours one rgb
-        /// or one per point, widths one value or one per point. A mismatch is refused.
+        /// Replace one channel and keep the others; the point count cannot change here (a mismatch is
+        /// refused).
         void setPositions(const std::vector<float>& positions);
         void setColors(const std::vector<float>& colors);
         void setWidths(const std::vector<float>& widths);
@@ -75,14 +67,13 @@ namespace visutwin::canvas
         float opacity() const { return _opacity; }
         void setOpacity(const float value) { _opacity = value; _dirty = true; }
 
-        /// Dash and gap lengths in the same units as the line's own distance along
-        /// itself (world units). Both zero draws a solid line.
+        /// In world units along the line; both zero draws a solid line.
         void setDash(float dashLength, float gapLength, float offset = 0.0f);
         float dashLength() const { return _dashLength; }
         float gapLength() const { return _gapLength; }
         float dashOffset() const { return _dashOffset; }
 
-        /// Segment count: one per pair of adjacent points, plus the closing one.
+        /// One per pair of adjacent points, plus the closing one.
         [[nodiscard]] size_t segmentCount() const;
 
         [[nodiscard]] bool dirty() const { return _dirty; }

@@ -14,17 +14,15 @@ namespace visutwin::canvas
     {
         CameraComponent* camera = nullptr;
 
-        // true if the camera should render using render passes, it specifies
         bool useCameraPasses = false;
 
         Layer* layer = nullptr;
 
         std::shared_ptr<RenderTarget> renderTarget;
 
-        // True if this is the first render action using this camera
+        // Both describe the camera's WHOLE frame; nothing may rewrite them per block (AGENTS.md).
         bool firstCameraUse = false;
 
-        // True if this render action should trigger a postprocessing callback for the camera
         bool triggerPostprocess = false;
 
         bool transparent = false;
@@ -32,7 +30,6 @@ namespace visutwin::canvas
         bool clearDepth = false;
         bool clearStencil = false;
 
-        // True if this is the last render action using this camera
         bool lastCameraUse = false;
 
         void setupClears(const CameraComponent* cameraComponent, const Layer* layer)

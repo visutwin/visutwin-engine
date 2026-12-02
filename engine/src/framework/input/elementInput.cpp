@@ -82,8 +82,7 @@ namespace visutwin::canvas
             return value;
         }
 
-        /// The per-symbol colour, outline and shadow for one symbol's
-        /// tags, falling back to the element's own values where a tag leaves one out.
+        /// The style one symbol's tags give, falling back to the element's own values.
         ElementInput::TextStyle resolveTextStyle(const ElementComponent* element, const MarkupTags& tags)
         {
             ElementInput::TextStyle style{element->color(), element->outlineColor(), element->outlineThickness(),
@@ -135,11 +134,9 @@ namespace visutwin::canvas
                 /// 14 floats a vertex, four vertices a glyph; indices relative to the run.
                 std::vector<float> vertices;
                 std::vector<uint32_t> indices;
-                /// The symbol (code point index) of each quad, ascending: what a draw range
-                /// narrows the index range by.
+                /// The symbol of each quad, ascending, for the draw range.
                 std::vector<uint32_t> quadSymbols;
-                /// The run's placed quads, in the element's space: what a world-space text
-                /// is culled by.
+                /// In the element's space; culls a world-space text.
                 BoundingBox bounds;
             };
             /// One per (page, style), in key order.
@@ -148,11 +145,9 @@ namespace visutwin::canvas
             std::vector<ElementInput::TextStyle> styles;
         };
 
-        /// The text's geometry, one run per (atlas page, style): each page is its own
-        /// texture, and each markup style its own material. DEVIATION: upstream draws a page
-        /// in ONE mesh with the style in vertex attributes; here glyphs of different styles
-        /// are separate draws, which can order two overlapping neighbours' outlines or
-        /// shadows differently from upstream's glyph order.
+        /// The text's geometry, one run per (atlas page, style). DEVIATION: upstream draws a
+        /// page in one mesh with the style in vertex attributes; separate draws here can order
+        /// overlapping neighbours' outlines or shadows differently.
         TextRuns buildTextRuns(const ElementComponent* element)
         {
             TextRuns result;
@@ -169,8 +164,7 @@ namespace visutwin::canvas
             const std::vector<PlacedGlyph> glyphs = placeText(*font, symbols, measure, element->calculatedWidth(),
                 element->calculatedHeight(), element->pivot(), horizontal, element->verticalAlign(), element->justify());
 
-            // The palettes: index 0 the element's own style, one more per distinct
-            // tag style.
+            // Index 0 is the element's own style, one more per distinct tag style.
             std::vector<int> styleOf(symbols.size(), 0);
             result.styles.push_back({element->color(), element->outlineColor(), element->outlineThickness(),
                                      element->shadowColor(), element->shadowOffset()});
@@ -354,19 +348,15 @@ namespace visutwin::canvas
 
     namespace
     {
-        /// Element materials are EMISSIVE-only: black diffuse, the element
-        /// colour as the emissive (times an image's texture), alpha from the texture's
-        /// alpha through the opacity map or, for MSDF text, from the distance field.
+        /// Element materials are EMISSIVE-only: black diffuse, the colour as emissive.
         std::shared_ptr<StandardMaterial> makeBaseElementMaterial(const bool worldSpace)
         {
             auto material = std::make_shared<StandardMaterial>();
             material->setUseLighting(false);
-            // The fully unlit output: emission alone, no ambient or reflection, and
-            // the only path that draws an MSDF page as text.
+            // The only path that draws an MSDF page as text.
             material->setUnlit(true);
             material->setUseSkybox(false);
-            // UI colours are display colours: no tone mapping and no exposure (the
-            // gamma encode of a gamma target still applies), and no fog.
+            // UI colours are display colours: no tone mapping, exposure or fog.
             material->setUseTonemap(false);
             material->setUseFog(false);
             material->setTransparent(true);
@@ -375,22 +365,15 @@ namespace visutwin::canvas
             material->setEmissive(Color(1.0f, 1.0f, 1.0f, 1.0f));
             material->setBlendState(std::make_shared<BlendState>(BlendState::alphaBlend()));
             auto depth = std::make_shared<DepthState>(DepthState::noWrite());
-            // A screen-space element is an overlay and must never be occluded; a
-            // world-space one is part of the scene, so geometry in front of it hides it.
-            // Depth WRITES stay off either way: it is transparent and must not punch holes
-            // in the depth buffer.
+            // A screen-space overlay is never occluded; depth writes stay off either way.
             depth->setDepthTest(worldSpace);
             material->setDepthState(depth);
             return material;
         }
 
-        /// The text shadow's UV offset, per page: 0.005 of the page per unit, the y term
-        /// scaled by -width/height. Text with markup tags uses the same offset (its
-        /// per-symbol styles only choose WHICH offset). It is NOT sign-flipped for this
-        /// engine's v-down glyph UVs, although upstream writes its glyph UVs v-up:
-        /// measured on upstream's own user-interface/text thumbnail, a (0.25, -0.25) shadow sits right
-        /// of and BELOW the glyphs (rim below 23 : above 6), and the flipped value drew it
-        /// above.
+        /// The text shadow's UV offset per page: 0.005 per unit, y scaled by -width/height,
+        /// tagged text alike. Deliberately NOT sign-flipped for the v-down glyph UVs: upstream's
+        /// pixels put the shadow below the text.
         Vector2 msdfShadowUvOffset(const Vector2& offset, const Texture* page)
         {
             const float aspect = page && page->height() > 0
@@ -501,12 +484,8 @@ namespace visutwin::canvas
                 break;
             }
             if (key.kind == Kind::ImageMask) {
-                // The mask material: into the stencil alone, every colour
-                // channel off, and only where the image is fully opaque (alpha test 1),
-                // which is what lets a sprite's transparent corners shape the mask.
-                // setAlphaMode resets the blend, the depth state and transparency,
-                // so it goes first and the element's own depth state and sublayer (the
-                // transparent one, sorted by draw order) are put back after it.
+                // Stencil only, where the image is fully opaque (alpha test 1). setAlphaMode
+                // resets blend, depth and transparency, so it goes first and they are put back.
                 const auto depthState = material->depthState();
                 material->setAlphaMode(AlphaMode::MASK);
                 material->setAlphaCutoff(1.0f);
@@ -537,8 +516,7 @@ namespace visutwin::canvas
             return key;
         }
 
-        // Style 0 is the element's own, read live (a pulsing colour or a changed outline
-        // needs no rebuild); a markup style is what its tags resolved to.
+        // Style 0 is the element's own, read live, so a restyle needs no rebuild.
         const bool own = part.style == 0 || part.style >= static_cast<int>(visual.styles.size());
         const FontResource* font = element->fontResource();
         key.color = own ? element->color() : visual.styles[static_cast<size_t>(part.style)].color;
@@ -573,9 +551,7 @@ namespace visutwin::canvas
         }
         if (!next) {
             if (part.material && part.material.use_count() == 1 && key.sameBuild(part.materialKey)) {
-                // Nobody else draws with this part's material: restyle it, under its new
-                // key, rather than build one. An element whose colour animates lands here
-                // every frame.
+                // Nothing shares this material: restyle it under its new key.
                 _materials.erase(part.materialKey);
                 next = part.material;
                 writeMaterialStyle(*next, key);
@@ -632,17 +608,15 @@ namespace visutwin::canvas
         primitive.indexed = true;
         part.mesh->setPrimitive(primitive, 0);
         part.mesh->setAabb(bounds);
-        // The block this replaces goes back to the arena, which keeps it out of use until
-        // no frame in flight can still be drawing it.
+        // The arena keeps the replaced block out of use while a frame in flight may read it.
         part.geometry = std::move(block);
         return true;
     }
 
     void ElementInput::syncMasks()
     {
-        // How far past its last descendant an unmask draws, from
-        // 0.5 down by 0.001 each time the same element is asked in a frame, so masks ending
-        // on the same element unmask innermost first (the walk meets the outer one first).
+        // How far past its last descendant an unmask draws: 0.5, less 0.001 per repeat, so masks
+        // ending on the same element unmask innermost first.
         std::unordered_map<const ElementComponent*, double> maskOffsets;
         const auto maskOffset = [&maskOffsets](const ElementComponent* element) {
             const auto [it, inserted] = maskOffsets.emplace(element, 0.5);
@@ -686,9 +660,8 @@ namespace visutwin::canvas
         std::unordered_map<const ElementComponent*, uint32_t> maskRefs;
         bool anyMask = false;
 
-        // Depth-first, each element tested against the mask above it,
-        // and each mask written (the outermost with REPLACE, a nested one with INCREMENT
-        // inside its parent's value) and unmasked after its last descendant.
+        // Depth-first; the outermost mask writes with REPLACE, a nested one INCREMENTs inside
+        // its parent's value, and each is unmasked after its last descendant.
         const auto update = [&](auto&& self, ElementComponent* element, ElementComponent* currentMask,
                                 uint32_t depth) -> void {
             element->setMaskedBy(currentMask);
@@ -724,8 +697,7 @@ namespace visutwin::canvas
             }
         };
 
-        // Every element tree: an element whose parent entity has none (the
-        // element directly under a screen, or at the root).
+        // Every element tree root: an element whose parent entity has none.
         for (auto* element : instancesOf<ElementComponent>(_engine ? &_engine->components() : nullptr)) {
             if (!element || !element->entity() || element->entity()->engine() != _engine.get()) {
                 continue;
@@ -744,9 +716,7 @@ namespace visutwin::canvas
         if (!known) {
             const auto [it, inserted] = _visuals.try_emplace(element);
             if (!inserted) {
-                // An entry under this address already: it belongs to an element destroyed
-                // since the last sync, whose memory this new element was given. Nothing of
-                // it applies here.
+                // A stale entry of a destroyed element whose address was reused.
                 releaseVisual(it->second);
                 it->second = ElementVisual{};
             }
@@ -755,7 +725,6 @@ namespace visutwin::canvas
         }
         auto& visual = *known;
         if (visual.entity && visual.type != element->type()) {
-            // The element changed type: its visual is built for the other kind.
             releaseVisual(visual);
             visual = ElementVisual{};
         }
@@ -763,26 +732,21 @@ namespace visutwin::canvas
             return visual;
         }
         if (!visual.parts.empty() || visual.destroyHandle) {
-            // The entity was destroyed from outside and took its mesh instances with it;
-            // what was built for it is rebuilt with the new one.
+            // The entity was destroyed from outside, taking its mesh instances with it.
             releaseVisual(visual);
             visual = ElementVisual{};
         }
 
         visual.type = element->type();
-        // A screen-space element is drawn in clip space by whatever camera renders its
-        // layer (MeshInstance::setScreenSpace); anything else — an element on no screen or
-        // on a world-space one — is geometry in the world.
+        // Only an element on a screen-space screen is drawn in clip space.
         const ScreenComponent* screen = element->screenComponent();
         visual.worldSpace = !(screen && screen->screenSpace());
         visual.entity = new Entity();
         visual.entity->setEngine(_engine.get());
         visual.entity->setLocalPosition(0.0f, 0.0f, 0.0f);
-        // The element's clone gets a visual of its own from the next sync; a copy of this
-        // one would draw this element's geometry beside it.
+        // A clone gets its own visual from the next sync; a copy would draw this geometry.
         visual.entity->setExcludedFromClone(true);
-        // The visual lives under its element, so destroying the element frees it: forget
-        // it then, rather than touching freed memory when the element leaves the list.
+        // Destroying the element frees the visual: forget it then.
         visual.destroyHandle = visual.entity->on("destroy", [&visual]() {
             visual.entity = nullptr;
             visual.render = nullptr;
@@ -799,8 +763,7 @@ namespace visutwin::canvas
                 warned = true;
             }
         }
-        // A child of its element with an identity transform: the element's transform — the
-        // layout's, for an element on a screen — places it.
+        // Identity transform under the element: the element's transform places it.
         element->entity()->addChild(visual.entity);
         return visual;
     }
@@ -844,8 +807,7 @@ namespace visutwin::canvas
             }
             anyMask = anyMask || (isImage && element->mask());
 
-            // The element's own layers, or the element system's choice. Compared in place:
-            // a copy here is an allocation per element per frame.
+            // Compared in place: a copy is an allocation per element per frame.
             const std::vector<int>& ownLayers = element->layers();
             const int fallbackLayer = element->screen() ? LAYERID_UI : LAYERID_WORLD;
             const bool layersCurrent = ownLayers.empty()
@@ -862,8 +824,7 @@ namespace visutwin::canvas
                 std::abs(visual.cachedWidth - element->calculatedWidth()) > 1e-4f ||
                 std::abs(visual.cachedHeight - element->calculatedHeight()) > 1e-4f;
 
-            // What changed decides how much is rebuilt: `rebuild` makes the parts again,
-            // while a change of size alone only gives the existing parts new geometry.
+            // `rebuild` makes the parts again; a size change alone only gives them new geometry.
             bool rebuild = visual.parts.empty();
             if (isText) {
                 // Every text input marks the element dirty (and re-measures it).
@@ -871,8 +832,7 @@ namespace visutwin::canvas
             } else {
                 const Sprite* sprite = element->sprite().get();
                 if (sprite && visual.cachedSpriteVersion != sprite->version()) {
-                    // The sprite changed since the image was built, its frame keys perhaps:
-                    // the element's frame clamps to the frames there are now.
+                    // The sprite changed: clamp the frame to the frames there are now.
                     element->clampSpriteFrame();
                 }
                 const uint64_t atlasVersion = sprite && sprite->atlas() ? sprite->atlas()->version() : 0;
@@ -915,8 +875,8 @@ namespace visutwin::canvas
                 if (visual.render) {
                     visual.render->clearMeshInstances();
                 }
-                // The old parts stay until the new ones have their materials, so a part
-                // that comes back the same finds its material still alive to share.
+                // Old parts live until the new ones have materials, so an unchanged one can
+                // share its material.
                 std::vector<VisualPart> previous = std::move(visual.parts);
                 visual.parts.clear();
                 visual.unmask = nullptr;
@@ -942,8 +902,7 @@ namespace visutwin::canvas
                     const ImageMeshData image = buildImageMeshData(element);
                     VisualPart part;
                     part.texture = image.texture;
-                    // A custom material draws the quad, and owns what the
-                    // element's own material would have done with its colour and texture.
+                    // A custom material owns the colour and texture handling.
                     part.customMaterial = element->material();
                     visual.cachedMask = element->mask();
                     if (setPartGeometry(part, image.vertices, image.indices, image.bounds)) {
@@ -963,8 +922,7 @@ namespace visutwin::canvas
                         Material* material = part.customMaterial ? part.customMaterial.get() : part.material.get();
                         auto meshInstance = std::make_unique<MeshInstance>(part.mesh.get(), material, visual.entity);
                         meshInstance->setScreenSpace(!visual.worldSpace);
-                        // A UI element casts no shadow, in world space too: the shadow
-                        // passes take every mesh with castShadow set, blended or not.
+                        // Blending is no shadow-caster rule, so UI turns casting off.
                         meshInstance->setCastShadows(false);
                         part.meshInstance = meshInstance.get();
                         visual.render->addMeshInstance(std::move(meshInstance));
@@ -986,8 +944,7 @@ namespace visutwin::canvas
                 visual.cachedPivot = element->pivot();
             }
 
-            // Draw only the symbols in [rangeStart, rangeEnd), by
-            // narrowing each part's index range to its quads inside it — no new layout.
+            // Draw only symbols in [rangeStart, rangeEnd) by narrowing each part's index range.
             if (isText && (rangeStale || visual.cachedRangeVersion != element->rangeVersion())) {
                 const auto start = static_cast<uint32_t>(element->rangeStart());
                 const auto end = static_cast<uint32_t>(element->rangeEnd());
@@ -1014,14 +971,12 @@ namespace visutwin::canvas
             visual.entity->setEnabled(element->enabled() && element->entity()->enabled());
         }
 
-        // With no mask anywhere, now or at the last walk, there is no stencil state and no
-        // `maskedBy` to maintain, and the walk over every element tree is skipped.
+        // Skipped while no mask exists now or at the last walk.
         if (anyMask || _masksApplied) {
             syncMasks();
         }
 
-        // A visual this sync did not see belongs to an element that is gone. Looked for
-        // only when the counts say there is one.
+        // An unseen visual belongs to an element that is gone; searched only when counts differ.
         if (seen != _visuals.size()) {
             std::erase_if(_visuals, [this](auto& entry) {
                 if (entry.second.syncSerial == _syncSerial) {

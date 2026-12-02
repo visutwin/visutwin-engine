@@ -23,8 +23,6 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // Was a GraphicsDevice-level struct while SSAO was a device virtual; it is
-        // just this pass's local parameter bundle now.
         struct SsaoPassParams
         {
             Texture* depthTexture = nullptr;
@@ -54,15 +52,14 @@ namespace visutwin::canvas
         : RenderPassShaderQuad(device), _sourceTexture(sourceTexture),
           _cameraComponent(cameraComponent)
     {
-        // Create main SSAO render target (R8 format, single-channel occlusion).
-        // The texture must be kept alive by the member _ssaoTexture (RenderTarget stores raw pointer).
+        // R8 occlusion; RenderTarget stores a raw pointer, so _ssaoTexture keeps the texture alive.
         _ssaoRenderTarget = createSsaoRenderTarget("SsaoFinalTexture", _ssaoTexture);
 
         auto options = std::make_shared<RenderPassOptions>();
         options->resizeSource = std::shared_ptr<Texture>(_sourceTexture, [](Texture*) {});
         init(_ssaoRenderTarget, options);
 
-        // Clear color to white (no occlusion) to avoid load op
+        // Cleared to white (no occlusion) to avoid a load.
         const Color clearWhite(1.0f, 1.0f, 1.0f, 1.0f);
         setClearColor(&clearWhite);
 
@@ -115,7 +112,6 @@ namespace visutwin::canvas
             return;
         }
 
-        // Get depth texture from the graphics device
         Texture* depthTexture = gd->sceneDepthMap();
         if (!depthTexture) {
             return;
@@ -134,28 +130,24 @@ namespace visutwin::canvas
             return;
         }
 
-        // Compute derived SSAO parameters
         const float aspect = width / height;
         const float spiralTurns = 10.0f;
         const float step = (1.0f / (static_cast<float>(_sampleCount) - 0.5f)) * spiralTurns * 2.0f * PI;
 
-        // The radius is in world space and so is independent of the render target scale, which
-        // keeps the AO look consistent when rendering at a lower resolution.
+        // World-space radius: independent of the render target scale.
         const float worldRadius = _radius;
 
         const float bias = 0.001f;
         const float peak = 0.1f * worldRadius;
         const float computedIntensity = 2.0f * (peak * 2.0f * PI) * _intensity / static_cast<float>(_sampleCount);
 
-        // Scale the projection by the actual (possibly scaled) render target height, so the
-        // sampling disk covers the same screen area regardless of the scale.  The shader divides
-        // projectionScaleRadius by view-space Z to get a disk radius in target pixels, which it
-        // then converts to UV via invResolution — both must refer to the same render target.
+        // From the actual (possibly scaled) target height, so the sampling disk covers the same screen
+        // area at any scale; the shader converts it to UV through invResolution of the same target.
         const float projectionScale = 0.5f * height;
 
         const float minAngleSin = std::sin(_minAngle * DEG_TO_RAD);
 
-        // Blue noise for randomization (simple PRNG)
+        // Randomized noise (a simple PRNG).
         if (_randomize) {
             _blueNoiseValue = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
         } else {
@@ -182,7 +174,7 @@ namespace visutwin::canvas
         params.cameraNear = camera->nearClip();
         params.cameraFar = camera->farClip();
 
-        // Normally there already: the frame graph prepares every pass's shaders first.
+        // Normally prepared already by the frame graph.
         prepareShaders();
         if (!shader()) {
             return;
@@ -216,7 +208,6 @@ namespace visutwin::canvas
 
     void RenderPassSsao::after()
     {
-        // The SSAO texture is now available for the compose pass
     }
 
     void RenderPassSsao::setScale(const float value)

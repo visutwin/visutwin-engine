@@ -23,8 +23,7 @@ namespace visutwin::canvas
         Always
     };
 
-    /// The same eight comparisons drive the depth test (DepthState::func), so the
-    /// backends can share one conversion helper.
+    /// The depth test uses the same eight comparisons.
     using CompareFunction = StencilCompareFunction;
 
     enum class StencilOperation : uint8_t
@@ -39,9 +38,7 @@ namespace visutwin::canvas
         DecrementWrap
     };
 
-    /**
-     * Holds stencil test settings
-     */
+    /** Stencil test settings. */
     class StencilParameters
     {
     public:
@@ -61,17 +58,13 @@ namespace visutwin::canvas
         void setReadMask(const uint32_t value) { _readMask = value; markStateDirty(); }
         void setWriteMask(const uint32_t value) { _writeMask = value; markStateDirty(); }
 
-        /**
-         * Gets a unique key representing this stencil parameters configuration.
-         * Used for fast equality comparison.
-         */
+        /** Equal keys exactly when the settings are equal. */
         uint32_t key();
 
-        /// Key for immutable GPU state. The dynamic reference value is excluded.
+        /// Excludes the dynamic reference value.
         uint32_t stateKey();
 
     private:
-        // Evaluates the key based on current parameters
         void evalKey();
         void evalStateKey();
         void markStateDirty() { _dirty = true; _stateDirty = true; }
@@ -89,7 +82,6 @@ namespace visutwin::canvas
         uint32_t _stateKey = 0;
         bool _stateDirty = true;
 
-        // Shared string ID cache for generating unique keys
         static StringIds stringIds;
         static StringIds stateStringIds;
     };

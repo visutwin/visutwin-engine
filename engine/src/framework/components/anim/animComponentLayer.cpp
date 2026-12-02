@@ -20,8 +20,7 @@ namespace visutwin::canvas
         : _name(std::move(name)), _index(index), _weight(weight),
           _blendType(blendType), _mask(std::move(mask))
     {
-        // Ensure the control states exist — the controller starts in START and the
-        // ANY/END pseudo-states participate in transition lookup.
+        // The controller starts in START, and ANY / END take part in transition lookup.
         auto allStates = states;
         for (const auto& controlState : {ANIM_STATE_START, ANIM_STATE_ANY, ANIM_STATE_END}) {
             const bool present = std::any_of(allStates.begin(), allStates.end(),
@@ -33,7 +32,7 @@ namespace visutwin::canvas
 
         _evaluator = std::make_unique<AnimEvaluator>(
             std::make_unique<DefaultAnimBinder>(component ? component->entity() : nullptr));
-        // The pose goes to the component, not to the nodes: it composes all layers.
+        // To the component, which composes every layer.
         if (component) {
             _evaluator->setPoseSink([component, index](const size_t slot, const std::string& nodePath,
                     const AnimTransform& value) {

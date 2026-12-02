@@ -4,10 +4,9 @@
  *
  * Created by Arnis Lektauers on 09.11.2026
  *
- * The C API from a C program: a window, a grey ground, an orange box turning on it under an
- * ambient light, a directional light casting its shadow and a camera, all built through
- * property names and a material resource, then the caller's own loop until the window closes
- * (or for the number of frames given as the first argument).
+ * The C API from a C program: a window, a ground, a turning box, lights and a camera, built
+ * through property names, then the caller's own loop until the window closes (or for the number
+ * of frames given as the first argument).
  * VISUTWIN_BACKEND=metal|vulkan picks the backend, VISUTWIN_SCREENSHOT=<png> captures a frame.
  */
 #include <stdio.h>

@@ -28,8 +28,7 @@ namespace visutwin::canvas
             return static_cast<float>(result);
         }
 
-        // Halton (2, 3) sample positions in [0, 1), one per frame, cycled. Long enough for the
-        // temporal upscaling to place samples across every output pixel a render pixel covers.
+        // Halton (2, 3) positions in [0, 1), cycled; long enough for TAA upscaling's coverage.
         constexpr auto haltonSequence = [] {
             std::array<std::array<float, 2>, 128> sequence{};
             for (int i = 0; i < static_cast<int>(sequence.size()); ++i) {
@@ -41,8 +40,7 @@ namespace visutwin::canvas
 
     Camera::~Camera()
     {
-        // A handle can outlive its camera, held by whatever consumes the maps, so it records
-        // that the camera is gone instead of just being dropped.
+        // A handle can outlive its camera, so it is marked rather than dropped.
         _sceneDepthMapHandle->texture.reset();
         _sceneDepthMapHandle->destroyed = true;
         _sceneColorMapHandle->texture.reset();
@@ -114,8 +112,7 @@ namespace visutwin::canvas
 
     float Camera::screenSize(const BoundingSphere& sphere) const
     {
-        // Orthographic has no foreshortening, so the
-        // sphere covers the same fraction wherever it sits.
+        // No foreshortening: the same fraction anywhere.
         if (_projection != ProjectionType::Perspective) {
             if (_orthoHeight <= 0.0f) {
                 return 0.0f;
@@ -128,14 +125,12 @@ namespace visutwin::canvas
         const Vector3 cameraPosition = _node->worldTransform().getTranslation();
         const float distance = (sphere.center() - cameraPosition).length();
 
-        // Inside the sphere it fills the view; the asin below would also be out of
-        // domain there.
+        // Inside the sphere it fills the view (and asin would be out of domain).
         if (distance <= sphere.radius()) {
             return 1.0f;
         }
 
-        // Both heights measured on a near plane one unit away, so the ratio is the
-        // fraction of screen height.
+        // Heights on a near plane at 1 unit: the ratio is the screen fraction.
         const float viewAngle = std::asin(sphere.radius() / distance);
         const float sphereViewHeight = std::tan(viewAngle);
         const float screenViewHeight =
@@ -196,9 +191,7 @@ namespace visutwin::canvas
             if (_projection == ProjectionType::Perspective) {
                 _projMat = Matrix4::perspective(fov(), aspectRatio(), nearClip(), farClip(), horizontalFov());
 
-                // Off-center projection: the offset IS the frustum off-center term, i.e.
-                // (right + left) / (right - left) and (top + bottom) / (top - bottom), which
-                // Matrix4::frustum writes to these same two elements.
+                // The offset is exactly Matrix4::frustum's off-center term in these elements.
                 _projMat.setElement(2, 0, offsetX);
                 _projMat.setElement(2, 1, offsetY);
                 _projMatSkybox = _projMat;
@@ -207,9 +200,8 @@ namespace visutwin::canvas
                 const auto x = y * aspectRatio();
                 _projMat = Matrix4::ortho(-x, x, -y, y, nearClip(), farClip());
 
-                // Off-center projection: translate the ortho window by the offset in half-window
-                // units. Negated so the window shifts the same visual direction as the
-                // perspective case above (Matrix4::ortho stores -(r+l)/(r-l) here).
+                // Shift the ortho window by the offset; negated to move the same way as perspective
+                // (Matrix4::ortho stores -(r+l)/(r-l) here).
                 _projMat.setElement(3, 0, -offsetX);
                 _projMat.setElement(3, 1, -offsetY);
 

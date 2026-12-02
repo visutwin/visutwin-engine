@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 02.09.2026
 //
-// The uniform blocks of the volumetric fog programs (engine/shaders/slang/programs/
-// fog-march.slang, fog-combine.slang, fog-local.slang).
+// The uniform blocks of fog-march, fog-combine and fog-local.slang.
 //
 #pragma once
 
@@ -13,9 +12,8 @@
 namespace visutwin::canvas::volumetric_fog
 {
     /**
-     * March uniforms. 512 bytes — every member is a float4/float4x4 so the MSL
-     * and std140 layouts agree without manual padding. Must match the FogUniforms
-     * block declared in both shader sources below.
+     * March uniforms, 512 bytes; float4 / float4x4 members only, so MSL and std140 agree. Matches
+     * FogUniforms in fog-march.slang.
      */
     struct alignas(16) FogUniforms
     {
@@ -45,8 +43,7 @@ namespace visutwin::canvas::volumetric_fog
     static_assert(sizeof(FogCombineUniforms) == 32);
 
     /**
-     * Local light uniforms, one block per light.
-     * 352 bytes, every member a float4 / float4x4 so the MSL and std140 layouts agree.
+     * Local light uniforms, one block per light; 352 bytes of float4 / float4x4.
      */
     struct alignas(16) FogLocalUniforms
     {

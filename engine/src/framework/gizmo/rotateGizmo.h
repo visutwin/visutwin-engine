@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// Rotate gizmo: a half ring per axis (the half facing the
-// camera, a full ring while dragging), a ring in the view plane, and a sphere that
-// orbits freely. While a ring is dragged, two angle guide lines run from the centre to
-// where the drag started and to where it is now.
+// Rotate gizmo: a camera-facing half ring per axis (a full ring while dragging), a view-plane ring
+// and a free-orbit sphere, with angle guide lines while a ring is dragged.
 //
 #pragma once
 
@@ -29,10 +27,9 @@ namespace visutwin::canvas
     public:
         enum class RotationMode
         {
-            /// The angle follows the mouse displacement from the press, along the ring's
-            /// screen tangent.
+            /// The mouse displacement along the ring's screen tangent.
             Absolute,
-            /// The angle follows the mouse position around the gizmo's centre.
+            /// The mouse position around the gizmo's centre.
             Orbit
         };
 
@@ -70,7 +67,7 @@ namespace visutwin::canvas
 
         void prerender() override;
         void destroy() override;
-        /// The angle guide lines are not under the gizmo root, so they move to the layer here.
+        /// The angle guide lines are not under the root, so they are moved here.
         void setLayer(const std::shared_ptr<Layer>& layer) override;
 
     protected:
@@ -90,9 +87,7 @@ namespace visutwin::canvas
         void storeNodeRotations();
         void setNodeRotations(GizmoAxis axis, const Vector3& angleAxis, float angleDelta);
         void releaseGuideAngleLines();
-        /// The angle in the readout, labelled with the axis unless rotating freely or facing,
-        /// below the outline of a sphere around all the rings (the ring shapes turn while
-        /// dragging).
+        /// Below a sphere around all the rings (the ring shapes turn while dragging).
         void showAngleReadout(float angle);
 
         std::array<ArcShape*, 3> _arcs{};   // x, y, z

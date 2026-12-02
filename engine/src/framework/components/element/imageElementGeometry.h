@@ -3,26 +3,10 @@
 //
 // Created by Arnis Lektauers on 29.09.2026
 //
-// The geometry an image element draws, in the
-// element's LOCAL space: the origin at its pivot, x right, y up, in screen units.
-//
-// SIMPLE: one quad over the element's rectangle — after the fit mode, which
-// shrinks the quad about the pivot rather than centring it in the box — with UVs from the
-// element's rect or the sprite frame.
-//
-// TILED: see buildTiledImageGeometry.
-//
-// SLICED: the 4x4-vertex grid upstream builds in its vertex shader, built here on the CPU
-// from the same formulas (DEVIATION, see scene/sprite.h). The borders keep the size of
-// their pixels over pixelsPerUnit and the centre stretches; an element narrower than
-// TWICE its LEFT border (upstream compares against the left inset only, on x, and the
-// bottom on y) shrinks the whole grid to fit instead of letting the borders overlap.
-//
-// UVs follow this engine's texture convention, v = 0 at the image's TOP row, and a frame
-// rect is measured from the image's BOTTOM (TextureAtlasFrame), so a point `y` pixels up
-// from the bottom samples v = 1 - y / textureHeight.
-//
-// Pure functions of their inputs, so the layout can be tested without a device.
+// The geometry an image element draws, in its local space (origin at the pivot, y up), as pure
+// functions. DEVIATION: the 9-slice grid upstream builds in its vertex shader is built on the CPU
+// from the same formulas; it shrinks when the element is narrower than twice its LEFT (bottom on
+// y) border, as upstream. Frame rects are measured from the image BOTTOM, so v = 1 - y / height.
 //
 #pragma once
 
@@ -58,25 +42,20 @@ namespace visutwin::canvas
         std::vector<uint32_t> indices;
     };
 
-    /// The drawn size for an element of `width` x `height` whose image has `aspect`
-    /// (width / height; <= 0 means unknown, which stretches), under `fitMode`.
+    /// The drawn size under `fitMode`; an `aspect` <= 0 (unknown) stretches.
     Vector2 fitImageSize(float width, float height, float aspect, ElementFitMode fitMode);
 
-    /// One quad of `size` about `pivot`. `uvRect` is x, y (from the BOTTOM), width, height
-    /// as fractions of the texture — an element's `rect`, or a frame rect over the texture
-    /// size.
+    /// One quad about `pivot`. `uvRect` is x, y (from the BOTTOM), width, height as fractions
+    /// of the texture.
     ImageGeometry buildSimpleImageGeometry(const Vector2& size, const Vector2& pivot, const Vector4& uvRect);
 
-    /// The 9-slice grid of `frame` (pixels) from a texture of `textureWidth` x
-    /// `textureHeight`, drawn at `size` about `pivot` with `pixelsPerUnit`.
+    /// The 9-slice grid of `frame` (in pixels).
     ImageGeometry buildSlicedImageGeometry(const Vector2& size, const Vector2& pivot, const TextureAtlasFrame& frame,
                                            float textureWidth, float textureHeight, float pixelsPerUnit);
 
-    /// TILED: the same grid, with the centre and the four edge strips REPEATING the frame's
-    /// inner region at its natural size (inner pixels over pixelsPerUnit) instead of
-    /// stretching it — the centre on both axes, an edge strip along its length — starting at
-    /// the inner region's left and bottom edges, the last tile cut short (DEVIATION:
-    /// upstream does this per fragment; one quad per tile here).
+    /// The 9-slice grid with the centre and edge strips REPEATING the inner region at its
+    /// natural size from its left and bottom edges, the last tile cut short. DEVIATION: one
+    /// quad per tile, where upstream tiles per fragment.
     ImageGeometry buildTiledImageGeometry(const Vector2& size, const Vector2& pivot, const TextureAtlasFrame& frame,
                                           float textureWidth, float textureHeight, float pixelsPerUnit);
 }

@@ -17,8 +17,7 @@ namespace visutwin::canvas
 
     ShaderSourceWatcher::Snapshot ShaderSourceWatcher::snapshot() const
     {
-        // Errors are skipped, not thrown: an editor that saves by writing a temporary file and
-        // renaming it can remove a file between the listing and the time stamp.
+        // Errors are skipped: a save by rename can remove a file between listing and stat.
         Snapshot files;
         std::error_code error;
         for (auto it = std::filesystem::recursive_directory_iterator(_directory, error);

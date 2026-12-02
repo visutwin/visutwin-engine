@@ -80,23 +80,17 @@ namespace visutwin::canvas
         }
 
         on(EVENT_TRANSFORMSTART, [this](const Vector3& point, const float x, const float y) {
-            // store start screen point
             _screenPos = Vector2(x, y);
             _screenStartPos = Vector2(x, y);
 
-            // store start angle
             _selectionStartAngle = calculateArcAngle(point, x, y);
 
-            // store initial node rotations
             storeNodeRotations();
 
-            // store guide points
             storeGuidePoints();
 
-            // drag handle for disk (arc <-> circle)
             drag(true);
 
-            // angle guide lines
             angleGuide(true);
 
             fire(EVENT_TRANSFORMREADOUT, _selectedAxis, _selectedIsPlane, 0.0f);
@@ -108,11 +102,9 @@ namespace visutwin::canvas
                 return;
             }
 
-            // update screen point
             _screenPos = Vector2(x, y);
 
             if (axis == GizmoAxis::XYZ) {
-                // calculate angle axis and delta and update node rotations
                 const Vector3 delta = point - _selectionStartPoint;
                 const Vector3 angleAxis = facingDir().cross(delta).normalized();
                 const float angleDelta = std::sqrt((_screenPos - _screenStartPos).lengthSquared());
@@ -120,12 +112,10 @@ namespace visutwin::canvas
 
                 fire(EVENT_TRANSFORMREADOUT, _selectedAxis, _selectedIsPlane, angleDelta);
             } else {
-                // calculate angle axis and delta and update node rotations
                 float angleDelta = calculateArcAngle(point, x, y) - _selectionStartAngle;
                 angleDelta = snapAngle(angleDelta);
                 setNodeRotations(axis, dirFromAxis(axis), angleDelta);
 
-                // update guide points and show angle guide
                 updateGuidePoints(angleDelta);
                 angleGuide(true);
 
@@ -140,15 +130,12 @@ namespace visutwin::canvas
         });
 
         on(EVENT_TRANSFORMEND, [this]() {
-            // show all shapes
             drag(false);
 
-            // hide angle guide
             angleGuide(false);
         });
 
         on(EVENT_NODESDETACH, [this]() {
-            // reset stored rotations and offsets
             _nodeLocalRotations.clear();
             _nodeRotations.clear();
             _nodeOffsets.clear();
@@ -265,8 +252,7 @@ namespace visutwin::canvas
                 }
             }
 
-            // At most one turn is filled: each full turn adds a step of opacity to the whole
-            // circle, and the swept part one step more.
+            // Each full turn adds a step of opacity to the whole circle.
             constexpr float kSectorAlpha = 0.4f;
             const float angle = _guideAngle;
             const float turns = std::floor(std::abs(angle) / 360.0f);
@@ -326,8 +312,7 @@ namespace visutwin::canvas
         _arcs[2]->entity()->setLocalEulerAngles(90.0f, 0.0f, angle + 90.0f);
 
         if (!dragging()) {
-            // upstream compares the LOCAL facing direction with the root's WORLD axes; the
-            // two agree in world space, and the difference is kept.
+            // The LOCAL facing direction is compared with the root's WORLD axes, as upstream does.
             const auto show = [&](ArcShape* arc, const Vector3& axis) {
                 const float dot = facing.dot(axis);
                 const bool sector = 1.0f - std::abs(dot) > RING_FACING_EPSILON;
@@ -382,7 +367,6 @@ namespace visutwin::canvas
     {
         const Vector3 gizmoPos = rootPosition();
 
-        // calculate rotation from axis and angle
         const Quaternion q1 = Quaternion::fromAxisAngle(angleAxis, angleDelta);
 
         const bool singleAxis = axis == GizmoAxis::X || axis == GizmoAxis::Y || axis == GizmoAxis::Z;
@@ -423,10 +407,9 @@ namespace visutwin::canvas
 
         Vector3 hit;
         if (!plane.intersectsRay(ray, &hit)) {
-            // if no intersection, try inverting the ray direction
             ray.direction() = -ray.direction();
             if (!plane.intersectsRay(ray, &hit)) {
-                // use gizmo position if ray does not intersect to position angle guide correctly
+                // no hit either way: the gizmo position
                 hit = rootPosition();
             }
         }
@@ -443,7 +426,6 @@ namespace visutwin::canvas
 
         float angle = 0.0f;
 
-        // arc angle
         const Vector3 facing = facingDir();
         const float facingDot = plane.normal().dot(facing);
 
@@ -455,24 +437,21 @@ namespace visutwin::canvas
                 const Vector3 v2 = _camera->worldToScreen(gizmoPos);
                 Vector3 v1;
                 if (axis == GizmoAxis::F || facingDot > 1.0f - RING_FACING_EPSILON) {
-                    // determine which side of the ring the mouse is on to flip rotation direction
+                    // the side of the ring the mouse is on flips the direction
                     v1 = Vector3(_screenStartPos.y >= v2.getY() ? 1.0f : -1.0f,
                                  _screenStartPos.x >= v2.getX() ? -1.0f : 1.0f, 0.0f).normalized();
                 } else {
-                    // calculate projection vector in world space for rotation axis
                     const Vector3 projDir = plane.normal().cross(facing).normalized();
 
-                    // convert to screen space
                     const Vector3 v3 = _camera->worldToScreen(projDir + gizmoPos);
                     v1 = (v3 - v2).normalized();
                 }
 
-                // angle is dot product with mouse position
                 angle = v1.dot(Vector3(x, y, 0.0f));
                 break;
             }
             case RotationMode::Orbit: {
-                // plane facing camera so based on mouse position around gizmo
+                // facing the camera: by the mouse position around the gizmo
                 Vector3 v1 = point - gizmoPos;
 
                 switch (axis) {
@@ -497,7 +476,7 @@ namespace visutwin::canvas
                         break;
                 }
 
-                // intersection point can be behind camera, so need to check to flip angle delta
+                // the hit can be behind the camera, which flips the delta
                 const Vector3 dir = (point - cameraPosition()).normalized();
                 if (dir.dot(cameraForward()) < 0.0f) {
                     angle += 180.0f;
@@ -559,8 +538,8 @@ namespace visutwin::canvas
         const Vector3 center = rootPosition();
         const float x = _camera->worldToScreen(center).getX();
 
-        // The lowest point of the outline: in perspective its tangent from the camera, which
-        // reaches further than the radius straight down once the sphere is close.
+        // The outline's lowest point: in perspective the tangent from the camera, below the radius
+        // once the sphere is close.
         const Matrix4& cameraWorld = _camera->entity()->worldTransform();
         const Vector4 upColumn = cameraWorld.getColumn(1);
         const Vector3 up = Vector3(upColumn.getX(), upColumn.getY(), upColumn.getZ()).normalized();

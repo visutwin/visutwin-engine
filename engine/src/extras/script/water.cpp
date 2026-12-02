@@ -96,11 +96,9 @@ namespace visutwin::canvas
             out[2] = v.getZ();
         }
 
-        // The hooks of forward-fragment-user.slang for a material under the water. The fog is
-        // gated per pixel to fragments below the water level, so an underwater fog colour does not
-        // fog the world above; the caustics are applied below the level, fading in under the
-        // waterline and out with depth, on surfaces facing up. No branch around the samples, so
-        // their derivatives stay defined.
+        // forward-fragment-user.slang hooks for a material under the water: fog gated per pixel to
+        // fragments below the level, caustics fading in under the waterline and out with depth on
+        // upward surfaces. No branch around the samples, so their derivatives stay defined.
         std::string underwaterChunk(const bool heightFog, const bool caustics)
         {
             std::string source;
@@ -139,8 +137,7 @@ namespace visutwin::canvas
         }
     }
 
-    // The water surface's material: the water program, its switches as feature word 0, its block
-    // filled by the script. Whether the target takes linear HDR is known only at draw time.
+    // The water program's material; whether the target takes linear HDR is known only at draw time.
     class Water::WaterMaterial final : public Material
     {
     public:
@@ -229,8 +226,7 @@ namespace visutwin::canvas
 
     void Water::initialize()
     {
-        // The settings may still be arriving (a script is initialized as it is created into a
-        // running engine), so the surface is set up on the first update that has a camera.
+        // Set up on the first update with a camera: the settings may still be arriving.
         on("disable", [this]() {
             enableCameras(false);
             requestDepthMap(false);
@@ -352,8 +348,7 @@ namespace visutwin::canvas
     {
         auto* main = _cameraEntity->findComponent<CameraComponent>();
         if (auto* planar = camera.entity->findComponent<CameraComponent>()) {
-            // Linear while the main camera's frame tone maps, as upstream's internal cameras
-            // follow a camera whose own tone mapping is left linear there.
+            // Linear while the main camera's frame tone maps (the frame's tone mapping applies).
             planar->setToneMapping(main->onPostprocessing() ? TONEMAP_LINEAR : main->toneMapping());
         }
         camera.renderer->setPlane(planePoint, planeNormal);
@@ -414,9 +409,8 @@ namespace visutwin::canvas
         const Vector3 planePoint = Vector3(transform.getColumn(3));
         const Vector3 planeNormal = Vector3(transform.getColumn(1)).normalized();
 
-        // With the camera under the water the internal cameras get the plane flipped: the mirrored
-        // camera captures the underwater scene (what total internal reflection shows), the clipped
-        // refraction camera the world above the surface.
+        // Under the water the plane flips: the mirrored camera captures the underwater scene (total
+        // internal reflection), the refraction camera the world above.
         const Matrix4& cameraTransform = _cameraEntity->worldTransform();
         const Vector3 cameraPosition = Vector3(cameraTransform.getColumn(3));
         const bool submerged = planeNormal.dot(cameraPosition) < planeNormal.dot(planePoint);
@@ -516,9 +510,7 @@ namespace visutwin::canvas
         block.output[1] = camera->farClip();
         block.output[3] = static_cast<float>(envAtlasEncodingOf(scene->envAtlas()));
 
-        // The scene-wide values of the underwater chunk on other materials. Under the water the
-        // fog's gate rises above the waterline, so the wave troughs and what lies just under the
-        // surface are fogged too.
+        // Under the water the fog's gate rises above the waterline, fogging the troughs too.
         const float waterLevel = planeNormal.dot(planePoint);
         const float waveMargin = waves ? waveAmplitude * 2.0f + swellAmplitude * 1.7f : 0.0f;
         scene->setUserShaderData(kUserLevels,

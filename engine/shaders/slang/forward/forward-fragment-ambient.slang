@@ -3,43 +3,29 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-    // Shadow catcher REPLACES the shaded result with the accumulated shadow
-    // factor as grayscale, so a ground plane can receive shadows from virtual
-    // geometry over a real backdrop (AR compositing). Returns raw — deliberately
-    // no fog, exposure, tonemap or gamma — because the value is a blend
-    // coefficient, not a colour: with multiplicative blending (src * dst), white
-    // leaves the framebuffer untouched and darker values darken it where shadows
-    // fall. Encoding it would bend the shadow response.
-    //
-    // It returns here: after the light loop, before any indirect composition.
+    // Shadow catcher: REPLACES the result with the shadow factor, returned raw (no fog, tone
+    // mapping or gamma) because it is a multiplicative blend coefficient. Returns before any
+    // indirect composition.
     if (vtFeatureEnabled(VT_FEATURE_SHADOW_CATCHER_BIT)) {
         outColor = float4(float3(dShadowCatcher), 1.0);
         return outColor;
     }
 
-    // Indirect lighting, split in two: the DIFFUSE irradiance comes from the first
-    // of SH light probes, the environment atlas' ambient rect, or the flat ambient;
-    // the SPECULAR reflection comes from the environment atlas whenever it is
-    // bound, whatever supplied the diffuse. Do not put the probes and the atlas in ONE if/else-if:
-    // a scene carrying both would lose every environment reflection the moment its
-    // probes were enabled. Diffuse and specular are kept apart so ambient
-    // occlusion can treat them separately (see the occlusion block below).
+    // Ambient diffuse from SH probes, the atlas's ambient rect or the flat ambient; the
+    // specular from the atlas whenever it is bound. Never one if/else-if over probes and atlas,
+    // or enabling probes drops every reflection. Kept apart for the occlusion split below.
     float3 ambientIrradiance = ambientIrradianceToward(N);
-    // The ambient modifier (forward-fragment-ambient-modifier.slang): the probe volume replaces
-    // the ambient diffuse of its materials, and gives the scale of their environment reflections.
+    // The ambient modifier (forward-fragment-ambient-modifier): probe volume ambient and
+    // reflection scale.
     float reflectionOcclusion = 1.0;
     ambientIrradiance = forwardModifyAmbient(ambientIrradiance, N, fragWorldPos, reflectionOcclusion);
-    // Mirrors the specular part of the indirect contribution exactly as it lands
-    // in `color` below, AO factor included. SSR replaces that term where the
-    // reflection ray hits on-screen geometry, so it only has to add the
-    // difference rather than restructure the accumulation.
+    // The specular share of the indirect term as it lands in `color`, AO included, so SSR adds
+    // only the difference.
     float3 indirectSpecular = float3(0.0);
-    // The material's own atlas, or the scene's unless the material turns it off (flags bit 18,
-    // useSkybox off: it keeps the probe or flat ambient above and takes no scene reflection).
+    // The material's own atlas, or the scene's unless flags bit 18 (useSkybox off) turns it off.
     if (vtFeatureEnabled(VT_FEATURE_PLANAR_REFLECTION_MAP_BIT)) {
-        // The material's planar reflection map replaces the environment's reflections (the
-        // environment still gives the ambient above), weighted as they are: the gloss-aware
-        // Fresnel and the reflectivity, with no environment intensity.
+        // The planar reflection map replaces the environment's reflections (not the ambient),
+        // weighted by the gloss-aware Fresnel and reflectivity, without environment intensity.
         float3 R = vtFeatureEnabled(VT_FEATURE_ANISOTROPY_BIT)
             ? getReflDirAniso(N, V, anisoB, 1.0 - roughness, anisoIntensity)
             : reflect(-V, N);
@@ -56,9 +42,7 @@
     } else if (envAvailable()) {
         float intensity = envIntensity();
 
-        // Specular: reflect, pick a mip, trilinear between levels, with the shiny
-        // path for a mirror. Anisotropic materials bend the normal first
-        // (common-brdf.slang).
+        // Specular: reflect (anisotropy bends the normal first), pick a mip, trilinear.
         float3 R = vtFeatureEnabled(VT_FEATURE_ANISOTROPY_BIT)
             ? getReflDirAniso(N, V, anisoB, 1.0 - roughness, anisoIntensity)
             : reflect(-V, N);
@@ -68,10 +52,8 @@
         float level = clamp(roughness * 5.0, 0.0, 5.0);
         float l0 = floor(level);
 
-        // Screen-space mip for the sharp rect. The second
-        // derivative pair is taken on frac(u + 0.5) so the azimuthal wrap, where u
-        // jumps 1 -> 0 across one pixel, does not read as an enormous gradient and
-        // force the blurriest mip along that seam.
+        // Screen-space mip for the sharp rect; the second derivative pair is taken on
+        // frac(u + 0.5) so the azimuthal wrap does not force the blurriest mip along the seam.
         float2 shinyUvFull = envUv * ATLAS_SIZE;
         float2 dxA = ddx(shinyUvFull);
         float2 dyA = ddy(shinyUvFull);
@@ -83,8 +65,7 @@
         float shinyLevel = clamp(0.5 * log2(max(maxd, 1e-12)) - 1.0, 0.0, 5.0);
         float shinyL0 = floor(shinyLevel);
 
-        // A mirror (level 0) takes the unconvolved shiny rect; anything rougher
-        // takes the prefiltered chain, and both blend toward the next roughness mip.
+        // A mirror takes the unconvolved shiny rect, rougher the prefiltered chain.
         float3 envA;
         if (l0 == 0.0) {
             float3 shinyA = envFetch(mapShinyUv(envUv, shinyL0));
@@ -96,10 +77,7 @@
         float3 envB = envFetch(mapRoughnessUv(envUv, l0 + 1.0));
         float3 prefiltered = lerp(envA, envB, level - l0) * intensity;
 
-        // Gloss-aware Fresnel for the environment term (getFresnel), the same
-        // helper this file uses for SSR. The hand-rolled Schlick-roughness variant
-        // here returned up to (1 - roughness) at grazing angles where this returns
-        // ~F0, so the environment specular ran far too hot.
+        // Gloss-aware Fresnel (getFresnel), as SSR uses; Schlick-roughness runs far too hot.
         float3 Fr = ssrFresnel(NdotV, 1.0 - roughness, F0);
         if (vtFeatureEnabled(VT_FEATURE_IRIDESCENCE_BIT)) {
             Fr = lerp(Fr, iridFresnel, iridIntensity);
@@ -107,11 +85,8 @@
         indirectSpecular = prefiltered * Fr * specularOn * material.envBoxMax.w;
 
         if (vtFeatureEnabled(VT_FEATURE_CLEARCOAT_BIT)) {
-            // Clearcoat reflection of the environment: the atlas along the coat's
-            // reflection at the coat's roughness — the shiny rect's first two levels
-            // when the coat is a mirror, the prefiltered chain otherwise — with the
-            // coat's fixed-F0 Fresnel. Composed in the tail, not here: the base's
-            // specular stays in indirectSpecular alone, which occlusion and SSR read.
+            // Clearcoat environment reflection at the coat's roughness and fixed-F0 Fresnel.
+            // Composed in the tail; indirectSpecular keeps the base's alone for occlusion and SSR.
             float3 ccR = envRotate(envProject(reflect(-V, ccNormalW), fragWorldPos));
             float2 ccEnvUv = dirToEquirect(normalize(float3(-ccR.x, ccR.y, ccR.z)));
             float ccLevel = clamp(1.0 - ccGlossiness, 0.0, 1.0) * 5.0;
@@ -129,9 +104,8 @@
             ccReflection = ccEnv * intensity * getFresnelCC(max(dot(ccNormalW, V), 0.0));
         }
     } else if (vtFeatureEnabled(VT_FEATURE_SKYBOX_REFLECTION_BIT) && (material.flags & (1u << 18)) == 0u) {
-        // A scene with a skybox and no atlas: the skybox cube itself is reflected, one lookup
-        // along the reflection, not prefiltered by gloss, with the skybox intensity and rotation
-        // and the X negation the sky's own lookup has. The ambient stays the flat one above.
+        // A skybox and no atlas: reflect the skybox cube itself, not prefiltered by gloss, with
+        // its intensity, rotation and X negation. The ambient stays flat.
         float intensity = envIntensity();
         float3 R = vtFeatureEnabled(VT_FEATURE_ANISOTROPY_BIT)
             ? getReflDirAniso(N, V, anisoB, 1.0 - roughness, anisoIntensity)
@@ -150,20 +124,14 @@
             ccReflection = ccSky * getFresnelCC(max(dot(ccNormalW, V), 0.0));
         }
     }
-    // No kD on the irradiance: scaling it by (1 - Fr) * (1 - metallic) would apply
-    // (1 - metallic) a SECOND time, because diffuseAlbedo already carries it. No
-    // specular floor without an atlas either: `ambient * F0` would light metals
-    // from nothing in scenes with no environment.
-    // Right after the ambient is added, the ambient diffuse is
-    // scaled by (1 - specularity) per channel when the material renders specular.
+    // No kD on the irradiance: diffuseAlbedo already carries (1 - metallic). No specular floor
+    // without an atlas, or metals light from nothing. The ambient diffuse is scaled by
+    // (1 - specularity) when the material renders specular.
     ambientIrradiance *= lerp(float3(1.0), float3(1.0) - F0, specularOn);
-    // The material's ambient tint: the
-    // bake accumulator above it keeps the untinted ambient, and a lightmap below
-    // replaces the tinted term.
+    // The ambient tint; the bake accumulator keeps the untinted ambient, a lightmap replaces it.
     float3 indirectDiffuse = ambientIrradiance * material.ambientTint.rgb * diffuseAlbedo;
-    // Diffuse transmission: the ambient arriving at the back of the surface, scaled and tinted as
-    // the ambient diffuse is (the colour applies when it is composed, below). A lightmap, which
-    // replaces the ambient, leaves none.
+    // Diffuse transmission: the ambient from behind, scaled as the ambient diffuse; none under a
+    // lightmap.
     float3 dtAmbient = float3(0.0);
     if (vtFeatureEnabled(VT_FEATURE_DIFFUSE_TRANSMISSION_BIT) && !vtFeatureEnabled(VT_FEATURE_LIGHTMAP_BIT)) {
         float backOcclusion = 1.0;
@@ -171,10 +139,7 @@
             lerp(float3(1.0), float3(1.0) - F0, specularOn) * material.ambientTint.rgb;
     }
     bakeDiffuseLight += ambientIrradiance;
-    // Sheen image-based lighting: sample the atlas along the reflection at the
-    // sheen roughness, scaled by the analytical directional albedo instead of the
-    // DFG lookup. Without it a sheened surface lit only by an environment shows
-    // no sheen.
+    // Sheen IBL: the atlas at the sheen roughness, scaled by the analytical albedo.
     if (vtFeatureEnabled(VT_FEATURE_SHEEN_BIT) && envAvailable()) {
         float3 sheenR = envRotate(envProject(reflect(-V, N), fragWorldPos));
         float2 sheenEnvUv = dirToEquirect(normalize(float3(-sheenR.x, sheenR.y, sheenR.z)));
@@ -195,20 +160,15 @@
             * sheenTint * sheenIBLApprox(max(dot(N, V), 0.001), sheenRoughness);
     }
 
-    // Ambient occlusion on the AMBIENT diffuse: it is occluded before the
-    // lightmap and before the light loop, so the
-    // bake and the direct light are occluded only under occludeDirect — handled
-    // in the occlusion block after the specular terms are final.
+    // AO on the ambient diffuse; the bake and direct light are occluded only under
+    // occludeDirect, in the occlusion block below.
     indirectDiffuse *= ao;
     dtAmbient *= ao;
     if (vtFeatureEnabled(VT_FEATURE_LIGHTMAP_BIT)) {
-        // The bake REPLACES the ambient diffuse rather than adding to it, so that a lightmapped surface is not lit twice by what the bake already
-        // contains.
-        // Lightmaps store LINEAR light (see the bake output and Lightmapper's encoder).
+        // The bake (linear light) REPLACES the ambient diffuse, so nothing is lit twice.
         indirectDiffuse = max(sampleLightMap(fragUV1).rgb, float3(0.0)) * diffuseAlbedo;
     }
-    // The occlusion of the environment reflections by the ambient modifier, with the ambient it
-    // modified: a lightmap replaces both.
+    // The ambient modifier's reflection occlusion; a lightmap replaces it with the ambient.
     if (!vtFeatureEnabled(VT_FEATURE_LIGHTMAP_BIT)) {
         indirectSpecular *= reflectionOcclusion;
         ccReflection *= reflectionOcclusion;
@@ -218,17 +178,13 @@
     }
     color += indirectDiffuse + indirectSpecular;
     if (vtFeatureEnabled(VT_FEATURE_REFLECTION_PROBE_BIT)) {
-        // Every reflection source is sampled along the one (bent) reflection direction.
+        // Every reflection source samples the one (bent) reflection direction.
         float3 reflectDir = vtFeatureEnabled(VT_FEATURE_ANISOTROPY_BIT)
             ? getReflDirAniso(N, V, anisoB, 1.0 - roughness, anisoIntensity)
             : reflect(-V, N);
         float3 sampleDir = reflectDir;
 
-        // Box projection: intersect the reflection
-        // ray with the probe box, then re-aim from the box CENTRE — that is what
-        // makes a flat cubemap track a room's walls as the surface moves. Aiming
-        // from the probe's own position instead, and leaving the result
-        // unnormalised, pointed the lookup somewhere else entirely.
+        // Box projection: intersect the ray with the probe box, then re-aim from the box CENTRE.
         if (lighting.reflectionProbeParams.x > 0.5) {
             float3 boxMin = lighting.reflectionProbeBoxMin.xyz;
             float3 boxMax = lighting.reflectionProbeBoxMax.xyz;
@@ -241,37 +197,28 @@
             sampleDir = normalize(posOnBox - (boxMin + boxMax) * 0.5);
         }
 
-        // The engine's cube convention flips X, the same as every sky path here.
+        // The cube convention flips X, as every sky path.
         float3 cubeDir = float3(-sampleDir.x, sampleDir.y, sampleDir.z);
         float gloss = 1.0 - roughness;
-        // A probe cube is a plain cubemap, sampled as upstream samples a material's
-        // cubeMap: whatever the gloss, at the level the screen-space footprint picks,
-        // so a probe reflection is a mirror (a gloss-picked prefiltered level is what
-        // an environment atlas provides). The captured cube is written gamma-encoded,
-        // so it owes a decode before it can be added to linear light — the same split
-        // the base-colour and emissive maps follow.
+        // A probe cube is sampled at the screen-footprint level whatever the gloss (a mirror),
+        // and is gamma-encoded, so it is decoded before adding to linear light.
         float3 probeSpecular =
             (lighting.reflectionProbeParams.w > 0.5 ? reflectionProbeCube.Sample(linearClampSampler, cubeDir).rgb
                 : srgbToLinear(reflectionProbeCube.Sample(linearClampSampler, cubeDir).rgb)) * lighting.reflectionProbeParams.y;
 
-        // Gloss-aware Fresnel, not a raw F0 multiply.
         float3 probeFresnel = ssrFresnel(NdotV, gloss, F0);
         if (vtFeatureEnabled(VT_FEATURE_IRIDESCENCE_BIT)) {
             probeFresnel = lerp(probeFresnel, iridFresnel, iridIntensity);
         }
 
-        // The probe REPLACES the environment specular. `color` already carries that
-        // term from the block above, so add only the difference — adding the probe
-        // outright counted both.
+        // The probe REPLACES the environment specular already in `color`: add the difference.
         float3 replaced = probeSpecular * probeFresnel * specularOn * material.envBoxMax.w * reflectionOcclusion;
         color += replaced - indirectSpecular;
         indirectSpecular = replaced;
     }
-    // Screen-space reflections: march the reflection ray against the scene depth
-    // grab and sample the scene colour grab at the hit, blending OVER the
-    // probe/env-atlas specular where the ray lands on on-screen geometry. The colour
-    // is read at an explicit LOD, the depth is point-sampled (nearestClampSampler,
-    // see the head) because it is a silhouette test, and each crossing is bisected.
+    // SSR: march the reflection ray against the depth grab and blend the colour grab OVER the
+    // probe or atlas specular at a hit. Colour at an explicit LOD, depth point-sampled
+    // (a silhouette test), each crossing bisected.
     if (vtFeatureEnabled(VT_FEATURE_SSR_BIT) &&
         lighting.cameraNearFar.z > 0.5 && lighting.cameraNearFar.w > 0.5) {
         float ssrNear = lighting.cameraNearFar.x;
@@ -289,15 +236,10 @@
         float ssrHitT = 0.0;   // distance along the ray to the hit
         float ssrHitW = 1.0;   // the hit's view depth
         if (vtFeatureEnabled(VT_FEATURE_SSR_HIZ_BIT)) {
-            // The Hi-Z trace: the ray as a straight line in (uv, depth buffer value), which a
-            // line in the world projects to, walked through the camera's depth pyramid
-            // (nearest depth in r; level 0 is half the depth map, each level half the one
-            // above). Where the piece of the ray inside a cell stays in front of the cell's
-            // nearest depth nothing in the cell can be hit: the ray moves to the cell's edge
-            // and tries a coarser level. Otherwise it descends, and at the finest level the
-            // depth map itself decides, with the thickness of the march it replaces. Empty
-            // space costs a few coarse cells instead of a step each, and a thin object is not
-            // stepped over.
+            // Hi-Z trace: the ray as a straight line in (uv, depth buffer value) through the
+            // pyramid's nearest depth (r). A cell the ray stays in front of is skipped at a
+            // coarser level; otherwise it descends, and at the finest level the depth map
+            // decides with the march's thickness.
             const uint hiZLane = lighting.flagsAndPad[3];
             const float4 clipStart = mul(float4(fragWorldPos, 1.0), lighting.viewProjection);
             float4 clipEnd = mul(float4(fragWorldPos + ssrR * ssrMaxDist, 1.0), lighting.viewProjection);
@@ -319,8 +261,7 @@
                 const int2 hiZSize = int2(int(hiZWidth), int(hiZHeight));
                 const int topLevel = int(hiZLevels) - 1;
 
-                // Where the ray leaves the screen, and a start two depth texels along it, clear
-                // of the surface it reflects off.
+                // Where the ray leaves the screen, and a start two depth texels out.
                 const float2 pixels = abs(rayDelta.xy) * depthSize;
                 const float pixelLength = max(max(pixels.x, pixels.y), 1e-4);
                 float sEnd = 1.0;
@@ -361,8 +302,8 @@
                         --level;
                         continue;
                     }
-                    // The finest cell, two depth texels wide: the depth map, from where the ray
-                    // first reaches the cell's nearest depth to where it leaves the cell.
+                    // The finest cell: the depth map decides between where the ray reaches the
+                    // cell's nearest depth and where it leaves the cell.
                     const float sReach = rayDelta.z > 0.0 ? clamp((nearest - rayStart.z) / rayDelta.z, s, sExit) : s;
                     const float sLeave = min(sExit, sEnd);
                     for (int k = 0; k < 3 && ssrHit < 0.5; ++k) {
@@ -395,20 +336,15 @@
                 float3 samplePos = fragWorldPos + ssrR * t;
                 float4 clip = mul(float4(samplePos, 1.0), lighting.viewProjection);
                 if (clip.w <= 0.0) break;                     // behind the camera
-                // The Vulkan backend rasterises through a NEGATED-height viewport so that
-                // projection matrices written for Metal work unchanged, which puts
-                // NDC +Y at the TOP row of every target, back buffer and offscreen
-                // alike. A projected point therefore maps to a texture coordinate
-                // exactly as it does on Metal, Y included.
+                // NDC +Y is the top row on both backends (Vulkan's negative-height viewport).
                 float2 uv = clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
                 if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
                 float rawDepth = sceneDepthGrab.SampleLevel(nearestClampSampler, uv, 0.0).r;
                 float sceneZ = (ssrNear * ssrFar) / max(ssrFar - rawDepth * (ssrFar - ssrNear), 1e-6);
                 float diff = clip.w - sceneZ;                 // >0 = behind the surface
                 if (diff > 0.0) {
-                    // Any crossing is a candidate; bisect to it and judge the thickness there,
-                    // since a hit accepted at the coarse sample sits up to a step past the
-                    // intersection. A rejected silhouette jump does not end the march.
+                    // Bisect to any crossing and judge the thickness there; a rejected
+                    // silhouette jump does not end the march.
                     float lo = tPrev, hi = t;
                     float2 hitUv = uv;
                     float hitDiff = diff;
@@ -434,17 +370,9 @@
         }
 
         if (ssrHit > 0.0) {
-            // The standalone grab copies the tonemapped, gamma-encoded back buffer
-            // and owes a decode. Under the camera-frame path (bit 5 of
-            // flagsAndPad[0]) the forward pass writes linear HDR into an offscreen
-            // target and the grab copies THAT, so decoding it a second time would
-            // darken every reflection.
-            // Roughness cone: the GGX lobe spreads the rays into a cone of half-angle
-            // ~ roughness^2; its footprint at the hit, tan(cone) * hit distance,
-            // converted to grab pixels by the focal length (the view-projection's
-            // clip-y row length times half the grab height) over the hit's depth,
-            // picks the mip. Explicit LOD: implicit derivatives
-            // are undefined behind the loop above.
+            // The grab is gamma-encoded, except under a camera frame (bit 5): decode only then.
+            // Roughness cone: half-angle ~ roughness^2; its footprint at the hit in grab pixels
+            // picks the mip. Explicit LOD: derivatives are undefined behind the loop.
             float tanCone = roughness * roughness;
             float p11 = length(float3(lighting.viewProjection[0][1], lighting.viewProjection[1][1], lighting.viewProjection[2][1]));
             float focalPx = 0.5 * float(vtTextureSize(sceneColorGrab, 0).y) * p11;
@@ -455,12 +383,12 @@
             if ((lighting.flagsAndPad[0] & (1u << 5)) == 0u) {
                 ssrColor = srgbToLinear(ssrColor);
             }
-            // Fade at screen edges (reflections pop as rays exit the frame).
+            // Fade at screen edges.
             float2 eLo = smoothstep(float2(0.0), float2(0.12), ssrHitUv);
             float2 eHi = 1.0 - smoothstep(float2(0.88), float2(1.0), ssrHitUv);
             float edgeFade = eLo.x * eLo.y * eHi.x * eHi.y;
             float gloss = 1.0 - roughness;
-            // Very rough surfaces fade where the mip chain can no longer stand in for the lobe.
+            // Very rough surfaces fade where the mip chain cannot stand in for the lobe.
             float roughFade = 1.0 - smoothstep(0.7, 1.0, roughness);
             float3 ssrFres = ssrFresnel(NdotV, gloss, F0);
             float3 replaced = lerp(indirectSpecular, ssrColor * ssrFres * specularOn,
@@ -469,13 +397,10 @@
             indirectSpecular = replaced;
         }
     }
-    // Occlusion, applied once every specular term is final (probe and SSR
-    // replace indirectSpecular above). `color` already holds the direct and
-    // indirect terms, so an occluded share is taken back out as `x * (f - 1)`,
-    // which is exactly `x *= f` on the total.
+    // Occlusion, once every specular term is final; `color` holds the totals, so an occluded
+    // share is taken out as `x * (f - 1)`.
     if ((material.flags & FLAG_OCCLUDE_DIRECT) != 0u) {
-        // occludeDirect: the direct diffuse, and the bake if there is one — this
-        // second occlusion runs after the lightmap and the light loop.
+        // occludeDirect: the direct diffuse, and the bake if any.
         float3 occludedDiffuse = directDiffuse;
         if (vtFeatureEnabled(VT_FEATURE_LIGHTMAP_BIT)) {
             occludedDiffuse += indirectDiffuse;
@@ -496,16 +421,13 @@
         directSpecular *= specOcc;
         indirectSpecular *= specOcc;
         if (vtFeatureEnabled(VT_FEATURE_SHEEN_BIT)) {
-            // Sheen is not in `color` yet — the tail adds it after scaling the base
-            // layer — so it is occluded in place rather than corrected out.
+            // Sheen is added in the tail, so it is occluded in place.
             sheenSpecularDirect *= specOcc;
             sheenSpecularIndirect *= specOcc;
         }
     }
-    // Diffuse transmission takes dtIntensity of the diffuse light entering the surface, tinted by
-    // its colour, and the diffuse reflection keeps the rest: the reflection already in `color`
-    // (occluded as above) gives up its share. It composes before refraction, which replaces it
-    // as it replaces the diffuse reflection, and before the layers and emission in the tail.
+    // Diffuse transmission takes dtIntensity of the diffuse light; the reflection in `color`
+    // gives up its share. Before refraction, which replaces it, and before the tail's layers.
     if (vtFeatureEnabled(VT_FEATURE_DIFFUSE_TRANSMISSION_BIT)) {
         const float directOcclusion = (material.flags & FLAG_OCCLUDE_DIRECT) != 0u ? ao : 1.0;
         const float3 diffuseReflection = directDiffuse * directOcclusion +
@@ -514,7 +436,7 @@
         color += dtIntensity * (transmitted - diffuseReflection);
     }
     if (vtFeatureEnabled(VT_FEATURE_TRANSMISSION_BIT)) {
-        // The scalar maps modulate their factors per pixel, sampled once for both refraction paths.
+        // The scalar maps, sampled once for both refraction paths.
         float refractionFactor = material.transmissionFactor;
         float refractionThickness = material.thickness;
         if (material.mapChannelParams.w >= 0.0) {
@@ -525,38 +447,31 @@
         }
         if (vtFeatureEnabled(VT_FEATURE_DYNAMIC_REFRACTION_BIT) &&
             lighting.cameraNearFar.z > 0.5 && refractionFactor > 0.0) {
-            // Dynamic grab-pass refraction:
-            // sample the mid-frame scene colour grab at the screen position of
-            // the refracted exit point instead of the environment atlas.
+            // Dynamic refraction: the scene colour grab at the refracted exit point.
             float ior = max(material.refractionIndex, 1.001);
             float thickness = max(refractionThickness, 0.0);
 
-            // Dispersion (KHR_materials_dispersion): spread the refraction eta
-            // per channel and sample R/G/B separately.
+            // Dispersion (KHR_materials_dispersion): eta per channel, R/G/B sampled apart.
             float dispersion = max(material.dispersionParams.x, 0.0);
             float eta = 1.0 / ior;
             float halfSpread = (ior - 1.0) * 0.025 * dispersion;
             int refrSamples = (dispersion > 0.0) ? 3 : 1;
 
-            // Mip range of the grab chain; higher IOR and rougher surfaces read
-            // blurrier scene colour.
+            // Higher IOR and rougher surfaces read blurrier grab mips.
             float grabMips =
                 log2(max(float(vtTextureSize(sceneColorGrab, 0).x), 2.0));
             float gloss = 1.0 - roughness;
 
             float3 refrColor = float3(0.0);
-            // The distance the volume absorbs over: the length of the LAST refraction
-            // vector built (the blue channel's under dispersion), thickness times the
-            // model's scale along the refracted direction.
+            // Absorption length: the last refraction vector built, carrying the model scale.
             float refractionLength = 0.0;
             for (int ch = 0; ch < refrSamples; ++ch) {
                 float etaCh = (refrSamples == 1)
                     ? eta : (eta + halfSpread * float(ch - 1));
                 float3 refrDir = refract(-V, N, etaCh);
 
-                // Refraction vector scaled by volume thickness and the model's
-                // per-axis scale; total internal
-                // reflection falls back to the unshifted surface point.
+                // Scaled by thickness and the per-axis model scale; total internal reflection
+                // falls back to the surface point.
                 float3 modelScale = input.modelScale;
                 float3 refractionVector = (dot(refrDir, refrDir) > 0.0)
                     ? normalize(refrDir) * thickness * modelScale : float3(0.0);
@@ -564,7 +479,7 @@
 
                 float4 projected = mul(float4(fragWorldPos + refractionVector, 1.0), lighting.viewProjection);
                 float invW = 1.0 / max(projected.w, 1e-6);
-                // Same NDC-to-texture mapping as the SSR march above.
+                // Same NDC-to-texture mapping as SSR.
                 float2 grabUv = clamp(projected.xy * invW * float2(0.5, -0.5) + 0.5,
                     0.001, 0.999);
 
@@ -572,9 +487,7 @@
                 float iorToRoughness = clamp(1.0 - gloss, 0.0, 1.0) *
                     clamp(iorCh * 2.0 - 2.0, 0.0, 1.0);
                 float refractionLod = grabMips * iorToRoughness;
-                // Decoded only when the grab came from the gamma-encoded back
-                // buffer; the camera-frame grab is already linear (see the SSR
-                // block above).
+                // Decoded unless the grab is a camera frame's linear one.
                 float3 sampleColor =
                     sceneColorGrab.SampleLevel(linearClampSampler, grabUv, refractionLod).rgb;
                 if ((lighting.flagsAndPad[0] & (1u << 5)) == 0u) {
@@ -587,50 +500,36 @@
                 }
             }
 
-            // Volume transmittance (KHR_materials_volume Beer's law) over the
-            // refracted path length, which carries the model's scale; distance 0
-            // transmits everything. Then the diffuse albedo, ONCE, applied to the
-            // refraction mixed into the diffuse light - not
-            // baseColor^(thickness + 1), which darkened a tinted volume several times
-            // over.
+            // Beer's law over the refracted length (0 transmits all), then the albedo ONCE.
             if (material.attenuationParams.w > 0.0) {
                 float3 attColor = clamp(material.attenuationParams.rgb, 0.0001, 1.0);
                 refrColor *= exp(-(-log(attColor) / material.attenuationParams.w) *
                     refractionLength);
             }
 
-            // Fresnel: the light the surface reflects does not enter it. The same
-            // gloss-aware Fresnel the reflections are weighted by (iridescence
-            // included), so at a glossy rim the refraction fades out and the
-            // reflection takes over.
+            // Weighted by the gloss-aware Fresnel the reflections use.
             float3 refrFresnel = getFresnel(dot(N, V), gloss, F0);
             if (vtFeatureEnabled(VT_FEATURE_IRIDESCENCE_BIT)) {
                 refrFresnel = lerp(refrFresnel, iridFresnel, iridIntensity);
             }
             refrColor *= diffuseAlbedo * (float3(1.0) - refrFresnel);
 
-            // Replace surface diffuse with the refracted scene by the transmission
-            // factor, keep specular. Emissive is added in the tail, after this block.
+            // The transmission factor replaces diffuse with refraction; specular stays.
             float3 specPart = directSpecular + indirectSpecular;
             color = lerp(color, refrColor + specPart, clamp(refractionFactor, 0.0, 1.0));
         } else if (!vtFeatureEnabled(VT_FEATURE_PLANAR_REFLECTION_MAP_BIT) && envAvailable() && refractionFactor > 0.0) {
-            // Env-atlas refraction: the reflection lookup
-            // along the REFRACTED direction — not a mix toward this fragment's own
-            // ambient (indirectDiffuse + indirectSpecular), which is not a refraction
-            // at all and reads opaque at any transmission.
+            // Env-atlas refraction: the atlas along the REFRACTED direction.
             float3 refrDir = refract(-V, N, 1.0 / max(material.refractionIndex, 1.001));
             float3 refrColor = (dot(refrDir, refrDir) > 0.0)
                 ? sampleEnvAtlas(envProject(normalize(refrDir), fragWorldPos), roughness) * envIntensity()
                 : float3(0.0);
             if (material.attenuationParams.w > 0.0) {
-                // Same Beer's law as the dynamic path: a^(t/d) == exp(-(-ln a/d)*t).
+                // Beer's law, as the dynamic path.
                 refrColor *= pow(max(material.attenuationParams.rgb, float3(1e-4)),
                     float3(max(refractionThickness, 0.0) / material.attenuationParams.w));
             }
-            // The albedo TWICE, reproducing upstream: its cube path mixes refraction *
-            // albedo into the diffuse light and multiplies that by the albedo again.
-            // (The dynamic path applies it once.) No Fresnel weight either - the
-            // cube path has none.
+            // Reproduced upstream quirk: the albedo TWICE and no Fresnel weight on the cube
+            // path (the dynamic path applies it once).
             refrColor *= diffuseAlbedo * diffuseAlbedo;
             float3 specPart = directSpecular + indirectSpecular;
             color = lerp(color, refrColor + specPart,

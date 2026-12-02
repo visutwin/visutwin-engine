@@ -48,11 +48,8 @@ namespace visutwin::canvas
         }
 
         if (_camera) {
-            // Lights cache LightRenderData keyed on raw Camera* — purge before
-            // the pointer dies (a future camera at the same address would
-            // otherwise reuse the stale entry).
-            // Every instance, including inactive ones: a disabled light still holds
-            // render data keyed on this camera, and that is what is being purged.
+            // Lights key LightRenderData on the raw Camera*; purge it before the address can be reused,
+            // on every light including inactive ones.
             for (auto* lightComponent : instancesOf<LightComponent>(registry)) {
                 if (lightComponent && lightComponent->light()) {
                     lightComponent->light()->invalidateRenderData(_camera);
@@ -70,10 +67,8 @@ namespace visutwin::canvas
             _camera = new Camera();
             _camera->setNode(_entity);
         }
-        // An ASPECT_AUTO camera answers the back buffer's aspect from the start, as one read in
-        // auto mode recomputes it: the renderer sets it again before every frame, and an
-        // application that places the camera by its aspect before the first frame would
-        // otherwise read the 16:9 default.
+        // Resolve ASPECT_AUTO now: an application placing the camera by its aspect before the first
+        // frame would otherwise read the 16:9 default.
         if (const Engine* engine = system() ? system()->engine() : nullptr; engine && engine->renderer()) {
             engine->renderer()->resolveAutoAspectRatio(_camera);
         }
@@ -135,7 +130,7 @@ namespace visutwin::canvas
             return;
         }
         _renderHiZ += enabled ? 1 : -1;
-        // The pyramid is built from the scene depth map, which is requested along with it.
+        // Requests the scene depth map along with it.
         requestSceneDepthMap(enabled);
         if (const auto* systemPtr = system()) {
             if (const auto* engine = systemPtr->engine()) {
@@ -151,10 +146,8 @@ namespace visutwin::canvas
         }
 
         _dof.enabled = enabled;
-        // DOF uses camera-frame owned scene/depth targets,
-        // not legacy scene grab passes. Do NOT call requestSceneDepthMap() here — it would
-        // cause the DEPTH layer to be treated as a grab pass, splitting the render block and
-        // preventing WORLD actions from reaching the CameraFrame. See comment in setSsaoEnabled().
+        // Not requestSceneDepthMap(): the DEPTH layer would become a grab and split the render block
+        // the camera frame is built from.
 
         if (_cameraFrame) {
             _cameraFrame->destroy();
@@ -169,8 +162,6 @@ namespace visutwin::canvas
         }
 
         _taa.enabled = enabled;
-        // TAA uses camera-frame owned scene/depth targets,
-        // not legacy scene grab passes.
 
         if (_camera) {
             _camera->setJitter(_taa.enabled ? std::max(_taa.jitter, 0.0f) : 0.0f);
@@ -181,8 +172,7 @@ namespace visutwin::canvas
             _cameraFrame.reset();
         }
 
-        // DEVIATION: Do NOT call ensureDofRenderTarget() or updatePostprocessRenderTargetBinding()
-        // here. CameraFrame owns its offscreen targets. See comment in setSsaoEnabled().
+        // DEVIATION: the camera frame owns its offscreen targets (see setSsaoEnabled).
     }
 
     void CameraComponent::setSsaoEnabled(const bool enabled)
@@ -192,25 +182,17 @@ namespace visutwin::canvas
         }
 
         _ssao.enabled = enabled;
-        // SSAO uses camera-frame owned scene/depth targets,
-        // not legacy scene grab passes. Do NOT call requestSceneDepthMap() here — it would
-        // cause the DEPTH layer to be treated as a grab pass, splitting the render block and
-        // preventing WORLD actions from reaching the CameraFrame.
+        // Not requestSceneDepthMap(): the DEPTH layer would become a grab and split the render block.
 
-        // Force CameraFrame recreation so it picks up the new SSAO state.
-        // Without this, the cached CameraFrame's _options may match (stale ssaoType),
-        // causing needsReset() to return false and leaving broken internal pass state.
+        // Rebuild the camera frame: its cached options may still match and keep stale pass state.
         if (_cameraFrame) {
             _cameraFrame->destroy();
             _cameraFrame.reset();
         }
 
-        // DEVIATION: Do NOT call ensureDofRenderTarget() or updatePostprocessRenderTargetBinding()
-        // here. The CameraFrame creates its own offscreen render targets and clones render
-        // actions to them internally. Setting the camera's render target to an offscreen target
-        // poisons the LayerComposition's cached render actions — when SSAO is later toggled off,
-        // those stale actions still reference the offscreen target, causing the scene to render
-        // to an invisible buffer with no back-buffer pass, starving the ring-buffer semaphores.
+        // DEVIATION: the camera frame owns its offscreen targets. Pointing the camera's target at one
+        // would leave the composition's cached render actions on it after SSAO is turned off, so
+        // nothing reaches the back buffer.
     }
 
     void CameraComponent::ensureDofRenderTarget()
@@ -273,7 +255,6 @@ namespace visutwin::canvas
         if (!src) {
             return;
         }
-        // The Camera holds most of the camera's properties, so it copies itself.
         if (_camera && src->_camera) {
             _camera->copy(*src->_camera);
         }
@@ -285,8 +266,7 @@ namespace visutwin::canvas
         _volumetricFog = src->_volumetricFog;
         _contactShadows = src->_contactShadows;
         _rendering = src->_rendering;
-        // renderSceneColorMap / renderSceneDepthMap are properties whose
-        // setter makes ONE request; the source's count belongs to its own requesters.
+        // One request of our own; the source's count belongs to its requesters.
         if (src->renderSceneColorMap()) {
             requestSceneColorMap(true);
         }

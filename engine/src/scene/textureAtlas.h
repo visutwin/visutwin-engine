@@ -3,17 +3,11 @@
 //
 // Created by Arnis Lektauers on 29.09.2026
 //
-// A texture divided into named frames.
+// A texture divided into named frames. Rects are in texture pixels with y from the BOTTOM of
+// the image; the border is the 9-slice inset (left, bottom, right, top); the pivot is 0..1.
 //
-// A frame's rect is in TEXTURE PIXELS, x from the left and y from the BOTTOM of the image
-// (the convention generated atlases follow: `ui-atlas.png`'s avatar
-// frames are empty read from the top and filled read from the bottom). The border is the
-// 9-slice inset in pixels: left, bottom, right, top. The pivot is the point of the frame a
-// sprite's position names, 0..1.
-//
-// DEVIATION: the texture is BORROWED, as a material's textures are, where upstream's
-// destroys it; whoever loaded it must outlive the atlas. Change listeners are a
-// version counter rather than events: the image element compares it on each sync.
+// DEVIATION: the texture is borrowed (upstream destroys it), and change listeners are a
+// version counter the image element compares.
 //
 #pragma once
 
@@ -33,7 +27,6 @@ namespace visutwin::canvas
         /// x, y (from the bottom), width, height, in texture pixels.
         Vector4 rect = Vector4(0.0f, 0.0f, 0.0f, 0.0f);
         Vector2 pivot = Vector2(0.5f, 0.5f);
-        /// left, bottom, right, top insets in texture pixels.
         Vector4 border = Vector4(0.0f, 0.0f, 0.0f, 0.0f);
     };
 
@@ -74,7 +67,7 @@ namespace visutwin::canvas
             return it != _frames.end() ? &it->second : nullptr;
         }
 
-        /// Bumped by every change, so a consumer can tell its cached geometry is stale.
+        /// Bumped by every change.
         uint64_t version() const { return _version; }
 
     private:

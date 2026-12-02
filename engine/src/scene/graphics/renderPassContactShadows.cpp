@@ -37,8 +37,8 @@ namespace visutwin::canvas
 
     RenderPassContactShadows::~RenderPassContactShadows()
     {
-        // The camera compares its lights by address and the device reads the mask by lane:
-        // neither may outlive the pass.
+        // The camera keeps its lights by address and the device the mask by lane: neither may outlive
+        // the pass.
         if (_cameraComponent && _cameraComponent->camera()) {
             _cameraComponent->camera()->setContactShadowLights({});
         }
@@ -50,7 +50,6 @@ namespace visutwin::canvas
     void RenderPassContactShadows::setSceneDepth(Texture* sceneDepth)
     {
         _sceneDepth = sceneDepth;
-        // The mask follows the depth's size.
         auto options = std::make_shared<RenderPassOptions>();
         if (sceneDepth) {
             options->resizeSource = std::shared_ptr<Texture>(sceneDepth, [](Texture*) {});
@@ -107,8 +106,7 @@ namespace visutwin::canvas
         if (!gd || !shader() || !camera || !_sceneDepth) {
             return;
         }
-        // From here to the end of this camera's scene passes its opaque draws read the mask;
-        // another camera's lights name no channel of it.
+        // The opaque draws of this camera's scene passes read the mask from here on.
         gd->setContactShadowMask(_mask.get());
         if (lightCount() == 0 && !gd->precompilePass()) {
             return;
@@ -116,8 +114,7 @@ namespace visutwin::canvas
 
         const auto& settings = _cameraComponent->contactShadows();
         Uniforms uniforms{};
-        // The matrix the prepass drew this depth with: the camera's own are stored only when
-        // its forward pass runs, after this one.
+        // The prepass's matrix: the camera's own are stored only when its forward pass runs, later.
         const Matrix4 viewProjection = prepassViewProjection(*gd, *camera, _sceneTarget);
         viewProjection.store(uniforms.viewProjection);
         viewProjection.inverse().store(uniforms.viewProjectionInverse);
@@ -135,7 +132,7 @@ namespace visutwin::canvas
         uniforms.cameraParams[0] = camera->nearClip();
         uniforms.cameraParams[1] = camera->farClip();
         uniforms.cameraParams[2] = camera->projection() == ProjectionType::Orthographic ? 1.0f : 0.0f;
-        // Under a jittered camera something accumulates the frames: the noise moves with them.
+        // Under a jittered camera something accumulates the frames, so the noise moves.
         uniforms.cameraParams[3] = camera->jitter() > 0.0f
             ? static_cast<float>(gd->renderVersion() % 64) * 5.588238f : 0.0f;
         const float width = static_cast<float>(std::max<uint32_t>(_sceneDepth->width(), 1u));

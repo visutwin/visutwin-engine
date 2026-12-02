@@ -40,14 +40,11 @@ namespace visutwin::canvas
 
         _requiresCubemaps = false;
 
-        // Prepare the shadow camera for this face
         _shadowCamera = shadowRenderer->prepareFace(light, nullptr, face);
 
-        // Set up the render pass
-        // Clear the render target as well, as it contains a single shadow map
+        // Cleared: the target holds this one face.
         shadowRenderer->setupRenderPass(this, _shadowCamera, true);
 
-        // Set debug name
         if (light->node()) {
             _name = _name + "-" + light->node()->name();
         }
@@ -73,17 +70,15 @@ namespace visutwin::canvas
         if (!programLibrary) {
             return;
         }
-        // This target is the light's own map, cleared by the pass's load action;
-        // the face draws into all of it.
+        // The light's own map, cleared by the load action; the face fills all of it.
         DepthOnlyShaders shaders;
-        // A VSM spot light's map holds EVSM moments of the distance to the light
-        // (distance / range rather than depth).
+        // A VSM spot's map holds EVSM moments of distance / range.
         const bool vsm = _applyVsm && _light->shadowType() == SHADOW_VSM_16F;
         if (!bindLocalShadowState(_graphicsDevice.get(), programLibrary.get(), _light, shaders, vsm)) {
             return;
         }
         shaders.lodViewer = _shadowRenderer->lodViewer();
-        // The whole map, stated: a splat caster sizes its footprints in the viewport's pixels.
+        // The whole map, set explicitly: a splat caster sizes footprints by the viewport.
         if (const auto& target = renderTarget()) {
             _graphicsDevice->setViewport(0.0f, 0.0f, static_cast<float>(target->width()),
                 static_cast<float>(target->height()));

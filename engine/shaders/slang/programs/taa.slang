@@ -3,42 +3,22 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The TAA resolve: the pixel is reprojected into the previous frame through the scene
-// depth (point sampled: an edge pixel reprojected with a depth halfway between the object
-// and the background fetches history from neither and ghosts), the history is fetched with
-// Catmull-Rom or bilinear, clamped to the 3x3 neighbourhood of the current frame and mixed
-// 5% (100% when the reprojection leaves the frame), rising towards 50% with the distance the
-// history was reprojected from. Inputs: 0 source, 1 history, 2 depth.
+// The TAA resolve. Inputs: 0 source, 1 history, 2 depth (3 motion). The pixel is reprojected
+// through the POINT-sampled depth (a blended edge depth fetches history from neither surface),
+// the history fetched Catmull-Rom or bilinear, clamped to the 3x3 neighbourhood and mixed 5%
+// (100% off-frame), rising toward 50% with the reprojection distance. The mix is taken under a
+// reversible tone mapping of the EXPOSED colours, so bright partial coverage does not dominate,
+// and in PREMULTIPLIED space, un-premultiplied by the CURRENT alpha.
 //
-// The mix is taken under a reversible tone mapping of the EXPOSED colours. Mixed in linear
-// HDR, the samples of a bright surface partially covering a pixel dominate its average, which
-// the display tone mapping then shows nearly as bright as the surface: the edges of bright
-// geometry stay thick and aliased.
+// DEVIATION: upstream linearizes and delinearizes the depth around the reprojection, an identity
+// on the raw depth. The depth holds (ndcZ_gl + 1) / 2; v runs down, so ndcY = 1 - 2v.
 //
-// The clamp and the mix happen in PREMULTIPLIED space, the coverage-correct one (straight
-// RGB interpolates colour and opacity independently at edges, which fringes and ghosts),
-// and the result is un-premultiplied by the CURRENT alpha: alpha is not filtered over time.
-// With alpha 1 that is the straight-RGB mix bit for bit.
+// `upscale`: the history is at the OUTPUT resolution. The current colour at a history pixel is
+// rebuilt from the 3x3 jittered texels around it (Gaussian in history pixels), the history
+// clamped to their range, and the nearest sample's weight sets the current share (10% at most).
 //
-// DEVIATION: upstream linearizes and delinearizes the depth around the reprojection; the
-// round trip is an identity on the raw hardware depth, so the raw depth is used. The depth
-// holds (ndcZ_gl + 1) / 2 and is mapped back to GL NDC Z; the uv has v = 0 at the top while
-// the projection is GL's (+Y up), so ndcY = 1 - 2v.
-//
-// The `upscale` variant (temporal upscaling) writes a history at the OUTPUT resolution while
-// the current frame renders at a lower one. Each current texel holds the image at its centre
-// moved by the frame's jitter, so from frame to frame its sample lands at a different place
-// within the history's pixels: the current colour at a history pixel is rebuilt from the 3x3
-// texels around it, weighted by how close their samples are (a Gaussian in history pixels), the
-// history is clamped to those texels' range, and the nearest sample's weight decides how much
-// of the current frame the pixel takes (10% at most). Over the jitter sequence each history
-// pixel accumulates the samples landing on it.
-//
-// The `-motion` variants also read the camera's motion-vector map (input 3,
-// RenderPassMotionVectors): where the surface in front at a pixel moved or deformed since the
-// previous frame, the history is found by its own motion instead of through the depth, which
-// only knows how the camera moved. A texel the map left alone (alpha 0) takes the depth
-// reprojection, the very expression of the other variants.
+// `-motion`: where the motion-vector map marks a moved surface the history is found by its
+// motion; elsewhere (alpha 0) by the depth, exactly as the other variants.
 //
 // @variant resolve:
 // @variant upscale: TAA_UPSCALE=1
@@ -59,9 +39,8 @@ struct TaaUniforms
                            // history read (the output size when upscaling)
 };
 
-// The most of the current frame taken while the camera moves a pixel's surface across the
-// screen, and the motion (in history pixels) at which all of it is taken. With the camera
-// still the history accumulates at the base weight.
+// The current-frame share while the camera moves a pixel's surface, and the motion (history
+// pixels) at which it is reached; a still camera accumulates at the base weight.
 static const float kTaaMotionBlend = 0.5;
 static const float kTaaMotionPixels = 32.0;
 VT_DECLARE_QUAD_UNIFORMS(TaaUniforms, u)
@@ -88,11 +67,8 @@ float2 reproject(float2 uv, float depth)
 }
 
 #if defined(TAA_MOTION)
-// The motion of the surface nearest the camera among the pixel and its four diagonal
-// neighbours: an edge pixel partly covered by a moving object has to follow the object, whose
-// own texels stop at its silhouette. Five taps in an X reach every neighbour's corner, at a
-// little over half the cost of all nine. xy = uv - historyUv, a 0 or 1 = whether anything
-// moved there.
+// The motion of the nearest surface among the pixel and its four diagonals (an edge pixel must
+// follow a moving object). xy = uv - historyUv, a = whether anything moved there.
 float4 nearestMotion(float2 uv, float2 texSize)
 {
     static const float2 kTaps[5] = {float2(0.0, 0.0), float2(-1.0, -1.0), float2(1.0, -1.0),
@@ -170,8 +146,7 @@ struct UpscaleSample
 
 UpscaleSample upscaleCurrent(float2 uv, float2 texSize, float2 historySize)
 {
-    // This pixel and the jitter, in texels of the current frame; the uv runs down, so the
-    // NDC jitter's y is negated.
+    // This pixel and the jitter in current texels; v runs down, so the jitter's y is negated.
     const float2 position = uv * texSize;
     const float2 jitter = float2(u.jitters.x, -u.jitters.y) * 0.5 * texSize;
 
@@ -251,8 +226,7 @@ float4 taaFragment(QuadVarying input) : SV_Target0
     const float3 historyPremul = historyColor.rgb * historyColor.a;
     const float3 srcPremul = srcColor.rgb * srcColor.a;
 #if defined(TAA_UPSCALE)
-    // Clamped to the range of the texels around this pixel, taking more of the current frame the
-    // closer its nearest sample is to this pixel.
+    // Clamped to the texels' range; the nearer their sample, the more current frame is taken.
     const float3 historyPremulClamped = clamp(historyPremul, upscaled.minPremul, upscaled.maxPremul);
     const float baseBlend = 0.1 * upscaled.weight;
 #else
@@ -260,8 +234,7 @@ float4 taaFragment(QuadVarying input) : SV_Target0
     const float baseBlend = 0.05;
 #endif
 
-    // The further the history was reprojected from, the further it has been resampled (which
-    // blurs it) and the likelier it does not hold this surface at all.
+    // The further the reprojection, the blurrier the history and the likelier it is wrong.
     const float motion = length((uv - historyUv) * historySize);
     const float blend = lerp(baseBlend, max(baseBlend, kTaaMotionBlend),
                              clamp(motion / kTaaMotionPixels, 0.0, 1.0));

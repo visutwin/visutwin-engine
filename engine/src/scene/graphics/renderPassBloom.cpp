@@ -121,11 +121,8 @@ namespace visutwin::canvas
         for (int i = numPasses - 2; i >= 0; --i) {
             auto pass = std::make_shared<RenderPassUpsample>(device(), passSourceTexture);
             pass->init(_renderTargets[i]);
-            // Additive blending during progressive upscale accumulates every mip level into
-            // bloom_rt[0]. Without this we only see the result of the last (finest) upsample,
-            // losing the wide halo from coarser mips.
-            // Source alpha = 1.0 from the upsample shader, so SRC_ALPHA == ONE, giving a pure
-            // additive accumulation src + dst.
+            // Additive (the upsample writes alpha 1) so every level accumulates into bloom_rt[0], keeping the
+            // coarse mips' wide halo.
             pass->setBlendState(std::make_shared<BlendState>(BlendState::additiveBlend()));
             addBeforePass(pass);
             passSourceTexture = _renderTargets[i]->colorBuffer();
@@ -151,8 +148,7 @@ namespace visutwin::canvas
 
         const int maxNumPasses = calcMipLevels(_sourceTexture->width(), _sourceTexture->height(), 1);
         const int numPasses = std::clamp(maxNumPasses, 1, _blurLevel);
-        // The high pass is a shader variant of the first downsample, so switching the
-        // threshold on or off rebuilds the passes.
+        // The high pass is a variant of the first downsample: crossing threshold zero rebuilds.
         if (static_cast<int>(_renderTargets.size()) != numPasses ||
             _prefilterEnabled != (_threshold > 0.0f)) {
             destroyRenderPasses();

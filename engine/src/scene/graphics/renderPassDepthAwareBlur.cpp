@@ -57,7 +57,7 @@ namespace visutwin::canvas
 
         const auto* camera = _cameraComponent->camera();
 
-        // Normally there already: the frame graph prepares every pass's shaders first.
+        // Normally prepared already by the frame graph.
         prepareShaders();
         if (!shader()) {
             return;

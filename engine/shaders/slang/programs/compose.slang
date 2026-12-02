@@ -3,30 +3,16 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The compose pass, the end of a camera frame's post chain:
-//   Fringing -> CAS -> DOF -> SSAO -> Bloom -> ColorEnhance -> Grading -> ToneMap
-//   -> ColorLUT -> Vignette -> display gamma
-// Inputs: 0 scene, 1 bloom, 2 ssao, 3 depth, 4 colour LUT, 5 colour LUT 2, 6 CoC, 7 DOF
-// blur (the last two only with the multi-pass depth of field; dofMultipass says which).
-// Every optional input is gated on its flag: an unbound Metal texture reports a width but
-// samples zero, and Vulkan binds a white fallback, so a texture query proves nothing.
+// The compose pass, the end of a camera frame's post chain: Fringing -> CAS -> DOF -> SSAO ->
+// Bloom -> ColorEnhance -> Grading -> ToneMap -> ColorLUT -> Vignette -> gamma (order rules in
+// AGENTS.md, compose pass). Inputs: 0 scene, 1 bloom, 2 ssao, 3 depth, 4 / 5 colour LUTs, 6 CoC,
+// 7 DOF blur (the last two under dofMultipass). Every optional input is gated on its flag: a
+// texture query proves nothing on either backend. The CAS weight is NEGATIVE; positive blurs.
+// The 3D LUT is loaded non-sRGB and decoded here (DEVIATION: upstream lets the sampler decode).
 //
-// Order notes. DOF runs BEFORE SSAO, so occlusion multiplies the already-defocused colour
-// and keeps full strength out of focus; where DOF is not blurring the order cannot matter.
-// Fringing runs FIRST, on the scene image: it re-samples the scene for red and blue, so
-// anything applied before it would survive in green only (CAS's sharpening, bloom), and
-// anything it ran after would be overwritten in red and blue (SSAO's occlusion, DOF's blur). The CAS weight is NEGATIVE (the CPU remaps the user
-// sharpness to lerp(-0.125, -0.2, s)); a positive one turns the kernel into a blur.
-// Tone mapping NONE applies neither the curve nor exposure. The 3D LUT is a 256x16 strip
-// loaded non-sRGB, so its sample is decoded here (DEVIATION: upstream lets the sampler).
-//
-// Compose effects (CameraFrameEffect with a ComposeSlot) are called through four hooks of
-// compose/compose-effects.slang: Scene after CAS, Hdr after grading, Ldr after the
-// vignette, Output after gamma. The file in the tree makes each the identity, and it is
-// what the bundle compiles; with effects, RenderPassCompose serves a generated one
-// (buildComposeEffects) and compiles this program at run time. The output alpha is the
-// scene's (after the scene slot), so a camera rendering into a target of its own can leave
-// its uncovered pixels transparent.
+// Compose effects hook in through compose/compose-effects.slang (Scene, Hdr, Ldr, Output slots),
+// the identity in the tree; with effects RenderPassCompose compiles a generated one at run time.
+// The output alpha is the scene's, so a camera's own target can stay transparent.
 import vtquad;
 import vttonemapreversible;
 import vttonemapagx;
@@ -96,11 +82,9 @@ struct ComposeUniforms
 };
 VT_DECLARE_QUAD_UNIFORMS(ComposeUniforms, u)
 
-// The SWITCHES: which stages this frame runs, as bits of feature word 0 (a Metal function
-// constant, a Vulkan specialization constant; compose_shaders::composeSwitches in
-// composeShaders.h sets them, keep the values in step). Each combination specialises to a
-// function holding only its stages; gated on the uniforms alone, every stage stayed in the
-// one function and cost the pass twice its work. Bits 16-19 are the tone-mapping mode.
+// The SWITCHES: the stages this frame runs, bits of feature word 0 (composeSwitches in
+// composeShaders.h; keep the values in step), so each combination specialises to its stages.
+// Bits 16-19 are the tone-mapping mode.
 static const uint kComposeSwitchCas = 1u << 0u;
 static const uint kComposeSwitchFringing = 1u << 1u;
 static const uint kComposeSwitchDof = 1u << 2u;
@@ -197,7 +181,6 @@ float3 RRTAndODTFit(float3 v)
 float3 toneMapAces2(float3 color, float exposure)
 {
     color *= exposure / 0.6;
-    // Each output channel is the dot of the colour with one row of the matrix.
     color = float3(dot(color, float3(0.59719, 0.35458, 0.04823)),
                    dot(color, float3(0.07600, 0.90834, 0.01566)),
                    dot(color, float3(0.02840, 0.13383, 0.83777)));
@@ -226,8 +209,7 @@ float3 applyCas(float3 color, float2 uv, float sharpness, float2 invRes)
     return reversibleTonemapInverse(max(res, float3(0.0, 0.0, 0.0)));
 }
 
-// Fringing (chromatic aberration): red and blue shifted by the SQUARED distance from the
-// centre (a linear offset smears the whole mid-field instead of just the corners).
+// Fringing: red and blue shifted by the SQUARED distance from the centre.
 float3 applyFringing(float3 color, float2 uv, float intensity)
 {
     const float2 centerDistance = uv - 0.5;
@@ -237,8 +219,7 @@ float3 applyFringing(float3 color, float2 uv, float intensity)
     return color;
 }
 
-// HDR colour grading; 1.0 = no change for every parameter. The channel mixer comes first, each
-// output channel a weighted mix of the input channels, with the tint folded into its rows.
+// HDR grading, 1.0 = no change. The channel mixer comes first, the tint folded into its rows.
 float3 applyGrading(float3 color, float brt, float sat, float con, float3 mixerRed, float3 mixerGreen,
     float3 mixerBlue)
 {
@@ -250,9 +231,8 @@ float3 applyGrading(float3 color, float brt, float sat, float con, float3 mixerR
     return lerp(float3(0.5, 0.5, 0.5), color, con);
 }
 
-// Colour enhance, in HDR before tone mapping: shadows / highlights, midtones, vibrance and
-// dark-channel dehaze. Every saturation and luminance term is normalised against the
-// largest channel, since the naive SDR forms desaturate bright pixels toward black.
+// Colour enhance in HDR. Saturation and luminance terms are normalised against the largest
+// channel, since the SDR forms desaturate bright pixels.
 float3 applyColorEnhance(float3 color, float shadows, float highlights, float vibrance, float dehaze,
     float midtones)
 {
@@ -313,9 +293,8 @@ float3 sampleColorLUT(Sampler2D lut, float2 uv_l, float2 uv_h, float t)
     return srgbToLinear(srgb);
 }
 
-// 3D colour LUT through a 256x16 strip (unwrapped 16^3), applied after tone mapping. The
-// lookup coordinate is sRGB-encoded. The second LUT is a weighted blend against the SAME
-// input, not a second pass chained onto the first result.
+// 3D LUT through a 256x16 strip, after tone mapping, at an sRGB coordinate. The second LUT
+// blends against the SAME input, not chained.
 float3 applyColorLUT(float3 color, bool lut2Enabled, float intensity1, float intensity2, float blend)
 {
     const float LUT_N = 16.0;
@@ -348,7 +327,7 @@ float3 applyColorLUT(float3 color, bool lut2Enabled, float intensity1, float int
     return lerp(color, lutColor1, intensity1);
 }
 
-// Vignette: darken the edges with configurable curvature and inner / outer radii.
+// Vignette.
 float3 applyVignette(float3 color, float2 uv, float inner, float outer, float curvature, float intensity,
     float3 vigColor)
 {
@@ -363,9 +342,8 @@ float4 sampleCoc(float2 uv)
     return cocImage.SampleLevel(quadSampler, uv, 0.0);
 }
 
-// Multi-pass DOF: the blur pass's result mixed in by the total circle of confusion. With
-// a quarter-resolution blur (low quality) the blur is upsampled through a 3x3 CoC-weighted
-// fetch so in-focus texels do not bleed.
+// Multi-pass DOF mixed in by the total CoC; a quarter-resolution blur is upsampled through a
+// 3x3 CoC-weighted fetch so in-focus texels do not bleed.
 float3 applyDof(float3 color, float2 uv, bool upscale, float2 blurTexel)
 {
     const float2 coc = sampleCoc(uv).rg;
@@ -390,8 +368,7 @@ float3 applyDof(float3 color, float2 uv, bool upscale, float2 blurTexel)
     return lerp(color, blur, saturate(coc.r + coc.g));
 }
 
-// Single-pass DOF from the depth buffer: the fallback when no CoC texture is bound. Twelve
-// Poisson-like taps, each weighted by its own CoC so a sharp foreground does not leak.
+// Single-pass DOF, the fallback without a CoC texture: twelve taps weighted by their own CoC.
 float3 applyDofSinglePass(float3 sharpColor, float2 uv, float2 invRes, float focusDistance, float focusRange,
     float blurRadius, float cameraNear, float cameraFar)
 {
@@ -429,11 +406,8 @@ float3 applyDofSinglePass(float3 sharpColor, float2 uv, float2 invRes, float foc
     return lerp(sharpColor, blurColor, cocFar);
 }
 
-// Reduce the supersampled scene to one output pixel. One output pixel covers scale x scale
-// source texels; a single bilinear tap averages a 2x2 block, which is the footprint at a
-// scale of two and only a corner of it above that, so a grid of bilinear taps each centred
-// on its own 2x2 block covers the whole footprint. At scale one and two it collapses to one
-// centred tap.
+// Reduce the supersampled scene to one pixel: a grid of bilinear taps, each on its own 2x2
+// block, covers the scale x scale footprint (one tap at scale 1 and 2).
 float3 sampleSceneReduced(float2 uv, float2 invRes, float scale)
 {
     const float span = max(scale, 1.0);
@@ -455,9 +429,8 @@ float3 sampleSceneReduced(float2 uv, float2 invRes, float scale)
     return sum / float(taps * taps);
 }
 
-// What a compose effect's chunk reads besides its uniforms: the scene texture's size
-// (width, height, 1 / width, 1 / height) and the linear depth, valid when the depth input
-// is bound (an effect requiring FrameResource::Depth, the depth debug view, single-pass DOF).
+// What a compose effect chunk reads besides its uniforms: the scene size (w, h, 1/w, 1/h) and
+// the linear depth, valid when the depth input is bound.
 #define sceneTextureSize float4(1.0 / u.sceneTextureInvResX, 1.0 / u.sceneTextureInvResY, \
     u.sceneTextureInvResX, u.sceneTextureInvResY)
 
@@ -615,7 +588,7 @@ float4 composeFragment(QuadVarying input) : SV_Target0
         result = composeDebugView(u.debugMode, uv, result);
     }
 
-    // 11. Display gamma: the back buffer is a UNORM format, so gamma is applied here.
+    // 11. Display gamma (UNORM back buffer).
     result = linearToSrgb(result);
 
     // Compose effects on the output values.

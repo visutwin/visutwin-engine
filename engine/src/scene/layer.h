@@ -16,9 +16,8 @@
 namespace visutwin::canvas
 {
     /**
-     * A Layer represents a renderable subset of the scene. It can contain a list of mesh instances,
-     * lights and cameras, their render settings and also defines custom callbacks before, after or
-     * during rendering. Layers are organized inside {@link LayerComposition} in a desired order.
+     * A renderable subset of the scene (mesh instances, lights, cameras) with its render settings,
+     * ordered inside a LayerComposition.
      */
     class Layer
     {
@@ -42,9 +41,7 @@ namespace visutwin::canvas
             }
         }
 
-        /// Removes the listed instances. The list may be this layer's own (meshInstances()), which
-        /// empties it: erasing from the vector being iterated read past its end and left half of
-        /// it behind.
+        /// Removes the listed instances; the list may be this layer's own, which empties it.
         void removeMeshInstances(const std::vector<MeshInstance*>& meshInstances)
         {
             if (&meshInstances == &_meshInstances) {
@@ -65,12 +62,7 @@ namespace visutwin::canvas
 
         const std::vector<MeshInstance*>& meshInstances() const { return _meshInstances; }
 
-        /**
-         * How this layer orders its opaque and its transparent draws. The defaults
-         * are what the renderer always did: group the opaque pass
-         * by material to keep state changes down, and draw the transparent pass
-         * farthest-first so it composites.
-         */
+        /// Sort modes of the opaque and transparent sublayers (MATERIALMESH and BACK2FRONT).
         SortMode opaqueSortMode() const { return _opaqueSortMode; }
         void setOpaqueSortMode(const SortMode value) { _opaqueSortMode = value; }
 
@@ -78,13 +70,8 @@ namespace visutwin::canvas
         void setTransparentSortMode(const SortMode value) { _transparentSortMode = value; }
 
         /**
-         * Comparator used when the mode is SORTMODE_CUSTOM — a strict weak ordering
-         * over mesh instances, as std::sort requires. Ignored in every other mode,
-         * and a null callback in SORTMODE_CUSTOM leaves the order alone rather than
-         * falling back to something the caller did not ask for.
-         *
-         * The sort distance is computed before it runs, so a callback may read
-         * MeshInstance::sortDistance.
+         * Strict weak ordering used under SORTMODE_CUSTOM; null leaves the order alone. The sort
+         * distance is computed before it runs.
          */
         using SortCallback = std::function<bool(const MeshInstance*, const MeshInstance*)>;
         const SortCallback& customSortCallback() const { return _customSortCallback; }
@@ -102,12 +89,9 @@ namespace visutwin::canvas
         bool clearStencilBuffer() const { return _clearStencilBuffer; }
         void setClearStencilBuffer(const bool value) { _clearStencilBuffer = value; _dirtyComposition = true; }
 
-        /// Order-independent transparency (weighted blended): the layer's transparent sublayer is
-        /// drawn into an accumulation target and composited over the camera's target in one step,
-        /// so overlapping transparent surfaces need no back-to-front order. Each transparent
-        /// material is treated as normally (not premultiplied) alpha-blended, and a camera that
-        /// renders the layer requests its scene depth map, which hides what lies behind the
-        /// opaque scene. Off by default. Changing it rebuilds the frame's passes, not the culling.
+        /// Weighted blended OIT for the transparent sublayer (RenderPassOit): every material is
+        /// composited as normal alpha blending, and a camera drawing the layer requests its scene
+        /// depth map. Changing it rebuilds the frame's passes, not the culling.
         bool orderIndependentTransparency() const { return _orderIndependentTransparency; }
         void setOrderIndependentTransparency(const bool value) { _orderIndependentTransparency = value; }
 

@@ -3,8 +3,8 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// The element component and the layout half of its system. The arithmetic and its ORDER
-// matter, because several setters feed each other through the entity's position.
+// The element component and the layout half of its system. The ORDER of the arithmetic matters:
+// several setters feed each other through the entity's position.
 //
 #include "elementComponent.h"
 
@@ -49,11 +49,8 @@ namespace visutwin::canvas
     {
         ComponentRegistry* const registry = this->registry();
         unlistInstance();
-        // An element masked by this one must not keep a pointer to it until the next frame
-        // works the masks out again: a hit test in between would follow it. Only an element
-        // that was ever handed out as a mask can be pointed at, so every other element's
-        // destructor skips the sweep; running it for each would make destroying N
-        // elements cost N x N.
+        // Clear the elements masked by this one, or a hit test before the next mask pass follows
+        // a freed pointer. Only an element ever used as a mask sweeps, or N destroys cost N x N.
         if (_wasUsedAsMask && registry) {
             registry->list<ElementComponent>().forEachLive([this](ElementComponent* element) {
                 if (element->_maskedBy == this) {
@@ -95,11 +92,9 @@ namespace visutwin::canvas
         const bool splitHorAnchors = hasSplitAnchorsX();
         const bool splitVerAnchors = hasSplitAnchorsY();
 
-        // On an axis where the anchor is a point, the entity's position places the element,
-        // so unless margins are given for that axis, derive them from the position, as
-        // setting a new size does. Do it FIRST: applying the margins given
-        // for the other axis, or binding to a screen, places the element on both axes and
-        // would move an entity already under a screen to wherever the default margins put it.
+        // Derive margins from the position on an unsplit axis without given margins, FIRST:
+        // applying the other axis's margins or binding a screen places the element on both axes
+        // and would move it to wherever the default margins put it.
         const Vector3 position = _entity ? _entity->localPosition() : Vector3(0.0f, 0.0f, 0.0f);
         const bool noMargin = !desc.margin;
         float mx = _margin.getX();
@@ -156,7 +151,7 @@ namespace visutwin::canvas
             setType(*desc.type);
         }
 
-        // Find the screen here, not in the constructor, once the component is on the entity.
+        // Not in the constructor: the component must be on the entity first.
         if (Entity* screen = parseUpToScreen()) {
             updateScreen(screen);
         }
@@ -387,7 +382,7 @@ namespace visutwin::canvas
         flagChildrenAsDirty();
         fire("set:calculatedWidth", _calculatedWidth);
         fire("resize", _calculatedWidth, _calculatedHeight);
-        // Wrapped text breaks at this width, and auto-fitted text fits it, so either follows it.
+        // Wrapped and auto-fitted text follow the width.
         if (_type == ElementType::Text &&
             ((_wrapLines && std::isfinite(textMaxLineWidth())) || shouldAutoFitWidth())) {
             updateTextLayout();
@@ -410,7 +405,7 @@ namespace visutwin::canvas
         flagChildrenAsDirty();
         fire("set:calculatedHeight", _calculatedHeight);
         fire("resize", _calculatedWidth, _calculatedHeight);
-        // Auto-fitted text fits the height, so it follows it.
+        // Auto-fitted text follows the height.
         if (_type == ElementType::Text && shouldAutoFitHeight()) {
             updateTextLayout();
         }
@@ -512,10 +507,8 @@ namespace visutwin::canvas
 
     void ElementComponent::onScreenRemove(ScreenComponent* screen)
     {
-        // The screen component is going away: a stale pointer must not survive it
-        // Its entity may be going too, so nothing is recomputed against it.
-        // Compared by ENTITY: by the time a screen's destructor runs, its entity no longer
-        // returns it from findComponent, so screenComponent() cannot recognise it.
+        // Its entity may be going too, so nothing is recomputed. Compared by ENTITY: during the
+        // screen's destructor, screenComponent() no longer finds it.
         if (_screen && screen && _screen == screen->entity()) {
             _screen = nullptr;
             _anchorDirty = true;
@@ -574,8 +567,7 @@ namespace visutwin::canvas
                 calculateLocalAnchors();
             }
 
-            // Order matters: calculateSize dirtifies the local transform, so it runs
-            // before that is cleared below.
+            // calculateSize dirtifies the local transform, so it runs before the clear below.
             if (_sizeDirty) {
                 calculateSize(false, false);
             }
@@ -647,10 +639,8 @@ namespace visutwin::canvas
 
     const std::array<Vector3, 4>& ElementComponent::screenCorners()
     {
-        // Sync FIRST: transforms here are lazy, and the sync is what marks the corners dirty.
-        // Without it the corners would stay where the element was until something asked for
-        // a transform.
-        // This also brings _screenTransform up to date.
+        // Sync FIRST: transforms are lazy and the sync marks the corners dirty (and updates
+        // _screenTransform).
         syncEntityTransform();
         ScreenComponent* screen = screenComponent();
         if (!_cornersDirty || !screen) {
@@ -694,8 +684,7 @@ namespace visutwin::canvas
         if (!_canvasCornersDirty || !screen || !screen->screenSpace()) {
             return _canvasCorners;
         }
-        // The screen's resolution IS the canvas size in points for a screen-space screen, so
-        // only y turns over.
+        // A screen-space screen's resolution is the canvas size in points: only y turns over.
         const auto& corners = screenCorners();
         const float height = screen->resolution().y;
         for (size_t i = 0; i < 4; ++i) {
@@ -819,15 +808,13 @@ namespace visutwin::canvas
 
     void ElementComponent::updateTextLayout()
     {
-        // Text is laid out as soon as an input changes, so a caller can read the
-        // element's size right after setting its text.
+        // Laid out at once, so a caller can read the size right after setting the text.
         if (_type != ElementType::Text || !_fontResource || _inTextLayout) {
             return;
         }
         _inTextLayout = true;
         _markupTags.clear();
-        // An empty text is laid out as a single space, so it keeps one line's height (and
-        // the space's width) rather than collapsing to nothing.
+        // An empty text is a single space, so it keeps one line's height.
         static const std::string kEmptyTextSymbols = " ";
         const std::string& source = _text.empty() ? kEmptyTextSymbols : _text;
         if (_enableMarkup) {
@@ -857,11 +844,8 @@ namespace visutwin::canvas
         _rangeStart = 0;
         _rangeEnd = static_cast<int>(_codePoints.size());
         ++_rangeVersion;
-        // Auto fit: start at maxFontSize and lay out
-        // again smaller while the text overflows — a width overflow scales the size by how far
-        // it overflows (floored), a height overflow takes it down by one — within
-        // [minFontSize, maxFontSize]. The text's width grows linearly with the size, so testing
-        // the whole measure lands on the same size as testing glyph by glyph.
+        // Auto fit from maxFontSize down: a width overflow scales the size by the overflow
+        // (floored), a height overflow steps it down by one, within [minFontSize, maxFontSize].
         const int minFont = std::min(_minFontSize, _maxFontSize);
         const int maxFont = _maxFontSize;
         _fittedFontSize = shouldAutoFit() ? _maxFontSize : _fontSize;
@@ -883,8 +867,7 @@ namespace visutwin::canvas
         }
         _textWidth = measure.width;
         _textHeight = measure.height;
-        // autoWidth / autoHeight, applied after every layout: the element
-        // takes the text's size on an axis its anchors do not split.
+        // autoWidth / autoHeight: take the text's size on an axis the anchors do not split.
         if (_autoWidth && !hasSplitAnchorsX()) {
             setWidth(_textWidth);
         }

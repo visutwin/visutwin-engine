@@ -3,19 +3,11 @@
 //
 // Created by Arnis Lektauers on 29.11.2026
 //
-// The motion-vector pass's fragment stage. The vertex stage is the forward family under
-// VT_MOTION_PROGRAM, which hands on where the surface is on screen now and where it was a
-// frame ago (forwardMotion).
-//
-// The value written is uv - historyUv in UV units (v down): what a temporal pass subtracts
-// from a pixel's uv to find the same surface in its history. The current frame's jitter and
-// the previous frame's are already taken out on the CPU, in the matrix the previous position
-// is projected with, so the value is that of the unjittered images. Alpha 1 marks the texel as
-// written; a texel the pass cleared (alpha 0) belongs to a surface that did not move, whose
-// history is found through the scene depth.
+// The motion-vector pass's fragment stage over the forward vertex family (VT_MOTION_PROGRAM).
+// Writes uv - historyUv (v down) of the unjittered images (both jitters are taken out in the
+// previous matrix); alpha 1 marks a written texel, 0 one whose history the depth finds.
 
-// How far a value may point, in screen widths: beyond the frame there is no history to find,
-// and an unbounded value would only cost the half floats their precision near zero.
+// The largest value, in screen widths: beyond the frame there is no history.
 static const float kMotionLimit = 4.0;
 
 [shader("fragment")]

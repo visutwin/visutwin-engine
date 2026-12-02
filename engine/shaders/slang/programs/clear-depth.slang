@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The per-rect depth clear of the shadow atlas: a fullscreen triangle whose every fragment
-// lands at depth 1.0, drawn under the depth test ALWAYS into the current viewport. No
-// colour output on purpose: the pass has no colour attachment, and a fragment stage that
-// declares one anyway is a MoltenVK hazard that silently drops the depth write.
+// The shadow atlas's per-rect depth clear: depth 1 under ALWAYS in the current viewport. No
+// colour output: declaring one without an attachment makes MoltenVK drop the depth write.
 import vtquad;
 
 struct ClearDepthVarying

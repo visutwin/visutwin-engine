@@ -3,14 +3,11 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The depth-of-field blur over a concentric kernel generated in the shader: a centre tap,
-// then ring r of R at radius r / R with r * P points (1 + P * R * (R + 1) / 2 taps). The
-// step is in UV: the radius is a fraction of a 540-row reference frame, corrected for the
-// texture's aspect, so the same blur radius looks the same at every resolution. NEAR: an
-// unweighted average of the half-resolution scene. FAR: taps of the CoC-premultiplied far
-// texture weighted by the CoC at each tap, normalised by the CoC sum, then divided by this
-// pixel's own CoC to undo the premultiply. The aspects arrive as uniforms. Inputs:
-// far = 0, coc = 1, near = 2.
+// The DOF blur over a concentric kernel built in the shader (a centre tap, ring r of R at
+// radius r / R with r * P points). The radius is a fraction of a 540-row reference frame, aspect
+// corrected. NEAR: unweighted average of the half-resolution scene. FAR: CoC-weighted taps of the
+// CoC-premultiplied far texture, normalised, then divided by this pixel's CoC. Inputs: far 0,
+// coc 1, near 2.
 import vtquad;
 #include "bindings.slang"
 

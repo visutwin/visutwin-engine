@@ -46,8 +46,7 @@ namespace visutwin::canvas
         {
             Vector3 bmin, bmax;
             int start = 0, count = 0;
-            // BOTH children are stored. Children are built depth-first, so the
-            // right child's index is NOT left + 1 unless the left child is a leaf.
+            // BOTH children are stored: built depth-first, the right child is left + 1 only after a leaf.
             int left = -1, right = -1;
         };
 
@@ -123,24 +122,19 @@ namespace visutwin::canvas
         builder.binary.reserve(triangles.size() * 2);
         builder.buildBinary(0, static_cast<int>(triangles.size()));
 
-        // Leaves index into a copy of the triangles in leaf order, so a leaf's
-        // triangles sit next to each other in memory.
+        // A copy in leaf order, so a leaf's triangles sit together.
         _triangles.reserve(triangles.size());
         for (const int idx : builder.order) _triangles.push_back(triangles[static_cast<size_t>(idx)]);
 
-        // Pad every box by an amount tied to the scene's coordinate scale. The slab
-        // test works in floats, so a triangle lying exactly on a box face — every
-        // floor and wall in an architectural scene — can have its hit rounded just
-        // outside the box. A box that rejected such a ray would lose a real hit;
-        // padding only ever adds candidates, which the triangle test then decides.
+        // Padded to the scene's scale: a triangle lying on a box face could otherwise have its hit
+        // rounded outside the box. Padding only adds candidates.
         const BinaryNode& root = builder.binary.front();
         const float scale = std::max(1.0f, Vector3::max(root.bmin.abs(), root.bmax.abs()).maxComponent());
         const float pad = scale * 1e-5f;
 
         _nodes.reserve(builder.binary.size() / 2 + 1);
 
-        // Collapse: each 4-wide node takes the binary node's children and keeps
-        // opening the internal child with the largest surface area until it has four.
+        // Each 4-wide node keeps opening its largest-area internal child until it has four.
         struct Collapse
         {
             LightmapperBvh& bvh;
@@ -215,9 +209,8 @@ namespace visutwin::canvas
         const float o[3] = {origin.getX(), origin.getY(), origin.getZ()};
         const float inv[3] = {1.0f / direction.getX(), 1.0f / direction.getY(), 1.0f / direction.getZ()};
 
-        // Each level pops one node and pushes at most four, so the stack never holds
-        // more than three per level plus one. anyHit runs on many bake threads at
-        // once, so the stack is local; a tree too deep for the fixed one gets a heap one.
+        // At most three per level plus one; local because anyHit runs on many threads, on the heap
+        // for a tree too deep for the fixed stack.
         const size_t stackNeeded = static_cast<size_t>(_maxDepth) * 3u + 4u;
         std::array<int32_t, 256> fixedStack;
         std::vector<int32_t> heapStack;
@@ -297,8 +290,7 @@ namespace visutwin::canvas
             t0 = select(_mm_cmplt_ps(t0, nearT), nearT, t0);   // std::max(t0, nearT): keeps t0 on NaN
             t1 = select(_mm_cmplt_ps(farT, t1), farT, t1);     // std::min(t1, farT): keeps t1 on NaN
         }
-        // Rejected once, rejected for good: t0 only grows and t1 only shrinks, so
-        // testing at the end matches the scalar test's early exit.
+        // t0 only grows and t1 only shrinks, so testing at the end matches the scalar early exit.
         const int rejected = _mm_movemask_ps(_mm_cmpgt_ps(t0, t1));
         return static_cast<unsigned>(~rejected) & 0xFu;
     }

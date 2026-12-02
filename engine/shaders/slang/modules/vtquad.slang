@@ -3,13 +3,9 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// What every fullscreen pass and bake shares: the vertex input (the packed mesh layout
-// QuadRender draws its oversized triangle with: position at attribute / location 0, uv0
-// at 2), the varying and the pass-through vertex function. A program imports this and
-// declares its own vertex entry point over quadPassThrough, so the entry points stay in
-// the program module.
-//
-// Named vtquad, not quad: the bare name collided with something of Slang's own.
+// What every fullscreen pass shares: the vertex input (position at 0, uv0 at 2), the varying
+// and quadPassThrough; each program declares its own entry over it. Not named `quad`, which
+// collides with Slang's own.
 module vtquad;
 
 public struct QuadVertexIn

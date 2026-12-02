@@ -3,13 +3,8 @@
 //
 // Created by Arnis Lektauers on 12.08.2026
 //
-// Backend naming and the window-title tag.
-//
-// Deliberately a separate translation unit from graphicsDeviceCreate.cpp: that
-// one references MetalGraphicsDevice / VulkanGraphicsDevice, so anything using
-// it links in every compiled-in backend. Keeping these two functions apart lets
-// a Vulkan-only target (tests/vulkanSmoke.cpp) use them without pulling in the
-// Metal objects, which need the metal-cpp *_PRIVATE_IMPLEMENTATION TU.
+// Backend naming and the window-title tag, apart from graphicsDeviceCreate.cpp so a Vulkan-only
+// target can use them without linking the Metal backend.
 //
 #include "graphicsDeviceCreate.h"
 
@@ -35,9 +30,7 @@ namespace visutwin::canvas
         const char* current = SDL_GetWindowTitle(window);
         std::string title = current ? current : "";
 
-        // Strip a tag left by a previous backend so switching does not stack
-        // them. Only a KNOWN backend name is stripped, so a title that
-        // legitimately ends in brackets — "Example [WIP]" — is left alone.
+        // Strip a previous backend's tag; only a KNOWN name, so "Example [WIP]" survives.
         if (!title.empty() && title.back() == ']') {
             const auto open = title.rfind(" [");
             if (open != std::string::npos) {

@@ -90,8 +90,8 @@ namespace visutwin::canvas
             void configureGraphicsDevice(GraphicsDeviceOptions& options) override
             {
 #ifdef VISUTWIN_HAS_VULKAN
-                // Only a Vulkan device is shaped by the runtime. The instance is made with the
-                // Vulkan binding's extension here and kept for the session.
+                // Only a Vulkan device is shaped by the runtime; the instance made here with the Vulkan
+                // binding's extension is kept for the session.
                 if (options.backend != Backend::Vulkan) {
                     return;
                 }
@@ -121,8 +121,7 @@ namespace visutwin::canvas
                     error = "the OpenXR backend has no graphics binding for this graphics device";
                     return false;
                 }
-                // The binding's extension has to be enabled on the instance: an instance made
-                // without it (by isAvailable, before a device was known) is made again.
+                // An instance made without the binding's extension (by isAvailable) is made again.
                 if (!ensureSystem(_graphics->extensionName(), error)) {
                     return false;
                 }
@@ -416,8 +415,7 @@ namespace visutwin::canvas
                 _frameBegun = false;
                 releaseAcquired();
 
-                // One projection layer per depth slice, farthest first, each over the ones
-                // before it by its alpha.
+                // One projection layer per depth slice, farthest first, each blended over the earlier ones.
                 const int slices = _slices;
                 const bool draw = submission.rendered && _imagesAcquired &&
                     submission.views.size() == static_cast<size_t>(_viewCount) && submission.depthSlices == slices;
@@ -442,8 +440,7 @@ namespace visutwin::canvas
                         projection.space = _space;
                         projection.viewCount = _viewCount;
                         projection.views = &projectionViews[static_cast<size_t>(layer) * _viewCount];
-                        // The engine's colour is not premultiplied. The farthest layer of an
-                        // opaque session covers everything; every other layer blends.
+                        // Colour is not premultiplied; only the farthest layer of an opaque session is opaque.
                         const bool blends = layer > 0 || _blendMode != XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
                         projection.layerFlags = blends
                             ? XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT
@@ -505,8 +502,7 @@ namespace visutwin::canvas
                 bool squeezing = false;
             };
 
-            /// The instance (with the graphics binding's extension when one is given) and the
-            /// system. An instance made without the extension a binding now needs is made again.
+            /// Makes the instance (again, if it lacks the binding's extension) and the system.
             bool ensureSystem(const char* extension, std::string& error)
             {
                 if (_instance != XR_NULL_HANDLE && extension && _instanceExtension != extension) {
@@ -515,8 +511,7 @@ namespace visutwin::canvas
                 }
                 if (_instance == XR_NULL_HANDLE) {
                     uint32_t count = 0;
-                    // Fails when no runtime is installed or active: the ordinary case on a
-                    // machine without a headset.
+                    // Fails when no runtime is active: the ordinary case without a headset.
                     if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, 0, &count, nullptr))) {
                         error = "no OpenXR runtime is available";
                         return false;
@@ -617,8 +612,7 @@ namespace visutwin::canvas
                     chosen = XR_REFERENCE_SPACE_TYPE_VIEW;
                     break;
                 case XrSpaceType::LocalFloor:
-                    // The floor-level local space where the runtime has it, else the stage,
-                    // whose origin is on the floor too.
+                    // LOCAL_FLOOR where the runtime has it, else the stage (also floor-level).
                     chosen = has(XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR) ? XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR
                         : has(XR_REFERENCE_SPACE_TYPE_STAGE) ? XR_REFERENCE_SPACE_TYPE_STAGE : XR_REFERENCE_SPACE_TYPE_LOCAL;
                     break;
@@ -671,8 +665,7 @@ namespace visutwin::canvas
                 for (uint32_t view = 0; view < viewCount; ++view) {
                     for (int slice = 0; slice < _slices; ++slice) {
                         XrSwapchainCreateInfo createInfo{XR_TYPE_SWAPCHAIN_CREATE_INFO};
-                        // Sampled by the window mirror, and a transfer source so the engine's
-                        // own copies and reads of a view work on it.
+                        // Sampled by the window mirror; a transfer source for the engine's copies and reads.
                         createInfo.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT |
                             XR_SWAPCHAIN_USAGE_TRANSFER_SRC_BIT | XR_SWAPCHAIN_USAGE_MUTABLE_FORMAT_BIT;
                         createInfo.next = _graphics->swapchainCreateNext(format);
@@ -715,9 +708,8 @@ namespace visutwin::canvas
                 return action;
             }
 
-            /// Suggests the bindings of one interaction profile: pairs of action and the input's
-            /// path under a hand ("/input/trigger/value"), bound for both hands. A profile the
-            /// runtime does not know is passed over.
+            /// Suggests one profile's bindings for both hands ("/input/trigger/value"); a profile the
+            /// runtime does not know is skipped.
             void suggest(const char* profile, const std::vector<std::pair<XrAction, const char*>>& inputs)
             {
                 XrPath profilePath = XR_NULL_PATH;
@@ -776,8 +768,7 @@ namespace visutwin::canvas
                     return false;
                 }
 
-                // A float action bound to a boolean input reads 0 or 1. The two face buttons
-                // have different names on each hand, so they are suggested per hand below.
+                // A float action on a boolean input reads 0 or 1. The face buttons differ per hand: below.
                 suggest("/interaction_profiles/khr/simple_controller", {
                     {_gripAction, "/input/grip/pose"}, {_aimAction, "/input/aim/pose"},
                     {_selectAction, "/input/select/click"}, {_primaryAction, "/input/menu/click"},
@@ -821,8 +812,7 @@ namespace visutwin::canvas
                 return true;
             }
 
-            /// The Touch controller names its face buttons per hand (x and y on the left, a and
-            /// b on the right), so its bindings are written out hand by hand.
+            /// Touch names its face buttons per hand (x, y left; a, b right).
             void suggestTouch()
             {
                 XrPath profilePath = XR_NULL_PATH;
@@ -855,8 +845,7 @@ namespace visutwin::canvas
                 xrSuggestInteractionProfileBindings(_instance, &suggested);
             }
 
-            /// The profile names each hand reports, most specific first, as upstream's input
-            /// sources carry them.
+            /// Each hand's profile names, most specific first.
             void updateProfiles()
             {
                 for (auto& hand : _hands) {

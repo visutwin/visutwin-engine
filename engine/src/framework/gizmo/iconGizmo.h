@@ -3,13 +3,10 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// Icons that mark the attached entities with nothing else to see or click — a light, a camera, a
-// particle system, an animation or a script, on an entity that draws no mesh — as camera-facing
-// glyphs of a constant screen size over a clickable backdrop. Clicking one fires `icon:select`
-// (GraphNode*).
+// Clickable icons marking attached entities that draw no mesh (lights, cameras, particles,
+// animations, scripts). Clicking one fires `icon:select` (GraphNode*).
 //
-// DEVIATION: there are no audio listener or sound components here, so their glyphs are never
-// shown.
+// DEVIATION: no audio listener or sound components exist here, so their glyphs never show.
 //
 #pragma once
 
@@ -27,11 +24,8 @@ namespace visutwin::canvas
 
     struct IconGizmoTheme
     {
-        /// Where the icons are visible.
         Color base;
-        /// Where the scene hides them.
         Color occluded;
-        /// The disc behind each icon.
         Color backdrop;
     };
 

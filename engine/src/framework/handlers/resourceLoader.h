@@ -26,22 +26,17 @@ namespace visutwin::canvas
     // ── Loaded data produced by background thread ──────────────────────────
 
     /**
-     * Raw data produced by a ResourceHandler on the background I/O thread.
-     *
-     * For textures the handler decodes pixels into PixelData so only the GPU
-     * upload step remains on the main thread.  For containers and fonts the
-     * handler reads raw bytes; parsing happens on the main thread because the
-     * parsers create GPU resources.
+     * What a ResourceHandler produces on the I/O thread. Textures arrive decoded; containers and
+     * fonts as bytes (and GLBs pre-processed), the GPU work left to the main thread.
      */
     struct LoadedData
     {
-        /// Source file path.
         std::string url;
 
-        /// Raw file bytes (always available for container / font types).
+        /// Raw file bytes (container and font types).
         std::vector<uint8_t> bytes;
 
-        /// Decoded pixel data — populated only by TextureResourceHandler.
+        /// Populated only by TextureResourceHandler.
         struct PixelData
         {
             std::vector<uint8_t>  pixels;      ///< LDR: RGBA8 interleaved.
@@ -51,7 +46,7 @@ namespace visutwin::canvas
             int  channels = 0;
             bool isHdr    = false;
 
-            /// Compressed (KTX2-transcoded) path: block data per mip level.
+            /// KTX2-transcoded: block data per mip level.
             bool isCompressed = false;
             uint32_t compressedFormat = 0;     ///< PixelFormat enum value.
             std::vector<std::vector<uint8_t>> compressedLevels;
@@ -59,18 +54,10 @@ namespace visutwin::canvas
 
         std::optional<PixelData> pixelData;
 
-        /// Type-erased pre-parsed data produced by the handler on the
-        /// background thread.  For GLB containers this holds a
-        /// shared_ptr<tinygltf::Model> so the main-thread callback only
-        /// performs fast GPU resource creation instead of the full parse.
+        /// A GLB's shared_ptr<tinygltf::Model>.
         std::shared_ptr<void> preparsed;
 
-        /// Type-erased fully pre-processed data produced by the handler
-        /// on the background thread.  For GLB containers this holds a
-        /// shared_ptr<PreparedGlbData> with all CPU-heavy results (pixel
-        /// conversion, Draco decode, vertex/index extraction, tangent
-        /// generation, animation parsing) so the main-thread callback
-        /// only creates GPU resources.
+        /// A GLB's shared_ptr<PreparedGlbData>: everything CPU-heavy done, only GPU creation left.
         std::shared_ptr<void> preparedData;
     };
 
@@ -81,24 +68,13 @@ namespace visutwin::canvas
 
     // ── Resource handler base ──────────────────────────────────────────────
 
-    /**
-     * Base class for type-specific resource loading.
-     *
-     * Subclasses implement `load()` which runs **entirely on the background
-     * thread** and therefore must NOT call any GPU / Metal / GraphicsDevice
-     * functions.
-     */
+    /// Type-specific loading. `load()` runs on the I/O thread and must not touch the GPU device.
     class ResourceHandler
     {
     public:
         virtual ~ResourceHandler() = default;
 
-        /**
-         * Load raw data from disk.
-         *
-         * @param url  Local file-system path.
-         * @return  Loaded data on success, nullptr on failure.
-         */
+        /// Load raw data from a local path; nullptr on failure.
         virtual std::unique_ptr<LoadedData> load(const std::string& url) = 0;
     };
 
@@ -108,33 +84,8 @@ namespace visutwin::canvas
      * @brief Async resource loader with background I/O thread, pixel decoding, and main-thread callbacks.
      * @ingroup group_framework_assets
      *
-     * Asynchronous resource loader with a single background I/O thread.
-     *
-     * **Thread model**
-     *
-     *  ┌──────────────┐   load()    ┌────────────────┐
-     *  │  Main thread  │ ────────▶  │  Worker thread  │
-     *  │               │            │  (I/O + decode) │
-     *  │  process      │  ◀──────── │                 │
-     *  │  Completions()│  callback  └────────────────┘
-     *  └──────────────┘
-     *
-     * 1. Call `load()` from the main thread to queue a request.
-     * 2. The worker thread picks up the request, calls the registered
-     *    ResourceHandler::load(), and pushes the result to a completion queue.
-     * 3. Call `processCompletions()` each frame (from Engine::update) to
-     *    dispatch success / error callbacks on the main thread.
-     *
-     * Usage:
-     * @code
-     *   loader->addHandler("texture",   std::make_unique<TextureResourceHandler>());
-     *   loader->addHandler("container",  std::make_unique<ContainerResourceHandler>());
-     *   loader->load("path/to/img.png", "texture",
-     *       [](auto data) { ... GPU upload ... },
-     *       [](auto& err) { ... handle error ... });
-     *   // each frame:
-     *   loader->processCompletions();
-     * @endcode
+     * `load()` queues a request on the main thread; one worker thread runs the type's handler;
+     * `processCompletions()` (from Engine::update) runs the callbacks on the main thread.
      */
     class ResourceLoader
     {
@@ -142,47 +93,26 @@ namespace visutwin::canvas
         explicit ResourceLoader(const std::shared_ptr<Engine>& engine);
         ~ResourceLoader();
 
-        // Non-copyable, non-movable (owns a thread).
         ResourceLoader(const ResourceLoader&) = delete;
         ResourceLoader& operator=(const ResourceLoader&) = delete;
 
-        /** Register a handler for a given asset type (e.g. "texture", "container"). */
         void addHandler(const std::string& type, std::unique_ptr<ResourceHandler> handler);
 
-        /** Remove a handler for a given asset type. */
         void removeHandler(const std::string& type);
 
-        /**
-         * Queue an asynchronous load request.
-         *
-         * The background thread calls the appropriate ResourceHandler::load().
-         * On the next processCompletions() call the onSuccess or onError
-         * callback is invoked **on the main thread**.
-         *
-         * @param url       Local file-system path.
-         * @param type      Asset type string used to look up the handler.
-         * @param onSuccess Called on the main thread with loaded data.
-         * @param onError   Called on the main thread with an error message.
-         */
+        /// Queue a load; the callback runs on the main thread in a later processCompletions().
         void load(const std::string& url, const std::string& type,
                   LoadSuccessCallback onSuccess, LoadErrorCallback onError = nullptr);
 
         /**
-         * Must be called from the main thread each frame (from Engine::update).
-         * Dispatches completed load callbacks.
-         *
-         * @param maxCompletions  Maximum number of callbacks to dispatch per
-         *                        call.  0 means unlimited (drain all).  Use 1
-         *                        to spread heavy main-thread work (e.g. GLB
-         *                        parsing) across frames and avoid stalling the
-         *                        event loop.
+         * Runs completed callbacks; main thread only. `maxCompletions` 0 drains all; 1 spreads heavy
+         * work (GLB parsing) across frames.
          */
         void processCompletions(int maxCompletions = 0);
 
-        /** Shut down the worker thread.  Safe to call multiple times. */
+        /** Stops the worker; idempotent. Undelivered completions are delivered as errors. */
         void shutdown();
 
-        /** Returns true if there are pending or in-flight requests. */
         bool hasPending() const;
 
     private:
@@ -206,22 +136,20 @@ namespace visutwin::canvas
 
         std::weak_ptr<Engine> _engine;
 
-        // Handler registry — mutated from the main thread, read from the worker,
-        // so all access goes through _handlersMutex. Values are shared_ptr so the
-        // worker's in-flight load keeps a handler alive across removeHandler().
+        // Main thread writes, worker reads: guarded by _handlersMutex. shared_ptr keeps a handler alive
+        // across removeHandler() while a load runs.
         std::mutex _handlersMutex;
         std::unordered_map<std::string, std::shared_ptr<ResourceHandler>> _handlers;
 
-        // Worker thread.
         std::thread      _worker;
         std::atomic<bool> _running{false};
 
-        // Request queue  (main thread → worker).
+        // Main thread -> worker.
         std::mutex              _requestMutex;
         std::condition_variable _requestCV;
         std::deque<Request>     _requests;
 
-        // Completion queue  (worker → main thread).
+        // Worker -> main thread.
         std::mutex          _completionMutex;
         std::deque<Completion> _completions;
 
@@ -230,17 +158,12 @@ namespace visutwin::canvas
 
     // ── Built-in resource handlers ─────────────────────────────────────────
 
-    /** Reads an image file and decodes pixels using stb_image on the
-     *  background thread.  The main-thread callback only needs to create
-     *  the Texture object and upload to the GPU. */
+    /** Decodes an image on the I/O thread; the main thread only creates and uploads the texture. */
     class TextureResourceHandler : public ResourceHandler
     {
     public:
-        /// `ktx2TargetFormat` is the block-compressed format a Basis/KTX2 payload is
-        /// transcoded to. It is decided ONCE here, on the main thread, from
-        /// GraphicsDevice::preferredCompressedRgbaFormat(): load() runs on the worker
-        /// thread and must not ask the device itself. Never hard-code it: ASTC, for one,
-        /// cannot be created by any desktop Vulkan GPU.
+        /// `ktx2TargetFormat`, the Basis/KTX2 transcode target, is chosen on the main thread from
+        /// GraphicsDevice::preferredCompressedRgbaFormat(): load() runs on a worker. Never hard-code it.
         explicit TextureResourceHandler(PixelFormat ktx2TargetFormat)
             : _ktx2TargetFormat(ktx2TargetFormat) {}
 
@@ -250,15 +173,11 @@ namespace visutwin::canvas
         PixelFormat _ktx2TargetFormat;
     };
 
-    /** Reads raw file bytes and, for GLB files, also pre-parses the tinygltf
-     *  model on the background thread.  The main-thread callback only performs
-     *  GPU resource creation (fast) rather than the full parse.  For OBJ/STL
-     *  etc. only raw bytes are read — parsing still runs on the main thread. */
+    /** Reads bytes; GLBs are also pre-processed on the I/O thread. OBJ/STL parse on the main thread. */
     class ContainerResourceHandler : public ResourceHandler
     {
     public:
-        /// See TextureResourceHandler: the KHR_texture_basisu transcode target is chosen
-        /// from the device here, on the main thread, because load() runs on a worker.
+        /// See TextureResourceHandler: the KHR_texture_basisu target comes from the main thread.
         explicit ContainerResourceHandler(PixelFormat ktx2TargetFormat)
             : _ktx2TargetFormat(ktx2TargetFormat) {}
 
@@ -268,7 +187,6 @@ namespace visutwin::canvas
         PixelFormat _ktx2TargetFormat;
     };
 
-    /** Reads raw font file bytes on the background thread. */
     class FontResourceHandler : public ResourceHandler
     {
     public:

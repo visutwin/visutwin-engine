@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 07.11.2026
 //
-// The GPU occlusion cull inside a camera's frame: right after the depth prepass, which draws
-// every instance of a GPU-culled mesh (it binds no culled set), the camera's Hi-Z pyramid is
-// built from that depth and the occlusion-culled instances are culled against it, with the
-// view-projection the depth was drawn with (published with it), before the scene pass draws them. The cull made at graph build
-// could only test last frame's pyramid, so what this frame uncovered was drawn a frame late;
-// against this frame's depth nothing is. RenderPassCameraFrame adds it after the prepass when the
-// camera requests a pyramid (CameraFrameOptions::hiZ), and marks the camera
-// (Camera::gpuOcclusionInFrame) so the graph-build cull tests the frustum alone.
+// The GPU occlusion cull inside a camera frame: after the prepass (which draws every GPU-culled
+// instance) it builds the Hi-Z pyramid and culls against THIS frame's depth before the scene
+// pass draws. AGENTS.md, GPU occlusion culling.
 //
 #pragma once
 

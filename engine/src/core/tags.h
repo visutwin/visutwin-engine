@@ -15,13 +15,8 @@
 namespace visutwin::canvas
 {
     /**
-     * Tags is a powerful tag management system for categorizing and filtering objects in VisuTwin
-     * applications. It provides an efficient way to attach string identifiers to objects and query them
-     * using logical operations.
-     *
-     * Tags are automatically available on Assets and Entities (see Asset::tags and GraphNode::tags).
-     * You can search for specific assets via AssetRegistry::findByTag and specific entities via
-     * GraphNode::findByTag.
+     * String tags on Assets and Entities, queried with logical operations
+     * (AssetRegistry::findByTag, GraphNode::findByTag).
      */
     class Tags : public EventHandler
     {
@@ -43,9 +38,8 @@ namespace visutwin::canvas
             std::vector<std::string> tags;
             tags.reserve(sizeof...(Args));
             (appendFlat(tags, std::forward<Args>(args)), ...);
-            // Through a CONST reference: a non-const vector lvalue deduces this template
-            // again as an exact match and recursed until the stack ran out — every
-            // `add("literal")` did, since a string literal also prefers the template.
+            // Through a CONST reference: a non-const vector lvalue (or a string literal) would
+            // deduce this template again and recurse until the stack runs out.
             return add(static_cast<const std::vector<std::string>&>(tags));
         }
 
@@ -60,9 +54,8 @@ namespace visutwin::canvas
             std::vector<std::string> tags;
             tags.reserve(sizeof...(Args));
             (appendFlat(tags, std::forward<Args>(args)), ...);
-            // Through a CONST reference: a non-const vector lvalue deduces this template
-            // again as an exact match and recursed until the stack ran out — every
-            // `remove("literal")` did, since a string literal also prefers the template.
+            // Through a CONST reference: a non-const vector lvalue (or a string literal) would
+            // deduce this template again and recurse until the stack runs out.
             return remove(static_cast<const std::vector<std::string>&>(tags));
         }
 
@@ -100,13 +93,11 @@ namespace visutwin::canvas
 
         [[nodiscard]] bool hasInternal(const std::vector<std::vector<std::string>>& query) const;
 
-        // Parent object who tags belong to
         void* _parent = nullptr;
 
-        // Index for fast lookup.
         std::unordered_set<std::string> _index;
 
-        // Stable order of insertion.
+        // Insertion order.
         std::vector<std::string> _list;
     };
 }

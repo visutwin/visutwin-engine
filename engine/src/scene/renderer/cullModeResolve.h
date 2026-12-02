@@ -12,20 +12,14 @@ namespace visutwin::canvas
     class GraphNode;
     class Material;
 
-    /// The material's own cull mode, honouring a `material_cullMode` / `cullMode`
-    /// parameter override. Reads the parameter map, so cache it per bound material
-    /// in a hot loop.
+    /// The material's cull mode, honouring a `material_cullMode` / `cullMode` parameter (a map
+    /// lookup: cache it per material in a hot loop).
     CullMode resolveMaterialCullMode(const Material* material);
 
-    /// Swaps front and back culling for a node whose world transform is mirrored
-    /// (negative determinant), as the glTF specification asks of a renderer.
+    /// Swaps front and back culling under a mirrored (negative-determinant) world transform.
     CullMode applyNodeScaleFlip(CullMode mode, GraphNode* node);
 
-    /// Both of the above: the cull mode one draw of `material` on `node` needs.
-    /// Every pass that rasterises a mesh instance owes this — the forward pass and
-    /// the depth-only passes (shadows, prepass) alike. A pass that leaves the
-    /// device's cull mode alone inherits whatever the previous draw set, which is a
-    /// different answer on the first frame (the device default) than on every
-    /// frame after (the last quad of the previous frame).
+    /// The cull mode one draw of `material` on `node` needs. Every pass rasterising a mesh
+    /// instance sets it, depth-only passes included, or inherits the previous draw's.
     CullMode resolveCullMode(const Material* material, GraphNode* node);
 }

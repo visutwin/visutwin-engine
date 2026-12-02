@@ -23,7 +23,6 @@ namespace visutwin::canvas
 
     void StandardMaterial::reset()
     {
-        // StandardMaterial defaults.
         setTransparent(false);
         setCullMode(CullMode::CULLFACE_BACK);
 
@@ -156,8 +155,7 @@ namespace visutwin::canvas
             return gammaToLinear(c);
         }
 
-        /// How the forward shader decodes an environment atlas: 0 gamma (an 8-bit image),
-        /// 1 RGBP, 2 RGBM, 3 linear (a float texture).
+        /// 0 gamma (8-bit), 1 RGBP, 2 RGBM, 3 linear (float).
         int envAtlasEncodingCode(const Texture* atlas)
         {
             if (!atlas) {
@@ -176,9 +174,7 @@ namespace visutwin::canvas
 
     void StandardMaterial::updateUniforms(MaterialUniforms& uniforms) const
     {
-        // Start with base Material implementation which reads typed properties + parameter overrides.
-        // This handles the case where the GLB parser (or other code) sets properties on the base
-        // Material rather than on StandardMaterial-specific members.
+        // The base pack first: the GLB parser sets properties on the base Material.
         Material::updateUniforms(uniforms);
 
         packMapTransforms(uniforms);
@@ -191,17 +187,14 @@ namespace visutwin::canvas
         packLayers(uniforms);
         packFlags(uniforms);
 
-        // Re-apply setParameter() overrides last: the typed writes above
-        // (baseColor/metallic/roughness/normalScale/emissive) would otherwise
-        // silently discard them, breaking the documented dual-binding contract.
+        // Last, so setParameter() overrides win over the typed writes above.
         applyParameterOverrides(uniforms);
     }
 
     void StandardMaterial::packMapTransforms(MaterialUniforms& uniforms) const
     {
-        // StandardMaterial's per-map UV transforms replace the base ones in the packed
-        // block. They go into the block, never into the base fields: writing the material
-        // from inside its own packer would re-dirty it on every pack.
+        // Into the block, never the base fields: writing the material from its own packer
+        // would re-dirty it on every pack.
         packTextureTransform({_diffuseMapTiling, _diffuseMapOffset, _diffuseMapRotation},
             uniforms.baseColorTransform0, uniforms.baseColorTransform1);
         packTextureTransform({_normalMapTiling, _normalMapOffset, _normalMapRotation},
@@ -225,31 +218,22 @@ namespace visutwin::canvas
 
     void StandardMaterial::packSurface(MaterialUniforms& uniforms) const
     {
-        // StandardMaterial's own scalars ALWAYS win, whatever textures are bound: a GLB
-        // material binds its texture on the base Material, and a later setOpacity /
-        // setMetalness / setGloss / setBumpiness must still apply. The parsers write these
-        // scalars alongside the base-Material factors, so nothing loaded depends on
-        // the base factors surviving.
+        // StandardMaterial's scalars always win, even with a base-Material texture bound.
         uniforms.baseColor[0] = _diffuse.r;
         uniforms.baseColor[1] = _diffuse.g;
         uniforms.baseColor[2] = _diffuse.b;
         uniforms.baseColor[3] = _opacity;
 
-        // The specular workflow has no metalness: it is only read when
-        // useMetalness is on, and a packed 0 gives both backends' metal-rough code
-        // metallic = 0 without a branch of their own.
+        // A packed 0 gives the metal-rough code metallic = 0 in the specular workflow.
         uniforms.metallicFactor = _useMetalness ? _metalness : 0.0f;
 
-        // Gloss convention: gloss=1 is smooth, roughness=0 is smooth.
-        // If glossInvert, the value is already roughness.
+        // gloss 1 is smooth; under glossInvert the value is already roughness.
         uniforms.roughnessFactor = _glossInvert ? _gloss : (1.0f - _gloss);
 
         uniforms.normalScale = _bumpiness;
 
-        // Scalar maps modulate their factor by one channel of a texture. The gloss
-        // factor travels separately, AUTHORED, because the map multiplies the factor
-        // before glossInvert flips the product: under glossInvert a gloss map gives
-        // roughness = factor x texel, not (1 - factor) x texel as gloss.
+        // The gloss factor goes AUTHORED: the map multiplies it before glossInvert flips the
+        // product (roughness = factor x texel under glossInvert).
         uniforms.mapChannelParams[0] = _gloss;
         uniforms.glossMapParams[0] = _glossInvert ? 1.0f : 0.0f;
         uniforms.mapChannelParams[1] = _glossMap
@@ -262,26 +246,18 @@ namespace visutwin::canvas
 
     void StandardMaterial::packEmissiveAndAmbient(MaterialUniforms& uniforms) const
     {
-        // StandardMaterial always owns the emissive contribution: write _emissive * _emissiveIntensity
-        // (linearized) directly, overriding whatever base Material::updateUniforms wrote from
-        // _emissiveFactor. StandardMaterial.emissive is the authoritative emissive color, which
-        // prevents common authoring glitches — e.g. specular-
-        // glossiness GLB exporters that write emissiveFactor=(1,1,1) as a sentinel when no
-        // emissive texture is present, which would otherwise produce fully-white glowing surfaces.
-        // Users who want emission must call setEmissive()/setEmissiveIntensity(); when they do,
-        // the linearize-first-then-scale order keeps HDR intensities (e.g. 200 × neon) in range
-        // (linear(1) * 200 = 200, vs linear(200) ≈ 3e5 which overflows fp16).
+        // Always StandardMaterial's emissive, never the base factor (spec-gloss exporters write a
+        // white emissiveFactor as a sentinel). Linearise, then scale, so a large intensity stays
+        // in half-float range.
         uniforms.emissiveColor[0] = toLinear(_emissive.r) * _emissiveIntensity;
         uniforms.emissiveColor[1] = toLinear(_emissive.g) * _emissiveIntensity;
         uniforms.emissiveColor[2] = toLinear(_emissive.b) * _emissiveIntensity;
         uniforms.emissiveColor[3] = 1.0f;
 
-        // Ambient tint, linearised as emissive is.
         uniforms.ambientTint[0] = toLinear(_ambient.r);
         uniforms.ambientTint[1] = toLinear(_ambient.g);
         uniforms.ambientTint[2] = toLinear(_ambient.b);
-        // The opacity scale (alphaFade), read only while the specular does not fade with the
-        // opacity; 1 otherwise, so a frame without it is unchanged.
+        // 1 unless the specular is kept, so a frame without it is unchanged.
         uniforms.ambientTint[3] = _opacityFadesSpecular ? 1.0f : _alphaFade;
     }
 
@@ -311,10 +287,8 @@ namespace visutwin::canvas
 
     void StandardMaterial::packAnisotropy(MaterialUniforms& uniforms) const
     {
-        // anisotropic specular. The strength goes up as a MAGNITUDE and the direction as
-        // (cos, sin) of the rotation; the deprecated negative strength is rotation + 90.
-        // Quarter turns are written exactly, so a material that only uses the deprecated
-        // sign picks exactly the tangent or the bitangent.
+        // Strength as a magnitude, direction as (cos, sin); a negative strength is rotation + 90,
+        // quarter turns exact so the tangent or bitangent is picked bit for bit.
         uniforms.anisotropy = std::abs(_anisotropy);
 
         double degrees = std::fmod(static_cast<double>(_anisotropyRotation) + (_anisotropy < 0.0f ? 90.0 : 0.0), 360.0);
@@ -345,10 +319,7 @@ namespace visutwin::canvas
 
     void StandardMaterial::packMetalnessSpecular(MaterialUniforms& uniforms) const
     {
-        // Metalness workflow: the non-metal F0, from the
-        // IOR, tinted by the specular colour when asked and scaled by the specularity
-        // factor. In DOUBLE so the default IOR of 1.5 lands on exactly 0.04f, the
-        // standard dielectric F0.
+        // In DOUBLE so the default IOR 1.5 lands on exactly 0.04f.
         const double ior = static_cast<double>(_refractionIndex);
         double f0 = (ior - 1.0) / (ior + 1.0);
         f0 *= f0;
@@ -363,12 +334,10 @@ namespace visutwin::canvas
         uniforms.metalnessSpecular[0] = static_cast<float>(f0 * r * factor);
         uniforms.metalnessSpecular[1] = static_cast<float>(f0 * g * factor);
         uniforms.metalnessSpecular[2] = static_cast<float>(f0 * b * factor);
-        // w: the specular maps' UV sets, the colour map's in bit 0 and the factor map's in bit 1.
+        // w: the colour map's UV set in bit 0, the factor map's in bit 1.
         uniforms.metalnessSpecular[3] = static_cast<float>((_specularColorMapUv == 1 ? 1 : 0) +
             (_specularityFactorMapUv == 1 ? 2 : 0));
 
-        // The material's environment atlas: its encoding, and the box its reflections are
-        // projected onto.
         const Vector3 boxMin = _cubeMapProjectionBox.center() - _cubeMapProjectionBox.halfExtents();
         const Vector3 boxMax = _cubeMapProjectionBox.center() + _cubeMapProjectionBox.halfExtents();
         uniforms.envBoxMin[0] = boxMin.getX();
@@ -380,10 +349,7 @@ namespace visutwin::canvas
         uniforms.envBoxMax[2] = boxMax.getZ();
         uniforms.envBoxMax[3] = _reflectivity;
 
-        // The specular workflow's F0 and gloss. `specular` is authored in sRGB and
-        // uploaded linear; gloss is the same
-        // `gloss` the metalness workflow uses, with glossInvert applied.
-        // (KHR_materials_pbrSpecularGlossiness.)
+        // The specular workflow's F0 (linear) and gloss, glossInvert applied.
         uniforms.specGlossParams[0] = toLinear(_specular.r);
         uniforms.specGlossParams[1] = toLinear(_specular.g);
         uniforms.specGlossParams[2] = toLinear(_specular.b);
@@ -401,14 +367,12 @@ namespace visutwin::canvas
         uniforms.attenuationParams[3] = _attenuationDistance;
         uniforms.dispersionParams[0] = _dispersion;
 
-        // Decoupled dither strength. Negative means "unset", which the shaders read as
-        // "fall back to opacity" — opacity then drives both the blend and the dither.
+        // Negative means unset: the dither follows the opacity.
         uniforms.dispersionParams[1] = _alphaDither;
     }
 
     void StandardMaterial::packLayers(MaterialUniforms& uniforms) const
     {
-        // parallax / height map.
         if (_heightMap) {
             uniforms.heightMapFactor = _heightMapFactor;
             uniforms.heightMapParams[0] = std::clamp(_heightMapBase, 0.0f, 1.0f);
@@ -417,13 +381,11 @@ namespace visutwin::canvas
             uniforms.heightMapParams[3] = _parallaxMode == ParallaxMode::PARALLAX_OCCLUSION ? 1.0f : 0.0f;
         }
 
-        // clearcoat.
         if (_clearCoat > 0.0f) {
             uniforms.clearCoatFactor = _clearCoat;
             const float ccGloss = _clearCoatGlossInvert ? (1.0f - _clearCoatGloss) : _clearCoatGloss;
             uniforms.clearCoatRoughness = 1.0f - ccGloss;
-            // A clearcoat gloss map multiplies the AUTHORED factor and inverts after,
-            // so it needs the factor and the flag rather than the packed roughness.
+            // A clearcoat gloss map multiplies the AUTHORED factor and inverts after.
             uniforms.glossMapParams[1] = _clearCoatGlossInvert ? 1.0f : 0.0f;
             uniforms.glossMapParams[2] = _clearCoatGloss;
             uniforms.clearCoatBumpiness = _clearCoatBumpiness;
@@ -431,13 +393,11 @@ namespace visutwin::canvas
             uniforms.clearCoatMapChannels[1] = static_cast<float>(_clearCoatGlossMapChannel);
         }
 
-        // sheen (KHR_materials_sheen).
         uniforms.sheenColor[0] = _sheenColor.r;
         uniforms.sheenColor[1] = _sheenColor.g;
         uniforms.sheenColor[2] = _sheenColor.b;
         uniforms.sheenColor[3] = _sheenRoughness;
 
-        // iridescence (KHR_materials_iridescence).
         uniforms.iridescenceParams[0] = _iridescenceIntensity;
         uniforms.iridescenceParams[1] = _iridescenceIOR;
         // z, the minimum thickness, is read only with a thickness map.
@@ -446,7 +406,6 @@ namespace visutwin::canvas
         uniforms.iridescenceMapParams[0] = _iridescenceMapUv == 1 ? 1.0f : 0.0f;
         uniforms.iridescenceMapParams[1] = _iridescenceThicknessMapUv == 1 ? 1.0f : 0.0f;
 
-        // diffuse transmission (KHR_materials_diffuse_transmission).
         uniforms.diffuseTransmission[0] = toLinear(_diffuseTransmissionColor.r);
         uniforms.diffuseTransmission[1] = toLinear(_diffuseTransmissionColor.g);
         uniforms.diffuseTransmission[2] = toLinear(_diffuseTransmissionColor.b);
@@ -455,10 +414,7 @@ namespace visutwin::canvas
         uniforms.diffuseTransmissionMapParams[1] = static_cast<float>(_diffuseTransmissionMapChannel);
         uniforms.diffuseTransmissionMapParams[2] = _diffuseTransmissionColorMapUv == 1 ? 1.0f : 0.0f;
 
-        // the planar reflection map: its camera's view-projection, its coarsest mip, its encoding
-        // and the last mip level it has (0 without mipmaps: the top level is sampled whatever the
-        // gloss). The size is read off the map at each pack, so a map resized by its renderer
-        // without a material update is sampled at every level it has.
+        // The size is read off the map at each pack, so a resized map is sampled at every level.
         _planarReflectionMatrix.getColumn(0).store(uniforms.planarReflectionMatrix0);
         _planarReflectionMatrix.getColumn(1).store(uniforms.planarReflectionMatrix1);
         _planarReflectionMatrix.getColumn(2).store(uniforms.planarReflectionMatrix2);
@@ -472,7 +428,6 @@ namespace visutwin::canvas
                 std::max(_planarReflectionMap->width(), _planarReflectionMap->height()), 1u))))
             : 0.0f;
 
-        // detail normals + displacement.
         uniforms.detailDisplacementParams[0] = _detailNormalScale;
         uniforms.detailDisplacementParams[1] = _displacementScale;
         uniforms.detailDisplacementParams[2] = _displacementBias;
@@ -484,10 +439,8 @@ namespace visutwin::canvas
         // Every bit StandardMaterial adds to the flags word the base Material packed.
         uint32_t& flags = uniforms.flags;
 
-        // StandardMaterial adds twoSidedLighting support to the doubleSided flag.
         if (_twoSidedLighting) flags |= (1u << 3);    // bit 3: doubleSided
 
-        // Texture flags for StandardMaterial-specific texture maps (if set).
         if (_diffuseMap)    flags |= 1u;              // bit 0: hasBaseColorMap
         if (_normalMap)     flags |= (1u << 2);       // bit 2: hasNormalMap
         if (_metalnessMap)  flags |= (1u << 6);       // bit 6: hasMetallicRoughnessMap
@@ -499,39 +452,30 @@ namespace visutwin::canvas
             if (_clearCoatNormalMap) flags |= (1u << 16);  // bit 16: hasClearCoatNormalMap
         }
         if (_heightMap)     flags |= (1u << 17);      // bit 17: hasHeightMap
-        // bit 18: useSkybox OFF. Stored inverted so a zero flags word keeps the scene
-        // environment, the default. Turning it off drops the
-        // environment atlas for this material; SH probes and the flat ambient remain.
+        // bit 18: useSkybox OFF, inverted so a zero flags word keeps the scene environment.
+        // Drops only the env atlas.
         if (!_useSkybox)    flags |= (1u << 18);
-        // bit 19: hasOpacityMap (slot 34; a separate image at set-1 binding 34 on Vulkan).
-        // Bit 20 is the only free flag bit.
+        // bit 19: hasOpacityMap. Bit 20 is the only free flag bit.
         if (_opacityMap)    flags |= (1u << 19);
         if (_specGlossMap)  flags |= (1u << 21);      // bit 21: hasSpecGlossMap
         if (_detailNormalMap) flags |= (1u << 22);    // bit 22: hasDetailNormalMap
         if (_displacementMap) flags |= (1u << 24);    // bit 24: hasDisplacementMap
 
-        // Vertex color routing.
-        // Bit 28 is the DISABLE for the diffuse lane so that a zero flags word keeps
-        // the long-standing "vertex colors tint diffuse" behaviour.
+        // Bit 28 DISABLES the diffuse lane, so a zero flags word tints diffuse.
         if (_emissiveVertexColor)  flags |= (1u << 23);
         if (!_diffuseVertexColor)  flags |= (1u << 28);
 
-        // bits 25-27: opacity dither matrix (DitherMode). Which matrix is a runtime value rather
-        // than a shader variant, so changing it costs no recompile — VT_FEATURE_OPACITY_DITHER
-        // only gates whether the dither block exists at all.
+        // bits 25-27: the opacity dither matrix, a runtime value; the feature only gates the block.
         flags |= (static_cast<uint32_t>(_opacityDitherMode) & 0x7u) << 25;
 
-        // bits 29-31: shadow-pass dither matrix, kept independent of the forward one so a
-        // caster can dither its shadow without dithering itself (and the reverse).
+        // bits 29-31: the shadow-pass dither matrix, independent of the forward one.
         flags |= (static_cast<uint32_t>(_opacityShadowDitherMode) & 0x7u) << 29;
     }
 
     void StandardMaterial::getTextureSlots(std::vector<TextureSlot>& slots) const
     {
-        // Start with base Material implementation (picks up textures set via base API).
         Material::getTextureSlots(slots);
 
-        // Override with StandardMaterial-specific textures where set.
         auto overrideSlot = [&](int slotIndex, Texture* texture) {
             if (!texture) {
                 return;
@@ -555,17 +499,13 @@ namespace visutwin::canvas
         overrideSlot(14, _clearCoatNormalMap);
         overrideSlot(17, _heightMap);
         overrideSlot(kLightMapTextureSlot, _lightMap);
-        // Spec-gloss reuses the metal-rough binding (slot 3) — the two
-        // parameterizations are mutually exclusive and VT_FEATURE_SPEC_GLOSS
-        // reinterprets the sample as rgb=specular color (sRGB), a=glossiness.
+        // Spec-gloss reuses the metal-rough slot: VT_FEATURE_SPEC_GLOSS reads rgb = specular
+        // colour (sRGB), a = gloss.
         overrideSlot(3, _specGlossMap);
-        // Detail normal overlay at slot 23.
         overrideSlot(23, _detailNormalMap);
-        // Scalar maps. Slots 0-30 are all taken, so these extend the range.
         overrideSlot(31, _glossMap);
         overrideSlot(32, _thicknessMap);
         overrideSlot(33, _refractionMap);
-        // Opacity map, alpha channel by default (the channel rides in opacityTransform0.w).
         overrideSlot(34, _opacityMap);
         overrideSlot(42, _anisotropyMap);
         overrideSlot(43, _specularColorMap);
@@ -576,8 +516,6 @@ namespace visutwin::canvas
         overrideSlot(49, _diffuseTransmissionMap);
         overrideSlot(50, _diffuseTransmissionColorMap);
         overrideSlot(51, _planarReflectionMap);
-        // Vertex displacement map: a VERTEX-stage texture (the binding table's slot,
-        // MetalTextureBinder::bindMaterialTextures).
         overrideSlot(kDisplacementMapMetalSlot, _displacementMap);
     }
 

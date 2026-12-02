@@ -3,11 +3,9 @@
 //
 // Created by Arnis Lektauers on 31.10.2026
 //
-// SceneDepthReader: each queued read is a dispatch of `scene-depth-read` into a storage texture of
-// its own (R32F, one texel a sample) in a compute pass among the camera's after passes, so it runs
-// right after the camera renders, while its depth is the one the camera published; the texture is
-// then read back asynchronously and handed to the callback. A read's texture and compute live
-// until its callback has run.
+// Each read dispatches `scene-depth-read` into an R32F texture of its own in a compute pass after
+// the camera renders, then reads it back asynchronously; texture and compute live until the
+// callback has run.
 //
 #include "sceneDepthReader.h"
 
@@ -123,14 +121,14 @@ namespace visutwin::canvas
     {
         _pass->computes().clear();
         const auto& handle = _camera->sceneDepthMapHandle();
-        // The camera has just rendered: its record is this frame's if it rendered a depth at all.
+        // The camera has just rendered: its record is this frame's if it rendered a depth.
         _state->depthRendered = handle && !handle->texture.expired() &&
             handle->renderVersion == _device->renderVersion();
         if (_state->queued.empty()) {
             return;
         }
         if (!_state->depthRendered) {
-            // nothing rendered the depth, so nothing was hit anywhere
+            // Nothing rendered the depth, so nothing was hit.
             for (const auto& request : _state->queued) {
                 request->callback(std::vector<float>(static_cast<size_t>(request->width) * request->height,
                     std::numeric_limits<float>::infinity()));

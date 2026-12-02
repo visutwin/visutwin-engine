@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 25.09.2026
 //
-// Adds the milliseconds a scope took to a running total: what the frame statistics
-// counters (Renderer::_cullTime, _forwardTime, ...) accumulate between two
-// Engine::fillFrameStats calls. Fractional milliseconds on purpose — a per-phase cost
-// is usually well under one, and whole-millisecond truncation read as zero.
+// Adds the fractional milliseconds a scope took to a running total (the frame statistics' phase
+// timers).
 //
 #pragma once
 
@@ -16,10 +14,8 @@
 namespace visutwin::canvas
 {
     /**
-     * CPU time the CALLING THREAD has run, in milliseconds, or a negative value where the
-     * platform cannot say. Unlike a wall clock it does not advance while the thread sleeps
-     * — in a semaphore, a fence wait, the display — which is what lets a caller tell work
-     * from waiting inside a call that does some of both (see DisplayWaitScope).
+     * CPU time of the CALLING THREAD in milliseconds, negative where the platform cannot say. It
+     * stops while the thread waits, which tells work from waiting (see DisplayWaitScope).
      */
     inline double threadCpuMilliseconds()
     {

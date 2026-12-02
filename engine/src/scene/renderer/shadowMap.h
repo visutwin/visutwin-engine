@@ -19,41 +19,28 @@ namespace visutwin::canvas
     public:
         const std::vector<std::shared_ptr<RenderTarget>>& renderTargets() const { return _renderTargets; }
 
-        // Returns the depth texture used for shadow sampling in the forward pass.
         Texture* shadowTexture() const { return _shadowTexture.get(); }
 
-        // VSM-only: intermediate texture used as ping-pong for the separable
-        // gaussian blur (PC's blurVSM). Non-null only when the source light
-        // uses SHADOW_VSM_16F. Same size and format as `_shadowTexture`.
+        // VSM only: the separable blur's ping-pong texture, the shadow texture's size and format.
         Texture* blurTempTexture() const { return _blurTempTexture.get(); }
 
-        // VSM-only: render target writing into the blur-temp texture (used by
-        // the horizontal blur pass; vertical blur reads it and writes back to
-        // the main shadow texture via `renderTargets()[0]`).
+        // VSM only: the horizontal blur's target (the vertical blur writes renderTargets()[0]).
         const std::shared_ptr<RenderTarget>& blurTempRenderTarget() const { return _blurTempRenderTarget; }
 
-        // Creates a shadow map for the given light, allocating depth texture and render target.
         static std::unique_ptr<ShadowMap> create(GraphicsDevice* device, Light* light);
 
-        // Wraps the clustered LightTextureAtlas as a ShadowMap every atlased light
-        // shares: one depth texture, one render target, listed once per cube face so
-        // the local-shadow path's `renderTargets()[face]` resolves for an omni light
-        // too. Which part of the atlas a face draws into is its render data's
-        // viewport, not a target of its own.
+        // Wraps the clustered LightTextureAtlas as the ShadowMap every atlased light shares,
+        // its one target listed once per cube face; a face's rect is its render data's viewport.
         static std::shared_ptr<ShadowMap> createAtlas(
             const std::shared_ptr<Texture>& atlas,
             const std::shared_ptr<RenderTarget>& atlasTarget);
 
     private:
-        // An array of render targets:
-        // 1 for directional and spotlight
-        // 6 for omni light
+        // 1 for directional and spot, 6 for omni.
         std::vector<std::shared_ptr<RenderTarget>> _renderTargets;
 
-        // The depth texture backing the shadow map, owned by this ShadowMap.
         std::shared_ptr<Texture> _shadowTexture;
 
-        // VSM ping-pong intermediate (RGBA16F).
         std::shared_ptr<Texture> _blurTempTexture;
         std::shared_ptr<RenderTarget> _blurTempRenderTarget;
     };

@@ -37,7 +37,6 @@ namespace visutwin::canvas
 
         _material = std::make_shared<GizmoMaterial>(_device);
 
-        // entity
         _ownedEntity = std::make_unique<Entity>();
         _entity = _ownedEntity.get();
         _entity->setEngine(engine);
@@ -152,8 +151,7 @@ namespace visutwin::canvas
     void Shape::createRenderComponent(Entity* entity, const std::vector<std::shared_ptr<Mesh>>& meshes)
     {
         const Color& color = _disabled ? *_disabledColor : *_defaultColor;
-        // DEPTH_WRITE only for a positive depth, so -1 (and 0) keep the
-        // interpolated one.
+        // only a positive depth is written; -1 and 0 keep the interpolated one
         _material->setDepth(_depth > 0.0f ? _depth : -1.0f);
         _material->setColor(color);
         _material->setCullMode(_cull);

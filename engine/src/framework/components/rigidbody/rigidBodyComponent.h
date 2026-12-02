@@ -26,35 +26,16 @@ namespace visutwin::canvas
     };
 
     /**
-     * A body in the simulation supplied through `AppOptions::physicsWorld`.
-     *
-     * The component holds the settings; the body itself is created lazily on the
-     * first update, from this component's values and the sibling
-     * CollisionComponent's shape. Change a setting before that and it is simply
-     * part of the description, so authoring order does not matter. After it, mass,
-     * friction, restitution and damping update the live body in place (a body that
-     * cannot take a new mass in place is rebuilt with its velocities carried over);
-     * the type rebuilds it.
-     *
-     * Velocities, impulses and forces given before the body exists are held and
-     * applied when it is created, so a body spawned and launched in the same frame
-     * is launched. A force still applies over one step only: the first.
-     *
-     * With no world supplied nothing is created and nothing moves — the component
-     * is inert but still answers `type()` and friends, which is what the
-     * raycast-only behaviour that predates the seam relied on.
-     *
-     * Only an ACTIVE body is in the world: disabling this component, its entity (or a
-     * parent), or the sibling CollisionComponent destroys the body at once, so nothing
-     * collides with it, world raycasts miss it and the joints on it drop their
-     * constraints. Enabled again, it is recreated on the next simulation sync at the
-     * entity's current transform, at rest.
+     * A body in the simulation supplied through `AppOptions::physicsWorld`, created lazily from
+     * these settings and the sibling CollisionComponent's shape (AGENTS.md, Physics). Settings
+     * update the live body; the type rebuilds it. Velocities, impulses and forces given before the
+     * body exists are held and applied at creation. Only an ACTIVE body is in the world.
      */
     class RigidBodyComponent : public Component
     {
     public:
-        /// Enabled before, and disabled after, every sibling component (order -1): the collision body must
-        /// exist before anything can move or raycast against it.
+        /// Enabled before and disabled after its siblings: the body must exist before anything moves
+        /// or raycasts against it.
         [[nodiscard]] int order() const override { return -1; }
 
         RigidBodyComponent(IComponentSystem* system, Entity* entity);
@@ -85,58 +66,46 @@ namespace visutwin::canvas
         float angularDamping() const { return _angularDamping; }
         void setAngularDamping(float value);
 
-        /// The body's velocity; before the body exists, the velocity it will be given.
+        /// Before the body exists, the velocity it will be given.
         Vector3 linearVelocity() const;
         void setLinearVelocity(const Vector3& value);
         Vector3 angularVelocity() const;
         void setAngularVelocity(const Vector3& value);
 
-        /// Continuous push in newtons, applied over the next step only.
+        /// Newtons, over the next step only.
         void applyForce(const Vector3& force);
-        /// Instantaneous change of momentum, in newton-seconds.
+        /// Newton-seconds.
         void applyImpulse(const Vector3& impulse);
         void applyTorque(const Vector3& torque);
-        /// Instantaneous change of angular momentum, in newton-metre-seconds.
+        /// Newton-metre-seconds.
         void applyTorqueImpulse(const Vector3& impulse);
 
-        /// Move the body outright and stop it. Use this rather than setting the
-        /// entity's transform, which the simulation would overwrite on the next
-        /// step.
+        /// Moves the body outright and stops it; setting the entity's transform would be overwritten.
         void teleport(const Vector3& position);
 
-        /// Wake a body the solver has put to sleep.
         void activate();
         [[nodiscard]] bool isActive() const;
 
         CollisionComponent* collision() const;
 
-        /// The simulated body, or null before the first update has created it. A body
-        /// marked for rebuilding is still returned until the rebuild replaces it.
-        /// JointComponent needs this to name the ends of a constraint.
+        /// Null before the first update; a body marked for rebuilding is returned until replaced.
         [[nodiscard]] PhysicsBody* physicsBody() const { return _body; }
 
-        /// Called by RigidBodyComponentSystem; creates the body if it does not
-        /// exist yet and mirrors its transform onto the entity. A body that is not
-        /// simulated (see simulated()) is taken out of the world instead.
+        /// Called by RigidBodyComponentSystem: creates the body, or removes it when not simulated(),
+        /// and writes its transform to the entity.
         void syncFromSimulation(PhysicsWorld& world);
 
-        /// True when the body belongs in the world: this component is active and the
-        /// sibling CollisionComponent, if there is one, is active too.
+        /// This component and the sibling CollisionComponent, if any, are active.
         [[nodiscard]] bool simulated() const;
 
-        /// Destroys the body, if one exists, and forgets anything held for it; joints on
-        /// it let go first. The next sync of a simulated body creates a new one at the
-        /// entity's transform with no velocity. Called when this component, its entity
-        /// or its collision component is disabled.
+        /// Destroys the body (joints let go first); the next sync recreates it at rest.
         void removeFromSimulation();
 
-        /// Rebuilds the body from the current settings and shape at the next sync, keeping a
-        /// dynamic body's velocities: a compound's child shape joined or left it.
+        /// Rebuilds at the next sync keeping a dynamic body's velocities (a compound's part changed).
         void rebuildBody() { if (_body != nullptr) { markBodyStale(); } }
 
     private:
-        // Writes a dynamic body's pose to an entity with a negative local scale or a
-        // mirrored world transform.
+        // For an entity with a negative local scale or a mirrored world transform.
         void setMirroredTransform(const Vector3& position, const Quaternion& bodyRotation);
 
     public:
@@ -146,8 +115,7 @@ namespace visutwin::canvas
     private:
         void markBodyStale() { _bodyStale = true; }
 
-        // The body calls should reach: null before creation and while a rebuild is
-        // pending, when they are held for the new body instead.
+        // Null before creation and while a rebuild is pending: calls are then held for the new body.
         [[nodiscard]] PhysicsBody* liveBody() const { return _bodyStale ? nullptr : _body; }
         void applyPendingTo(PhysicsBody& body);
         void clearPending();
@@ -160,8 +128,7 @@ namespace visutwin::canvas
         float _linearDamping = 0.0f;
         float _angularDamping = 0.0f;
 
-        // Held for a body that does not exist yet. A velocity set replaces any impulse
-        // held before it, as it would have overwritten the velocity that impulse gave.
+        // Held for a body that does not exist yet. A velocity set replaces a held impulse.
         Vector3 _pendingLinearVelocity = Vector3(0.0f, 0.0f, 0.0f);
         Vector3 _pendingAngularVelocity = Vector3(0.0f, 0.0f, 0.0f);
         bool _hasPendingLinearVelocity = false;

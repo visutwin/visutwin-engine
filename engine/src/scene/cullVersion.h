@@ -3,19 +3,10 @@
 //
 // Created by Arnis Lektauers on 07.11.2026
 //
-// A process-wide counter moved by every change the mesh-instance cull sweep or the
-// forward draw sort reads: a node carrying mesh instances moving (GraphNode marks the
-// nodes that do, so a camera or a light moving does not count), a mesh instance's
-// material, mask, visibility, cull flag, bounds, bucket or draw order, a mesh's bounds or
-// vertex buffer, a material's transparency, skybox or alpha mode, a render component's
-// layers, instances or active state, a layer's own instances, and a component joining or
-// leaving a registry. The renderer stamps each (camera, layer) cull set with the value
-// it was culled at and keeps the set, and its sorted draw order, for as long as the
-// value, the camera's frustum, culling mask and sky flag stay the same: a static scene
-// then skips the sweep and the sort every frame.
-//
-// A writer that changes something the sweep reads and does not bump leaves a camera
-// drawing last frame's set for good, so a new input to the sweep is a new bump.
+// A process-wide counter bumped by every change the mesh-instance cull sweep or the forward draw
+// sort reads; a (camera, layer) cull set and its draw order are reused while it is unchanged.
+// A writer that skips the bump leaves a camera drawing a stale set for good (AGENTS.md lists
+// the writers).
 
 #pragma once
 

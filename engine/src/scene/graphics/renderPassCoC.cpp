@@ -3,17 +3,9 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Circle-of-confusion pass for depth of field: writes (cocFar, cocNear) from
-// linear scene depth. One implementation over QuadRender — a shader, one input
-// texture and one uniform block — rather than a pass class per backend.
-//
-// Ramp: a dead zone of +/- focusRange/2 around the
-// focus distance, then a ramp over the full focusRange, output as
-// (cocFar, cocNear). The same ramp as applyDofSinglePass in the compose program (the
-// compose fallback when no CoC texture is bound), so the two DOF paths agree.
-//
-// Part of the multi-pass DOF pipeline (CoC -> far downsample -> bokeh blur ->
-// applyDof in compose) that RenderPassCameraFrame::setupDofPass() builds.
+// Circle-of-confusion pass of the multi-pass DOF: (cocFar, cocNear) from linear depth, a dead
+// zone of +/- focusRange/2 around the focus then a ramp over focusRange. The same ramp as
+// compose's applyDofSinglePass fallback, so the two DOF paths agree.
 //
 #include "renderPassCoC.h"
 
@@ -68,7 +60,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Normally there already: the frame graph prepares every pass's shaders first.
+        // Normally prepared already by the frame graph.
         prepareShaders();
         if (!shader()) {
             return;

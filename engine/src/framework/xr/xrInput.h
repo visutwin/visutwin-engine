@@ -18,10 +18,8 @@ namespace visutwin::canvas
     class XrManager;
 
     /**
-     * One source of XR input: a controller, a hand, or the gaze. Fires "selectstart",
-     * "selectend" and "select" (a completed press of the primary action), the same three for
-     * "squeeze", and "remove" when the source goes away; each with the source itself
-     * (XrInputSource*).
+     * A controller, hand or gaze. Fires "selectstart", "selectend", "select" (a completed primary
+     * press), the same for "squeeze", and "remove", each with the XrInputSource*.
      */
     class XrInputSource : public EventHandler
     {
@@ -46,12 +44,11 @@ namespace visutwin::canvas
         [[nodiscard]] std::optional<Vector3> getLocalPosition() const;
         [[nodiscard]] std::optional<Quaternion> getLocalRotation() const;
 
-        /// The same in the world: through the parent of the session's camera.
+        /// In the world, through the parent of the session's camera.
         [[nodiscard]] std::optional<Vector3> getPosition() const;
         [[nodiscard]] std::optional<Quaternion> getRotation() const;
 
-        /// The held source's velocity in the world, estimated from its positions where the
-        /// backend reports none.
+        /// Estimated from positions where the backend reports none.
         [[nodiscard]] std::optional<Vector3> getLinearVelocity() const;
 
         /// The pointing ray in the world.

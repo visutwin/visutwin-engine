@@ -40,10 +40,7 @@ namespace visutwin::canvas
     class MetalComputePipeline;
     class MetalRenderTarget;
 
-    /**
-     * Metal implementation of the graphics device.
-     * Inherits from GraphicsDevice and implements Metal-specific rendering functionality.
-     */
+    /// Metal implementation of the graphics device.
     class MetalGraphicsDevice : public GraphicsDevice
     {
         friend class MetalMarchingCubesPass;
@@ -104,14 +101,12 @@ namespace visutwin::canvas
         bool encodeTextureCopy(MTL::Texture* source, MTL::Texture* destination,
             const gpu::TextureCopyRegion& region);
 
-        // Texture::readAsync: the read is blitted into a shared buffer in the frame's last
-        // command buffer (encodeReadbacks, at frame end) and handed back at a frame start
-        // once that buffer has completed (deliverReadbacks).
+        // Texture::readAsync: blitted at frame end, delivered at a later frame start once
+        // that buffer has completed.
         void queueReadback(MTL::Texture* texture, const gpu::TextureReadRegion& region, uint32_t bytesPerPixel,
             gpu::TextureReadCallback callback);
 
-        /// Depth-stencil, for UI masks (metal::kBackBufferDepthFormat); a blit needs matching
-        /// formats, so a depth grab from the back buffer allocates this.
+        /// Depth-stencil (UI masks); a depth grab of the back buffer allocates this format.
         PixelFormat backBufferDepthFormat() const override
         {
             return PixelFormat::PIXELFORMAT_DEPTHSTENCIL;
@@ -128,36 +123,15 @@ namespace visutwin::canvas
         [[nodiscard]] CA::MetalDrawable* frameDrawable() const { return _frameDrawable; }
 
         /**
-         * The ONE command buffer the device is encoding into. Render passes, in-frame
-         * copies and mipmap generation, compute dispatches and the culling batch all
-         * encode into it, in the order they are issued, and it is committed when the
-         * frame ends — not a buffer per pass and per dispatch. A buffer costs a creation
-         * and a commit (about as much CPU as fifty draws), a frame has dozens of passes,
-         * and the queue hands out only 64 buffers at a time: the 65th `commandBuffer()`
-         * BLOCKS until the GPU finishes one, which a scene with a few hundred particle
-         * emitters ran into every frame.
-         *
-         * Returns the open buffer, creating it if there is none, or null while an
-         * encoder is open on it (Metal allows one at a time). Do not commit it: call
-         * flushCommands(). A compute dispatch issued outside a frame stays in it until
-         * the next frame ends (or a flush), as the Vulkan backend queues one for its
-         * frame; the other operations commit it themselves when no frame is open.
-         *
-         * Code that makes its own buffer from commandQueue() and commits it runs BEFORE
-         * whatever is still in the open buffer. That is right for work nothing in the
-         * frame feeds (a texture upload, a kernel on its own data) and wrong for
-         * anything that reads what the frame has rendered: that has to flush first, as
-         * the texture readback does.
+         * The one command buffer all device work encodes into, in issue order (AGENTS.md, the
+         * open command buffer). Created on demand; null while an encoder is open. Never commit
+         * it yourself: call flushCommands(). A buffer committed on its own from commandQueue()
+         * runs AHEAD of this one, so anything reading the frame's results flushes first.
          */
         [[nodiscard]] MTL::CommandBuffer* openCommandBuffer();
 
-        /**
-         * Commits the open command buffer, so the GPU starts on it and any buffer
-         * committed afterwards is ordered behind it. Called when a frame ends, after a
-         * pass that encoded a lot of work (the GPU should not sit idle while the rest of
-         * the frame is encoded), and before anything that waits for or reads back GPU
-         * results. False, with nothing committed, while an encoder is open.
-         */
+        /// Commits the open command buffer, so later buffers are ordered behind it. False, with
+        /// nothing committed, while an encoder is open.
         bool flushCommands();
 
         std::shared_ptr<Shader> createShader(const ShaderDefinition& definition,
@@ -170,8 +144,7 @@ namespace visutwin::canvas
         std::shared_ptr<VertexBuffer> createVertexBuffer(const std::shared_ptr<VertexFormat>& format,
             int numVertices, const VertexBufferOptions& options = VertexBufferOptions{}) override;
 
-        /// Create a VertexBuffer that adopts a pre-existing MTL::Buffer (zero-copy).
-        /// Used for GPU compute output paths where the buffer is already filled.
+        /// A VertexBuffer adopting an existing MTL::Buffer (zero-copy).
         std::shared_ptr<VertexBuffer> createVertexBufferFromMTLBuffer(
             const std::shared_ptr<VertexFormat>& format,
             int numVertices, MTL::Buffer* externalBuffer);
@@ -181,19 +154,16 @@ namespace visutwin::canvas
             int numVertices, void* nativeBuffer) override;
 
 
-        // Dual-source blending is core Metal — supported on every device that runs this backend.
         bool supportsDualSourceBlending() const override { return true; }
-        // So is a blend state per colour attachment.
         bool supportsIndependentBlending() const override { return true; }
         bool beginGpuCapture(const std::string& path) override;
         void endGpuCapture() override;
 
-        /// ASTC on the Apple GPU families, BC where the device reports it (every Mac,
-        /// Apple silicon included); nothing else is block-compressed here.
+        /// ASTC on the Apple GPU families, BC where the device reports it.
         bool supportsCompressedFormat(PixelFormat format) const override;
 
-        // Encode all per-frame cull dispatches into one asynchronously submitted
-        // command buffer. Rendering on the same queue consumes the results later.
+        // Encodes into the open command buffer and never waits; outside a frame the scope's end
+        // commits it.
         void beginOfflineWork() override;
         void endOfflineWork() override;
 
@@ -202,9 +172,7 @@ namespace visutwin::canvas
         std::shared_ptr<RenderTarget> createRenderTarget(const RenderTargetOptions& options) override;
         bool supportsCompute() const override { return true; }
 
-        // The bindless table (bindlessTable.h): one argument buffer of GPU resource ids at
-        // buffer slot kBindlessTableMetalBufferSlot, both stages; the engine's own per
-        // in-flight frame, synced from the registry (bindlessResidency.h) at frame start.
+        // The bindless table: one argument buffer per in-flight frame (bindlessTable.h).
         bool supportsBindlessTextures() const override;
         uint32_t bindlessTextureCapacity() const override { return kBindlessTableTextureCapacity; }
         uint32_t bindlessSamplerCapacity() const override { return kBindlessTableSamplerCapacity; }
@@ -212,9 +180,7 @@ namespace visutwin::canvas
         void setBindlessTable(BindlessTable* table) override;
         void computeDispatch(const std::vector<Compute*>& computes, const std::string& label = "") override;
 
-        /// A shared-storage MTLBuffer write lands directly in the memory the GPU
-        /// reads, and the ring semaphores let the CPU run this many frames ahead,
-        /// so a per-frame CPU-written buffer needs this many copies to cycle through.
+        /// Copies a per-frame CPU-written shared buffer needs (the CPU runs this many frames ahead).
         int maxFramesInFlight() const override { return MetalUniformRingBuffer::kMaxInflightFrames; }
 
         std::pair<int, int> size() const override;
@@ -235,21 +201,18 @@ namespace visutwin::canvas
         void setViewport(float x, float y, float w, float h) override;
         void setScissor(int x, int y, int w, int h) override;
 
-        /// Set the indirect draw buffer for the next draw call.
-        /// The buffer is consumed (reset to nullptr) after one indirect draw.
+        /// Consumed by the next indirect draw.
         void setIndirectDrawBuffer(void* nativeBuffer) override;
 
-        /// Bind the dynamic batch matrix palette at slot 6 via setVertexBytes.
-        /// Uses Metal buffer for bone data.
+        /// The matrix palette for the next draw (slot 6), shared per frame by contentVersion.
         void setDynamicBatchPalette(const void* data, size_t size, uint64_t contentVersion = 0) override;
 
-        /// Bind morph target delta buffer (vertex slot 9) + params (vertex slot 10)
-        /// for the next draw call.
+        /// Morph deltas (vertex slot 9) and params (slot 10) for the next draw.
         void setMorphState(const std::shared_ptr<VertexBuffer>& deltaBuffer,
             const void* params, size_t paramsSize) override;
 
-        /// Bind Gaussian splat buffers (vertex slots 7/8) + params (vertex slot 11)
-        /// for the next draw call.
+        /// Particle (slots 7/8, mesh 9, params 11) and splat (7/8, SH 12, params 11) buffers for
+        /// the next draw.
         using GraphicsDevice::setParticleState;
         void setParticleState(const std::shared_ptr<VertexBuffer>& particles,
             const std::shared_ptr<VertexBuffer>& order, const std::shared_ptr<VertexBuffer>& meshVertices,
@@ -258,8 +221,7 @@ namespace visutwin::canvas
             const std::shared_ptr<VertexBuffer>& order, const std::shared_ptr<VertexBuffer>& sh,
             const void* params, size_t paramsSize) override;
 
-        /// Bind clustered lighting data for the current frame.
-        /// Allocates/grows internal MTL::Buffers and copies data.
+        /// Copies a cluster grid into a buffer pair of its own for this frame and binds it.
         void setClusterBuffers(const void* lightData, size_t lightSize,
             const void* cellData, size_t cellSize) override;
 
@@ -292,28 +254,24 @@ namespace visutwin::canvas
         void waitForNextFrame() override;
         void onFrameEnd() override;
 
-        // Blits the finished drawable into a shared-storage staging texture and
-        // writes it out as a PNG. Blocks until the copy completes.
+        // Writes the finished drawable out as a PNG; blocks.
         void captureDrawable(CA::MetalDrawable* drawable);
 
         int submitVertexBuffer(const std::shared_ptr<VertexBuffer>& vertexBuffer, int slot);
         MTL::DepthStencilState* resolveDepthStencilState(const DepthState* depthState,
             StencilParameters* stencilFront, StencilParameters* stencilBack);
 
-        // startRenderPass()'s stages that touch device state; the attachment setup
-        // is free functions in metalGraphicsDevice.cpp.
+        // startRenderPass()'s stages that touch device state.
 
         /// The frame's drawable, acquired on its first back-buffer pass and reused by
         /// the rest; false when none could be had.
         bool acquirePassDrawable();
-        /// (Re)creates the back buffer's depth-stencil texture at the drawable's size.
-        /// The back buffer's depth-stencil, sized to the drawable, and under MSAA its
-        /// multisampled colour and the single-sample depth its passes resolve into.
+        /// The back buffer's depth-stencil at the drawable's size, and under MSAA its
+        /// multisampled colour and the single-sample depth resolve.
         void ensureBackBufferTextures(int width, int height, MTL::PixelFormat colorFormat);
         /// Names the encoder and opens a debug group for frame captures and traces.
         void labelPassEncoder(RenderPass& renderPass);
-        /// The state every new encoder starts from: cleared caches, default depth
-        /// state and winding, the full-target viewport, and the per-pass buffers.
+        /// The state every new encoder starts from.
         void beginPassEncoderState(const RenderTarget* target);
 
         // draw()'s stages, in the order it runs them.
@@ -329,15 +287,13 @@ namespace visutwin::canvas
             const void* data = nullptr;
             size_t size = 0;
         };
-        /// Submits the vertex and instance buffers and sets the pipeline for the bound
-        /// state; false when no pipeline could be made and the draw must be skipped.
         void onBeginPrecompilePass(RenderPass* renderPass) override;
         void onEndPrecompilePass() override;
-        // A draw in a precompile pass: asks the pipeline cache for the pipeline the draw
-        // would bind, built on a compile thread when it is new.
+        // A precompile pass's draw: requests the pipeline it would bind.
         void requestDrawPipeline(const Primitive& primitive, const std::shared_ptr<IndexBuffer>& indexBuffer);
         // The bound per-instance buffer (an isInstancing() format at slot 2 or above), or null.
         const std::shared_ptr<VertexBuffer>* instancingVertexBuffer() const;
+        /// Submits the vertex buffers and sets the pipeline; false when the draw must be skipped.
         bool bindDrawPipeline(MTL::RenderCommandEncoder* passEncoder, const Primitive& primitive,
             const std::shared_ptr<IndexBuffer>& indexBuffer);
         /// The native buffer and index type; nullopt when the draw must be skipped.
@@ -357,16 +313,13 @@ namespace visutwin::canvas
         void bindPendingDrawResources(MTL::RenderCommandEncoder* passEncoder);
         void encodeDraw(MTL::RenderCommandEncoder* passEncoder, const Primitive& primitive,
             const IndexBinding& index, int numInstances, int indirectSlot);
-        /// Everything a draw does before it is encoded (the pipeline when `first`, the index
-        /// binding, cull mode, textures, uniforms, samplers, depth state, pending resources,
-        /// bindless table and map lanes); nullopt when the draw must be skipped.
+        /// Everything a draw binds before it is encoded; nullopt when the draw must be skipped.
         std::optional<IndexBinding> prepareDraw(const Primitive& primitive,
             const std::shared_ptr<IndexBuffer>& indexBuffer, bool first);
         /// The counts a draw adds: frame statistics and the open buffer's early-commit totals.
         void finishDraw(const Primitive& primitive, int numInstances);
 
-        // Sentinel null shared_ptr used as a const-ref return for empty VB slots,
-        // avoiding shared_ptr copy when checking _vertexBuffers boundaries.
+        // Returned by reference for an empty vertex buffer slot.
         static inline const std::shared_ptr<VertexBuffer> _nullVertexBuffer{nullptr};
 
         SDL_Window* _window;
@@ -378,31 +331,22 @@ namespace visutwin::canvas
 
         CA::MetalLayer* _metalLayer;
 
-        // Pass encoder - can be render or compute pass encoder
         union {
             MTL::RenderCommandEncoder* _renderPassEncoder;
             MTL::ComputeCommandEncoder* _computePassEncoder;
         };
 
-        // Active command buffer / drawable for the current pass.
         CA::MetalDrawable* _currentDrawable = nullptr;
         MTL::CommandBuffer* _commandBuffer = nullptr;
 
-        // Cached drawable for the current frame. Multiple back-buffer render passes
-        // within a single frame must share the same drawable (Metal's nextDrawable()
-        // returns a different drawable each call, unlike WebGL's persistent back buffer).
+        // Shared by every back-buffer pass of the frame: nextDrawable() returns a new one each call.
         CA::MetalDrawable* _frameDrawable = nullptr;
-        // Taken by waitForNextFrame before the frame starts: the frame gate's slot and a
-        // drawable (retained, adopted by the frame's autorelease pool in onFrameStart).
+        // Taken by waitForNextFrame; the drawable is retained until onFrameStart adopts it.
         bool _frameSlotTaken = false;
         CA::MetalDrawable* _preparedDrawable = nullptr;
 
-        // What the CURRENT render encoder holds, so a draw re-issues only the state that
-        // differs from the previous draw's. draw() is the only writer of each of these on
-        // the encoder; startRenderPass resets them all with the new encoder
-        // (resetEncoderStateCache). Re-issuing the pipeline, the vertex buffer, the winding,
-        // the cull mode and the depth-stencil state on every draw makes the driver re-emit
-        // its render state for each, a large share of the frame's CPU at high draw counts.
+        // What the current render encoder holds; draw() is their only writer and issues only
+        // what differs (AGENTS.md). Reset with each new encoder (resetEncoderStateCache).
         MTL::RenderPipelineState* _pipelineState = nullptr;   // non-owning, see draw()
         MTL::Buffer* _encoderVertexBuffer0 = nullptr;
         MTL::Buffer* _encoderInstancingBuffer = nullptr;
@@ -413,7 +357,7 @@ namespace visutwin::canvas
         uint32_t _encoderStencilReferenceBack = 0;
         void resetEncoderStateCache();
 
-        MTL::Buffer* _indirectDrawBuffer = nullptr;  // Set by setIndirectDrawBuffer(), consumed by draw()
+        MTL::Buffer* _indirectDrawBuffer = nullptr;  // consumed by draw()
 
 
         // Nesting depth of beginOfflineWork/endOfflineWork.
@@ -436,40 +380,29 @@ namespace visutwin::canvas
 
         // openCommandBuffer(): retained while open, released when committed.
         MTL::CommandBuffer* _openCommandBuffer = nullptr;
-        // Between onFrameStart and onFrameEnd. Outside a frame nothing will commit the
-        // open buffer by itself, so the scopes that end there flush it.
+        // Outside a frame nothing commits the open buffer by itself, so scopes ending there flush.
         bool _insideFrame = false;
-        // False until the first onFrameStart: the per-draw rings have no frame region of
-        // their own yet, and work encoded now borrows region 0 (see endOfflineWork).
+        // Set by the first onFrameStart; nothing reads it.
         bool _frameEverStarted = false;
         // What the open buffer holds, for the early commit after a heavy pass.
         uint32_t _openBufferDraws = 0;
         uint64_t _openBufferVertices = 0;
 
-        // Dynamic batch palette: ring-buffer offset for slot 6.
-        // Set by setDynamicBatchPalette() → allocate from _paletteRing,
-        // consumed (reset to SIZE_MAX) after draw() → setVertexBufferOffset().
+        // Palette ring offset for slot 6; consumed (SIZE_MAX) by draw().
         size_t _pendingPaletteOffset = SIZE_MAX;
 
-        // Morph state: set by setMorphState(), consumed (buffer reset) by draw().
-        // Delta buffer binds at vertex slot 9, params via setVertexBytes at slot 10.
+        // Morph state, consumed by draw().
         MTL::Buffer* _pendingMorphDeltaBuffer = nullptr;
         std::array<uint8_t, 128> _pendingMorphParams{};
         size_t _pendingMorphParamsSize = 0;
 
-        // GPU pass profiler (nullptr when unsupported). Also stored in the base
-        // class _gpuProfiler for the public accessor.
+        // Null when unsupported; also held by the base class.
         std::shared_ptr<gpu::MetalGpuProfiler> _metalGpuProfiler;
 
-        // The bindless table. A table set with setBindlessTable (a test's) goes over the
-        // engine's while set; otherwise every draw binds the frame's table, one argument
-        // buffer per in-flight frame rewritten whole at frame start from the master id
-        // array, which follows the registry's versions (syncBindlessTable), and again before
-        // a draw when the registry moved since (bindBindlessTable). An index with no
-        // texture of this device holds the white 1x1. Samplers are created once per registry
-        // index and never freed before the device. What the open encoder has bound is
-        // remembered by key, with the live set it was told of (useResources) by version,
-        // and forgotten with the encoder (resetEncoderStateCache).
+        // The bindless table. A table from setBindlessTable (a test's) overrides the engine's
+        // own: one argument buffer per in-flight frame, rewritten from the registry at frame
+        // start and before a draw when the registry moved. An index with no texture holds the
+        // white 1x1; samplers live as long as the device.
         BindlessTable* _bindlessTable = nullptr;
         const void* _encoderBindlessKey = nullptr;
         uint64_t _encoderBindlessResidentVersion = 0;
@@ -496,28 +429,24 @@ namespace visutwin::canvas
         void releaseBindlessTable();
         void bindBindlessTable(MTL::RenderCommandEncoder* passEncoder);
 
-        // Gaussian splat state: set by setGSplatState(), consumed by draw().
-        // Splats bind at vertex slot 7, order at 8, SH coeffs at 12, params bytes at 11.
+        // Gaussian splat state, consumed by draw().
         MTL::Buffer* _pendingGSplatShBuffer = nullptr;
         MTL::Buffer* _pendingGSplatBuffer = nullptr;
         MTL::Buffer* _pendingGSplatOrderBuffer = nullptr;
         std::array<uint8_t, kGSplatParamsCapacity> _pendingGSplatParams{};
         size_t _pendingGSplatParamsSize = 0;
 
-        // GPU particle emitters: sim compute pipeline (lazy) + per-draw binding.
+        // Particle state, consumed by draw().
         MTL::Buffer* _pendingParticleBuffer = nullptr;
         MTL::Buffer* _pendingParticleOrderBuffer = nullptr;
         MTL::Buffer* _pendingParticleMeshBuffer = nullptr;
         std::array<uint8_t, sizeof(GpuParticleRenderParams)> _pendingParticleParams{};
         size_t _pendingParticleParamsSize = 0;
-        // Material sampler states, keyed on each texture's own wrap and filter. It owns
-        // the default sampler below too, which is borrowed from it.
+        // Sampler states keyed on a texture's own wrap and filter; owns _defaultSampler.
         MetalSamplerCache _samplerCache;
-        // Repeat, trilinear, anisotropic: slot 0 of every non-quad draw, and every material
-        // sampler slot whose map is absent or in the default state. Owned by _samplerCache.
+        // Repeat, trilinear, anisotropic: slot 0 of every non-quad draw.
         MTL::SamplerState* _defaultSampler = nullptr;
-        // Clamp-to-edge sampler for screen-space post passes (no mips/aniso) —
-        // the repeat-mode default sampler wraps kernel taps at frame borders.
+        // Clamp, linear-mip, no anisotropy: quad passes (a repeating sampler wraps at the edges).
         MTL::SamplerState* _postSampler = nullptr;
         // Quad draws also get these at sampler slots 1 and 2 (see bindDrawSampler).
         MTL::SamplerState* _quadPointSampler = nullptr;
@@ -528,11 +457,8 @@ namespace visutwin::canvas
         MTL::DepthStencilState* _noTestNoWriteDepthStencilState = nullptr;
         std::unordered_map<DepthStencilCacheKey, MTL::DepthStencilState*,
             DepthStencilCacheKeyHash> _stencilStateCache;
-        // The back buffer's depth-stencil attachment: multisampled when the back buffer is
-        // (GraphicsDevice::samples()). Under MSAA the passes draw into _backBufferMsaaColor,
-        // resolve it into the drawable, and resolve the depth into _backBufferDepthResolve
-        // whenever they store it — what a copy of the back buffer's depth reads (a blit
-        // cannot read a multisampled texture).
+        // Multisampled with the back buffer. _backBufferDepthResolve is what a copy of the back
+        // buffer's depth reads, a blit being unable to read a multisampled texture.
         MTL::Texture* _backBufferDepthTexture = nullptr;
         MTL::Texture* _backBufferMsaaColor = nullptr;
         MTL::Texture* _backBufferDepthResolve = nullptr;
@@ -541,11 +467,8 @@ namespace visutwin::canvas
 
         std::unique_ptr<MetalRenderPipeline> _renderPipeline;
 
-        // One-entry memo for the bound target's attachment-format key. Resolving it
-        // needs a dynamic_cast (the back buffer is a plain RenderTarget), which used
-        // to run for every draw call; the target cannot change within a pass, so it
-        // is resolved once per pass instead. Reset in startRenderPass so a freed
-        // target cannot be matched by a new one reusing its address.
+        // The bound target's attachment-format key, resolved once per pass. Reset in
+        // startRenderPass so a new target at a freed one's address cannot match.
         const RenderTarget* _psoFormatKeyTarget = nullptr;
         uint32_t _psoFormatKey = 0;
         bool _psoFormatKeyValid = false;
@@ -560,46 +483,32 @@ namespace visutwin::canvas
         // rely on it. Declared before them, which hold a reference to it.
         MetalFrameGate _frameGate;
 
-        // Triple-buffered ring buffers for per-draw uniform data.
-        // Replaces setVertexBytes()/setFragmentBytes() with pre-allocated MTLBuffer
-        // + setVertexBufferOffset() for significantly reduced CPU overhead at scale.
+        // Per-draw uniform rings, growing inside a frame (AGENTS.md).
         std::unique_ptr<MetalUniformRingBuffer> _transformRing;  // ModelData (slot 2)
         bool _encoderDebugGroupOpen = false;   // pass-name debug group on the render encoder
         std::unique_ptr<MetalUniformRingBuffer> _uniformRing;    // MaterialUniforms (slot 3) + LightingUniforms (slot 4)
-        std::unique_ptr<MetalPaletteRingBuffer> _paletteRing;   // Dynamic batch palette (slot 6)
+        std::unique_ptr<MetalPaletteRingBuffer> _paletteRing;   // matrix palette (slot 6)
 
-        // Uniform packing, ring-buffer allocation, and per-pass deduplication.
         MetalUniformBinder _uniformBinder;
 
-        // Per-pass texture binding deduplication (slots 0-8 + sampler).
         MetalTextureBinder _textureBinder;
-        // The instance lightmap the material slots were last bound with, so a draw
-        // that keeps the material but changes it still rebinds (see draw()).
 
         // LTC area-light lookup textures (slots 20/21), owned by the renderer.
         Texture* _areaLightLut1 = nullptr;
         Texture* _areaLightLut2 = nullptr;
         Texture* _clusterShadowAtlas = nullptr;
         Texture* _userShaderTexture = nullptr;     // UserShaderData::texture (slot 46)
-        Texture* _clusterCookieAtlas = nullptr;   // clustered cookie atlas (slot 36)  // clustered spot-shadow depth array (slot 26)
+        Texture* _clusterCookieAtlas = nullptr;   // clustered cookie atlas (slot 36)
 
-        // Scene color grab target (dynamic refraction): full-mip copy of the scene
-        // color made by the depth-layer grab pass, wrapped for slot-22 binding.
-
-        // Clustered lighting GPU buffers (fragment slots 7 and 8).
         // Attachment size of the open render pass, which the scissor is clamped to.
         int _passWidth = 0;
         int _passHeight = 0;
-        // Whether the open pass has a depth (and so stencil) attachment. Without one, depth
-        // test, depth write and stencil have nothing to act on, and Metal rejects a draw whose
-        // depth-stencil state enables them, so applyDepthStencilState resolves every draw of
-        // such a pass to the no-test, no-write state whatever the draw asked for.
+        // Without a depth attachment Metal rejects a draw whose depth-stencil state enables
+        // anything, so every draw of such a pass takes the no-test, no-write state.
         bool _passHasDepth = true;
 
-        // A cluster grid's light and cell buffers are CPU-written and GPU-read, so each
-        // grid a frame binds gets its own pair, and the pairs of one frame are not
-        // written again until that frame's ring region comes round (see
-        // setClusterBuffers). The two pointers are the pair bound now, owned by the sets.
+        // Each grid a frame binds gets its own CPU-written pair, reused only when that frame's
+        // slot comes round (AGENTS.md, frames in flight). The two pointers are the bound pair.
         struct ClusterBufferSet
         {
             MTL::Buffer* light = nullptr;
@@ -615,19 +524,13 @@ namespace visutwin::canvas
         MTL::Buffer* _clusterLightBuffer = nullptr;
         MTL::Buffer* _clusterCellBuffer = nullptr;
         bool _clusterBuffersSet = false;
-        // Zero-filled stand-ins bound at fragment 7 / 8 whenever no grid is: a variant compiled
-        // with clustered lighting declares both buffers, and a layer with no clustered lights
-        // (its grid parameters zeroed, so the loop reads nothing) must still bind something.
-        // Never written after creation, so frames in flight can share them.
+        // Zero-filled stand-ins bound when no grid is (a clustered variant declares both buffers).
         MTL::Buffer* _clusterEmptyLightBuffer = nullptr;
         MTL::Buffer* _clusterEmptyCellBuffer = nullptr;
         void bindClusterBuffersOnEncoder();
         size_t clusterBufferVram() const;
 
-        // Per-frame autorelease pool.  Metal-cpp methods like commandBuffer()
-        // return autoreleased objects that accumulate until a pool drains.
-        // Without per-frame draining, memory grows without bound during
-        // continuous rendering (observed as 25 GB leak in long sessions).
+        // Drained every frame, or metal-cpp's autoreleased objects accumulate without bound.
         NS::AutoreleasePool* _framePool = nullptr;
     };
 }

@@ -11,12 +11,8 @@
 namespace visutwin::canvas
 {
     bool ShadowRenderer::needsShadowRendering(const Light* light) const {
-        // PURE. It must not consume a SHADOWUPDATE_THISFRAME
-        // request: with lights culled, a one-shot request on a light no camera can reach
-        // would be answered "no" and consumed in the same breath, and the shadow the
-        // caller asked for never rendered. Renderer::consumeOneShotShadows does the
-        // consuming, after the frame graph is built, for the lights that actually got a
-        // pass.
+        // PURE: never consume a SHADOWUPDATE_THISFRAME request here, or a culled light loses the
+        // shadow it asked for. Renderer::consumeOneShotShadows consumes after the graph build.
         return light->enabled() && light->castShadows()
             && light->shadowUpdateMode() != ShadowUpdateType::SHADOWUPDATE_NONE
             && light->visibleThisFrame();
@@ -27,7 +23,6 @@ namespace visutwin::canvas
         LightRenderData* lightRenderData = getLightRenderData(light, camera, face);
         Camera* shadowCam = lightRenderData->shadowCamera.get();
 
-        // Assign a render target for the face
         int renderTargetIndex = type == LightType::LIGHTTYPE_DIRECTIONAL ? 0 : face;
         shadowCam->setRenderTarget(light->shadowMap()->renderTargets()[renderTargetIndex]);
 
@@ -42,17 +37,14 @@ namespace visutwin::canvas
         renderPass->depthStencilOps()->clearDepthValue = 1.0f;
         renderPass->depthStencilOps()->clearDepth = clearRenderTarget;
 
-        // If rendering to depth buffer
         if (rt->depthBuffer()) {
             renderPass->depthStencilOps()->storeDepth = true;
         } else {
-            // Rendering to color buffer
             renderPass->colorOps()->clearValue = shadowCamera->clearColor();
             renderPass->colorOps()->clear = clearRenderTarget;
             renderPass->depthStencilOps()->storeDepth = false;
         }
 
-        // Not sampling dynamically generated cubemaps
         renderPass->setRequiresCubemaps(false);
     }
 
@@ -70,7 +62,6 @@ namespace visutwin::canvas
         const bool isVsm = shadowInfo ? shadowInfo->vsm : false;
         const bool isPcf = shadowInfo ? shadowInfo->pcf : false;
 
-        // Don't clear the color buffer if rendering a depth map
         if (isVsm) {
             shadowCam->setClearColor(Color(0, 0, 0, 0));
         } else {
@@ -80,7 +71,6 @@ namespace visutwin::canvas
         shadowCam->setClearDepthBuffer(true);
         shadowCam->setClearStencilBuffer(false);
 
-        // Clear color buffer only when using it
         shadowCam->setClearColorBuffer(!isPcf);
 
         return shadowCam;

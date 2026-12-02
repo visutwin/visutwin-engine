@@ -112,13 +112,8 @@ namespace visutwin::canvas
             std::vector<uint8_t> uniformData;
         };
 
-        // One flat descriptor set 0, filled in the order Compute's class comment
-        // tabulates: storage buffers (name-sorted) first, then textures
-        // (name-sorted), then the loose-uniform block. The KINDS are ordered the
-        // same way on Metal, but the INDICES are not — Metal has a namespace per
-        // kind, so its textures start at 0 and its uniform block sits right after
-        // the buffers. Read the table in compute.h before changing either side.
-        // A texture-only compute keeps the bindings it always had.
+        // One flat set 0 in compute.h's table order: buffers, textures, then the uniform block.
+        // Metal's indices differ; change both sides together.
         std::optional<ComputeBindings> resolveComputeBindings(Compute& compute)
         {
             ComputeBindings bindings;
@@ -232,8 +227,7 @@ namespace visutwin::canvas
             vkUpdateDescriptorSets(device, writeCount, writes.data(), 0, nullptr);
         }
 
-        /// What the recorded dispatch needs, captured by value: outside a frame the commands
-        /// run later, when the device flushes its upload queue.
+        /// Captured by value: outside a frame the commands run when the upload queue flushes.
         struct ComputeDispatchCommand
         {
             std::vector<gpu::VulkanTexture*> textures;
@@ -251,19 +245,14 @@ namespace visutwin::canvas
             VkDeviceSize indirectOffset = 0;
         };
 
-        // Everything recorded before the kernel is made visible to it: a render pass's
-        // attachment writes (an image the kernel samples also gets its layout barrier
-        // below), a storage write from a draw or an earlier kernel, a copy. Then textures
-        // go to the layout their binding reads them in, the kernel runs, its writes are
-        // made visible to every later stage, and storage images return to
-        // SHADER_READ_ONLY for whoever samples them next.
+        // Every earlier write is made visible to the kernel and its writes to every later
+        // stage; storage images return to SHADER_READ_ONLY afterwards.
         void recordComputeDispatch(VkCommandBuffer cmd, const ComputeDispatchCommand& command)
         {
             VkMemoryBarrier2 before{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
             before.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
             before.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-            // The indirect stage too: an earlier kernel may have written this one's workgroup
-            // counts.
+            // The indirect stage too: an earlier kernel may have written the workgroup counts.
             before.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
             before.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT |
                 VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
@@ -328,8 +317,7 @@ namespace visutwin::canvas
         if (dispatched > 0) {
             recordComputePass(dispatched);
         }
-        // Recorded into the frame's (or the offline scope's) buffer, a dispatch is already in
-        // order; outside them it waits in the upload queue, which this submits now.
+        // Outside a frame or offline scope the dispatch waits in the upload queue: submit it.
         if (!recording()) {
             flushUploads();
         }
@@ -371,8 +359,7 @@ namespace visutwin::canvas
             return false;
         }
 
-        // The uniform block's backing buffer: allocated last, so every failure path above
-        // exits without one to release.
+        // Allocated last, so no failure path above has it to release.
         VkBuffer uniformBuffer = VK_NULL_HANDLE;
         VmaAllocation uniformAllocation = VK_NULL_HANDLE;
         if (!bindings->uniformData.empty() &&
@@ -431,12 +418,8 @@ namespace visutwin::canvas
             }
         }
 
-        // While a frame or an offline scope records, the dispatch goes into THAT buffer, in
-        // order with the passes recorded before and after it: a kernel run from the frame
-        // graph (a ComputePass, the GPU instance cull) reads what the pass before it rendered.
-        // The upload queue is submitted on its own as soon as it is flushed, so a dispatch
-        // queued there mid-frame would run AHEAD of every pass the frame had recorded. The
-        // uploads queued before it still land first: they are submitted ahead of the frame.
+        // While a frame or offline scope records, the dispatch goes into THAT buffer: queued
+        // in the upload queue it would run ahead of the passes already recorded.
         if (recording()) {
             recordComputeDispatch(currentCommandBuffer(), command);
             deferDestroy([device = _device, allocator = _vmaAllocator, descriptorPool,
@@ -555,8 +538,7 @@ namespace visutwin::canvas
         auto [pipelineIt, inserted] = _computePipelines.try_emplace(shader.id());
         auto& resources = pipelineIt->second;
         if (!inserted) {
-            // A pipeline is built for one resource layout; a compute that binds another
-            // through the same shader would bind against the wrong set layout.
+            // A pipeline is built for one resource layout.
             if (resources.descriptorTypes != types || resources.sceneMaps != sceneMaps) {
                 spdlog::error("Vulkan compute shader '{}' was rebound with an incompatible resource layout",
                     computeName);

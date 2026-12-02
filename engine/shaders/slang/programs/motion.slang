@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 29.11.2026
 //
-// The motion-vector program: the forward vertex family, which under VT_MOTION_PROGRAM also
-// projects each vertex as it stood a frame ago, and the fragment stage that writes the
-// difference of the two screen positions (forward/motion-fragment.slang). Drawn for the mesh
-// instances that moved or deformed since the previous frame (RenderPassMotionVectors).
-//
-// It is the shadow program with two more varyings: the shared vertex stage writes only what a
-// depth-only fragment reads, and the shadow pass's opacity frontend decides where the surface
-// is. The shadow fragment entries come along with their chunk and are not used.
+// The motion-vector program (RenderPassMotionVectors): the forward vertex family under
+// VT_MOTION_PROGRAM and forward/motion-fragment.slang, drawn for instances that moved or
+// deformed. The shadow program plus two varyings; its opacity frontend decides coverage, and
+// the shadow fragment entries come along unused.
 import vtdraw;
 
 #define VT_SHADOW_PROGRAM 1

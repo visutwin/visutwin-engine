@@ -13,9 +13,7 @@ namespace visutwin::canvas
 
     namespace
     {
-        // Exact comparison on purpose: the two frusta are built from the same matrices
-        // by the same code, so they are bit-identical unless the camera actually
-        // changed. A tolerance here would hide the case this guard exists for.
+        // Exact on purpose: both frusta come from the same code, so no tolerance (AGENTS.md).
         bool frustumsEqual(const Frustum& a, const Frustum& b)
         {
             for (int i = 0; i < 6; ++i) {
@@ -70,9 +68,7 @@ namespace visutwin::canvas
         if (layers.empty()) {
             _cullCameras.push_back(camera);
         }
-        // De-duplicated, because a camera asks for the same layer twice — once for
-        // its opaque sublayer and once for its transparent one — and culling it
-        // twice is the waste this whole cache exists to remove.
+        // De-duplicated: a camera asks for each layer once per sublayer.
         if (std::find(layers.begin(), layers.end(), layer) == layers.end()) {
             layers.push_back(layer);
         }
@@ -83,17 +79,11 @@ namespace visutwin::canvas
         _device->frameCounters().camerasRendered += static_cast<int>(_cullCameras.size());
         for (Camera* camera : _cullCameras) {
             // Before the frustum is built, so a listener may still move the camera.
-            // Listeners get the camera itself: there is no back pointer from Camera
-            // to its component, and an internal camera (shadow, reflection, picker)
-            // has none.
             if (_scene) {
                 _scene->fire("precull", camera);
             }
-            // Every layer this camera asked for whose kept set is not current, in ONE
-            // sweep of the scene. The stamps are compared here, after precull, so a
-            // listener that moved something there (the CullVersion) or the camera (the
-            // frustum) re-culls; one that changes things in postcull is seen next frame,
-            // as the cull itself would not see it this frame either.
+            // Every requested layer whose kept set is stale, in ONE sweep. Stamps are compared
+            // after precull, so what a listener moves there re-culls.
             GraphNode* cameraNode = camera ? camera->node() : nullptr;
             const std::vector<Layer*>& layers = _cullRequests[camera];
             static thread_local std::vector<CulledInstances*> outs;
@@ -140,11 +130,8 @@ namespace visutwin::canvas
         const auto key = std::make_pair(camera, layer);
         CulledInstances& entry = _culledInstances[key];
 
-        // A set culled or reused this frame answers while it was culled against the
-        // frustum this camera has NOW: on the first frame the aspect ratio can change
-        // between the batch and the pass, so the set would be the answer for a
-        // differently shaped view. The CullVersion is not compared here: the frame draws
-        // what its build culled, as it did when every set was culled per frame.
+        // Re-cull when the camera's frustum differs from the set's (on the first frame the
+        // aspect can change between the batch and the pass). The CullVersion is not compared.
         const bool hasCameraFrustum = camera && cameraNode;
         const Frustum current = hasCameraFrustum
             ? buildCameraFrustum(camera, cameraNode) : Frustum{};
@@ -152,10 +139,8 @@ namespace visutwin::canvas
             return entry;
         }
 
-        // The frame graph never asked for this pair — an app-appended pass reaches here
-        // with a camera the composition never saw, and rendering nothing would be the
-        // wrong answer — or the camera has changed since it did. A set kept from an
-        // earlier frame still stands if nothing it reads changed.
+        // A pair the graph never asked for (an app-appended pass) or a changed camera; a kept
+        // set still stands if nothing it reads changed.
         if (cullSetCurrent(entry, camera, current)) {
             entry.used = true;
             ++_device->frameCounters().cullSetsReused;
@@ -175,9 +160,7 @@ namespace visutwin::canvas
     void Renderer::cullMeshInstances(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
         CulledInstances* const* outs, const size_t layerCount)
     {
-        // A component's layers are matched against the requested ones through a bit per
-        // request, so the sweep below handles at most this many at once; a camera asking
-        // for more (none does) is served in slices.
+        // A bit per requested layer, so a sweep serves at most this many (more go in slices).
         constexpr size_t kMaxLayersPerSweep = 64;
         if (layerCount > kMaxLayersPerSweep) {
             cullMeshInstances(camera, cameraNode, layers, outs, kMaxLayersPerSweep);
@@ -196,8 +179,7 @@ namespace visutwin::canvas
         const bool frustumTest = hasCameraFrustum && (!_precompileFrame || _precompileFrustumCulling);
         const uint32_t cullingMask = camera ? camera->cullingMask() : 0xFFFFFFFFu;
 
-        // The stamps this set is culled under, read before the sweep: the sweep itself
-        // moves nothing.
+        // The stamps, read before the sweep (which moves nothing).
         const uint64_t cullVersion = CullVersion::current();
         const bool skyVisible = camera ? camera->skyVisible() : true;
 
@@ -225,13 +207,11 @@ namespace visutwin::canvas
             return;
         }
 
-        // The same for every instance of the sweep.
         const auto fallbackMaterial = getDefaultMaterial(_device);
 
         enum class Bucket { None, Opaque, Transparent };
-        // Whether the camera draws this instance, and in which sublayer. Decided ONCE per
-        // instance: an instance on several requested layers goes into each of their
-        // buckets on this one answer.
+        // Whether the camera draws this instance and in which sublayer, decided ONCE for all
+        // the requested layers holding it.
         const auto classify = [&](MeshInstance* meshInstance) {
             if (!meshInstance || !meshInstance->visible() || !meshInstance->mesh()) {
                 return Bucket::None;
@@ -239,8 +219,6 @@ namespace visutwin::canvas
             if (!meshInstance->mesh()->hasVertexBuffer()) {
                 return Bucket::None;
             }
-            // Camera::cullingMask against MeshInstance::mask: a camera that
-            // wants a subset of the scene says so here rather than by juggling layers.
             if ((meshInstance->mask() & cullingMask) == 0u) {
                 return Bucket::None;
             }
@@ -262,33 +240,25 @@ namespace visutwin::canvas
                 return Bucket::None;
             }
 
-            // A skybox is drawn around the camera and has no meaningful bounds, so it
-            // is never frustum culled.
+            // A skybox has no meaningful bounds and is never frustum culled.
             if (!material->isSkybox() && frustumTest && meshInstance->cull() &&
                 !isVisibleInFrustum(cameraFrustum, meshInstance->aabb())) {
                 return Bucket::None;
             }
-            // Outside its visibility range, as outside the frustum. A set reused while the
-            // frustum is unchanged keeps this answer: the camera has not moved.
+            // Outside its visibility range; a reused set keeps the answer (the camera has not moved).
             if (frustumTest && !material->isSkybox() && meshInstance->visibilityFrom(cameraPosition).hidden()) {
                 return Bucket::None;
             }
 
-            // Split here, ONCE, so each sublayer reads only its own bucket.
             return material->transparent() ? Bucket::Transparent : Bucket::Opaque;
         };
         const auto push = [&](const size_t i, const Bucket bucket, MeshInstance* meshInstance) {
             (bucket == Bucket::Transparent ? outs[i]->transparent : outs[i]->opaque).push_back(meshInstance);
         };
 
-        // ONE sweep of the components for all of the camera's layers, rather than one
-        // per layer — five for a default camera (World, Depth, Skybox, UI, Immediate),
-        // four of which find nearly nothing. The order inside each bucket is what a
-        // per-layer sweep would produce: components in creation order, then the layer's
-        // own instances.
+        // ONE sweep of the components for all the camera's layers. Bucket order: components in
+        // creation order, then the layer's own instances.
         for (auto* renderComponent : instancesOf<RenderComponent>(componentRegistry())) {
-            // active() covers both halves: the component's own flag and the owning
-            // entity's hierarchy state.
             if (!renderComponent || !renderComponent->active()) {
                 continue;
             }
@@ -333,16 +303,13 @@ namespace visutwin::canvas
         if (!_device || MeshInstance::gpuCulledInstanceCount() == 0) {
             return;
         }
-        // Each camera's frustum planes, once. The extraction expects a column-major
-        // float[16], which is Matrix4's in-memory layout. Occlusion, for a camera whose frame
-        // does not cull in the frame itself, against its pyramid of the frame before (this
-        // frame's does not exist yet), with the matrix that pyramid's depth was rendered with.
+        // Each camera's frustum planes, once. Occlusion, for a camera whose frame does not cull
+        // in the frame, uses its previous frame's pyramid and the matrix it was rendered with.
         const int version = _device->renderVersion();
         std::vector<GpuCullView> views;
         views.reserve(cameras.size());
         for (Camera* camera : cameras) {
-            // A multi-view camera has no one frustum a culled set could be compacted for: it
-            // gets no output, so its draws take the whole instance buffer.
+            // A multi-view camera gets no output: its draws take the whole instance buffer.
             if (!camera || !camera->node() || camera->multiView()) {
                 continue;
             }
@@ -380,8 +347,7 @@ namespace visutwin::canvas
                 const auto& layers = component->layers();
                 for (const RenderAction* action : actions) {
                     Camera* camera = action && action->camera ? action->camera->camera() : nullptr;
-                    // A multi-view camera has no one direction to sort along: its draws keep
-                    // the sorting thread's order.
+                    // A multi-view camera keeps the sorting thread's order.
                     if (!camera || !camera->node() || camera->multiView() || !action->layer ||
                         std::find(layers.begin(), layers.end(), action->layer->id()) == layers.end()) {
                         continue;
@@ -421,13 +387,11 @@ namespace visutwin::canvas
             return;
         }
         const int version = _device->renderVersion();
-        // An output no camera has culled for this long belongs to a camera that is gone or
-        // no longer draws.
+        // An output not culled for this long belongs to a camera gone or no longer drawing.
         constexpr int kStaleFrames = 120;
 
         for (auto* rc : instancesOf<RenderComponent>(componentRegistry())) {
-            // active(): a disabled entity's instances are not drawn, so culling them
-            // is wasted GPU work.
+            // active(): a disabled entity's instances are not drawn.
             if (!rc || !rc->active()) {
                 continue;
             }
@@ -439,9 +403,8 @@ namespace visutwin::canvas
                 if (!srcData.vertexBuffer || srcData.count <= 0) {
                     continue;
                 }
-                // The kernel reads and compacts 80-byte records. A buffer of another format, set
-                // after culling was enabled (an application re-setting its instances every
-                // frame), would be read as garbage: it is drawn whole instead, uncut.
+                // The kernel compacts 80-byte records; a buffer of another format set later is
+                // drawn whole instead.
                 if (!srcData.vertexBuffer->format() || !srcData.vertexBuffer->format()->hasInstanceColor()) {
                     continue;
                 }
@@ -450,12 +413,8 @@ namespace visutwin::canvas
                     continue;
                 }
 
-                // The instances are in the NODE's space (the vertex stage composes the
-                // node's world matrix), so the world planes are carried into it: for
-                // p_world = M p_local a plane (n, d) becomes M^T (n, d), whose value at a
-                // local point is still the WORLD signed distance — the kernel's test is
-                // unchanged — and the local sphere radius is scaled to world by M's
-                // largest axis. An identity node leaves both exactly as they were.
+                // The instances are in the NODE's space: world planes become M^T (n, d), which
+                // keep world distances, and the sphere radius is scaled by M's largest axis.
                 float m[16];
                 (mi->node() ? mi->node()->worldTransform() : Matrix4::identity()).store(m);   // column-major
                 static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -479,10 +438,8 @@ namespace visutwin::canvas
                     if (!output) {
                         continue;
                     }
-                    // Occlusion against the view's pyramid (last frame's at graph build, this
-                    // frame's in the frame), its depth's view-projection carried into the
-                    // instances' space as the planes are; a view without one culls by the
-                    // frustum alone.
+                    // Occlusion against the view's pyramid, its view-projection carried into the
+                    // instances' space; a view without one culls by the frustum alone.
                     std::shared_ptr<HiZMapHandle> hiZ;
                     params.occlusion[0] = 0.0f;
                     if (mi->gpuOcclusionCulling() && view.hiZ) {

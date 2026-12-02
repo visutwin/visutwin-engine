@@ -14,9 +14,7 @@ namespace visutwin::canvas
 {
     class GraphicsDevice;
 
-    /**
-     * A base class to describe the format of the resource for BindGroupFormat.
-     */
+    /** Base of a resource format in a BindGroupFormat. */
     class BindBaseFormat {
     public:
         BindBaseFormat(const std::string& name, uint32_t visibility): _name(name), _visibility(visibility) {}
@@ -26,11 +24,7 @@ namespace visutwin::canvas
         uint32_t _visibility;
     };
 
-    /**
-     * BindGroupFormat is a data structure that defines the layout of resources (buffers, textures,
-     * samplers) used by rendering or compute shaders. It describes the binding points for each
-     * resource type, and the visibility of these resources in the shader stages.
-     */
+    /** The layout and stage visibility of the resources a shader binds. */
     class BindGroupFormat {
     public:
         BindGroupFormat(GraphicsDevice* graphicsDevice, const std::vector<BindBaseFormat*>& formats);

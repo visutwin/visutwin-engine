@@ -3,20 +3,12 @@
 //
 // Created by Arnis Lektauers on 28.12.2025
 //
-// Script over the input
-// framework in extras/input: an orbit, a fly and a focus controller, fed by a keyboard
-// and mouse source, a multi-touch source (orbit), a dual-gesture source (fly) and a
-// gamepad source. Each mouse button has an action (orbit, pan, look or none; by
-// default left orbits, middle pans, right looks): a button that orbits or pans and the
-// wheel switch to orbit, a button that looks or a movement key to fly. F-style focusing
-// glides through the focus controller and hands back to orbit when it arrives or any
-// input interrupts it. With ground pan, panning moves across the horizontal plane at the
-// focus point's height, holding the point of the ground under the cursor.
+// Orbit, fly and focus camera controls over the extras/input framework, fed by keyboard and
+// mouse, multi-touch, dual-gesture and gamepad sources.
 //
-// DEVIATION: the sources listen to the engine's input devices (the application's
-// event loop feeds them), not to the canvas; there is no XR frame discard. The camera
-// rotation is set as a WORLD rotation. The cursor position the ground pan needs and the
-// button a press names come from the engine's Mouse events, not canvas pointer events.
+// DEVIATION: the sources listen to the engine's input devices, not the canvas, and there is no XR
+// frame discard. The camera rotation is set as a WORLD rotation.
+//
 //
 #pragma once
 
@@ -51,14 +43,8 @@ namespace visutwin::canvas
 
         enum class Mode { ORBIT, FLY, FOCUS };
 
-        /// What a mouse button does.
-        /// - ORBIT: turns the view around the focus point, or pans it while shift is held.
-        /// - PAN: pans the view (see setGroundPan).
-        /// - LOOK: turns the view in place, as when flying with the keys.
-        /// - NONE: ignores the button and the drag that follows, leaving them to the application.
-        ///
-        /// DEVIATION: an enum where upstream takes strings, so there is no invalid action to
-        /// warn about.
+        /// ORBIT turns around the focus point (pans with shift), PAN pans (see setGroundPan), LOOK
+        /// turns in place, NONE leaves the button and its drag to the application.
         enum class MouseAction { ORBIT, PAN, LOOK, NONE };
 
         CameraControls();
@@ -114,28 +100,25 @@ namespace visutwin::canvas
         [[nodiscard]] const std::string& mobileInputLayout() const { return _flyMobileInput.layout(); }
         void setGamepadDeadZone(const Vector2& zone) { _gamepadDeadZone = zone; }
 
-        /// The action of the left mouse button; ORBIT by default.
+        /// ORBIT by default.
         void setLeftButton(const MouseAction action) { _buttonActions[0] = action; }
         [[nodiscard]] MouseAction leftButton() const { return _buttonActions[0]; }
-        /// The action of the middle mouse button; PAN by default.
+        /// PAN by default.
         void setMiddleButton(const MouseAction action) { _buttonActions[1] = action; }
         [[nodiscard]] MouseAction middleButton() const { return _buttonActions[1]; }
-        /// The action of the right mouse button; LOOK by default.
+        /// LOOK by default.
         void setRightButton(const MouseAction action) { _buttonActions[2] = action; }
         [[nodiscard]] MouseAction rightButton() const { return _buttonActions[2]; }
 
-        /// Whether panning moves across the ground instead of the plane of the view (off by
-        /// default). A mouse drag then holds the point of the ground under the cursor, as when
-        /// dragging a map, and the view keeps its height. The ground is the horizontal plane at
-        /// the height of the focus point. Panning with two touches moves across the ground too.
+        /// Panning (mouse or two touches) moves across the horizontal plane at the focus point's
+        /// height, holding the ground point under the cursor. Off by default.
         void setGroundPan(bool enable);
         [[nodiscard]] bool groundPan() const { return _groundPan; }
 
-        /// Glide to orbit `point`, keeping the view direction; at the current distance,
-        /// or at the one setFocusPoint started from when resetZoom.
+        /// Glide to orbit `point`, keeping the view direction and distance (with resetZoom, the
+        /// distance setFocusPoint started from).
         void focus(const Vector3& point, bool resetZoom = false);
-        /// Glide to look at `point` from where the camera is (or, with resetZoom, from
-        /// the distance setFocusPoint started from).
+        /// Glide to look at `point` from where the camera is (resetZoom as for focus).
         void look(const Vector3& point, bool resetZoom = false);
         /// Glide to look at `focus` from `position`.
         void reset(const Vector3& focus, const Vector3& position);
@@ -219,18 +202,15 @@ namespace visutwin::canvas
 
         InputFrame _frame{{{"move", 3}, {"rotate", 3}}};
 
-        // The action of each mouse button: left, middle, right.
         std::array<MouseAction, 3> _buttonActions{MouseAction::ORBIT, MouseAction::PAN, MouseAction::LOOK};
-        // The button the mouse movement follows: the last one pressed, until the update
-        // after its release, or -1.
+        // The button mouse movement follows: the last pressed, until the update after its release.
         int _activeButton = -1;
-        // The button pressed since the last update, or -1. Taken from the press itself, as
-        // the button deltas of a press and a release between two updates cancel out while
-        // the movement of the drag in between is still to be applied.
+        // From the press itself: the button deltas of a press and release between two updates
+        // cancel out while the drag between them is still to be applied.
         int _pressedButton = -1;
         bool _groundPan = false;
         bool _inputBlocked = false;
-        // The cursor position on the canvas, in points.
+        // In canvas points.
         Vector2 _pointer = Vector2(0.0f, 0.0f);
         std::vector<EventHandlePtr> _pointerHandles;
 
@@ -255,5 +235,4 @@ namespace visutwin::canvas
     };
 }
 
-// Register the script type globally (must be outside namespace)
 REGISTER_SCRIPT(visutwin::canvas::CameraControls, "CameraControls")

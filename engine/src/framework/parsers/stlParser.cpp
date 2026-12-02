@@ -77,7 +77,6 @@ namespace visutwin::canvas
         {
             Vector3 p = Vector3(x, y, z) * config.uniformScale;
             if (config.flipYZ) {
-                // (x, y, z) -> (x, z, -y)
                 p = Vector3(p.getX(), p.getZ(), -p.getY());
             }
             return p;
@@ -89,11 +88,10 @@ namespace visutwin::canvas
         {
             if (data.size() < 84) return false;
 
-            // Read triangle count from offset 80
             uint32_t triCount = 0;
             std::memcpy(&triCount, data.data() + 80, sizeof(uint32_t));
 
-            // Validate file size: 80 header + 4 count + triCount * 50
+            // 80 header + 4 count + triCount * 50.
             const size_t expectedSize = 80 + 4 + static_cast<size_t>(triCount) * 50;
             return data.size() == expectedSize;
         }
@@ -109,12 +107,10 @@ namespace visutwin::canvas
                 return false;
             }
 
-            // Extract solid name from header (first 80 bytes, null-terminated or trimmed)
+            // Solid name from the 80-byte header, trailing nulls and whitespace removed.
             solidName.assign(reinterpret_cast<const char*>(data.data()), 80);
-            // Remove trailing nulls and whitespace
             auto end = solidName.find_last_not_of(std::string("\0 \t\r\n", 5));
             solidName = (end != std::string::npos) ? solidName.substr(0, end + 1) : "";
-            // Strip "solid " prefix if present
             if (solidName.size() >= 6 && solidName.substr(0, 6) == "solid ") {
                 solidName = solidName.substr(6);
             }
@@ -132,7 +128,7 @@ namespace visutwin::canvas
             const uint8_t* ptr = data.data() + 84;
 
             for (uint32_t i = 0; i < triCount; ++i) {
-                // 12 floats = normal(3) + v0(3) + v1(3) + v2(3) = 48 bytes
+                // normal(3) + v0(3) + v1(3) + v2(3) floats = 48 bytes.
                 std::memcpy(&triangles[i], ptr, 48);
                 ptr += 50;  // 48 data bytes + 2 attribute bytes (skipped)
             }
@@ -150,14 +146,12 @@ namespace visutwin::canvas
             std::istringstream stream(text);
             std::string token;
 
-            // Read "solid <name>"
             stream >> token;  // "solid"
             if (token != "solid") {
                 spdlog::error("STL ASCII: expected 'solid', got '{}'", token);
                 return false;
             }
             std::getline(stream, solidName);
-            // Trim leading/trailing whitespace
             auto start = solidName.find_first_not_of(" \t\r\n");
             auto end = solidName.find_last_not_of(" \t\r\n");
             solidName = (start != std::string::npos) ? solidName.substr(start, end - start + 1) : "";
@@ -168,22 +162,17 @@ namespace visutwin::canvas
                 if (token == "facet") {
                     StlTriangle tri{};
 
-                    // "facet normal nx ny nz"
                     stream >> token;  // "normal"
                     stream >> tri.nx >> tri.ny >> tri.nz;
 
-                    // "outer loop"
                     stream >> token >> token;  // "outer" "loop"
 
-                    // 3 vertices
                     stream >> token >> tri.v0x >> tri.v0y >> tri.v0z;  // "vertex" x y z
                     stream >> token >> tri.v1x >> tri.v1y >> tri.v1z;
                     stream >> token >> tri.v2x >> tri.v2y >> tri.v2z;
 
-                    // "endloop"
                     stream >> token;
 
-                    // "endfacet"
                     stream >> token;
 
                     triangles.push_back(tri);
@@ -241,16 +230,13 @@ namespace visutwin::canvas
             for (size_t i = 0; i < triCount; ++i) {
                 const auto& tri = triangles[i];
 
-                // Scale vertices and apply FlipYZ
                 const Vector3 positions[3] = {
                     transformPosition(tri.v0x, tri.v0y, tri.v0z, config),
                     transformPosition(tri.v1x, tri.v1y, tri.v1z, config),
                     transformPosition(tri.v2x, tri.v2y, tri.v2z, config)
                 };
 
-                // Recompute face normal from geometry (don't trust stored normal), and
-                // turn it with the winding: a normal derived from the file's winding has
-                // to face the side the EMITTED triangle calls its front.
+                // Recomputed from the geometry (the stored normal is not trusted) and turned with the winding.
                 Vector3 faceN = computeFaceNormal(positions[0], positions[1], positions[2]);
                 if (config.flipWinding) {
                     faceN = faceN * -1.0f;
@@ -260,7 +246,6 @@ namespace visutwin::canvas
                 float fny = faceN.getY();
                 float fnz = faceN.getZ();
 
-                // Tangent from normal
                 float tx, ty, tz, tw;
                 if (config.generateTangents) {
                     tangentFromNormal(fnx, fny, fnz, tx, ty, tz, tw);
@@ -268,13 +253,11 @@ namespace visutwin::canvas
                     tx = 1.0f; ty = 0.0f; tz = 0.0f; tw = 1.0f;
                 }
 
-                // Determine triangle vertex order
                 int order[3] = {0, 1, 2};
                 if (config.flipWinding) {
                     std::swap(order[1], order[2]);
                 }
 
-                // Emit 3 vertices with face normal
                 for (int j = 0; j < 3; ++j) {
                     int oi = order[j];
                     PackedVertex vert{};
@@ -315,7 +298,6 @@ namespace visutwin::canvas
             const size_t triCount = triangles.size();
             const float cosCrease = std::cos(config.creaseAngle * 3.14159265358979f / 180.0f);
 
-            // Step 1: Transform all positions and compute face normals
             struct TransformedTri {
                 Vector3 pos[3];     // 3 vertices
                 Vector3 faceNormal;
@@ -333,23 +315,17 @@ namespace visutwin::canvas
                 tris[i].faceNormal = computeFaceNormal(tris[i].pos[0], tris[i].pos[1], tris[i].pos[2]);
             }
 
-            // Step 2: Weld vertices by quantized position
-            // Epsilon: use uniformScale to adapt — if scale is 0.001 (mm→m), positions
-            // are small; if scale is 1.0, positions may be in hundreds.
+            // Step 2: weld vertices by quantized position.
             const float epsilon = 1e-5f;
             const float invEpsilon = 1.0f / epsilon;
 
-            // Map: quantized position → welded vertex index
-            // One welded vertex can appear in many triangles
             std::unordered_map<PositionKey, uint32_t, PositionKeyHash> weldMap;
-            // Per welded vertex: list of (triIndex, cornerIndex) pairs
             struct WeldedVertex {
                 Vector3 position;
                 std::vector<std::pair<size_t, int>> incidents;  // (triIdx, corner 0/1/2)
             };
             std::vector<WeldedVertex> welded;
 
-            // Per-triangle corner → welded index
             std::vector<std::array<uint32_t, 3>> triWeldedIdx(triCount);
 
             for (size_t i = 0; i < triCount; ++i) {
@@ -376,14 +352,10 @@ namespace visutwin::canvas
             spdlog::debug("STL smooth normals: {} triangles, {} raw vertices, {} welded vertices",
                 triCount, triCount * 3, welded.size());
 
-            // Step 3: For each welded vertex, compute smooth normal per crease group.
-            // Group incident triangles: two triangles at the same welded vertex are in the
-            // same smooth group if the angle between their face normals < creaseAngle.
-            // We use a simple greedy approach: for each incident triangle, find a group
-            // whose representative normal has angle < threshold; if none, start a new group.
+            // Step 3: per welded vertex, greedily group incident triangles whose face normals are within
+            // the crease angle of the group's direction; each group gets one smooth normal.
 
-            // Per-triangle-corner: the smooth normal to use
-            // Indexed as [triIdx * 3 + corner]
+            // Indexed [triIdx * 3 + corner].
             std::vector<Vector3> cornerNormals(triCount * 3, Vector3(0.0f, 1.0f, 0.0f));
 
             auto cornerAngle = [&](const size_t ti, const int ci) {
@@ -399,13 +371,11 @@ namespace visutwin::canvas
                 if (wv.incidents.empty()) continue;
 
                 if (wv.incidents.size() == 1) {
-                    // Single triangle — just use face normal
                     auto [ti, ci] = wv.incidents[0];
                     cornerNormals[ti * 3 + ci] = tris[ti].faceNormal;
                     continue;
                 }
 
-                // Group incident triangles by crease angle
                 struct SmoothGroup {
                     Vector3 accumulated{0.0f, 0.0f, 0.0f};
                     std::vector<std::pair<size_t, int>> members;
@@ -417,13 +387,10 @@ namespace visutwin::canvas
                     bool assigned = false;
 
                     for (auto& group : groups) {
-                        // Compare with the averaged direction of this group
                         Vector3 groupDir = group.accumulated.normalized();
                         float dot = groupDir.dot(fn);
                         if (dot >= cosCrease) {
-                            // Weighted by the corner ANGLE, so a flat region contributes
-                            // the same however it was split into triangles (unweighted, a
-                            // quad face would count once per triangle the corner sat in).
+                            // Weighted by the corner ANGLE, so a flat region does not depend on its triangulation.
                             group.accumulated += fn * cornerAngle(ti, ci);
                             group.members.emplace_back(ti, ci);
                             assigned = true;
@@ -439,7 +406,6 @@ namespace visutwin::canvas
                     }
                 }
 
-                // Assign normalized group normal to each member
                 for (auto& group : groups) {
                     Vector3 smoothN = group.accumulated.normalized();
                     for (auto [ti, ci] : group.members) {
@@ -448,13 +414,11 @@ namespace visutwin::canvas
                 }
             }
 
-            // Step 4: Emit vertices with smooth normals. We need to deduplicate
-            // (position, normal) pairs since a welded vertex might have different
-            // normals for different smooth groups.
+            // Step 4: emit vertices, deduplicating (position, normal): a welded vertex may carry different
+            // normals in different smooth groups.
 
             struct VertexKey {
                 uint32_t weldedIdx;
-                // Quantized normal to 16-bit for dedup
                 int16_t qnx, qny, qnz;
 
                 bool operator==(const VertexKey& o) const {
@@ -490,7 +454,7 @@ namespace visutwin::canvas
                 for (int j = 0; j < 3; ++j) {
                     int c = order[j];
                     uint32_t wIdx = triWeldedIdx[i][c];
-                    // Derived from the file's winding: turn it with the winding.
+                    // Derived from the file's winding: turned with it.
                     const Vector3 n = config.flipWinding ? cornerNormals[i * 3 + c] * -1.0f
                                                          : cornerNormals[i * 3 + c];
 
@@ -547,7 +511,6 @@ namespace visutwin::canvas
             return nullptr;
         }
 
-        // Read entire file into memory
         std::ifstream file(path, std::ios::binary | std::ios::ate);
         if (!file.is_open()) {
             spdlog::error("STL parse failed: cannot open '{}'", path);
@@ -565,7 +528,7 @@ namespace visutwin::canvas
         file.read(reinterpret_cast<char*>(data.data()), fileSize);
         file.close();
 
-        // Parse triangles (auto-detect binary vs ASCII)
+        // Auto-detects binary vs ASCII.
         std::vector<StlTriangle> triangles;
         std::string solidName;
 
@@ -591,7 +554,6 @@ namespace visutwin::canvas
             isBinaryStl(data) ? "binary" : "ASCII",
             solidName);
 
-        // Build vertex/index data
         std::vector<PackedVertex> vertices;
         std::vector<uint32_t> indices;
         Vector3 minPos(std::numeric_limits<float>::max());
@@ -644,7 +606,7 @@ namespace visutwin::canvas
         payload.material = material;
         container->addMeshPayload(payload);
 
-        // STL is always a single flat mesh — one root node
+        // STL is a single mesh: one root node.
         GlbNodePayload rootNode;
         rootNode.name = solidName.empty()
             ? std::filesystem::path(path).stem().string()

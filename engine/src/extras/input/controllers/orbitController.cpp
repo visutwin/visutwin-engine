@@ -59,9 +59,8 @@ namespace visutwin::canvas
         const auto& move = values.at("move");
         const auto& rotate = values.at("rotate");
 
-        // move: pan the focus, scale the distance. A horizontal pan is turned by the yaw of
-        // the view alone, so forward stays level with the ground; otherwise the pan follows
-        // the plane of the view
+        // move: pan the focus, scale the distance. A horizontal pan turns by the yaw alone, so
+        // forward stays level; otherwise it follows the view plane.
         const Vector3 offset = horizontalPan
             ? Quaternion::fromEulerAngles(0.0f, _rootPose.angles.getY(), 0.0f) * Vector3(move[0], 0.0f, -move[1])
             : rotationOf(_rootPose.angles) * Vector3(move[0], move[1], 0.0f);

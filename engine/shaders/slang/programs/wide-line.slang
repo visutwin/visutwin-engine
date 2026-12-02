@@ -3,19 +3,14 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The wide-line shader: one instance per SEGMENT. The template geometry is generated from
-// the vertex id rather than read from a vertex buffer, the way the engine's other storage
-// draws work: a quad for the segment body, two discs for round caps and joins, and two
-// triangles for bevel joins. The kind of each template vertex says which, and a piece not
-// wanted for the current style collapses to zero size rather than being skipped, so every
-// instance draws the same vertex count. Template layout (also sized by the C++,
-// wideLineShaders.h):
+// Wide lines: one instance per SEGMENT, the template generated from the vertex id (a quad, two
+// 16-triangle discs for round caps and joins, two bevel triangles); unwanted pieces collapse to
+// zero size so every instance draws the same count. Layout (sized in wideLineShaders.h too):
 //   0 ..  5   quad body        (kind 0)
-//   6 .. 53   start disc       (kind 1)  16 triangles
-//  54 ..101   end disc         (kind 2)  16 triangles
+//   6 .. 53   start disc       (kind 1)
+//  54 ..101   end disc         (kind 2)
 // 102 ..107   bevel triangles  (kinds 3/4/5)
-// Bindings, a storage draw's: the segments at Metal buffer 7 / Vulkan set 6 binding 0, the
-// line parameters at buffer 11 / set 6 binding 3, the view-projection through vtdraw.
+// Bindings: segments Metal 7 / set 6 binding 0, parameters 11 / binding 3.
 import vtdraw;
 
 struct Segment
@@ -218,7 +213,6 @@ Varyings wideLineVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstanceID
     }
 
     output.dash = float4(seg.style.z, seg.style.w, seg.dashFlags.x, capStyle);
-    // Standard [0, 1] depth, the same remap every engine vertex stage applies.
     clipPosition.z = 0.5 * (clipPosition.z + clipPosition.w);
     output.position = clipPosition;
     return output;
@@ -227,8 +221,7 @@ Varyings wideLineVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstanceID
 [shader("fragment")]
 float4 wideLineFS(Varyings input) : SV_Target0
 {
-    // Taken here, in uniform control flow: inside the branches below the derivatives of a
-    // neighbour that discarded would be undefined.
+    // In uniform control flow: derivatives inside the branches below are undefined.
     const float worldPerPixel = length(float2(ddx(input.distance), ddy(input.distance)));
     if (input.dash.x > 0.0 && input.dash.y > 0.0) {
         const float period = input.dash.x + input.dash.y;
@@ -237,10 +230,8 @@ float4 wideLineFS(Varyings input) : SV_Target0
             phase += period;
         }
         if (phase > input.dash.x) {
-            // In a gap. A round-capped dash keeps the half disc of each dash end: a gap pixel
-            // survives within half the width of the nearer dash end, measured in pixels along
-            // the line (the distance per pixel from its derivatives) and across it. Only the
-            // segment body carries the across coordinate (lineData.z).
+            // In a gap. A round-capped dash keeps a half disc at each dash end, measured in
+            // pixels along the line and across it (only the body carries lineData.z).
             if (input.dash.w > 1.5 && input.lineData.z > 0.5) {
                 const float along = min(phase - input.dash.x, period - phase) / max(worldPerPixel, 0.00001);
                 const float across = abs(input.lineData.x) * input.lineData.y;

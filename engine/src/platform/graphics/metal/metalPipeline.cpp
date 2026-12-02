@@ -16,7 +16,6 @@ namespace visutwin::canvas
     static std::atomic<int> nextLayoutId{0};
 
     metal::PipelineLayout* MetalPipeline::getPipelineLayout(const std::vector<std::shared_ptr<MetalBindGroupFormat>>& bindGroupFormats) {
-        // Collect bind group layouts from formats
         std::vector<metal::BindGroupLayout*> bindGroupLayouts;
         bindGroupLayouts.reserve(bindGroupFormats.size());
 

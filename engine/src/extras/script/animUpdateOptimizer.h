@@ -3,25 +3,18 @@
 //
 // Created by Arnis Lektauers on 15.11.2026
 //
-// Lowers the CPU cost of an animated character by steering its anim component's
-// offscreenUpdate and evaluationInterval. Add it to the entity carrying the AnimComponent.
+// Lowers an animated character's CPU cost by steering its anim component's offscreenUpdate and
+// evaluationInterval. Add it to the entity carrying the AnimComponent.
 //
-// - Visibility prediction: the anim component judges its visibility from the previous frame,
-//   so a character coming into view would show its last pose for one frame. The script tests
-//   the character's bounds (grown by `margin`) against a camera's frustum BEFORE the animation
-//   update, and sets FULL on a character likely to be seen, `offscreenUpdate` otherwise.
-// - Distance level of detail: the further the character is from the camera, the less often its
-//   animation is evaluated: every frame within `lodDistance`, every other frame up to twice
-//   that, and so on, up to `maxEvaluationInterval`. A distance of 0 turns it off.
+// - Visibility prediction: the anim component judges visibility from the previous frame, so the
+//   script tests the bounds (grown by `margin`) against the camera's frustum BEFORE the animation
+//   update and sets FULL or `offscreenUpdate`.
+// - Distance LOD: evaluated every frame within `lodDistance`, every other up to twice that, and so
+//   on up to `maxEvaluationInterval`; 0 turns it off.
 //
-// The bounds are the render components' custom AABB, which is also what the renderer culls them
-// with; without one, the mesh instances' bounds are used, which for a skinned mesh means the
-// bone transforms every frame (warned once). The work runs in update(), as the options must be
-// set before the animation update, which runs between update and postUpdate; for the prediction
-// to see this frame's camera, whatever moves the camera must run first (otherwise `margin`
-// covers a small movement). Each camera's frustum is built once a frame and shared by every
-// script using it. The render components are cached; the cache is dropped when a render
-// component is added to or removed from the engine, and refilled while it is empty.
+// Runs in update(), before the animation update; whatever moves the camera must run first, or
+// `margin` must cover the movement. The bounds are the render components' custom AABB, or the
+// mesh instances' (skinned: bone transforms every frame, warned once).
 //
 #pragma once
 
@@ -50,33 +43,31 @@ namespace visutwin::canvas
         void cloneFrom(const Script& source) override;
         void resolveClonedReferences(const Script& source, const CloneNodeMap& map) override;
 
-        /// The entity with the camera component the character is optimised for.
+        /// The camera entity the character is optimised for.
         [[nodiscard]] Entity* camera() const { return _camera; }
         void setCamera(Entity* camera);
 
-        /// Whether to predict the visibility. Off, the anim component takes `offscreenUpdate`
-        /// and judges its visibility alone.
+        /// Off, the anim component takes `offscreenUpdate` and judges visibility alone.
         [[nodiscard]] bool predict() const { return _predict; }
         void setPredict(const bool value) { _predict = value; }
 
-        /// Added to the bounds, so a character just outside the view, which a moving camera may
-        /// bring into it, is predicted visible too.
+        /// Grows the bounds, so a character just outside a moving view is predicted visible.
         [[nodiscard]] float margin() const { return _margin; }
         void setMargin(const float value) { _margin = value; }
 
-        /// How the anim component updates while the character is not predicted to be visible.
+        /// While the character is not predicted visible.
         [[nodiscard]] AnimOffscreenUpdate offscreenUpdate() const { return _offscreenUpdate; }
         void setOffscreenUpdate(const AnimOffscreenUpdate value) { _offscreenUpdate = value; }
 
-        /// The distance from the camera per step of the evaluation interval; 0 evaluates every frame.
+        /// Distance per step of the evaluation interval; 0 evaluates every frame.
         [[nodiscard]] float lodDistance() const { return _lodDistance; }
         void setLodDistance(const float value) { _lodDistance = value; }
 
-        /// The largest evaluation interval, for the character furthest from the camera.
+        /// For the character furthest from the camera.
         [[nodiscard]] int maxEvaluationInterval() const { return _maxEvaluationInterval; }
         void setMaxEvaluationInterval(const int value) { _maxEvaluationInterval = value < 1 ? 1 : value; }
 
-        /// True when the character was predicted visible in the last update.
+        /// Predicted visible in the last update.
         [[nodiscard]] bool visible() const { return _visible; }
 
     private:

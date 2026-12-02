@@ -41,8 +41,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // The rotations of the cameras capturing the six faces of a probe, as Euler angles: the
-        // faces see along probeFaceDirection of common-probe-bake.slang.
+        // Euler rotations of the six face cameras, matching probeFaceDirection (common-probe-bake.slang).
         constexpr float kFaceEulers[6][3] = {
             {0.0f, 90.0f, 0.0f},
             {0.0f, -90.0f, 0.0f},
@@ -54,13 +53,11 @@ namespace visutwin::canvas
 
         constexpr int kFloatsPerProbe = ProbeVolume::kFloatsPerProbe;
 
-        // The widest target receiving the octahedral maps of the probes.
         constexpr uint32_t kVisibilityTargetWidth = 2048;
-        // The width of the texture of the probes' positions.
         constexpr uint32_t kPositionsWidth = 1024;
-        // The texels along a side of a face of the sky atlas.
+        // Texels along a side of a sky atlas face.
         constexpr uint32_t kSkyFaceSize = 32;
-        // The layer of the quad lighting the geometry, which nothing else renders.
+        // The lighting quad's layer, which nothing else renders.
         constexpr int kLightingLayerId = 0x7ffe0001;
 
         // The projection modes of probe-volume-project.slang.
@@ -68,8 +65,7 @@ namespace visutwin::canvas
         constexpr int kProjectValidity = 1;
         constexpr int kProjectVisibility = 2;
 
-        // A pass of the baker's own quads, outside the frame graph. The device handle is
-        // non-owning: the pass lives within one call and the device outlives it.
+        // A pass of the baker's own quads, outside the frame graph; it lives within one call.
         struct BakePass final : RenderPass
         {
             BakePass(GraphicsDevice* device, const char* name)
@@ -117,8 +113,8 @@ namespace visutwin::canvas
                 BindlessSamplers::indexOf(textureSamplerState(*texture, 1.0f))) : 0u;
         }
 
-        // A camera rect in the normalized, bottom-up form, for a rect of texels counted from the
-        // top-left corner; a quarter texel in, so that the truncation to pixels lands on the texel.
+        // A normalized, bottom-up camera rect for a top-left texel rect, a quarter texel in so the
+        // truncation to pixels lands on the texel.
         Vector4 cameraRect(const std::array<uint32_t, 4>& texels, const uint32_t width, const uint32_t height)
         {
             const float w = static_cast<float>(width);
@@ -152,8 +148,7 @@ namespace visutwin::canvas
 
     std::optional<ProbeVolumeBaker::Formats> ProbeVolumeBaker::formatsFor(const GraphicsDevice* device)
     {
-        // Half floats preferred for the radiance and the geometry, full floats for the precision
-        // of the targets receiving the projections.
+        // Half floats for the radiance and geometry, full floats for the projection targets.
         if (!device) {
             return std::nullopt;
         }
@@ -264,7 +259,6 @@ namespace visutwin::canvas
             };
         };
 
-        // The atlases, the rigs and the positions the probes are captured at.
         _steps.push_back([this, state]() {
             const uint32_t count = _volume->probeCount();
             destroyGeometry();
@@ -279,8 +273,8 @@ namespace visutwin::canvas
             return StepResult::Done;
         });
 
-        // Every probe at its position: the capture cameras render the back faces, which make
-        // probes invalid, and the blended materials do not render, as the geometry cannot be blended.
+        // Captured at the grid positions: the cameras render back faces, which make probes invalid;
+        // blended materials do not render, as the geometry cannot be blended.
         const auto captureAll = [this, state, progress]() {
             std::vector<uint32_t> all(_volume->probeCount());
             for (uint32_t i = 0; i < all.size(); ++i) {
@@ -307,8 +301,8 @@ namespace visutwin::canvas
             if (!state->virtualOffset) {
                 return StepResult::Done;
             }
-            // The invalid probes moved out through the closest back face by up to 0.45 of a cell,
-            // so that a moved probe stays closer to its own position than to its neighbours' (DDGI).
+            // Moved by up to 0.45 of a cell, so a probe stays closer to its own position than to its
+            // neighbours'.
             const Vector3 cellVector = _volume->cellSize();
             const float cell = std::min({cellVector.getX(), cellVector.getY(), cellVector.getZ()});
             const float maxOffset = cell * 0.45f;
@@ -333,8 +327,7 @@ namespace visutwin::canvas
                 return StepResult::Done;
             }
 
-            // The geometry at the moved positions, kept for the moves that made the probes
-            // valid, and captured again at the grid positions for the others.
+            // Kept where the move made the probe valid; captured again at the grid positions for the others.
             state->movedPositions = state->positions;
             for (size_t i = 0; i < state->movedPositions.size(); ++i) {
                 state->movedPositions[i] += state->offsets[i];
@@ -419,8 +412,7 @@ namespace visutwin::canvas
         _steps.push_back([this, state]() {
             _volume->setBakeData(std::vector<float>(static_cast<size_t>(_volume->probeCount()) * kFloatsPerProbe, 0.0f));
 
-            // The directional lights render one shadow map for every camera, which the lighting
-            // of the geometry needs, as its camera is not at the probes.
+            // One shadow map for every camera: the geometry's lighting camera is not at the probes.
             std::optional<BoundingBox> bounds;
             if (!state->options.shadowBounds.has_value()) {
                 const float blend = _volume->blendDistance();
@@ -432,8 +424,7 @@ namespace visutwin::canvas
             return StepResult::Done;
         });
 
-        // The sky, seen through the texels without geometry, captured for each bake so that the
-        // lighting follows the environment.
+        // Captured for each bake, so the lighting follows the environment.
         if (options.source == ProbeSource::GBuffer) {
             _steps.push_back([this]() {
                 _steps.push_front(captureSky());
@@ -450,8 +441,8 @@ namespace visutwin::canvas
             });
         }
 
-        // A pass renders the radiance of the probes and projects it onto their spherical
-        // harmonics, which the next pass lights the scene with.
+        // Each pass renders the probes' radiance and projects it onto their harmonics, which the
+        // next pass lights the scene with.
         for (uint32_t pass = 0; pass <= options.bounces; ++pass) {
             const float start = static_cast<float>(pass) / static_cast<float>(options.bounces + 1);
             const float span = 1.0f / static_cast<float>(options.bounces + 1);
@@ -533,8 +524,7 @@ namespace visutwin::canvas
         }
         _atlas = {size, probesPerRow, width, height};
 
-        // The albedo and the hit flag; the back face flag, the distance and the octahedral
-        // normal; and the emission.
+        // Albedo and hit flag; back-face flag, distance and octahedral normal; emission.
         _geometryBuffers = {createAtlasTexture(_device, "ProbeVolumeGeometry0", width, height, PixelFormat::PIXELFORMAT_RGBA8),
             createAtlasTexture(_device, "ProbeVolumeGeometry1", width, height, PixelFormat::PIXELFORMAT_RGBA16F)};
         if (_emissive) {
@@ -677,8 +667,7 @@ namespace visutwin::canvas
 
         return [this, state]() {
             if (!state->configured) {
-                // The rigs capturing the probes each frame; the pool can be larger after the
-                // budget was lowered.
+                // The pool can be larger after the budget was lowered.
                 createRigs();
                 state->rigCount = std::max<size_t>(1, std::min<size_t>(_probesPerFrame, _rigs.size()));
                 const std::vector<int> layers = state->setup.geometry
@@ -822,8 +811,8 @@ namespace visutwin::canvas
         const uint32_t texels = size * size;
         const uint32_t probesPerRow = std::max(1u, std::min(kVisibilityTargetWidth / texels, count));
 
-        // Only the distances up to the probes around a surface matter, so they are clamped to
-        // well beyond the diagonal of a cell, which keeps them precise in half floats.
+        // Distances clamped well beyond a cell's diagonal: only nearby surfaces matter, and half
+        // floats stay precise.
         const float maxDistance = _volume->cellSize().length() * 1.5f;
         const std::vector<float> pixels = project(kProjectVisibility, texels, probesPerRow, static_cast<float>(size),
             maxDistance);
@@ -861,9 +850,8 @@ namespace visutwin::canvas
 
     ProbeVolumeBaker::Step ProbeVolumeBaker::captureSky()
     {
-        // DEVIATION: the sky is captured into a 3 x 2 atlas of faces laid out as a probe's tile,
-        // where upstream renders a cubemap: every texture the lighting quad reads is then a 2D
-        // texture of the bindless table, which holds no cube maps.
+        // DEVIATION: the sky goes into a 3 x 2 atlas of faces, not a cubemap: the bindless table the
+        // lighting quad reads through holds no cube maps.
         struct State
         {
             Entity* entity = nullptr;
@@ -926,8 +914,8 @@ namespace visutwin::canvas
     {
         destroyLighting();
 
-        // The material lights each texel as the surface its probe saw, with the probes of the
-        // previous bounce as its ambient, and no specular.
+        // Lights each texel as the surface its probe saw, the previous bounce's probes as ambient,
+        // no specular.
         _lightingMaterial = std::make_shared<StandardMaterial>();
         _lightingMaterial->setName("ProbeVolumeLighting");
         _lightingMaterial->setProbeVolumeLighting(true);
@@ -982,8 +970,7 @@ namespace visutwin::canvas
         capture.bakeAtlas[3] = static_cast<float>(_positionsTexture ? _positionsTexture->width() : 1u);
         _volume->setBakeGeometry(capture);
 
-        // An orthographic camera whose frustum encloses a sphere around the volume, so the
-        // lights around it are not culled.
+        // Orthographic, enclosing a sphere around the volume so the lights around it are not culled.
         const Vector3 center = _volume->aabb().center();
         const float radius = _volume->aabb().halfExtents().length() * 2.0f + 10.0f;
         _lightingCamera = new Entity();

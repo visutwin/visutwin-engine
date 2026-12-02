@@ -32,8 +32,7 @@ namespace visutwin::canvas
         // Position at attribute 0, colour at 5: the layout both backends read for 28 bytes.
         _format = std::make_shared<VertexFormat>(static_cast<int>(kVertexBytes), VertexFormat::pointElements());
         _mesh = std::make_shared<Mesh>();
-        // Lines reach wherever their points do, so the bounds are never culled against; the
-        // transparent sort reads the centre.
+        // Never culled; the transparent sort reads the centre.
         _mesh->setAabb(BoundingBox(Vector3(0.0f, 0.0f, 0.0f), Vector3(0.0f, 0.0f, 0.0f)));
         _meshInstance = std::make_unique<MeshInstance>(_mesh, _material, node);
         _meshInstance->setCull(false);
@@ -140,9 +139,8 @@ namespace visutwin::canvas
         }
         RingSlot& ring = _ring[slot % _ring.size()];
         const size_t bytes = _vertexCount * kVertexBytes;
-        // A slot is recreated when it is too small, or larger than the storage now is (the
-        // storage shrank), at the storage's capacity; otherwise this frame's vertices go into
-        // its front, and the draw's count says how much of it is live.
+        // A slot is recreated at the storage's capacity when too small or larger than the
+        // (shrunk) storage; otherwise the frame's vertices fill its front.
         if (!ring.buffer || ring.capacity < _vertexCount || ring.capacity > _capacity) {
             VertexBufferOptions options;
             options.usage = BUFFER_DYNAMIC;
@@ -182,8 +180,7 @@ namespace visutwin::canvas
         _vertexCount = 0;
         _meshInstance->setVisible(false);
 
-        // Shrink to fit the largest of the quiet frames, not the last one, so a batch whose use
-        // varies does not have to grow again at once.
+        // Shrink to the largest of the quiet frames, so varying use does not regrow at once.
         if (_framesSinceHighUse >= kShrinkFrameDelay && _capacity > kMinVertexCapacity) {
             size_t capacity = kMinVertexCapacity;
             while (capacity < _peakVertexCount) {

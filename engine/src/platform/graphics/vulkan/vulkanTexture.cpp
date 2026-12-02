@@ -23,9 +23,7 @@ namespace visutwin::canvas::gpu
 {
     namespace
     {
-        // Map a VkFormat to every image aspect it owns. Combined
-        // depth-stencil resources must retain both aspects for attachment
-        // transitions and stencil clear/store operations.
+        // Every aspect the format owns: a depth-stencil image keeps both for its transitions.
         VkImageAspectFlags aspectForFormat(VkFormat fmt)
         {
             switch (fmt) {
@@ -51,14 +49,12 @@ namespace visutwin::canvas::gpu
 
     VulkanTexture::~VulkanTexture()
     {
-        // Device already destroyed (static-cache teardown at exit): its child
-        // objects died with it — touching it would crash.
+        // The device is gone and its child objects with it.
         if (_deviceRef && _deviceAlive.expired()) {
             return;
         }
 
-        // Defer through the device: an in-flight frame's descriptors may still
-        // reference this image/view/sampler. A read queued and not yet recorded goes too.
+        // Deferred: a frame in flight may still reference these. A queued read is cancelled.
         if (_deviceRef) {
             _deviceRef->cancelReadbacks(this);
             _deviceRef->deferDestroy(
@@ -245,16 +241,14 @@ namespace visutwin::canvas::gpu
             // upload then waits for every earlier command before it discards the contents.
             bool reused = false;
 
-            /// The layer count a barrier names: a volume's must be VK_REMAINING_ARRAY_LAYERS,
-            /// which on a 2D-array-compatible 3D image covers every depth slice whether or not
-            /// maintenance9 makes a count of 1 mean one slice.
+            /// A volume's barrier names VK_REMAINING_ARRAY_LAYERS (a count of 1 changes meaning
+            /// under maintenance9).
             uint32_t barrierLayers() const { return volume ? VK_REMAINING_ARRAY_LAYERS : arrayLayers; }
         };
 
         /// The blit that filters mip `level` from `level - 1`, halving a volume's depth too.
-        /// `sourceZByDestinationDepth` gives the source z range in units of the destination
-        /// level's depth, which is where a driver that places the source z that way (MoltenVK)
-        /// reads the range the blit means.
+        /// `sourceZByDestinationDepth` gives the source z in destination-depth units, for
+        /// MoltenVK, which places it that way.
         VkImageBlit mipLevelBlit(const VkImageAspectFlags aspect, const uint32_t level,
             const uint32_t baseLayer, const uint32_t layerCount, const int32_t width, const int32_t height,
             const int32_t depth, const int32_t nextWidth, const int32_t nextHeight, const int32_t nextDepth,
@@ -405,13 +399,7 @@ namespace visutwin::canvas::gpu
                     vmaDestroyBuffer(allocator, stagingBuffer, stagingAlloc);
                 });
         } else if (!reuse) {
-            // No host data — but the image must still be in a defined layout
-            // before *any* shader can sample it (e.g. as a default-bound slot)
-            // and before any descriptor that references its view is allowed
-            // to be in flight.  Transition to SHADER_READ_ONLY here; the
-            // first render-target use will transition to the appropriate
-            // attachment layout, which is fine because LOAD_OP_CLEAR /
-            // LOAD_OP_DONT_CARE discard the contents anyway.
+            // No host data, but the image needs a defined layout before anything samples it.
             vkDev->enqueueUpload([target](VkCommandBuffer cmd) {
                 vulkanTransitionImageLayout(cmd, target.image,
                     VK_IMAGE_LAYOUT_UNDEFINED,
@@ -434,8 +422,7 @@ namespace visutwin::canvas::gpu
 
     void VulkanTexture::retireImage()
     {
-        // A re-upload replaces the image. The old one may still be referenced by a
-        // frame in flight, so the device destroys it once that frame has completed.
+        // Destroyed once the frames in flight that may reference it have completed.
         if (_image == VK_NULL_HANDLE) {
             return;
         }
@@ -502,10 +489,6 @@ namespace visutwin::canvas::gpu
 
     void VulkanTexture::resolveLevelsAndCapabilities(VulkanGraphicsDevice* device)
     {
-        // Array textures (the clustered spot-shadow atlas is one) carry their slice
-        // count in arrayLength. Ignoring it created a single-layer VkImage, and every
-        // per-slice render target then tried to carve an attachment view at
-        // baseArrayLayer >= 1 — invalid, and the slices had nowhere to render.
         _arrayLayers = _owner->isCubemap()
             ? 6u
             : std::max(1u, _owner->getArrayLength());
@@ -604,14 +587,10 @@ namespace visutwin::canvas::gpu
 
     bool VulkanTexture::createImageView()
     {
-        // Image view (full-resource view used for sampling).  Render-target
-        // attachments use their own per-face / per-mip views owned by
-        // VulkanRenderTarget, so this sampling view is always the full image.
+        // The whole image, for sampling; render targets make their own attachment views.
         VkImageViewCreateInfo viewInfo{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         viewInfo.image = _image;
-        // A VIEW_TYPE_2D view may only cover one layer, so a multi-layer image
-        // needs the array view type to match layerCount below; an array texture of one
-        // layer takes it too, as a shader reading it declares an array.
+        // An array view for several layers, and for a one-layer array (the shader declares one).
         viewInfo.viewType = _owner->isCubemap()
             ? VK_IMAGE_VIEW_TYPE_CUBE
             : _owner->isVolume() ? VK_IMAGE_VIEW_TYPE_3D
@@ -788,16 +767,10 @@ namespace visutwin::canvas::gpu
     void VulkanTexture::propertyChanged(uint32_t flag)
     {
         (void)flag;
-        // Filter/address mode changes are reflected in the sampler.  Recreate
-        // it lazily — the texture object reference doesn't change, but the
-        // VkSampler handle does, so callers that cache descriptor sets must
-        // re-write them.  In our descriptor-pool-reset-per-frame model the
-        // next frame's descriptors will pick up the new sampler.
+        // A new sampler handle: a cached descriptor set must be written again.
         if (_vkDevice == VK_NULL_HANDLE || _owner == nullptr) {
             return;
         }
-        // We need a VulkanGraphicsDevice* to recreate the sampler.  The owner
-        // Texture exposes its GraphicsDevice — cast to the Vulkan flavour.
         auto* dev = dynamic_cast<VulkanGraphicsDevice*>(_owner->device());
         if (!dev) return;
         VkSampler replacement = VK_NULL_HANDLE;
@@ -805,8 +778,7 @@ namespace visutwin::canvas::gpu
             return;
         }
 
-        // Defer the old sampler's destruction — descriptors already written
-        // this frame (or in-flight frames) may still reference it.
+        // Deferred: descriptors in flight may still reference the old sampler.
         const VkSampler oldSampler = _sampler;
         _sampler = replacement;
         if (oldSampler != VK_NULL_HANDLE) {
@@ -820,9 +792,7 @@ namespace visutwin::canvas::gpu
         VulkanGraphicsDevice* device, VkSampler& sampler) const
     {
         VkSamplerCreateInfo samplerInfo{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-        // The state comes from the mapping Metal's sampler cache keys on, so a texture
-        // wraps and filters identically on both backends, anisotropy included (the
-        // device's ratio: without it oblique ground textures smear into radial lines).
+        // The same mapping Metal's sampler cache uses, so both backends filter alike.
         const TextureSamplerState state = textureSamplerState(*_owner, device->maxAnisotropy());
         const auto toVkFilter = [](const TextureSamplerState::Filter filter) {
             return filter == TextureSamplerState::Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
@@ -862,9 +832,7 @@ namespace visutwin::canvas::gpu
             return false;
         }
         if (vulkanDevice->recording()) {
-            // The work that produced these pixels is in a command buffer that has
-            // not been submitted, so a one-shot read would run AHEAD of it and
-            // return the previous contents. Refuse rather than answer wrongly.
+            // A one-shot read would run ahead of the unsubmitted work that draws these pixels.
             spdlog::error("VulkanTexture::read: cannot read back while a frame or an "
                 "offline scope is recording — close it first");
             return false;
@@ -925,18 +893,15 @@ namespace visutwin::canvas::gpu
 
     void VulkanTexture::recordCopyToBuffer(VkCommandBuffer cmd, const TextureReadRegion& region, VkBuffer buffer)
     {
-        // The subresource is handed back in the layout it was found in: a texture read between
-        // frames is still bound by descriptors written for it, and handing it back in
-        // TRANSFER_SRC would make every later sample of it invalid. A volume's slices are its
-        // z range, in its one layer.
+        // Handed back in the layout it was found in, which its descriptors expect. A volume's
+        // slices are its z range.
         const bool volume = isVolume();
         const uint32_t layer = volume ? 0u : region.face;
         const VkImageLayout previous = layout(region.mipLevel, layer);
         transitionLayout(cmd, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, region.mipLevel, 1, layer, 1);
 
         VkBufferImageCopy copy{};
-        // Zero means tightly packed to imageExtent, which is how the buffer is sized: Vulkan
-        // has no 256-byte row alignment to pad around.
+        // Tightly packed, as the buffer is sized.
         copy.bufferRowLength = 0;
         copy.bufferImageHeight = 0;
         copy.imageSubresource.aspectMask = _aspect;
@@ -964,17 +929,14 @@ namespace visutwin::canvas::gpu
             return false;
         }
         if (vulkanDevice->recording()) {
-            // A one-shot copy would run ahead of the commands still being recorded, which
-            // may be what drew the source, as a read would.
+            // A one-shot copy would run ahead of the commands still being recorded.
             spdlog::error("VulkanTexture::copyFrom: cannot copy while a frame or an offline "
                 "scope is recording — close it first");
             return false;
         }
 
-        // Both subresources are handed back in the layout they were found in, so the
-        // descriptors written for them stay valid; a destination never written (UNDEFINED)
-        // is left ready to sample.
-        // A volume's slices are its z range, in its one layer.
+        // Both handed back in the layout they were found in; a destination never written is
+        // left ready to sample. A volume's slices are its z range.
         const bool volume = isVolume();
         const uint32_t layer = volume ? 0u : region.face;
         const int32_t z = volume ? static_cast<int32_t>(region.face) : 0;

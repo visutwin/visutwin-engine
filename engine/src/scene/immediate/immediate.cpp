@@ -21,8 +21,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // The line program's material: alpha-blended, no culling, and a block that says per
-        // draw whether the target takes linear HDR (only known when the draw happens).
+        // Alpha-blended, no culling, with a per-draw block saying whether the target is linear HDR.
         class ImmediateLineMaterial final : public Material
         {
         public:
@@ -127,8 +126,7 @@ namespace visutwin::canvas
 
     void Immediate::prepareFrame(const LayerComposition* layers)
     {
-        // Each batch has a ring slot per frame in flight, and this runs once a frame, so a slot
-        // is written again only once the frame that read it last has finished.
+        // Once a frame, so a ring slot is rewritten only after the frame that read it finished.
         const size_t slot = _frame++;
         for (Entry& entry : _batches) {
             if (entry.batch->vertexCount() > 0) {

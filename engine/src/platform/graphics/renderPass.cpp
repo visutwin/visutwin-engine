@@ -18,10 +18,8 @@ namespace visutwin::canvas
     void RenderPass::frameUpdate()
     {
         if (_options != nullptr && _renderTarget != nullptr) {
-            // With no explicit resizeSource the pass follows the back buffer: its colour
-            // target where the backend publishes one (Metal), the device's size otherwise
-            // (Vulkan has no back-buffer RenderTarget). Skipping the resize there left such a
-            // target at its creation size on Vulkan alone.
+            // Without a resizeSource the pass follows the back buffer: its colour target where the
+            // backend publishes one (Metal), else the device's size (Vulkan has none).
             float sourceWidth = 0.0f;
             float sourceHeight = 0.0f;
             if (const Texture* source = _options->resizeSource.get()) {
@@ -77,13 +75,8 @@ namespace visutwin::canvas
             // null means backbuffer (real pass), "uninitialized" means no pass.
             const bool realPass = _renderTargetInitialized;
 
-            // Nothing this frame can be recorded, so the pass cannot achieve
-            // anything. Skip it whole rather than running before()/after()
-            // around an execute() that cannot happen: that keeps paired
-            // notifications (a subclass firing "prerender" from before() and
-            // "postrender" from after()) balanced — both are simply absent for
-            // a frame that draws nothing — instead of emitting a prerender
-            // whose postrender reports on rendering that never occurred.
+            // Nothing can be recorded this frame: skip the pass whole, so before()/after()
+            // notifications (prerender / postrender) stay balanced.
             if (realPass && !_device->frameRenderable()) {
                 return;
             }
@@ -106,9 +99,7 @@ namespace visutwin::canvas
                 if (passReady) {
                     execute();
                 } else {
-                    // The device declined to begin the pass — e.g. a Vulkan
-                    // frame skipped at swapchain acquire. after() still runs,
-                    // so record that execute() was skipped on purpose.
+                    // The device declined to begin the pass; after() still runs.
                     _executeSkipped = true;
                 }
 
@@ -161,17 +152,14 @@ namespace visutwin::canvas
     {
         setOptions(options);
 
-        // null represents the default framebuffer
+        // null: the back buffer
         _renderTarget = renderTarget;
         _renderTargetInitialized = true;
 
-        // defaults depend on multisampling
         _samples = std::max(renderTarget ? renderTarget->samples() : _device->samples(), 1);
 
-        // allocate ops only when render target is used (when this function was called)
         allocateAttachments();
 
-        // allow for post-init setup
         postInit();
     }
 
@@ -179,7 +167,6 @@ namespace visutwin::canvas
     {
         _options = value;
 
-        // Sanitize options
         if (value) {
             if (_options->scaleX == 0.0f)
             {
@@ -197,13 +184,11 @@ namespace visutwin::canvas
         // depth
         _depthStencilOps = std::make_shared<DepthStencilAttachmentOps>();
 
-        // if a RT is used (so not a backbuffer) that was created with a user supplied depth buffer,
-        // assume the user wants to use its content, and so store it by default
+        // A user-supplied depth buffer on a render target is stored by default.
         if (_renderTarget && _renderTarget->hasDepthBuffer()) {
             _depthStencilOps->storeDepth = true;
-            // Multisampled: the user-supplied depth texture is the RESOLVE target — the
-            // pass renders into the multisampled buffer, so without a resolve every later
-            // pass that samples scene depth (DOF, SSAO, the depth grab) reads stale data.
+            // Multisampled: the user's depth texture is the RESOLVE target, or every later pass
+            // sampling scene depth reads stale data.
             _depthStencilOps->resolveDepth = _samples > 1;
         }
         // Over a multisampled depth texture the samples ARE the depth a later pass reads.
@@ -221,18 +206,18 @@ namespace visutwin::canvas
             auto colorOps = std::make_shared<ColorAttachmentOps>();
             _colorArrayOps[i] = colorOps;
 
-            // if rendering to a single-sampled buffer, this buffer needs to be stored
+            // A single-sampled buffer must be stored.
             if (_samples == 1) {
                 colorOps->store = true;
                 colorOps->resolve = false;
             } else if (_renderTarget && _renderTarget->multisampledTextures()) {
-                // Multisampled textures: the samples are stored for a later read, and resolved
-                // only into a resolve buffer the target has
+                // Multisampled textures: the samples are stored, resolved only into a resolve
+                // buffer the target has.
                 colorOps->store = true;
                 colorOps->resolve = _renderTarget->resolveBuffer() != nullptr;
             }
 
-            // if the render target needs mipmaps (see RenderTarget's constructor for the rule)
+            // Mipmaps per RenderTarget's rule.
             if (_renderTarget && _renderTarget->hasMipmaps() && i < _renderTarget->colorBufferCount()) {
                 auto colorBuffer = _renderTarget->getColorBuffer(i);
                 if (colorBuffer && colorBuffer->mipmaps()) {

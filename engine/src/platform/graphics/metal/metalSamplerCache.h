@@ -19,16 +19,8 @@ namespace visutwin::canvas
 {
     class Texture;
 
-    /**
-     * Creates each distinct sampler state once and owns it until release(). The number
-     * of distinct states is tiny (three address modes per axis, two filters each for min
-     * and mag), so nothing is ever evicted, and a pointer handed out stays valid for the
-     * device's lifetime.
-     *
-     * The default material sampler is created through the cache too, from
-     * defaultTextureSamplerState(), so a texture whose state is the default is read
-     * through that very object.
-     */
+    /// Creates each distinct sampler state once and owns it until release(); nothing is
+    /// evicted (the states are few), so a pointer handed out stays valid for the device's life.
     class MetalSamplerCache
     {
     public:
@@ -38,8 +30,8 @@ namespace visutwin::canvas
         MetalSamplerCache(const MetalSamplerCache&) = delete;
         MetalSamplerCache& operator=(const MetalSamplerCache&) = delete;
 
-        /// Binds the cache to a device and creates the default sampler. maxAnisotropy is
-        /// the device's published ratio, the one every texture sampler uses.
+        /// Binds the cache to a device and creates the default sampler. maxAnisotropy is the
+        /// device's, used by every texture sampler.
         void init(MTL::Device* device, float maxAnisotropy);
 
         /// Releases every sampler state. Call before the device goes away.
@@ -48,16 +40,14 @@ namespace visutwin::canvas
         /// The sampler for a texture left at its defaults: repeat, trilinear, anisotropic.
         [[nodiscard]] MTL::SamplerState* defaultSampler() const { return _defaultSampler; }
 
-        /// A new sampler state for `state` (the caller releases it). With
-        /// `supportArgumentBuffers` it may be written into an argument buffer (a bindless
-        /// table); such a sampler counts against the device's maxArgumentBufferSamplerCount.
+        /// A new sampler state the caller releases. `supportArgumentBuffers` lets it go into an
+        /// argument buffer, counting against maxArgumentBufferSamplerCount.
         [[nodiscard]] static MTL::SamplerState* newSamplerState(MTL::Device* device,
             const TextureSamplerState& state, bool supportArgumentBuffers);
 
         /// The sampler for `texture`'s own state; the default sampler for null.
         [[nodiscard]] MTL::SamplerState* forTexture(const Texture* texture);
 
-        /// The sampler for `state`, created on first request.
         [[nodiscard]] MTL::SamplerState* get(const TextureSamplerState& state);
 
     private:

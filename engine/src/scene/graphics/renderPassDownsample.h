@@ -19,9 +19,8 @@ namespace visutwin::canvas
             Texture* premultiplyTexture = nullptr;
             char premultiplySrcChannel = 'x';
             bool removeInvalid = false;
-            // Soft-knee high pass on the output, for the first
-            // bloom downsample. A separate shader variant, so leave it off at threshold 0.
-            // Applies to the Karis filter only.
+            // Soft-knee high pass for the first bloom downsample (Karis filter only); a separate variant,
+            // so off at threshold 0.
             bool prefilter = false;
         };
 
@@ -32,8 +31,7 @@ namespace visutwin::canvas
         void setSourceTexture(Texture* value);
 
         bool prefilter() const { return _prefilter; }
-        // Brightness below which the output is scaled down, and the width of the
-        // quadratic transition beneath it. Ignored unless built with `prefilter`.
+        // Ignored unless built with `prefilter`.
         void setPrefilterThreshold(const float value) { _prefilterThreshold = value; }
         void setPrefilterKnee(const float value) { _prefilterKnee = value; }
         void execute() override;

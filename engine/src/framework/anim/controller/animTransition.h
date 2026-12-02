@@ -13,9 +13,8 @@
 namespace visutwin::canvas
 {
     /**
-     * AnimTransitions represent connections in the controller's state graph between AnimStates.
-     * Each frame the controller tests whether any transition has the current state as its source
-     * and its conditions met; if so it transitions to the destination state.
+     * A connection between AnimStates, taken when the active state is its source and its conditions
+     * are met.
      */
     class AnimTransition
     {

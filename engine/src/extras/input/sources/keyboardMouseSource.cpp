@@ -107,8 +107,7 @@ namespace visutwin::canvas
                 _pointerDown = true;
             }));
             _handles.push_back(mouse->on("mousemove", [this](const MouseEvent& e) {
-                // The pointer is captured on a press, so movement counts only
-                // between a press and its release.
+                // Movement counts only between a press and its release.
                 if (e.fromTouch || !_pointerDown) {
                     return;
                 }
@@ -131,8 +130,8 @@ namespace visutwin::canvas
             _handles.push_back(keyboard->on("keyup", [this](const KeyboardEvent& e) {
                 setKey(static_cast<int>(e.key), 0.0f);
             }));
-            // The key-ups of keys held while focus moves away land in another window.
-            // Only the current state is cleared, so the next read reports the release.
+            // Key-ups of keys held while focus moves away land in another window; clearing the
+            // state reports the release on the next read.
             _handles.push_back(keyboard->on("blur", [this]() {
                 _keyNow.fill(0.0f);
             }));

@@ -56,22 +56,10 @@ namespace visutwin::canvas::gltf
             const bool normalized, const int component);
 
 
-        // Reads the elements of one accessor, de-quantised through decodeComponent and
-        // with the accessor's sparse substitution applied, whatever the component type.
-        //
-        // Every reader of glTF accessor data goes through this, vertex attributes
-        // included: a sparse accessor is legal on any of them, and one with NO
-        // bufferView is zeros plus its sparse values (common for morph deltas, and
-        // allowed for POSITION too). Reading only the base view drops the overrides,
-        // and a base-less POSITION then reads nothing at all.
-        //
-        // Built once per accessor: the sparse indices are resolved up front into one
-        // value pointer per element they substitute, so a read is a lookup, never a
-        // scan of the index list. The accessor's TYPE (VEC2/VEC3/...) has to be the
-        // one the caller asked for (`expectedType`, -1 for any): a reader that quietly
-        // accepted a VEC2 where a VEC3 was wanted would read a neighbouring element's
-        // bytes as the third component. `normalized`, when given, replaces the
-        // accessor's own flag (skin weights are unit fractions whatever the file says).
+        // Reads one accessor's elements, de-quantised, sparse substitution applied (a base-less
+        // accessor is zeros plus its overrides). Every glTF accessor read goes through it. The sparse
+        // indices are resolved once, so a read is a lookup. The TYPE must be `expectedType` (-1: any),
+        // or a VEC2 would be read as a VEC3. `normalized`, when given, overrides the file's flag.
         class AccessorReader
         {
         public:
@@ -106,8 +94,7 @@ namespace visutwin::canvas::gltf
             [[nodiscard]] size_t count() const { return _count; }
             [[nodiscard]] int components() const { return _components; }
 
-            /// The first `count` components of element `index` into `out`. False for an
-            /// invalid reader, an index past the end or more components than the type has.
+            /// False for an invalid reader, an index past the end or more components than the type has.
             bool read(const size_t index, float* out, const int count) const
             {
                 if (!_valid || index >= _count || count > _components) {
@@ -128,8 +115,7 @@ namespace visutwin::canvas::gltf
             }
 
         private:
-            // The sparse VALUES carry the accessor's own component type, so they are
-            // de-quantised exactly like the dense data they override.
+            // Sparse values carry the accessor's component type: de-quantised like the dense data.
             bool resolveSparse(const tinygltf::Model& model, const tinygltf::Accessor& accessor)
             {
                 const auto& sparse = accessor.sparse;
@@ -193,8 +179,7 @@ namespace visutwin::canvas::gltf
             int _componentType = 0;
             bool _normalized = false;
             bool _valid = false;
-            // Per element, the sparse value that replaces it, or null; empty when the
-            // accessor is not sparse.
+            // Per element, its sparse replacement or null; empty when not sparse.
             std::vector<const uint8_t*> _sparseValues;
         };
 
@@ -203,16 +188,12 @@ namespace visutwin::canvas::gltf
 
         // ── GPU skinning + morph target extraction ──────────────────────
 
-        /// Skinned vertex layout: PackedVertex (14 floats) + blendWeights (4) +
-        /// blendIndices (4) = 88 bytes. Matches the STRIDE_SKINNED vertex descriptor
-        /// (attributes 11/12) and the VT_FEATURE_SKINNING shader path.
+        /// PackedVertex + 4 weights + 4 indices = 88 bytes (attributes 11/12, VT_FEATURE_SKINNING).
         constexpr size_t SKINNED_VERTEX_STRIDE = sizeof(PackedVertex) + 8 * sizeof(float);
 
 
-        /// Vertex-coloured layout: PackedVertex (14 floats) + an RGBA colour (4) = 72
-        /// bytes, the colour at offset 56 — the layout both backends' vertex-colour
-        /// paths read (attribute 5). Static meshes only: neither backend has a vertex
-        /// stage that reads a colour beside skin weights or morph deltas.
+        /// PackedVertex + RGBA colour at offset 56 = 72 bytes (attribute 5). Static meshes only: no vertex
+        /// stage reads a colour beside skin weights or morph deltas.
         constexpr size_t COLORED_VERTEX_STRIDE = sizeof(PackedVertex) + 4 * sizeof(float);
 
 
@@ -248,9 +229,8 @@ namespace visutwin::canvas::gltf
             PreparedGlbData::ImageData& out);
 
 
-        /// Runs body(i) for every i in [0, count), on this thread and as many others as
-        /// there is work and hardware for. Returns when all of it is done. The bodies
-        /// must not touch shared state: here each one fills its own image.
+        /// body(i) for every i in [0, count) across threads; returns when done. Bodies must not touch
+        /// shared state.
         template <typename Body>
         void parallelFor(const size_t count, Body&& body)
         {
@@ -308,9 +288,8 @@ namespace visutwin::canvas::gltf
         int textureImageSource(const tinygltf::Texture& texture);
 
 
-        // A glTF texture's sampling state, resolved: -1 leaves a filter at the texture's
-        // default, and an omitted sampler wraps as the glTF default (REPEAT). Two glTF
-        // textures with the same image and an equal state share one Texture.
+        // Resolved sampling state: -1 leaves a filter at the default, no sampler wraps REPEAT. Textures
+        // with the same image and equal state share one Texture.
         struct GltfSamplerState
         {
             int minFilter = -1;

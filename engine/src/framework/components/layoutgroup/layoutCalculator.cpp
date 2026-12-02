@@ -319,9 +319,8 @@ namespace visutwin::canvas
                 }
             }
 
-            // Line heights follow each line's largest item; the largest items are fitted to the
-            // group, and every other item to its line (or to the group when there is one line).
-            // The largest sizes ARE those items' sizes (the objects are shared).
+            // The largest items fit the group, every other item its line (the group with one
+            // line). The largest sizes ARE those items' sizes (shared objects).
             void calculateSizesOnAxisB()
             {
                 std::vector<Sizes*> largestSizes;
@@ -358,8 +357,7 @@ namespace visutwin::canvas
                 }
             }
 
-            // Items along each line from 0, each placed by its pivot; lines stacked from 0 on
-            // the other axis, each as deep as its largest item.
+            // Items along each line by their pivots; lines stacked as deep as their largest item.
             void calculateBasePositions()
             {
                 _positions.assign(_items.size(), {0.0, 0.0});

@@ -33,10 +33,8 @@ namespace visutwin::canvas
         bool encodeRgbp = true;
         bool decodeSrgb = false;
 
-        // Leave these unset to have them read off the textures: a cubemap source is
-        // CUBE, otherwise Texture::projection() is used, and TEXTUREPROJECTION_NONE
-        // falls back to EQUIRECT (which is what every caller predating octahedral
-        // support meant). Set them to override that inference.
+        // Unset: read off the textures (cube for a cubemap, else Texture::projection(), NONE meaning
+        // EQUIRECT).
         TextureProjection sourceProjection = TextureProjection::TEXTUREPROJECTION_NONE;
         TextureProjection targetProjection = TextureProjection::TEXTUREPROJECTION_NONE;
     };
@@ -54,9 +52,7 @@ namespace visutwin::canvas
         int seamPixels = 1;
         const float* samples = nullptr;
         int numSamples = 0;
-        // NoL-weighted accumulation (sum * L.z) / sum(L.z): required for GGX
-        // specular prefilter. Lambert / Phong leave this false for a uniform
-        // average.
+        // NoL-weighted average, for the GGX specular prefilter; Lambert and Phong average uniformly.
         bool weightByNoL = false;
     };
 
@@ -90,8 +86,7 @@ namespace visutwin::canvas
 
     void bakeEnvAtlas(GraphicsDevice* device, const EnvAtlasBakeOptions& options);
 
-    // Builds a mipmapped HDR cubemap from an equirectangular source. Returned
-    // texture is RGBA32F with a full mip chain generated via blit.
+    // A mipmapped RGBA32F cube from an equirect.
     std::shared_ptr<Texture> equirectToCubemap(GraphicsDevice* device,
         const std::shared_ptr<Texture>& source, int faceSize, bool decodeSrgb = false);
 }

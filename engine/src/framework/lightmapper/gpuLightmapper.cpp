@@ -46,7 +46,6 @@ namespace visutwin::canvas
     {
         constexpr float GOLDEN_ANGLE = 2.399963229728653f;
 
-        /// Evenly spread points in a unit disc.
         void circlePointDeterministic(float& x, float& y, const int index, const int numPoints)
         {
             const float theta = static_cast<float>(index) * GOLDEN_ANGLE;
@@ -64,10 +63,7 @@ namespace visutwin::canvas
             return result;
         }
 
-        /// The resolution follows the mesh's world-space
-        /// bounds, so large surfaces get more texels than small ones. `maxSize` is the
-        /// device's own texture limit — a bounds-derived resolution has no other ceiling,
-        /// so a large enough mesh would otherwise ask for a texture the driver refuses.
+        /// From the mesh's world bounds, capped at the device's texture limit `maxSize`.
         int lightmapSizeFor(MeshInstance* meshInstance, const GpuLightmapper::Options& options,
             const int maxSize)
         {
@@ -82,9 +78,8 @@ namespace visutwin::canvas
                 8, std::clamp(options.lightmapMaxResolution, 8, maxSize));
         }
 
-        // HDR: the bake stores LINEAR light, and the sun alone exceeds 1.0 before
-        // exposure — an 8-bit target would clamp it to white and flatten the scene.
-        // The accumulating virtual-light passes need the headroom too.
+        // HDR: the bake stores LINEAR light, which the sun alone takes past 1, and the accumulating
+        // passes need the headroom.
         std::shared_ptr<Texture> createLightmapTexture(GraphicsDevice* device, const int size,
             const char* name)
         {
@@ -110,9 +105,8 @@ namespace visutwin::canvas
             return device.createRenderTarget(rtOptions);
         }
 
-        // A quad pass over one lightmap-sized target, outside the frame graph. The device
-        // handle is non-owning for the same reason as the environment bakes' pass: it lives
-        // for one draw inside an offline scope the device outlives.
+        // A quad pass over one lightmap-sized target, outside the frame graph; the non-owning device
+        // lives for one draw in an offline scope.
         struct LightmapFilterPass final : RenderPass
         {
             LightmapFilterPass(GraphicsDevice* device, const char* name)
@@ -126,7 +120,7 @@ namespace visutwin::canvas
 
         std::shared_ptr<Shader> filterShader(GraphicsDevice* device, const FilterKind kind)
         {
-            // engine/shaders/slang/programs/lightmap-filter.slang, one variant per pass.
+            // One variant of programs/lightmap-filter.slang per pass.
             const char* variant = "copy";
             switch (kind) {
             case FilterKind::Dilate:
@@ -144,8 +138,7 @@ namespace visutwin::canvas
             return getOrCreateSlangShader(device, "lightmap-filter", variant);
         }
 
-        /// One full-target quad: `sources` on slots 0.., writing `target`. A pass draws
-        /// outside the frame graph, so it sets every piece of state the pipeline reads.
+        /// One full-target quad. Outside the frame graph, so it sets every state the pipeline reads.
         void drawFilter(GraphicsDevice* device, const std::shared_ptr<Shader>& shader,
             const std::shared_ptr<RenderTarget>& target, std::initializer_list<Texture*> sources,
             const lightmap_filters::LightmapFilterUniforms& uniforms, const char* name)
@@ -190,7 +183,6 @@ namespace visutwin::canvas
         destroyBakeNodes();
 
         _options = options;
-        // Clamp these to their valid ranges.
         _options.ambientBakeNumSamples = std::clamp(_options.ambientBakeNumSamples, 1, 255);
         _options.ambientBakeSpherePart = std::clamp(_options.ambientBakeSpherePart, 0.001f, 1.0f);
         _options.lightmapFilterRange = std::max(_options.lightmapFilterRange, 0.001f);
@@ -207,8 +199,7 @@ namespace visutwin::canvas
             setupAmbientLight();
         }
 
-        // The ambient light bakes first, from a black lightmap, so its occlusion
-        // curve shapes the ambient alone; the scene lights add on top afterwards.
+        // The ambient bakes first, from black, so its occlusion curve shapes the ambient alone.
         startPhase(_options.ambientBake ? Phase::AmbientLight : Phase::Direct, 0);
 
         _pending = true;
@@ -228,29 +219,21 @@ namespace visutwin::canvas
         auto texture = createLightmapTexture(device.get(), size, "gpuLightmap");
         auto renderTarget = createLightmapTarget(*device, texture.get(), true);
 
-        // The ambient bake's visibility accumulates apart from the lightmap, so its curve
-        // and the multiply by the ambient light can be applied to it alone.
+        // Visibility accumulates apart from the lightmap, so the curve applies to it alone.
         if (_options.ambientBake) {
             auto occlusion = createLightmapTexture(device.get(), size, "gpuLightmapOcclusion");
             _occlusionRT.push_back(createLightmapTarget(*device, occlusion.get(), true));
             _occlusionTextures.push_back(std::move(occlusion));
         }
 
-        // A private layer per target: the bake camera renders exactly one mesh, so
-        // its unwrap owns the whole target.
+        // One mesh per private layer, so its unwrap owns the whole target.
         auto layer = std::make_shared<Layer>("LightmapBake" + std::to_string(index),
             _options.baseLayerId + static_cast<int>(index));
         layer->addMeshInstances({meshInstance});
         _engine->scene()->layers()->pushOpaque(layer);
 
-        // Mask scheme: the bake lights carry MASK_BAKE, so the mesh wears
-        // MASK_BAKE while it is being baked (those lights reach it) and switches to
-        // MASK_AFFECT_LIGHTMAPPED afterwards (they no longer do, and the bake is not
-        // applied twice). Remember what it had so a failed bake can restore it.
-        // The mesh is lit through MASK_AFFECT_LIGHTMAPPED during the bake — see the
-        // light-mask note in widenLightsForBake for why not MASK_BAKE — and keeps that
-        // mask after, which is what stops the bake lights (back on MASK_BAKE) from
-        // lighting it a second time at runtime.
+        // The mesh is lit through MASK_AFFECT_LIGHTMAPPED during the bake (widenLightsForBake) and
+        // keeps it after, so the bake lights do not light it twice. The original is kept for a failed bake.
         _originalMasks.push_back(meshInstance->mask());
         meshInstance->setMask(MASK_AFFECT_LIGHTMAPPED);
 
@@ -274,12 +257,10 @@ namespace visutwin::canvas
         Camera* camera = cameraComponent->camera();
         camera->setRenderTarget(renderTarget);
         camera->setLightmapBakePass(true);
-        // Alpha 0: a texel the unwrap never covers stays at alpha 0, and the dilate and
-        // denoise read alpha as "baked" (lightmap-filter.slang).
+        // Alpha 0 marks a texel the unwrap never covers (lightmap-filter.slang).
         camera->setClearColor(Color(0.0f, 0.0f, 0.0f, 0.0f));
-        // The UV-space vertex stage ignores this transform; it exists only so the
-        // directional shadow cascades are fitted to the scene rather than to a
-        // degenerate frustum. Place it back from the scene and look at its centre.
+        // The UV-space vertex stage ignores this transform; it only gives the directional shadows a
+        // sensible frustum to fit.
         camera->setFarClip(std::max(_options.bakeCameraDistance * 4.0f, 100.0f));
         cameraEntity->setLocalPosition(
             _options.bakeCameraTarget + Vector3(1.0f, 1.0f, 1.0f).normalized() *
@@ -302,13 +283,9 @@ namespace visutwin::canvas
 
     void GpuLightmapper::widenLightsForBake()
     {
-        // Lights are filtered per layer, so every scene light has to be told about the
-        // private bake layers or the bake would only pick up ambient. Their original
-        // layer lists are restored once the bake is collected.
+        // Lights are filtered per layer, so each must reach the private layers; restored afterwards.
         const std::vector<int> bakeLayers = bakeLayerIds();
-        // Every instance, including inactive ones: this only widens and then
-        // restores each light's layer list, and a light disabled during the bake
-        // still has to get its own list back.
+        // Every instance, inactive too: a light disabled during the bake still gets its list back.
         for (auto* lightComponent : instancesOf<LightComponent>(_engine ? &_engine->components() : nullptr)) {
             if (!lightComponent) {
                 continue;
@@ -320,12 +297,8 @@ namespace visutwin::canvas
             layerIds.insert(layerIds.end(), bakeLayers.begin(), bakeLayers.end());
             lightComponent->setLayers(layerIds);
 
-            // Only a light whose mask has MASK_BAKE contributes to a lightmap (the others are
-            // switched off for every bake frame, enableSceneLights). The bake meshes wear
-            // MASK_AFFECT_LIGHTMAPPED, so a bake light is put on that mask for the bake: it
-            // then reaches them whatever else its mask holds, and a light on MASK_BAKE alone,
-            // which reports castShadows() == false by design (Light::castShadows excludes
-            // MASK_BAKE and MASK_NONE), casts its shadow into the bake. Restored afterwards.
+            // Bake lights go on MASK_AFFECT_LIGHTMAPPED, the bake meshes' mask, so they reach them and
+            // cast (Light::castShadows excludes MASK_BAKE alone). Restored afterwards.
             _lightMaskBackup.emplace_back(lightComponent, lightComponent->mask());
             // The bake fits its directional shadows to the bake cameras, not to bounds.
             if (lightComponent->shadowBounds()) {
@@ -340,14 +313,12 @@ namespace visutwin::canvas
 
     void GpuLightmapper::prepareDirectionalSamples()
     {
-        // Directional lights bake as N virtual copies when soft shadows are asked for, so
-        // they sit out the direct-light frame and contribute one accumulated pass each.
+        // With soft shadows the directionals sit out the direct frame and bake as N copies.
         _directionalLights.clear();
         _dirSampleCount = 0;
         if (!(_options.directionalBakeNumSamples > 1 && _options.directionalBakeArea > 0.0f)) {
             return;
         }
-        // Bake lights only (widenLightsForBake has recorded which they are).
         for (const auto& backup : _lightEnabledBackup) {
             auto* lightComponent = backup.light;
             if (!lightComponent || !backup.bakes || !lightComponent->active() ||
@@ -366,10 +337,8 @@ namespace visutwin::canvas
 
     void GpuLightmapper::setupAmbientLight()
     {
-        // The ambient bake light: a white directional caster with PCF3 shadows
-        // at 2048. DEVIATION: shadow bias 0.05 rather than upstream's 0.2 — the authoring
-        // value here feeds a polygon offset, and 0.2 pushes small casters out of their own
-        // shadows (the same conversion the lightmap examples make for their lights).
+        // DEVIATION: the ambient bake light's shadow bias is 0.05, not 0.2, which as a polygon offset
+        // here pushes small casters out of their own shadows.
         _ambientLightEntity.reset(new Entity());
         _ambientLightEntity->setName("AmbientLight");
         _ambientLightEntity->setEngine(_engine);
@@ -423,12 +392,9 @@ namespace visutwin::canvas
             const auto& target = (occlusionTargets && i < _occlusionRT.size()) ? _occlusionRT[i] : _targetsRT[i];
             camera->setRenderTarget(target);
             camera->setClearColorBuffer(clear);
-            // An accumulating frame adds its own light to the target with additive
-            // blending (VT_FEATURE_LIGHTMAP_BAKE_ACCUM drops the ambient from it).
+            // Additive accumulation (VT_FEATURE_LIGHTMAP_BAKE_ACCUM drops the ambient).
             camera->setLightmapBakeAccumulate(accumulate);
         }
-        // The composition caches its render actions with the clear flags and the target;
-        // both are in its fingerprint, but say so anyway — this is a one-off per frame.
         if (const auto& layers = _engine->scene()->layers()) {
             layers->markDirty();
         }
@@ -445,9 +411,7 @@ namespace visutwin::canvas
 
         switch (phase) {
         case Phase::AmbientLight:
-            // No light at all: what the frame writes is the ambient irradiance per texel —
-            // the env atlas or the flat ambient, whichever the scene has — the term
-            // the occlusion multiplies.
+            // No lights: the frame writes the ambient irradiance, the term the occlusion multiplies.
             enableSceneLights([](const LightComponent&) { return false; });
             configureCameras(false, true, false);
             break;
@@ -461,8 +425,8 @@ namespace visutwin::canvas
             enableSceneLights([softDirectional](const LightComponent& light) {
                 return !(softDirectional && light.type() == LightType::LIGHTTYPE_DIRECTIONAL);
             });
-            // Without the ambient bake this is the first frame and writes the unoccluded
-            // ambient with the lights; with it, it adds the lights to the ambient.
+            // Without the ambient bake this first frame writes the ambient with the lights; with it,
+            // it adds the lights.
             configureCameras(false, !_options.ambientBake, _options.ambientBake);
             break;
         case Phase::DirectionalSample:
@@ -483,7 +447,6 @@ namespace visutwin::canvas
             return false;
         }
 
-        // The frame just rendered did the current phase's work; set up the next one.
         switch (_phase) {
         case Phase::AmbientLight:
             startPhase(Phase::AmbientOcclusion, 0);
@@ -521,14 +484,10 @@ namespace visutwin::canvas
                 continue;
             }
             meshInstance->setMask(MASK_AFFECT_LIGHTMAPPED);
-            // The bake belongs to the MESH INSTANCE: meshes that
-            // share one material each keep their own, and the material's lightMap is
-            // left alone. Written into a shared material, every mesh using it would show
-            // whichever target was baked last.
+            // The lightmap belongs to the mesh instance, never a (shared) material.
             meshInstance->setLightMap(_lightmaps[i]);
         }
 
-        // The bake is one-shot: drop the cameras and layers so the scene renders normally.
         destroyBakeNodes();
         _pending = false;
         spdlog::info("GpuLightmapper: bake complete, {} lightmap(s) applied", _lightmaps.size());
@@ -554,8 +513,7 @@ namespace visutwin::canvas
             if (!node) {
                 continue;
             }
-            // Sample 0 keeps the authored direction, the rest are
-            // rotated by a disc point scaled to half the bake area.
+            // Sample 0 keeps the authored direction; the rest turn by a disc point within half the area.
             node->setLocalRotation(rotation);
             if (index > 0) {
                 float dx = 0.0f, dy = 0.0f;
@@ -563,9 +521,8 @@ namespace visutwin::canvas
                 const float half = _options.directionalBakeArea * 0.5f;
                 node->rotateLocal(dx * half, 0.0f, dy * half);
             }
-            // Each copy takes bakeCopyIntensity, upstream's split, which bakes a light of
-            // intensity 1 or more I^1.2 brighter than it lights (1.76 times at 1.6). A
-            // directional light's unit conversion is 1, so its luminance splits the same way.
+            // bakeCopyIntensity: the split that bakes intensity >= 1 at I^1.2. A directional's luminance
+            // splits the same way.
             lightComponent->setIntensity(bakeCopyIntensity(intensity, _dirSampleCount));
             lightComponent->setLuminance(bakeCopyIntensity(luminance, _dirSampleCount));
         }
@@ -576,9 +533,8 @@ namespace visutwin::canvas
         if (!_ambientLight || !_ambientLightEntity) {
             return;
         }
-        // Virtual ambient light: a point on the sphere part, the light aimed back along it
-        // (lookAt(-point) then rotateLocal(90,0,0), since a light emits along its node's -Y
-        // while lookAt aims -Z), at the intensity ambientVirtualLightIntensity derives.
+        // Aimed back along a sphere-part point: lookAt aims -Z, a light emits along -Y, hence the
+        // extra 90 degrees.
         const int numSamples = _options.ambientBakeNumSamples;
         const Vector3 point = lightmap_filters::spherePointDeterministic(index, numSamples,
             _options.ambientBakeSpherePart);
@@ -615,8 +571,7 @@ namespace visutwin::canvas
         uniforms.occlusionContrast = _options.ambientBakeOcclusionContrast;
         uniforms.occlusionBrightness = _options.ambientBakeOcclusionBrightness;
 
-        // Targets first: building one inside the offline scope would queue its image's
-        // transition behind the work that uses it.
+        // Targets first: building one inside the offline scope queues its transition behind its use.
         for (const auto& rt : _targetsRT) {
             if (rt && rt->colorBuffer()) {
                 tempTarget(static_cast<int>(rt->colorBuffer()->width()));
@@ -631,7 +586,6 @@ namespace visutwin::canvas
                 continue;
             }
             const auto& temp = tempTarget(static_cast<int>(lightmap->width()));
-            // The last ambient pass.
             drawFilter(device, aoShader, temp, {_occlusionTextures[i].get(), lightmap},
                 uniforms, "LightmapAmbientOcclusion");
             drawFilter(device, copyShader, lightmapRT, {temp->colorBuffer()}, uniforms,
@@ -639,9 +593,7 @@ namespace visutwin::canvas
         }
         device->endOfflineWork();
 
-        // The occlusion targets are done with. A texture still referenced by work in
-        // flight is kept by the backend (Metal's command buffer retains it, Vulkan defers
-        // the destruction), so they can go now.
+        // Safe to free: the backends keep a texture alive while work in flight uses it.
         _occlusionRT.clear();
         _occlusionTextures.clear();
     }
@@ -669,9 +621,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Post-processing, one colour pass (BAKE_COLOR): the first of the two
-        // draws is the denoise when the filter is on and a dilate otherwise, the second a
-        // dilate back into the lightmap — so the lightmap is dilated once or twice.
+        // Denoise (filter on) or dilate into the temp, then dilate back: one or two dilates.
         device->beginOfflineWork();
         for (const auto& lightmapRT : _targetsRT) {
             Texture* lightmap = lightmapRT ? lightmapRT->colorBuffer() : nullptr;
@@ -691,7 +641,6 @@ namespace visutwin::canvas
 
     void GpuLightmapper::destroyBakeNodes()
     {
-        // Restore the directional lights the virtual copies borrowed.
         for (auto& [lightComponent, rotation, intensity, luminance] : _directionalLights) {
             if (!lightComponent) {
                 continue;
@@ -705,7 +654,6 @@ namespace visutwin::canvas
         _directionalLights.clear();
         _dirSampleCount = 0;
 
-        // Every scene light back to the enabled state it had before the bake.
         restoreSceneLights();
         _lightEnabledBackup.clear();
 

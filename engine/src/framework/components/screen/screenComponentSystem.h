@@ -19,9 +19,8 @@ namespace visutwin::canvas
     public:
         explicit ScreenComponentSystem(Engine* engine) : ComponentSystem(engine, "screen")
         {
-            // Nothing here fires a device `resizecanvas` event, so the canvas size is
-            // polled once an update and a change is handed to every screen-space screen.
-            // The queued draw-order syncs are resolved here too.
+            // Polls the canvas size (nothing fires `resizecanvas`) and resolves queued draw-order
+            // syncs.
             if (engine && engine->systems()) {
                 engine->systems()->on("update", [engine](const float /*dt*/) {
                     const auto [w, h] = engine->canvasSize();

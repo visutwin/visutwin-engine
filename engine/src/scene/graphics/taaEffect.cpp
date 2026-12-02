@@ -31,8 +31,7 @@ namespace visutwin::canvas
 
     void TaaEffect::createPasses(const CameraFrameEffectResources& resources, CameraFrameEffectPasses& passes)
     {
-        // The history outlives the frame's rebuilds: a pass kept from before takes the new
-        // scene colour and depth, and accumulates on.
+        // The history survives rebuilds: a kept pass takes the new scene colour and depth.
         const bool upscale = _camera && _camera->taa().upscale;
         if (!_pass || _pass->upscale() != upscale) {
             _pass = std::make_shared<RenderPassTAA>(resources.device, resources.sceneColor, _camera, upscale);
@@ -66,11 +65,10 @@ namespace visutwin::canvas
         if (!_pass) {
             return;
         }
-        // The history is double buffered: the pass renders into the other texture each frame,
-        // and that is the resolved scene. Before the first resolve has rendered there is no
-        // history to read, so the frame reads the scene itself.
+        // The history is double buffered and is the resolved scene; before the first resolve the frame
+        // reads the scene itself.
         _pass->setSourceTexture(scene.texture);
-        // Upscaling, the history has the output's resolution, and so has the resolved scene.
+        // Upscaling, the history and so the resolved scene have the output's resolution.
         if (_pass->upscale() && scene.outputWidth > 0 && scene.outputHeight > 0) {
             _pass->setOutputSize(scene.outputWidth, scene.outputHeight);
         }

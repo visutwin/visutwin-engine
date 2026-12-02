@@ -256,8 +256,7 @@ namespace visutwin::canvas
     {
         const bool hasChanged = scrollValue && std::abs(*scrollValue - axisOf(_scroll, axis)) > 1e-5f;
         if (hasChanged || isDragging() || (scrollValue && *scrollValue == 0.0f)) {
-            // DEVIATION: an axis the caller did not name keeps its value; upstream clamps its
-            // null to 0 (or keeps null in Bounce mode) while the content is dragged.
+            // DEVIATION: an axis the caller did not name keeps its value; upstream clamps its null.
             const float value = scrollValue.value_or(axisOf(_scroll, axis));
             axisOf(_scroll, axis) = determineNewScrollValue(value, axis);
             syncContentPosition(axis);
@@ -524,8 +523,7 @@ namespace visutwin::canvas
         _disabledContentInput = false;
     }
 
-    // A drag past the threshold is a scroll, not a press: the content's children stop taking
-    // input until it ends.
+    // Past the threshold a drag is a scroll: the content's children take no input until it ends.
     void ScrollViewComponent::disableContentInput()
     {
         const std::function<void(GraphNode*)> disable = [&](GraphNode* node) {

@@ -3,13 +3,8 @@
 //
 // Created by Arnis Lektauers on 25.04.2026
 //
-// Separable 1D gaussian blur for EVSM moments. Operates on the RGB channels of an RGBA16F source; the alpha
-// "rendered" flag is preserved by re-emitting 1.0.
-//
-// This effect lives ABOVE GraphicsDevice: it is a shader, one input texture and
-// one uniform block driven through QuadRender, so there is a single
-// implementation instead of one per backend. Direction is a uniform rather than
-// two compiled variants — the same choice the debug passes make.
+// Separable 1D gaussian blur of EVSM moments (RGB of an RGBA16F source; alpha written 1.0), over
+// QuadRender, with the direction as a uniform.
 //
 #include "renderPassVsmBlur.h"
 
@@ -26,8 +21,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // Uniform block shared by both languages. Two vec4s keeps std140 and MSL
-        // layouts identical without padding rules coming into it.
+        // Two vec4s, so the Metal and std140 layouts agree.
         struct VsmBlurUniforms
         {
             float invResolutionAndDirection[4];  // xy = 1/resolution, zw = blur direction
@@ -60,7 +54,7 @@ namespace visutwin::canvas
         _name = horizontal ? "RenderPassVsmBlurH" : "RenderPassVsmBlurV";
 
         init(targetRenderTarget);
-        // Full overwrite — no clear required since we touch every pixel of the rect.
+        // Every pixel of the rect is written, so no clear.
         if (colorOps()) {
             colorOps()->clear = false;
         }
@@ -99,11 +93,8 @@ namespace visutwin::canvas
         uniforms.params[1] = _cascadeTileSize;
         uniforms.params[2] = _box ? 1.0f : 0.0f;
 
-        // The blur runs right after the shadow draws and inherits nothing from them: their
-        // depth test and write would act on the temp target, which has no depth attachment,
-        // and on the shadow map's depth buffer, which this pass neither clears nor stores
-        // (undefined, so texels would drop out at random), and their cull mode could cull
-        // the fullscreen triangle.
+        // Reset the state the shadow draws left: their depth test would act on an undefined depth
+        // buffer here, and their cull mode could cull the fullscreen triangle.
         dev->setBlendState(BlendState::noBlend());
         dev->setCullMode(CullMode::CULLFACE_NONE);
         dev->setDepthState(DepthState::noDepth());

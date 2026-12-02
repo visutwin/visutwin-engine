@@ -3,19 +3,12 @@
 //
 // Created by Arnis Lektauers on 07.11.2026
 //
-// One level of a hierarchical depth (Hi-Z) pyramid, an RG32F mip chain holding in each texel
-// the nearest (r) and the farthest (g) depth of the texels it covers in the level above
-// (HiZPyramidGenerator). Level 0 is half the depth map's size, reduced from the depth itself;
-// each further level is half the one above. A destination texel covers the 2x2 source texels
-// at twice its coordinate and, in the last column or row of an odd-sized source, the one
-// beyond them too, so every source texel is covered and a level's values are exact (texels
-// are read by coordinate, never filtered).
-//
-// The variants: `depth` reduces a depth texture (point-sampled at its texel centres, the read
-// a depth input allows on both backends), `float` an R32F texture holding depth in red, `reduce`
-// a level of the pyramid, and `copy` carries a level rendered into the scratch texture back
-// into the pyramid's chain, since a texture cannot be sampled while one of its levels is the
-// attachment. The quad's uv has v = 0 at the TOP, as every texture's row 0.
+// One level of a Hi-Z pyramid (HiZPyramidGenerator): RG32F, the nearest (r) and farthest (g)
+// depth of the texels covered above. Level 0 is half the depth map. A texel covers the 2x2 at
+// twice its coordinate, plus the odd source's last row or column, so every level is exact
+// (read by coordinate, never filtered). Variants: `depth` reduces a depth texture, `float` an
+// R32F one, `reduce` a pyramid level, `copy` moves a level from the scratch texture back (a
+// texture cannot be sampled while its level is the attachment). v = 0 is the top row.
 //
 // @variant depth: HIZ_DEPTH=1
 // @variant float: HIZ_FLOAT=1
@@ -66,8 +59,7 @@ float4 hiZFragment(QuadVarying input) : SV_Target0
 #else
     const int2 size = u.source.xy;
     const int2 first = texel * 2;
-    // the 2x2 block, and the source's last column or row when this is the last texel and
-    // the source is odd (a floor-sized level leaves it to nobody otherwise)
+    // The 2x2 block, plus the odd source's last column or row at the last texel.
     int2 last = min(first + int2(1, 1), size - int2(1, 1));
     if (texel.x == target.x - 1) {
         last.x = size.x - 1;

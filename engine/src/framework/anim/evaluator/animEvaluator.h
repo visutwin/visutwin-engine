@@ -36,23 +36,17 @@ namespace visutwin::canvas
         /** Find a clip by name (nullptr when absent). */
         AnimClip* findClip(const std::string& name) const;
 
-        /** Replace the track of every clip whose name matches (used by AnimController::assignAnimation). */
+        /** Replace the track of every clip of this name (AnimController::assignAnimation). */
         void updateClipTrack(const std::string& name, const std::shared_ptr<AnimTrack>& track);
 
-        /// Advances the clips and blends their pose. With `evaluate` false the clips only
-        /// advance their time and fire their events, and nothing is evaluated or applied.
+        /// With `evaluate` false the clips only advance and fire events.
         void update(float dt, bool evaluate = true);
 
         /**
-         * Where the blended pose goes. By default the evaluator writes each node's
-         * transform (and morph weights) straight through its binder. With a sink set
-         * it hands the per-node result to the sink instead and touches nothing: this is
-         * how an AnimComponent collects every layer's pose and composes them by layer
-         * weight before a single write. The sink receives one
-         * call per animated node per update, with the curve's node path and the node's
-         * SLOT: a small integer this evaluator gives each node path it has seen, stable
-         * for the evaluator's lifetime, so the sink can index rather than hash.
-         * Only the value's flagged fields (hasPosition, ...) carry this update's result.
+         * Where the blended pose goes: by default straight through the binder; with a sink set, to the
+         * sink instead (an AnimComponent composes the layers). One call per animated node per update,
+         * with the node's SLOT (stable per evaluator, for indexing). Only the value's flagged fields
+         * carry this update's result.
          */
         using PoseSink = std::function<void(size_t slot, const std::string& nodePath, const AnimTransform& value)>;
         void setPoseSink(PoseSink sink) { _poseSink = std::move(sink); }
@@ -62,9 +56,8 @@ namespace visutwin::canvas
         const std::vector<std::string>& slotPaths() const { return _slotPaths; }
 
     private:
-        // One per node path the clips have driven, kept across updates. The blend
-        // accumulates here (counters reset on the first contribution of each update),
-        // and the binder's answers for the path are cached against binder->version().
+        // One per node path driven, kept across updates; the binder's answers cached against
+        // binder->version().
         struct Slot
         {
             AnimTransform value;

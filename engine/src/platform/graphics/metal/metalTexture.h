@@ -12,18 +12,9 @@
 namespace visutwin::canvas::gpu
 {
     /**
-     * Copy a rectangle out of ANY Metal texture into `out`, tightly packed at
-     * `bytesPerPixel`, blocking until the GPU has finished with it.
-     *
-     * The copy goes through a shared-storage staging texture unconditionally. A
-     * render target is device-private on Apple Silicon, and `getBytes` on a
-     * private texture does not fail — it returns whatever is there, a
-     * plausible-looking wrong image rather than an error. Paying one blit for a texture that happened to be
-     * shared is the cheaper mistake.
-     *
-     * The back-buffer screenshot reads the DRAWABLE, which is an `MTL::Texture`
-     * with no `Texture` in front of it, so this takes the native handle rather
-     * than a `MetalTexture` and both paths share one implementation.
+     * Copies a rectangle of any Metal texture (the drawable included) into `out`, tightly packed
+     * at `bytesPerPixel`, blocking. Always staged: `getBytes` on a private texture does not fail,
+     * it returns a plausible wrong image.
      */
     bool readMetalTexture(MTL::Device* device, MTL::CommandQueue* queue,
         MTL::Texture* source, const TextureReadRegion& region,
@@ -34,10 +25,7 @@ namespace visutwin::canvas::gpu
     void encodeTextureToBuffer(MTL::BlitCommandEncoder* blit, MTL::Texture* source,
         const TextureReadRegion& region, size_t rowPitch, MTL::Buffer* destination);
 
-    /**
-      * Metal texture implementation.
-      * Wraps MTL::Texture and provides texture management functionality.
-      */
+    /// Metal texture over an MTL::Texture.
     class MetalTexture : public HardwareTexture {
     public:
         explicit MetalTexture(Texture* texture);
@@ -48,10 +36,8 @@ namespace visutwin::canvas::gpu
 
         [[nodiscard]] MTL::Texture* raw() const { return _metalTexture; }
 
-        /// Replace the underlying Metal texture with an externally-owned one.
-        /// Used by MetalTextureStream to inject the latest frame into the
-        /// material/rendering system. The external texture is NOT owned by
-        /// MetalTexture — caller must ensure it outlives usage.
+        /// Replaces the Metal texture with one this object does not own (a stream's frame, an XR
+        /// swapchain image): the caller keeps it alive.
         void setExternalTexture(MTL::Texture* externalTexture);
 
         void uploadImmediate(GraphicsDevice* device) override;
@@ -67,7 +53,6 @@ namespace visutwin::canvas::gpu
         bool copyFrom(GraphicsDevice* device, HardwareTexture& source,
             const TextureCopyRegion& region) override;
 
-        // Upload texture data to GPU
         void uploadData(GraphicsDevice* device);
 
     private:
@@ -80,11 +65,10 @@ namespace visutwin::canvas::gpu
         Texture* _texture = nullptr;
 
         MTL::Texture* _metalTexture = nullptr;
-        bool _ownsTexture = true;  ///< false when using setExternalTexture()
+        bool _ownsTexture = true;  ///< false after setExternalTexture()
 
         MTL::TextureDescriptor* _descriptor = nullptr;
 
-        // Array of samplers addressed by sample type
         std::vector<MTL::SamplerState*> _samplers;
     };
 }

@@ -20,9 +20,7 @@ namespace visutwin::canvas
         bool isUint = false;
     };
 
-    // Information about pixel formats
     static const std::unordered_map<PixelFormat, PixelFormatInfo> pixelFormatInfo {
-        // float formats
         { PixelFormat::PIXELFORMAT_RGB8, { .size = 4 } },
         { PixelFormat::PIXELFORMAT_RGBA8, { .size = 4 } },
         { PixelFormat::PIXELFORMAT_RGBA16F, { .size = 8 } },
@@ -32,10 +30,8 @@ namespace visutwin::canvas
         { PixelFormat::PIXELFORMAT_DEPTH, { .size = 4 } },
         { PixelFormat::PIXELFORMAT_R8, { .size = 1 } },
         { PixelFormat::PIXELFORMAT_RG8, { .size = 2 } },
-        // These three had enumerators but no entry, so pixelFormatBytesPerPixel()
-        // returned 0 for them — and the Vulkan upload path sizes its staging copy
-        // from that. R32F is the blessed MSAA depth-resolve format and BGRA8 the
-        // back-buffer copy format. tests/pixelFormatTests.cpp holds the table.
+        // Every enumerator needs an entry: a missing one answers 0 bytes per pixel, which the
+        // Vulkan upload sizes its staging from (tests/pixelFormatTests.cpp holds the table).
         { PixelFormat::PIXELFORMAT_R32F, { .size = 4 } },
         { PixelFormat::PIXELFORMAT_RG32F, { .size = 8 } },
         { PixelFormat::PIXELFORMAT_DEPTH16, { .size = 2 } },
@@ -59,7 +55,7 @@ namespace visutwin::canvas
         { PixelFormat::PIXELFORMAT_RGBA8U, { .size = 4, .isInt = true, .isUint = true } },
         { PixelFormat::PIXELFORMAT_RGBA16U, { .size = 8, .isInt = true, .isUint = true } },
         { PixelFormat::PIXELFORMAT_RGBA32U, { .size = 16, .isInt = true, .isUint = true } },
-        // Block-compressed formats (4x4 blocks; blockSize = bytes per block).
+        // Block-compressed (blockSize = bytes per block).
         { PixelFormat::PIXELFORMAT_DXT1, { .size = 0, .blockSize = 8, .blockWidth = 4, .blockHeight = 4 } },
         { PixelFormat::PIXELFORMAT_DXT3, { .size = 0, .blockSize = 16, .blockWidth = 4, .blockHeight = 4 } },
         { PixelFormat::PIXELFORMAT_DXT5, { .size = 0, .blockSize = 16, .blockWidth = 4, .blockHeight = 4 } },

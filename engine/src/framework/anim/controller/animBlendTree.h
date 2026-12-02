@@ -19,9 +19,8 @@ namespace visutwin::canvas
     using AnimFindParameterFn = std::function<const AnimParameter*(const std::string&)>;
 
     /**
-     * Declarative description of a blend-tree node, used to build the runtime tree
-     * (DEVIATION: replaces upstream's untyped JSON blend-tree objects).
-     * A node with children is a blend tree of `type`; a leaf maps one animation.
+     * A blend-tree node: with children a blend tree of `type`, else a leaf mapping one animation.
+     * DEVIATION: typed, instead of upstream's untyped JSON.
      */
     struct AnimBlendTreeDesc
     {
@@ -35,10 +34,8 @@ namespace visutwin::canvas
     };
 
     /**
-     * AnimBlendTrees store and blend multiple AnimNodes together, computing per-child
-     * weights from the current parameter values. DEVIATION: the base class and its four
-     * weighting variants (1D, 2D cartesian, 2D directional, direct) live in one file
-     * instead of upstream's five modules.
+     * Blends AnimNodes by weights computed from the parameters. DEVIATION: the four variants live
+     * in one file, not five modules.
      */
     class AnimBlendTree : public AnimNode
     {
@@ -48,7 +45,6 @@ namespace visutwin::canvas
                       const std::vector<AnimBlendTreeDesc>& children, bool syncAnimations,
                       const AnimFindParameterFn& findParameter);
 
-        /** Recursively build a blend tree (or leaf node) from its description. */
         static std::unique_ptr<AnimNode> create(const AnimBlendTreeDesc& desc, AnimState* state,
             AnimBlendTree* parent, const AnimFindParameterFn& findParameter);
 

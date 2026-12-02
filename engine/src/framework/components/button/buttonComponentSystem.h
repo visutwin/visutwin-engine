@@ -19,8 +19,7 @@ namespace visutwin::canvas
     public:
         explicit ButtonComponentSystem(Engine* engine) : ComponentSystem(engine, "button")
         {
-            // The system updates every enabled button (its tint fade). The element
-            // bindings are refreshed here too, since nothing fires `element:add`.
+            // Tint fades, and element bindings (nothing fires `element:add`).
             if (engine && engine->systems()) {
                 engine->systems()->on("update", [engine](const float dt) {
                     // By index: a handler may add a button.

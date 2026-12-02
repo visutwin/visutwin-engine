@@ -59,8 +59,8 @@ namespace visutwin::canvas
 
     void PlanarRenderer::initialize()
     {
-        // A script created in a running engine initializes at once, before its owner can set
-        // the scene camera, so that is checked on the first frameUpdate().
+        // Checked on the first frameUpdate(): a script created in a running engine initializes
+        // before its owner can set the scene camera.
         if (!planarCamera()) {
             spdlog::error("PlanarRenderer: its entity has no camera component");
         }
@@ -156,15 +156,13 @@ namespace visutwin::canvas
         const float aspect = _texture && _texture->height() > 0
             ? static_cast<float>(_texture->width()) / static_cast<float>(_texture->height()) : 1.0f;
 
-        // Rebuilt from the settings each time: the matrix handed in may already carry the
-        // previous modification.
+        // Rebuilt each time: the matrix handed in may already carry the previous modification.
         projection = Matrix4::perspective(cam->fov(), aspect, cam->nearClip(), cam->farClip(), cam->horizontalFov());
         if (!_obliqueClipping) {
             return;
         }
 
-        // The near plane replaced by the clipping plane: "Oblique View Frustum Depth Projection
-        // and Clipping", Eric Lengyel. The clip-space corner opposite the plane, in camera space:
+        // Lengyel's oblique near plane. The clip-space corner opposite the plane, in camera space:
         const float cx = _viewSpaceClipPlane[0];
         const float cy = _viewSpaceClipPlane[1];
         const float cz = _viewSpaceClipPlane[2];
@@ -174,8 +172,8 @@ namespace visutwin::canvas
         const float qz = -1.0f;
         const float qw = (1.0f + projection.getElement(2, 2)) / projection.getElement(3, 2);
 
-        // Scaled so the far plane of the result touches that corner, which loses the least
-        // depth precision; the plane becomes the third row.
+        // Scaled so the far plane touches that corner (least depth precision lost); the plane
+        // becomes the third row.
         const float s = 2.0f / (cx * qx + cy * qy + cz * qz + cw * qw);
         projection.setElement(0, 2, cx * s);
         projection.setElement(1, 2, cy * s);
@@ -185,8 +183,8 @@ namespace visutwin::canvas
 
     void PlanarRenderer::updateViewSpaceClipPlane()
     {
-        // The plane faces the kept side: above it for a reflection, below it for a refraction,
-        // and moves against that side by the bias.
+        // Faces the kept side (above for a reflection, below for a refraction), moved against it
+        // by the bias.
         Vector3 normal = _planeNormal.normalized();
         if (_mode != Mode::Reflection) {
             normal = normal * -1.0f;
@@ -227,7 +225,7 @@ namespace visutwin::canvas
         if (!camera->active()) {
             return nullptr;
         }
-        // applies to the next generation of the mips
+        // Applies to the next generation of the mips.
         if (_texture) {
             _texture->setMipmapFilter(_mipmapFilter);
         }
@@ -258,8 +256,7 @@ namespace visutwin::canvas
         planar->setAperture(scene->aperture());
         planar->setSensitivity(scene->sensitivity());
         planar->setShutter(scene->shutter());
-        // The scene camera's temporal antialiasing then antialiases the reflection as well: the
-        // texture is sampled with the projection without the jitter.
+        // So TAA antialiases the reflection too; the texture is sampled without the jitter.
         planar->setJitter(scene->jitter());
 
         // Oblique clipping through the projection hook.

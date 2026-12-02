@@ -3,33 +3,13 @@
 //
 // Created by Arnis Lektauers on 30.09.2026
 //
-// A scroll view: a content element,
-// larger than its viewport element, that the user drags or scrolls with the mouse wheel,
-// with optional scrollbars that follow and drive the position. The viewport is usually a
-// mask, so the content shows only inside it.
+// A scroll view: a content element dragged or wheel-scrolled inside a viewport element (usually a
+// mask), with optional scrollbars. The scroll runs 0 to 1 per axis, from the content's left and
+// TOP edges. A drag past `dragThreshold` turns off the content children's input until it ends.
 //
-//     view->setViewportEntity(viewport);
-//     view->setContentEntity(content);
-//     view->setVerticalScrollbarEntity(scrollbar);
-//     view->on("set:scroll", [](const Vector2& scroll) { ... });
-//
-// The scroll position runs 0 to 1 on each axis: from the content's left edge at the
-// viewport's left, and from its TOP edge at the viewport's top, to its far edges at the far
-// edges of the viewport. Content smaller than the viewport does not scroll. Dragging past
-// an end stretches with a log tension and, in Bounce mode, springs back with the friction;
-// a drag further than `dragThreshold` turns off input on the content's children until it
-// ends, so a drag does not click a button in the list.
-//
-// DEVIATIONS:
-// - upstream binds its elements and scrollbars when `element:add` / `scrollbar:add` say they
-//   appeared; those events do not exist here, so the scroll view system looks for them after
-//   each update (`refreshBindings`), as the button system does;
-// - upstream leaves `horizontal`, `vertical`, `scrollMode`, `bounceAmount` and `friction`
-//   undefined until set; here they default to both axes, Bounce, 0.1 and 0.05. Both act
-//   only AFTER release (the fling and the spring-back): while pressed, the content follows
-//   the pointer exactly from the first movement;
-// - the mouse wheel's deltas are the browser's in pixels upstream; here a wheel notch is
-//   100 pixels (`ElementInputEvent::wheelPixels`).
+// DEVIATIONS: no `element:add` / `scrollbar:add` events, so the system binds after each update
+// (`refreshBindings`); the settings upstream leaves undefined default to both axes, Bounce, 0.1
+// and 0.05, and act only after release; a wheel notch is 100 pixels.
 //
 #pragma once
 
@@ -98,7 +78,7 @@ namespace visutwin::canvas
         /// How fast a flicked content slows down, 0 (never) to 1 (at once).
         float friction() const { return _friction; }
         void setFriction(const float value) { _friction = value; }
-        /// How far, in the content's units, a drag goes before it turns off the children's input.
+        /// In content units.
         float dragThreshold() const { return _dragThreshold; }
         void setDragThreshold(const float value) { _dragThreshold = value; }
         bool useMouseWheel() const { return _useMouseWheel; }
@@ -110,11 +90,9 @@ namespace visutwin::canvas
         ScrollbarVisibility verticalScrollbarVisibility() const { return _visibility[1]; }
         void setVerticalScrollbarVisibility(const ScrollbarVisibility value) { _visibility[1] = value; }
 
-        /// The entity whose element shows the content (usually a mask).
         Entity* viewportEntity() const { return _viewport.entity; }
         void setViewportEntity(Entity* entity);
-        /// The entity whose element moves: it should be a child of the viewport, anchored to its
-        /// top-left, with its pivot there too.
+        /// A child of the viewport, anchored and pivoted at its top-left.
         Entity* contentEntity() const { return _content.entity; }
         void setContentEntity(Entity* entity);
         Entity* horizontalScrollbarEntity() const { return _scrollbars[0].entity; }
@@ -128,13 +106,11 @@ namespace visutwin::canvas
 
         /// The fling and bounce, and the scrollbars' visibility.
         void update();
-        /// Pick up elements and scrollbars added since the last look; the system calls it
-        /// after each update, and it costs nothing once everything is bound.
+        /// Binds newly added elements and scrollbars; called after each update.
         void refreshBindings();
 
     private:
-        /// An entity the view refers to, the element (or scrollbar) bound on it, and the
-        /// subscriptions that go with them.
+        /// An entity the view refers to, its bound element or scrollbar, and the subscriptions.
         struct Binding
         {
             Entity* entity = nullptr;
@@ -207,8 +183,7 @@ namespace visutwin::canvas
         std::optional<Vector3> _prevContentDragPosition;
         std::array<std::optional<float>, 2> _prevContentSizes;
         bool _disabledContentInput = false;
-        /// Elements whose input a drag turned off, told apart by serial so one destroyed in the
-        /// meantime is skipped.
+        /// Elements whose input a drag turned off, by serial so a destroyed one is skipped.
         std::vector<std::pair<ElementComponent*, uint64_t>> _disabledContentInputElements;
     };
 }

@@ -12,35 +12,28 @@
 
 namespace visutwin::canvas
 {
-    /*
-     * A frame graph represents a single rendering frame as a sequence of render passes.
-     */
+    // A single rendering frame as a sequence of render passes.
     class FrameGraph
     {
     public:
-        // Reset the frame graph, clearing all render passes
         void reset();
 
-        // Add a render pass to the frame
         void addRenderPass(const std::shared_ptr<RenderPass>& renderPass);
 
-        // Compile the frame graph, optimizing render passes
+        // Raises stores, merges adjacent passes; its edits to a pass last one frame.
         void compile();
 
-        // Render all passes in the frame graph
         void render(GraphicsDevice* device);
 
-        /// Builds the render pipelines of the frame's passes without rendering them
-        /// (Engine::precompile): RenderPass::precompile on every pass that would execute.
+        /// Builds the frame's render pipelines without rendering (Engine::precompile).
         void precompile();
 
-        // The passes added this frame, in the order they were added
         const std::vector<std::shared_ptr<RenderPass>>& renderPasses() const { return _renderPasses; }
 
     private:
         std::vector<std::shared_ptr<RenderPass>> _renderPasses;
 
-        // Map used during frame graph compilation. It maps a render target to its previous occurrence
+        // Each render target's previous pass, during compile().
         std::unordered_map<RenderTarget*, std::shared_ptr<RenderPass>> _renderTargetMap;
     };
 }

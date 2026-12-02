@@ -14,15 +14,12 @@
 
 namespace visutwin::canvas
 {
-    // Base class for render and compute pipelines
     class MetalPipeline
     {
     public:
         explicit MetalPipeline(const MetalGraphicsDevice* device): _device(device) {}
 
-        /**
-         * Get or create a pipeline layout for the given bind group formats.
-         */
+        /// Creates a new pipeline layout for the given bind group formats (nothing is cached).
         metal::PipelineLayout* getPipelineLayout(const std::vector<std::shared_ptr<MetalBindGroupFormat>>& bindGroupFormats);
 
     protected:

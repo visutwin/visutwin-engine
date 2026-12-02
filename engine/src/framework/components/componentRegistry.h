@@ -21,23 +21,10 @@ namespace visutwin::canvas
      * @brief The components that belong to one engine, by type.
      * @ingroup group_framework_ecs
      *
-     * Every Engine owns one (`Engine::components()`), and everything that sweeps the
-     * components of a type — the renderer, the systems, the UI, the examples — sweeps
-     * this engine's list, so two engines in one process never see each other's
-     * components.
-     *
-     * A component joins the registry of the engine it belongs to as it is constructed:
-     * its system's engine, or, for a component built with no system (the glTF container
-     * builds its entities that way), the engine of the hierarchy its entity is in. A
-     * component whose entity is in no engine's hierarchy yet joins when the entity is
-     * inserted under that engine's root (Entity::onInsertedIntoParent), still at its
-     * CREATION position: every list is ordered by a process-wide creation serial, which
-     * is the order equal sort keys keep, lights fill their slots and scripts run in.
-     *
-     * A component that outlives its engine (its entity detached and held elsewhere) is
-     * let go by the registry's destructor and belongs to no registry from then on.
-     *
-     * Main thread only, like the components themselves.
+     * Two engines in one process never see each other's components. A component joins at
+     * construction, or when its entity is inserted under the engine's root, at its creation
+     * position (AGENTS.md, component lists). One outliving its engine is let go by the destructor.
+     * Main thread only.
      */
     class ComponentRegistry
     {
@@ -55,14 +42,14 @@ namespace visutwin::canvas
             }
         }
 
-        /// This engine's live components of type T, in creation order, with no holes.
+        /// Creation order, no holes.
         template <class T>
         const std::vector<T*>& instances()
         {
             return list<T>().items();
         }
 
-        /// The list itself (forEachLive, pendingHoles).
+        /// For forEachLive and pendingHoles.
         template <class T>
         ComponentInstanceList<T>& list()
         {
@@ -76,16 +63,15 @@ namespace visutwin::canvas
             return static_cast<TypedList<T>*>(_lists[id].get())->items;
         }
 
-        /// The live batch mesh instances of this engine's BatchManager. They belong to no
-        /// RenderComponent (the batcher registers them straight with the scene layers), so
-        /// the shadow caster collector reads them from here. Maintained by BatchManager.
+        /// The batch mesh instances, which belong to no RenderComponent; the shadow caster collector
+        /// reads them here. Maintained by BatchManager.
         std::vector<MeshInstance*>& batchMeshInstances() { return _batchMeshInstances; }
 
     private:
         struct ListBase
         {
             virtual ~ListBase() = default;
-            /// Lets go of every component still listed (the registry is going away).
+            /// The registry is going away.
             virtual void release() = 0;
         };
 
@@ -102,7 +88,7 @@ namespace visutwin::canvas
             }
         };
 
-        // Indexed by componentTypeID: the ids are small consecutive integers.
+        // Indexed by componentTypeID (small consecutive integers).
         std::vector<std::unique_ptr<ListBase>> _lists;
         std::vector<MeshInstance*> _batchMeshInstances;
     };
@@ -120,8 +106,7 @@ namespace visutwin::canvas
         joinRegistry(resolveRegistry());
     }
 
-    /// The components of type T in `registry`, or none when there is no registry (a
-    /// renderer with no scene, a component in no engine's hierarchy).
+    /// None when there is no registry (a renderer with no scene, a component in no engine).
     template <class T>
     const std::vector<T*>& instancesOf(ComponentRegistry* registry)
     {

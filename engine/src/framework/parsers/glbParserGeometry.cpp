@@ -90,10 +90,8 @@ namespace visutwin::canvas
             return mesh.GetAttributeByUniqueId(uniqueId);
         }
 
-        // Decodes a KHR_draco_mesh_compression primitive into vertices and a triangle
-        // list. `outHasNormals` / `outHasTangents` say whether the payload carried those
-        // attributes (the caller derives what is missing), and `outColors` receives
-        // COLOR_0 as RGBA per vertex, or stays empty.
+        // KHR_draco_mesh_compression into vertices and a triangle list; the out flags say which
+        // attributes the payload carried, `outColors` gets COLOR_0 as RGBA or stays empty.
         bool decodeDracoPrimitive(const tinygltf::Model& model, const tinygltf::Primitive& primitive,
             std::vector<PackedVertex>& outVertices, std::vector<uint32_t>& outIndices, Vector3& outMinPos, Vector3& outMaxPos,
             bool& outHasNormals, bool& outHasTangents, std::vector<float>& outColors)
@@ -214,8 +212,7 @@ namespace visutwin::canvas
                 if (outHasTangents) {
                     const draco::AttributeValueIndex tangentValueIndex = tangentAttr->mapped_index(pointIndex);
                     if (tangentValueIndex >= 0) {
-                        // Taken as the file has it: glTF's bitangent, cross(N, T) * w, points
-                        // toward the image's top row, as the engine's does.
+                        // As the file has it: glTF's bitangent already points toward the image's top row.
                         tangentAttr->ConvertValue<float, 4>(tangentValueIndex, tangent.data());
                     }
                 }
@@ -283,14 +280,9 @@ namespace visutwin::canvas
             return primitive.extensions.contains("KHR_gaussian_splatting");
         }
 
-        // KHR_gaussian_splatting: the splat attributes of a
-        // POINTS primitive, read through AccessorReader so every component type the file
-        // may use is de-quantised. The values are ACTIVATED — linear scale, post-sigmoid
-        // opacity. Null, with an error, when a required attribute is missing or its
-        // count does not match POSITION's. SH bands count only while complete.
-        // The extension's sortingMethod and projection are
-        // ignored; an unsupported kernel or a linear colour
-        // space is warned about and rendered as the default.
+        // KHR_gaussian_splatting: a POINTS primitive's ACTIVATED splat attributes, de-quantised. Null
+        // with an error when a required attribute is missing or miscounted. sortingMethod and
+        // projection are ignored; an unsupported kernel or colour space renders as the default.
         std::unique_ptr<GSplatData> gaussianSplatData(const tinygltf::Model& model,
             const tinygltf::Primitive& primitive, const std::string& source)
         {
@@ -338,8 +330,7 @@ namespace visutwin::canvas
                 return nullptr;
             }
 
-            // Higher bands: degree d has 2d + 1 coefficients, each an RGB attribute.
-            // Gathered coefficient-major, the layout the splat data keeps.
+            // Degree d has 2d + 1 RGB coefficients, gathered coefficient-major.
             static constexpr int kDegreeCoeffs[] = {3, 5, 7};
             int bands = 0;
             for (int d = 1; d <= 3; ++d) {
@@ -382,9 +373,7 @@ namespace visutwin::canvas
             return GSplatData::fromActivated(splats, source);
         }
 
-        // Positions and COLOR_0 of a POINTS primitive, transformed by `transform` when
-        // one is given (the static merge bakes world space; an animated model keeps
-        // local space so the node's animation still moves the cloud).
+        // `transform` given: the static merge bakes world space; an animated model keeps local space.
         void appendPointVertices(const tinygltf::Model& model, const tinygltf::Accessor& positions,
             const tinygltf::Accessor* colors, const Matrix4* transform,
             std::vector<PackedPointVertex>& out, Vector3& boundsMin, Vector3& boundsMax)
@@ -437,18 +426,14 @@ namespace visutwin::canvas
 
     namespace
     {
-        // The glTF triangle modes: a list, a strip and a fan.
         bool isTriangleMode(const int mode)
         {
             return mode == TINYGLTF_MODE_TRIANGLES || mode == TINYGLTF_MODE_TRIANGLE_STRIP ||
                 mode == TINYGLTF_MODE_TRIANGLE_FAN;
         }
 
-        // The triangles of a triangle-mode primitive as corner vertex indices, three per
-        // triangle, in the order the glTF specification defines for each mode: a strip
-        // swaps the last two corners of every odd triangle, so all of them face the way
-        // the first one does, and a fan turns around its first vertex. `indices` empty
-        // means the vertices in order. A triangle naming a vertex past the end is dropped.
+        // Corner indices, three per triangle, per the glTF mode rules (a strip swaps two corners of each
+        // odd triangle). `indices` empty: vertices in order. A triangle past the end is dropped.
         std::vector<uint32_t> triangleCorners(const int mode, const std::vector<uint32_t>& indices,
             const size_t vertexCount)
         {
@@ -480,20 +465,12 @@ namespace visutwin::canvas
             return corners;
         }
 
-        // A triangle primitive without NORMAL is FLAT shaded, as the glTF specification
-        // requires: every triangle gets three vertices of its own carrying its face
-        // normal, cross(p1 - p0, p2 - p0) normalised (a zero-area triangle takes +Y).
-        // On return the primitive is a non-indexed triangle list. Returns the source
-        // vertex each resulting vertex was copied from, so the streams read beside the
-        // vertices (skin influences, morph deltas, colours) can be re-indexed the same
-        // way; empty when the vertices already were one triple per triangle and only
-        // their normals changed.
+        // A triangle primitive without NORMAL is FLAT shaded (glTF spec): unwelded into a non-indexed
+        // list with face normals. Returns each vertex's source vertex, for re-indexing the other streams;
+        // empty when only the normals changed.
         //
-        // DEVIATION: upstream keeps smoothly averaged normals in the vertex buffer and
-        // flat shades through a material flag (normals from screen-space derivatives),
-        // which this engine's materials do not have. Unwelding gives the same facets
-        // without a shader change, at the cost of three vertices per triangle, and the
-        // flat look cannot be switched back to smooth normals afterwards.
+        // DEVIATION: upstream keeps smooth normals and flat-shades through a material flag this engine
+        // lacks; unwelding costs three vertices per triangle.
         std::vector<uint32_t> applyFlatNormals(std::vector<PackedVertex>& vertices, std::vector<uint32_t>& indices,
             int& mode)
         {
@@ -527,9 +504,8 @@ namespace visutwin::canvas
             return corners;
         }
 
-        // Re-indexes a per-vertex stream of `width` values per vertex after
-        // applyFlatNormals (`source` empty: nothing to do). A stream shorter than the
-        // `sourceCount` vertices it should cover cannot be re-indexed and is cleared.
+        // Re-indexes a stream of `width` values per vertex after applyFlatNormals; a stream too short to
+        // cover `sourceCount` vertices is cleared.
         void remapPerVertex(std::vector<float>& values, const std::vector<uint32_t>& source,
             const size_t sourceCount, const size_t width)
         {
@@ -547,12 +523,8 @@ namespace visutwin::canvas
             values = std::move(remapped);
         }
 
-        // Interleaves the vertices with COLOR_0 (RGBA per vertex) into the 72-byte
-        // vertex-coloured layout. glTF vertex colours are LINEAR, and so is what the
-        // vertex stage passes on unless a material sets vertexColorGamma, which a
-        // glTF material never does: the file's values are stored as they are. Alpha
-        // is written as 1: the colour tints the diffuse only, and opacity is not taken
-        // from it.
+        // The 72-byte vertex-coloured layout, colours stored LINEAR as the file has them; alpha 1, since
+        // the colour tints the diffuse only.
         std::vector<uint8_t> packColoredVertices(const std::vector<PackedVertex>& vertices,
             const std::vector<float>& colors)
         {
@@ -573,22 +545,13 @@ namespace visutwin::canvas
 
     namespace gltf
     {
-        // Vertices, indices, skin attributes and morph targets of one non-POINTS
-        // primitive. False when the primitive has nothing drawable.
-        //
-        // Every attribute is read through AccessorReader (sparse and quantised data
-        // included). A triangle primitive without NORMAL is flat shaded
-        // (applyFlatNormals), and the tangents a primitive without TANGENT gets are
-        // derived afterwards, from the final normals. COLOR_0 takes the 72-byte
-        // vertex-coloured layout on a static mesh; on a skinned or morphed one it is
-        // dropped with a warning, and a colour that is white everywhere is dropped
-        // silently, since it multiplies by one and would only cost the mesh its
-        // batchable layout.
+        // One non-POINTS primitive; false when nothing is drawable. Tangents are derived after flat
+        // shading, from the final normals. COLOR_0 is dropped with a warning on a skinned or morphed
+        // mesh, and silently when all white (it would only cost the batchable layout).
         bool extractTrianglePrimitive(const tinygltf::Model& model, const tinygltf::Mesh& mesh,
             const tinygltf::Primitive& primitive, const size_t meshIndex, PreparedGlbData& counters,
             PreparedGlbData::PrimitiveData& pd)
         {
-            // An absent mode is TRIANGLES (the specification's default).
             int mode = primitive.mode < 0 ? TINYGLTF_MODE_TRIANGLES : primitive.mode;
             pd.materialIndex = primitive.material;
             pd.variantMaterials = primitiveVariantMaterials(primitive);
@@ -612,7 +575,6 @@ namespace visutwin::canvas
                     return false;
                 }
                 counters.dracoDecodeSuccessCount++;
-                // A Draco payload is always a triangle list.
                 mode = TINYGLTF_MODE_TRIANGLES;
             }
 
@@ -627,8 +589,7 @@ namespace visutwin::canvas
                     return false;
                 }
                 const auto vertexCount = positions.count();
-                // An attribute that cannot be read, or covers fewer vertices than
-                // POSITION, counts as absent.
+                // Unreadable, or shorter than POSITION, counts as absent.
                 const auto attribute = [&](const char* name, const int type) {
                     const auto* accessor = primitiveAttribute(model, primitive, name);
                     if (!accessor) {
@@ -663,20 +624,15 @@ namespace visutwin::canvas
                     // Overwritten by generated face normals when the file has none.
                     float normal[3] = {0.0f, 1.0f, 0.0f};
                     normals.read(i, normal, 3);
-                    // glTF's UV origin is the image's top-left corner, as every texture's
-                    // here is, so UVs and images are both taken as the file has them.
+                    // glTF's UV origin is top-left, as every texture's here: taken as the file has it.
                     float uv[2] = {0.0f, 0.0f};
                     uvs.read(i, uv, 2);
                     float uv1[2] = {uv[0], uv[1]};
                     uvs1.read(i, uv1, 2);
-                    // Leave the tangent zero when the file carries none; triangle
-                    // primitives get one generated below (generateTangents), and the
-                    // shaders skip normal mapping on a degenerate tangent rather than
-                    // building a bogus fixed basis. There is no derivative-based TBN
-                    // fallback in this port.
+                    // Zero when absent: generated below for triangles; shaders skip normal mapping on a
+                    // degenerate tangent.
                     float tangent[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-                    // Taken as the file has it: glTF's bitangent, cross(N, T) * w, points
-                    // toward the image's top row, as the engine's does.
+                    // As the file has it (see the Draco path).
                     tangents.read(i, tangent, 4);
                     if (!colors.empty()) {
                         colorReader.read(i, colors.data() + i * 4, colorReader.components());
@@ -705,8 +661,6 @@ namespace visutwin::canvas
             }
             const size_t sourceVertexCount = vertices.size();
 
-            // Flat shading for a triangle primitive without normals, then tangents for
-            // one without tangents, derived from the normals the vertices now carry.
             std::vector<uint32_t> unweldSource;
             if (!hasNormals && isTriangleMode(mode)) {
                 unweldSource = applyFlatNormals(vertices, parsedIndices, mode);
@@ -718,16 +672,14 @@ namespace visutwin::canvas
             pd.authoredTangents = hasTangents;
             if (!hasTangents && mode == TINYGLTF_MODE_TRIANGLES) {
                 generateTangents(vertices, parsedIndices);
-                // The generator points the bitangent toward increasing v; the engine's
-                // (and glTF's) points toward decreasing v, the image's top row.
+                // The generator's bitangent points toward +v; the engine's (and glTF's) toward -v.
                 for (auto& vertex : vertices) {
                     vertex.tw = -vertex.tw;
                 }
             }
             pd.mode = mode;
 
-            // GPU skinning: JOINTS_0/WEIGHTS_0 present → the 88-byte skinned layout
-            // (the Draco path never carries skin attributes here).
+            // JOINTS_0/WEIGHTS_0: the 88-byte skinned layout (never on the Draco path).
             pd.vertexCount = static_cast<int>(vertices.size());
             auto skinAttributes = decodedDraco
                 ? SkinAttributes{} : readSkinAttributes(model, primitive, sourceVertexCount);
@@ -736,7 +688,7 @@ namespace visutwin::canvas
                 remapPerVertex(skinAttributes.joints, unweldSource, sourceVertexCount, 4);
             }
 
-            // Morph targets (skipped for Draco primitives — vertex order differs).
+            // Not for Draco primitives, whose vertex order differs.
             if (!decodedDraco && !primitive.targets.empty()) {
                 pd.morphTargets = readMorphTargets(model, primitive, sourceVertexCount);
                 pd.morphInitialWeights.assign(mesh.weights.begin(), mesh.weights.end());

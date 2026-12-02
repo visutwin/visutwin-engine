@@ -30,7 +30,6 @@ namespace visutwin::canvas
         return Quaternion(c.getX(), c.getY(), c.getZ(), d).normalized();
     }
 
-    /// The largest of three values.
     inline float gizmoMax3(const float a, const float b, const float c)
     {
         return std::fmax(a, std::fmax(b, c));

@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 19.10.2026
 //
-// The little a pipeline needs to know about a SPIR-V module without a reflection library:
-// which input locations a stage declares. A Vulkan pipeline declares a vertex attribute only
-// at a location its vertex stage reads; an attribute the stage leaves unread is a validation
-// warning and costs a fetch on some drivers. And the workgroup size a compute module
-// declares, which a dispatch sized by thread count divides by.
+// Minimal SPIR-V reflection: the input locations a stage reads (a pipeline declares only those
+// vertex attributes) and a compute entry's workgroup size.
 //
 #pragma once
 
@@ -19,15 +16,11 @@
 
 namespace visutwin::canvas
 {
-    /// A bit per Location (0-63) that an Input variable of the module is decorated with;
-    /// built-ins (no Location) are not counted. Empty when the words are not a SPIR-V
-    /// module or an instruction runs past the end.
+    /// A bit per Location (0-63) of the module's Input variables, built-ins excluded. Empty when
+    /// the words are not a well-formed module.
     [[nodiscard]] inline std::optional<uint64_t> spirvInputLocations(const uint32_t* words, const size_t count)
     {
-        // The header is five words; each instruction's first word holds its word count (high
-        // half) and opcode (low half). OpDecorate is 71 (target, decoration, literals),
-        // Location is decoration 30; OpVariable is 59 (type, result, storage class), Input is
-        // storage class 1. Decorations precede the variables they name.
+        // Header: five words; word count in each instruction's high half, opcode in the low.
         constexpr uint32_t kOpDecorate = 71;
         constexpr uint32_t kOpVariable = 59;
         constexpr uint32_t kDecorationLocation = 30;
@@ -55,13 +48,10 @@ namespace visutwin::canvas
         return mask;
     }
 
-    /// The workgroup size of the module's compute entry point: its LocalSize execution mode.
-    /// All zero when the words are not a SPIR-V module or declare none (a LocalSizeId, sized
-    /// by specialization constants, is not resolved).
+    /// The compute entry's LocalSize; zero when absent or not SPIR-V (LocalSizeId is not resolved).
     [[nodiscard]] inline std::array<uint32_t, 3> spirvComputeLocalSize(const uint32_t* words, const size_t count)
     {
-        // OpExecutionMode is 16 (entry point, mode, literals); LocalSize is mode 17 with the
-        // x, y and z as its three literals.
+        // OpExecutionMode 16; LocalSize is mode 17 with x, y, z literals.
         constexpr uint32_t kOpExecutionMode = 16;
         constexpr uint32_t kExecutionModeLocalSize = 17;
         if (!words || count <= 5 || words[0] != 0x07230203u) {

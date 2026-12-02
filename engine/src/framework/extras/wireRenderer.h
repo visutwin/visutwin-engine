@@ -25,36 +25,28 @@ namespace visutwin::canvas
     class Scene;
 
     /**
-     * Wireframe shapes for ONE frame, for debugging and visualisation. Every shape goes into
-     * the scene's Immediate line batches and is gone once the frame has been rendered, so it
-     * must be issued again every frame it should be seen: call the shapes from an update.
-     *
-     * The renderer holds the state its shapes are drawn with — colour, layer, depth test,
-     * circle segments and an optional transform applied to every point — and the setters may
-     * be called between shapes. A second set of state is simply a second renderer; renderers
-     * sharing a layer and a depth-test mode draw into one batch, so having several costs
-     * nothing extra. Lines are one pixel wide; WideLineRenderer draws thick lines with caps,
-     * joins and dashes, as part of the scene rather than as a debugging aid.
+     * One-pixel wireframe shapes for ONE frame, for debugging: issue them every frame from an
+     * update (immediate lines). The setters' state applies to the shapes drawn after them;
+     * renderers sharing a layer and depth-test mode share one batch.
      */
     class WireRenderer
     {
     public:
         explicit WireRenderer(Scene* scene);
 
-        /// The colour shapes are drawn in, gamma encoded (as material colours are); its alpha
-        /// is respected. White by default.
+        /// Gamma encoded, alpha respected; white by default.
         const Color& color() const { return _color; }
         void setColor(const Color& value) { _color = value; }
 
-        /// The layer shapes are drawn on: the Immediate layer by default.
+        /// The Immediate layer by default.
         int layer() const { return _layer; }
         void setLayer(const int layerId) { _layer = layerId; }
 
-        /// Whether shapes are depth tested (on by default).
+        /// On by default.
         bool depthTest() const { return _depthTest; }
         void setDepthTest(const bool value) { _depthTest = value; }
 
-        /// The segments approximating a full circle, at least 3 (20 by default).
+        /// Segments of a full circle, at least 3 (20 by default).
         int segments() const { return _segments; }
         void setSegments(const int value) { _segments = value; }
 
@@ -64,8 +56,7 @@ namespace visutwin::canvas
         void clearTransform() { _transform.reset(); }
 
         void line(const Vector3& start, const Vector3& end);
-        /// Separate segments from pairs of points; `colors`, one per point, or empty for the
-        /// renderer's colour.
+        /// Separate segments from pairs of points; `colors` one per point, or empty.
         void lines(std::span<const Vector3> positions, std::span<const Color> colors = {});
         /// Separate segments from packed xyz floats (a multiple of six), with packed rgba per
         /// vertex or none.
@@ -91,16 +82,13 @@ namespace visutwin::canvas
         void point(const Vector3& position, float size);
         /// A line with a small cone for its head.
         void arrow(const Vector3& from, const Vector3& to);
-        /// The matrix's X, Y and Z axes from its translation, red, green and blue whatever
-        /// the renderer's colour.
+        /// The matrix's axes, red, green and blue whatever the renderer's colour.
         void axes(const Matrix4& matrix, float size);
-        /// The volume a camera renders, built as the renderer builds it (the entity's position
-        /// and rotation, scale-free, and the camera's projection), whether or not it renders.
+        /// The volume a camera renders, built as the renderer builds it (scale-free).
         void frustum(CameraComponent* camera);
         /// The volume a (view-)projection matrix maps to clip space.
         void frustum(const Matrix4& viewProjection);
-        /// A light's shape in its own colour: an omni light's range as a sphere, a spot's cone,
-        /// a directional light's direction as an arrow `size` long.
+        /// A light's shape in its own colour; a directional light as an arrow `size` long.
         void light(const LightComponent* light, float size = 1.0f);
 
     private:

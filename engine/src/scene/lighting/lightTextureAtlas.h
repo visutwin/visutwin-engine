@@ -19,138 +19,94 @@ namespace visutwin::canvas
     class ShadowMap;
 
     /**
-     * One packed 2D depth atlas holding every clustered local shadow map.
-     * The atlas is split into equal square SLOTS — as many as
-     * there are lights that need one this frame, rounded up to a square grid, or
-     * whatever `LightingParams::atlasSplit` says — and each shadow-casting spot or
-     * omni light is assigned one. A spot renders its single face into the whole
-     * slot (inset by a few pixels so filtering cannot read the neighbour); an omni
-     * light renders its six faces into a 3x2 grid of tiles a third of the slot wide,
-     * and the clustered fragment shader picks the tile from the light-to-fragment
-     * direction exactly as a hardware cubemap lookup would.
+     * One 2D depth atlas holding every clustered local shadow map, split into square slots, one per
+     * shadow-casting spot or omni light (an omni's six faces in a 3x2 grid of tiles).
      *
-     * Slots are ranked by size and lights by the screen area they cover, and a light
-     * keeps the slot it had whenever the size still matches, so a static light's
-     * one-shot shadow survives from frame to frame. A light that is handed a
-     * DIFFERENT slot is flagged `atlasSlotUpdated` and re-armed for one render.
-     *
-     * The memory is the atlas, whatever the light count: 2048x2048 of 32-bit depth is
-     * 16 MB, where five omni lights as 1024 cubemaps would be 120 MB. What the split
-     * gives up is per-light resolution — more lights, smaller slots.
-     *
-     * Rects are normalized (x, y, width, height) with the origin at the TOP-LEFT of
-     * the texture, the only origin this engine has (see the texture-origin rule in
-     * AGENTS.md): a face renders through a viewport in that space and the shader
-     * samples it in that space, so no flip sits between them.
+     * A light keeps its slot while the slot's size still matches, so a one-shot shadow survives; a
+     * light handed a different slot is flagged `atlasSlotUpdated` and re-armed. Rects are
+     * normalized (x, y, width, height) with a top-left origin.
      */
     class LightTextureAtlas
     {
     public:
-        /// Pixels a cube face is rendered PAST its 90 degrees, so a filter kernel at
-        /// the tile edge still lands inside it. The
-        /// shader insets its face UV by the same amount.
+        /// Pixels a cube face is rendered past its 90 degrees, so a filter at the tile edge stays
+        /// inside it. The shader insets its face UV by the same amount.
         static constexpr int kShadowEdgePixels = 3;
 
-        /// A slot's border, in pixels, kept clear of a spot's viewport for the same
-        /// reason (sized for a 5-tap filter).
+        /// A slot's border kept clear of a spot's viewport (sized for a 5-tap filter).
         static constexpr int kSpotEdgePixels = 4;
 
         explicit LightTextureAtlas(const std::shared_ptr<GraphicsDevice>& device) : _device(device) {}
 
-        /// The atlas resolution and the split (empty = one equal square per light,
-        /// `ceil(sqrt(count))` on a side). Both may change at any time: a new
-        /// resolution resizes the texture and target in place on the next update(),
-        /// bumps the version so every light is re-slotted and re-armed, and costs one
-        /// re-render of the one-shot shadows.
-        /// `importanceSizing` (LightingParams::atlasImportanceSizing) sizes each slot by the
-        /// light's coverage of the view instead, while no split is given.
+        /// The atlas resolution and the split (empty: one equal square per light). Both may
+        /// change at any time; a new resolution resizes in place and re-slots every light.
+        /// `importanceSizing` sizes slots by view coverage while no split is given.
         void configure(int resolution, const std::vector<int>& atlasSplit, bool importanceSizing = false);
 
-        /// The cookie atlas: an RGBA8 texture laid out like the
-        /// shadow atlas — the same normalized slot rects, at its own resolution — that
-        /// RenderPassCookieRenderer copies clustered lights' cookies into and the cluster
-        /// loop samples. Created by the first update that holds a cookie light; a changed
-        /// resolution resizes it (and bumps cookieAtlasVersion, so every cookie is
-        /// copied again).
+        /// The RGBA8 cookie atlas, laid out with the shadow atlas's slot rects at its own
+        /// resolution. Created by the first update holding a cookie light; a changed resolution
+        /// bumps cookieAtlasVersion so every cookie is copied again.
         void configureCookies(int resolution, bool anyCookieLight);
         Texture* cookieAtlasTexture() const { return _cookieTexture.get(); }
         const std::shared_ptr<RenderTarget>& cookieRenderTarget() const { return _cookieRenderTarget; }
         int cookieAtlasVersion() const { return _cookieVersion; }
 
-        /// Assigns slots to `lights` for this frame — every shadow-casting spot or
-        /// omni light the frame will render — and writes each light's atlas viewport,
-        /// per-face render viewports and scissors, and its shadow-map wrapper. Lights
-        /// left over when the slots run out get no shadow this frame
-        /// (`Light::atlasViewportAllocated()` false).
+        /// Assigns slots to this frame's shadow-casting local lights and writes their viewports
+        /// and shadow-map wrapper. Lights left over get no shadow this frame.
         void update(const std::vector<Light*>& lights);
 
         Texture* shadowAtlasTexture() const { return _texture.get(); }
         const std::shared_ptr<RenderTarget>& renderTarget() const { return _renderTarget; }
         int resolution() const { return _resolution; }
 
-        /// Bumped whenever the atlas contents are lost or the slots are re-laid-out;
-        /// a light whose recorded version differs no longer owns its slot.
+        /// Bumped whenever the contents are lost or the slots re-laid-out; a light recording
+        /// another version no longer owns its slot.
         int version() const { return _version; }
 
         // ── Pure layout helpers, held by tests/lightTextureAtlasTests.cpp ──────────
 
-        /// The slot rects for a split: `split[0]` squares on a side, and for each of
-        /// those cells `split[1 + i * n + j]` (when present and > 1) subdivides it
-        /// again. Sorted largest first, which is the order lights are assigned in.
+        /// The slot rects for a split: `split[0]` squares on a side, each subdivided again by
+        /// `split[1 + i * n + j]` when > 1. Sorted largest first (the assignment order).
         static std::vector<Vector4> subdivide(const std::vector<int>& split);
 
-        /// Importance sizing. A slot LEVEL is how many times the atlas side is halved: level
-        /// 0 is the whole atlas, level n a square 1 / 2^n on a side.
+        /// Importance sizing: a slot LEVEL is how many times the atlas side is halved.
 
-        /// The smallest slots (the highest level) an atlas of `resolution` pixels hands out:
-        /// 64 pixels on a side, and never more than 64 slots along a side.
+        /// The highest level: 64-pixel slots, never more than 64 along a side.
         static int importanceMaxLevel(int resolution);
 
-        /// The level a light covering `screenSize` of the view (Camera::screenSize, 0-1)
-        /// asks for: 0 at 1, one more for each halving, one less for an omni light, whose
-        /// slot holds a 3x2 grid of faces. `previous` is the level it asked for last (-1:
-        /// none), kept until the coverage is three quarters of a level away from it.
+        /// The level a light covering `screenSize` of the view asks for (one less for an omni).
+        /// `previous` (-1: none) is kept until the coverage is three quarters of a level away.
         static int importanceWantedLevel(float screenSize, bool omni, int previous, int maxLevel);
 
-        /// What a light brings to importanceLevels: the level it asks for, and the level of
-        /// the slot it holds (-1: none).
+        /// A light's wanted level and the level of the slot it holds (-1: none).
         struct ImportanceRequest
         {
             int wantedLevel = 0;
             int heldLevel = -1;
         };
 
-        /// The level each light gets, -1 for one left without a slot. Every light starts at
-        /// the level it asks for; while their area exceeds the atlas all are halved (a
-        /// level more, up to `maxLevel`), then the lights asking for least are left out
-        /// until the rest fit; the area still free goes back, a level at a time and never
-        /// past what a light asked for, to the lights asking for most, those holding a
-        /// larger slot first and otherwise in the order given.
+        /// The level each light gets, -1 for none: all halved while they exceed the atlas, then
+        /// the smallest requests dropped until the rest fit, then the free area handed back to
+        /// the largest requests, holders of a larger slot first.
         static std::vector<int> importanceLevels(const std::vector<ImportanceRequest>& requests, int maxLevel);
 
-        /// Places squares of the given levels (-1: none) in the atlas, largest first, each
-        /// at a multiple of its own side: the rects in the order given, an empty rect for
-        /// one without a level. `kept[i]`, where it has a size and that size is the level's,
-        /// is a rect light i holds already and keeps when nothing placed before it covers
-        /// it; `keptOut[i]` then says whether it did. Returns false, placing nothing, when
-        /// the levels' area exceeds the atlas.
+        /// Places squares of the given levels (-1: none), largest first, each aligned to its
+        /// side. A light keeps `kept[i]` when its size matches and nothing placed earlier covers
+        /// it (`keptOut[i]`). Returns false, placing nothing, when the levels exceed the atlas.
         static bool placeLevels(const std::vector<int>& levels, const std::vector<Vector4>& kept,
             std::vector<Vector4>& rects, std::vector<bool>& keptOut);
 
         /// The equal-square split for `lightCount` lights.
         static std::vector<int> automaticSplit(int lightCount);
 
-        /// The rect an omni light's face `face` (+X, -X, +Y, -Y, +Z, -Z) renders into
-        /// within `slot`: a 3x2 grid of tiles a third of the slot wide.
+        /// The rect of an omni face (+X, -X, +Y, -Y, +Z, -Z) within `slot`: a 3x2 tile grid.
         static Vector4 omniFaceRect(const Vector4& slot, int face);
 
-        /// A spot's viewport within `slot`: the slot inset by `edgePixels` on every
-        /// side, `resolution` being the atlas size the inset is measured against.
+        /// `slot` inset by `edgePixels` on every side.
         static Vector4 spotViewport(const Vector4& slot, int resolution, int edgePixels);
 
-        /// The face an unnormalized light-to-fragment direction falls on, and its
-        /// UV within that face — the shader's `getCubemapFaceCoordinates`, mirrored
-        /// so a test can hold it against the face cameras' real projection.
+        /// The face and face UV of a light-to-fragment direction, the shader's
+        /// `getCubemapFaceCoordinates` mirrored for tests.
         static Vector2 cubemapFaceCoordinates(const Vector3& dir, int& faceIndex);
 
     private:

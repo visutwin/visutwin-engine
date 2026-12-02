@@ -42,11 +42,8 @@ namespace visutwin::canvas
     };
 
     /**
-     * The AnimController manages the animations of its entity based on the provided state graph
-     * and parameters. Its update method determines the active state from the current time,
-     * parameters and available states/transitions, and keeps the AnimEvaluator supplied with the
-     * correct clips and blend weights. Each clip it creates fires its track's events on
-     * `eventHandler`.
+     * Runs an entity's state graph: picks the active state from time, parameters and transitions,
+     * and feeds the AnimEvaluator its clips and weights. Clip events fire on `eventHandler`.
      */
     class AnimController
     {
@@ -85,9 +82,8 @@ namespace visutwin::canvas
         const std::vector<std::string>& states() const { return _stateNames; }
 
         /**
-         * Assign an animation track to a state (or blend-tree leaf). `path` is the state name,
-         * optionally followed by blend-tree node names separated by '.'.
-         * A missing simple state is created on the fly.
+         * `path` is the state name, optionally followed by '.'-separated blend-tree node names. A missing
+         * simple state is created.
          */
         void assignAnimation(const std::string& path, const std::shared_ptr<AnimTrack>& track,
                              std::optional<float> speed = std::nullopt,
@@ -101,11 +97,10 @@ namespace visutwin::canvas
         void transition(const std::string& to, float time, float transitionOffset = -1.0f);
         void pause();
         void reset();
-        /// With `evaluate` false the state graph, transitions and events still update, but
-        /// the animation is neither evaluated nor applied.
+        /// With `evaluate` false the graph, transitions and events update; nothing is evaluated.
         void update(float dt, bool evaluate = true);
 
-        /// The state of that name, or null (read access for Entity::clone).
+        /// Null if absent (for Entity::clone).
         AnimState* state(const std::string& stateName) const { return findState(stateName); }
 
         const AnimParameter* findParameter(const std::string& name) const

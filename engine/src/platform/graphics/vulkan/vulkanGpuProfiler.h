@@ -20,23 +20,13 @@
 namespace visutwin::canvas::gpu
 {
     /**
-     * Vulkan GPU pass profiler: writes a timestamp query on either side of every
-     * render pass and resolves the results two frames later, so reading them
-     * never stalls the GPU.
+     * GPU pass profiler: a timestamp on either side of every render pass, resolved two frames
+     * later so reading never stalls.
      *
-     * DEVIATION from the Metal backend: Metal samples at STAGE BOUNDARIES
-     * (start-of-vertex → end-of-fragment) via MTLCounterSampleBuffer attached to
-     * the pass descriptor, and converts ticks with correlated
-     * MTLDevice::sampleTimestamps pairs. Vulkan has no stage-boundary sampling
-     * for a render pass, so this brackets the pass with vkCmdWriteTimestamp2
-     * (TOP_OF_PIPE before, ALL_COMMANDS after) recorded OUTSIDE the
-     * vkCmdBeginRendering/EndRendering pair, and converts with the device's
-     * fixed `timestampPeriod`. The bracket therefore includes any load/store
-     * clear work the pass does, which the Metal numbers exclude — treat small
-     * per-pass differences between backends as expected.
+     * Unlike Metal's stage-boundary samples, the bracket is outside the rendering pair and
+     * includes the pass's load and store work, so small per-pass differences are expected.
      *
-     * Returns nullptr from create() when the queue family reports no valid
-     * timestamp bits.
+     * create() returns null when the queue family has no timestamp bits.
      */
     class VulkanGpuProfiler final : public GpuProfiler
     {
@@ -47,13 +37,8 @@ namespace visutwin::canvas::gpu
 
         ~VulkanGpuProfiler() override;
 
-        /**
-         * Rotate to the next frame slot and resolve the slot from 2 frames ago.
-         * Must be called with a recording command buffer: resetting a query pool
-         * is a device command, and the reset has to be ordered ahead of this
-         * frame's writes.
-         */
-        /// Starts the frame of the given device render version, recording into `cmd`.
+        /// Starts a frame, resolving the one from two frames ago. `cmd` must be recording: the
+        /// pool reset precedes this frame's writes.
         void beginFrame(VkCommandBuffer cmd, int renderVersion);
 
         /** Record the opening timestamp for one pass. Call before vkCmdBeginRendering. */
@@ -85,8 +70,7 @@ namespace visutwin::canvas::gpu
         std::array<FrameSlot, NUM_SLOTS> _slots;
         int _currentSlot = 0;
         uint64_t _frameIndex = 0;
-        // -1 when no pass is open; otherwise the pass index whose closing
-        // timestamp endPass() should write.
+        // The open pass's index, -1 when none.
         int _openPass = -1;
     };
 }

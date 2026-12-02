@@ -20,17 +20,14 @@ namespace visutwin::canvas
     {
         _name = "RenderPassShadowLocalClustered";
 
-        // prepare render targets / shadow cameras for rendering
         auto& shadowLights = _shadowRendererLocal->shadowLights();
         shadowLights.clear();
         auto shadowCamera = _shadowRendererLocal->prepareLights(shadowLights, localLights);
 
-        // if any shadows need to be rendered
         const int count = static_cast<int>(shadowLights.size());
         setEnabled(count > 0);
         if (count > 0) {
-            // Set up the render pass using any of the cameras — they all target the
-            // atlas. NOT cleared: each face clears its own rect in execute().
+            // Any camera serves: all target the atlas. NOT cleared: each face clears its rect.
             _shadowRenderer->setupRenderPass(this, shadowCamera, false);
         }
     }
@@ -62,10 +59,8 @@ namespace visutwin::canvas
                 continue;
             }
             const float atlasSize = static_cast<float>(light->shadowMap()->shadowTexture()->width());
-            // A slot an importance-sized layout has just given the light held other lights'
-            // shadows at other sizes, some of it outside the rects this light's faces clear
-            // (a spot's border, the unused third of an omni light's): a filter tap at a
-            // face's edge would read them. Equal slots never move within a layout.
+            // A newly given importance-sized slot held other lights' shadows outside the rects
+            // this light's faces clear, where an edge tap would read them: clear the whole slot.
             if (light->atlasSlotNeedsClear()) {
                 clearDepthRect(_graphicsDevice.get(), light->atlasViewport() * atlasSize);
             }
@@ -75,12 +70,10 @@ namespace visutwin::canvas
                 if (!rd || !rd->shadowCamera || !rd->shadowCamera->node()) {
                     continue;
                 }
-                // The face's rect in pixels: a spot's inset slot, or one of an omni
-                // light's six tiles.
+                // A spot's inset slot, or one of an omni light's six tiles.
                 const Vector4 rect = rd->shadowViewport * atlasSize;
 
-                // Clear only this rect, then draw the face into it. The clear rebinds
-                // shader and depth state, so the shadow state is bound after it.
+                // The clear rebinds shader and depth state, so the shadow state is bound after it.
                 clearDepthRect(_graphicsDevice.get(), rect);
                 DepthOnlyShaders shaders;
                 if (!bindLocalShadowState(_graphicsDevice.get(), programLibrary.get(), light, shaders)) {

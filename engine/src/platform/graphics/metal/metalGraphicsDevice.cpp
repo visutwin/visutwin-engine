@@ -3,9 +3,8 @@
 //
 // Created by Arnis Lektauers on 13.09.2025
 //
-// MetalGraphicsDevice: construction, teardown, resource creation and capabilities. The
-// frame, draw binding, render passes, compute, transfers and the bindless table live in
-// metalGraphicsDevice<Component>.cpp.
+// MetalGraphicsDevice: construction, teardown, resource creation and capabilities; the rest
+// lives in metalGraphicsDevice<Component>.cpp.
 #include <cmath>
 #include "metalGraphicsDevice.h"
 #include "platform/graphics/bindlessTable.h"
@@ -41,8 +40,6 @@ namespace visutwin::canvas
 
     namespace
     {
-        // Per-draw uniform structs — defined at file scope so they can be used
-        // by both setTransformUniforms() and the ring buffer sizing in the constructor.
         struct SceneData
         {
             simd::float4x4 projViewMatrix;
@@ -82,27 +79,11 @@ namespace visutwin::canvas
 
         _metalLayer->setDevice(_device);
         _metalLayer->setPixelFormat(MTL::PixelFormatBGRA8Unorm);
-        // DEVIATION: WebGL uses a persistent back buffer that survives across
-        // render passes.  With Metal, multiple back-buffer passes in one frame (compose →
-        // afterPass) need the drawable to be loadable across command buffers.  Setting
-        // framebufferOnly to false allows LoadActionLoad to reliably load previous content.
+        // DEVIATION: the drawable is not framebuffer-only, so a later back-buffer pass of the
+        // frame can load what an earlier one drew (upstream's back buffer persists).
         _metalLayer->setFramebufferOnly(false);
-        // Frame pacing (options.vsync, default true): lock the render loop to
-        // the display cadence so the wall-clock dt the app measures is even
-        // (jittery dt shows as animation judder even at high fps).
-        //  - displaySync must be forced ON: SDL's renderer (whose layer we
-        //    borrow) may have disabled it, letting presents outrun the
-        //    refresh rate entirely.
-        //    That is also what stops the CPU bursting frames ahead and then
-        //    stalling a whole vsync (dt alternating ~2 ms / ~33 ms): with sync
-        //    on, three drawables pace exactly like two.
-        //  - Three drawables, the layer's default, NOT two. In a fullscreen
-        //    space the display holds one drawable through the next flip, so
-        //    with only two the loop waits two intervals per frame: half the
-        //    frame rate, and input lands late. Windowed mode, composited by
-        //    the WindowServer, does not show it.
-        // vsync=false leaves sync off and keeps three drawables for
-        // maximum CPU/GPU overlap (uncapped-fps benchmarking).
+        // Display sync forced ON for vsync (SDL's renderer may have turned it off) and THREE
+        // drawables: with two, a fullscreen space halves the frame rate (AGENTS.md, frame pacing).
         _metalLayer->setDisplaySyncEnabled(options.vsync);
         if (options.vsync) {
             _metalLayer->setMaximumDrawableCount(3);
@@ -111,9 +92,7 @@ namespace visutwin::canvas
         _commandQueue = _device->newCommandQueue();
         assert(_commandQueue && "Failed to create Metal command queue");
 
-        // Highest MSAA sample count this GPU accepts, used to clamp
-        // RenderTargetOptions::samples. Left at the base-class default of 1 the clamp
-        // would silently disable every multisampled target.
+        // Clamps RenderTargetOptions::samples; the base default of 1 would disable all MSAA.
         for (const int candidate : {8, 4, 2}) {
             if (_device->supportsTextureSampleCount(static_cast<NS::UInteger>(candidate))) {
                 setMaxSamples(candidate);
@@ -121,31 +100,19 @@ namespace visutwin::canvas
             }
         }
 
-        // Metal publishes no runtime texture-size limit: the ceiling is a property
-        // of the GPU family, and the feature-set tables give 16384 from Apple3 and
-        // Mac2 onwards, 8192 below that. Everything that sizes a texture from
-        // content — the lightmappers, the skybox cube bake, a shadow map — clamps
-        // to this instead of to a literal 4096.
+        // No runtime query exists: the feature-set tables give 16384 from Apple3 / Mac2 on.
         const bool largeTextures = _device->supportsFamily(MTL::GPUFamilyApple3) ||
             _device->supportsFamily(MTL::GPUFamilyMac2);
         setMaxTextureSize(largeTextures ? 16384 : 8192);
         setMaxCubeMapSize(largeTextures ? 16384 : 8192);
 
-        // Metal's sampler ratio is 1..16 on every family, so this is a constant
-        // here rather than a query — but it is published so the sampler below and
-        // Vulkan's per-texture samplers read ONE number. A hard-coded 16 on one side
-        // and a queried device limit on the other agree on Apple hardware and would
-        // diverge in silence anywhere else.
+        // 16 on every family; published so both backends' samplers read one number.
         setMaxAnisotropy(16.0f);
 
-        // Metal publishes no limit on the threadgroups of a dispatch per dimension. MoltenVK
-        // reports 2^30 for the same GPUs, so both backends spread a one-dimensional dispatch
-        // over rows (Compute::setupDispatchThreads) at the same counts.
+        // Metal publishes no limit; MoltenVK's 2^30, so both backends spread dispatches alike.
         setMaxComputeWorkgroupsPerDimension(1u << 30);
 
-        // Half- and full-float colour attachments are renderable on every Metal
-        // GPU this engine runs on; VSM shadows (RGBA16F moments) key on the first. So is
-        // RG11B10Float, filtered, blended and multisampled, on every Apple GPU.
+        // Renderable on every GPU this backend runs on.
         setTextureHalfFloatRenderable(true);
         setTextureFloatRenderable(true);
         setTextureRG11B10Renderable(true);
@@ -154,27 +121,13 @@ namespace visutwin::canvas
             maxSamples(), maxTextureSize(), maxCubeMapSize(), maxAnisotropy());
         spdlog::info("Metal back buffer: {}x MSAA", resolveBackBufferSamples(options.antialias));
 
-        // The default sampler: linear min and mag with trilinear mips (without a mip filter
-        // Metal only ever samples mip 0 — aliasing and radial streaks at glancing angles),
-        // repeat on S and T, and the device's anisotropy ratio, which keeps oblique ground
-        // textures from smearing into radial lines. It is the sampler cache's entry for a
-        // texture in its default state (defaultTextureSamplerState), and the cache maps
-        // every texture's state the way the Vulkan backend's per-texture samplers do, so a
-        // material map filters and wraps identically on both.
+        // The cache's entry for the default texture state: trilinear (without a mip filter Metal
+        // samples mip 0 only), repeat, the device's anisotropy.
         _samplerCache.init(_device, maxAnisotropy());
         _defaultSampler = _samplerCache.defaultSampler();
 
-        // Screen-space post passes (TAA/SSAO/CoC/DOF/blur/compose) must NOT use
-        // the repeat-mode scene sampler: their kernels tap past [0,1] at frame
-        // borders and repeat wraps to the opposite edge (wrong occlusion/color
-        // at screen edges). No anisotropy: these are screen-aligned quads.
-        //
-        // The mip filter IS linear, as Vulkan's quad path samples through each texture's
-        // own sampler: a single-mip render target is unaffected, but a pass that reads a
-        // mip chain needs it. Metal's default (not mipmapped) samples level 0 whatever
-        // level() asks for, so the environment bake's Lambert convolution — 2048 taps at
-        // LOD 4.5 and up — read the full-resolution cube and the atlas's ambient rect came
-        // out noise that matched Vulkan's at a correlation of 0.35.
+        // Quad passes: clamp (their taps cross the frame edge) and no anisotropy. The mip filter
+        // must be linear, or level() reads level 0 (AGENTS.md, quad passes reach mips).
         auto* postDesc = MTL::SamplerDescriptor::alloc()->init();
         postDesc->setMinFilter(MTL::SamplerMinMagFilterLinear);
         postDesc->setMagFilter(MTL::SamplerMinMagFilterLinear);
@@ -184,11 +137,8 @@ namespace visutwin::canvas
         _postSampler = _device->newSamplerState(postDesc);
         postDesc->release();
 
-        // The other two samplers every quad draw gets (sampler slots 1 and 2), for the Slang
-        // programs, which cannot declare a constexpr sampler: nearest, clamp, no mips —
-        // the point sampler a depth tap needs, the twin of the nearest sampler the Vulkan
-        // quad path binds for every depth texture — and a linear less-equal comparison
-        // sampler, clamp, for a hardware shadow compare.
+        // Quad sampler slots 1 and 2 (Slang cannot declare a constexpr sampler): nearest clamp for
+        // depth taps, and a linear less-equal comparison sampler.
         auto* pointDesc = MTL::SamplerDescriptor::alloc()->init();
         pointDesc->setMinFilter(MTL::SamplerMinMagFilterNearest);
         pointDesc->setMagFilter(MTL::SamplerMinMagFilterNearest);
@@ -207,8 +157,7 @@ namespace visutwin::canvas
         _quadCompareSampler = _device->newSamplerState(compareDesc);
         compareDesc->release();
 
-        // Room for one clustered light record and a cell row; nothing reads them (see the
-        // header), the size only has to be a valid buffer.
+        // Nothing reads them (no grid, zeroed parameters); the size need only be valid.
         constexpr size_t kClusterEmptyBytes = 4096;
         for (MTL::Buffer** buffer : {&_clusterEmptyLightBuffer, &_clusterEmptyCellBuffer}) {
             *buffer = _device->newBuffer(kClusterEmptyBytes, MTL::ResourceStorageModeShared);
@@ -216,9 +165,7 @@ namespace visutwin::canvas
         }
 
         auto* depthDesc = MTL::DepthStencilDescriptor::alloc()->init();
-        // Depth state is dynamic in Metal and is not part of the render PSO. Keep
-        // all four DepthState test/write combinations ready so draw() can honor
-        // both flags. LessEqual is required for the skybox at cleared depth 1.0.
+        // The four test/write combinations. LessEqual: the skybox draws at the cleared depth 1.
         depthDesc->setDepthCompareFunction(MTL::CompareFunctionLessEqual);
         depthDesc->setDepthWriteEnabled(true);
         _defaultDepthStencilState = _device->newDepthStencilState(depthDesc);
@@ -237,24 +184,18 @@ namespace visutwin::canvas
         _renderPipeline = std::make_unique<MetalRenderPipeline>(this);
         _computePipeline = std::make_unique<MetalComputePipeline>(this);
 
-        // Triple-buffered ring buffers for per-draw uniform data, one slot per allocation:
-        // _transformRing takes ModelData (slot 2) once per draw, _uniformRing the material
-        // block (slot 3) when it changes and the lighting block (slot 4) when THAT changes,
-        // in slots sized for the lighting block. Both start small and double inside the
-        // frame that needs more, so a scene pays for what it draws (sized for 4096 draws up
-        // front, the two held 79 MB whatever the scene).
+        // Model data (slot 2) per draw; the material (3) and lighting (4) blocks when they change,
+        // in slots sized for the lighting block. Both start small and double inside a frame.
         static constexpr size_t kInitialDrawsPerFrame = 256;
         _transformRing = std::make_unique<MetalUniformRingBuffer>(
             _device, kInitialDrawsPerFrame, sizeof(ModelData), "TransformRing");
         _uniformRing = std::make_unique<MetalUniformRingBuffer>(
             _device, kInitialDrawsPerFrame, sizeof(MetalUniformBinder::LightingUniforms), "UniformRing");
 
-        // Variable-size bump-allocator ring buffer for matrix palettes (dynamic batches
-        // and skins). Starts at 256KB a frame and grows with what a frame asks for.
+        // Matrix palettes (batches and skins); grows at a frame boundary.
         _paletteRing = std::make_unique<MetalPaletteRingBuffer>(_device, _frameGate, "PaletteRing");
 
-        // GPU pass profiler (MTLCounterSampleBuffer timestamps). Created when the
-        // device supports stage-boundary sampling; disabled until setEnabled(true).
+        // Only where stage-boundary sampling is supported; off until setEnabled(true).
         _metalGpuProfiler = gpu::MetalGpuProfiler::create(_device);
         _gpuProfiler = _metalGpuProfiler;
 
@@ -278,15 +219,11 @@ namespace visutwin::canvas
             _renderPassEncoder = nullptr;
         }
 
-        // Release what the base class holds (the current render target among it) while
-        // this device and the base's own members still exist, as the Vulkan device does.
-        // Left to the base's member destructors, the last render target an offline bake
-        // bound is freed AFTER the target registry it erases itself from, and while the
-        // shared_ptr releasing it is the one its destructor resets: a trap at teardown.
+        // First, while this device and the base's members exist: left to the base's destructors,
+        // the last bound render target is freed after the registry it erases itself from.
         releaseGpuReferences();
 
-        // _pipelineState is a non-owning pointer; the render pipeline cache
-        // owns pipeline states and releases them in its destructor.
+        // _pipelineState is borrowed from the pipeline cache.
         _pipelineState = nullptr;
 
         releaseBindlessTable();
@@ -383,18 +320,14 @@ namespace visutwin::canvas
 
     std::pair<int, int> MetalGraphicsDevice::size() const
     {
-        // When constructed without an SDL_Window (e.g. hosted inside an
-        // AppKit/MTKView by an external app), the CAMetalLayer is the
-        // authoritative source of drawable size. SDL_GetWindowSizeInPixels
-        // would UB on a null window.
+        // Without an SDL window (hosted by another app) the layer gives the drawable size.
         if (!_window) {
             const CGSize s = _metalLayer->drawableSize();
             return {static_cast<int>(s.width), static_cast<int>(s.height)};
         }
         int w, h;
         SDL_GetWindowSizeInPixels(_window, &w, &h);
-        // Capped below the display's density (maxPixelRatio), the drawable is the window in
-        // points at the capped ratio, and the layer scales it up to the window.
+        // Under a maxPixelRatio cap the layer scales the smaller drawable up to the window.
         const float ratio = pixelRatio();
         if (ratio < devicePixelRatio()) {
             const auto [pw, ph] = windowSizeInPoints();
@@ -440,8 +373,7 @@ namespace visutwin::canvas
             return nullptr;
         }
         shader->setSpecializeFeatures(code.specializeFeatures);
-        // An MSL kernel declares no workgroup size; the dispatch supplies it, so the one the
-        // Slang source declared comes with the code.
+        // An MSL kernel declares no workgroup size, so the Slang source's travels with the code.
         shader->setComputeThreadGroupSize(code.computeThreadGroupSize);
         return shader;
     }

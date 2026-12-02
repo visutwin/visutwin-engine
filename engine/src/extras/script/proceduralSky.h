@@ -3,15 +3,12 @@
 //
 // Created by Arnis Lektauers on 12.10.2026
 //
-// A procedurally generated sky: an analytic Preetham daylight model with a night sky of
-// stars, a twilight band and a moon, drawn per pixel on the scene's sky mesh, and baked
-// into the scene's environment atlas for ambient light and reflections. The bake runs only
-// when the sun has moved more than a threshold or a sky parameter changed, so a running
-// day / night cycle stays affordable. A linked directional light follows the sun (its
-// direction, a warm-to-white colour and its intensity), and crossfades to a dim moonlight
-// once the sun is below the horizon.
+// A procedural sky: Preetham daylight with stars, twilight and a moon, drawn per pixel on the
+// scene's sky mesh and baked into the environment atlas only when the sun moved past a threshold
+// or a parameter changed. A linked directional light follows the sun and crossfades to moonlight
+// below the horizon. The scene's sky material and environment atlas belong to the script while
+// it lives.
 //
-// The scene's sky material and environment atlas belong to the script while it lives.
 //
 #pragma once
 
@@ -33,7 +30,7 @@ namespace visutwin::canvas
     class Scene;
     class Texture;
 
-    /// The uniform block of the sky programs (vtproceduralsky.slang: ProceduralSkyData).
+    /// Mirrors vtproceduralsky.slang's ProceduralSkyData.
     struct ProceduralSkyBlock
     {
         float sunDir[4] = {};      // xyz: towards the sun, sky space; w: sun intensity
@@ -59,15 +56,13 @@ namespace visutwin::canvas
         void initialize() override;
         void update(float dt) override;
 
-        /// The sun's compass direction and its elevation above the horizon, in degrees.
-        /// A negative elevation puts the sun below the horizon (night).
+        /// Degrees; a negative elevation is night.
         void setAzimuth(const float degrees) { _azimuth = degrees; }
         [[nodiscard]] float azimuth() const { return _azimuth; }
         void setElevation(const float degrees) { _elevation = degrees; }
         [[nodiscard]] float elevation() const { return _elevation; }
 
-        /// Turns the whole sky, the sun and the moon with it, around Y, in degrees, without
-        /// changing the azimuth and elevation a time of day maps to.
+        /// Turns the whole sky around Y, in degrees, without changing what a time of day maps to.
         void setRotation(const float degrees) { _rotation = degrees; }
         [[nodiscard]] float rotation() const { return _rotation; }
 
@@ -87,23 +82,20 @@ namespace visutwin::canvas
         void setLuminance(const float value) { _luminance = value; }
         [[nodiscard]] float luminance() const { return _luminance; }
 
-        /// The face size of the cube the lighting is baked from (the sky is low frequency).
+        /// Face size of the cube the lighting is baked from (the sky is low frequency).
         void setLightingResolution(const int value) { _lightingResolution = value; }
         [[nodiscard]] int lightingResolution() const { return _lightingResolution; }
-        /// The size of the environment atlas the scene is lit by.
         void setAtlasSize(const int value) { _atlasSize = value; }
         [[nodiscard]] int atlasSize() const { return _atlasSize; }
         /// Degrees the sun moves before the lighting is baked again.
         void setLightingThreshold(const float degrees) { _lightingThreshold = degrees; }
         [[nodiscard]] float lightingThreshold() const { return _lightingThreshold; }
 
-        /// A directional light kept in step with the sun. Its intensity when it is first
-        /// updated is the daytime peak.
+        /// A directional light following the sun; its intensity when first updated is the daytime peak.
         void setSunLight(Entity* light);
         [[nodiscard]] Entity* sunLight() const { return _sunLight; }
 
-        /// The moonlight the sun light fades to below the horizon: its colour, intensity
-        /// and the world direction it comes from.
+        /// The moonlight the sun light fades to below the horizon.
         void setMoonColor(const Color& color) { _moonColor = color; }
         [[nodiscard]] const Color& moonColor() const { return _moonColor; }
         void setMoonIntensity(const float value) { _moonIntensity = value; }
@@ -111,9 +103,8 @@ namespace visutwin::canvas
         void setMoonDirection(const Vector3& direction) { _moonDirection = direction; }
         [[nodiscard]] const Vector3& moonDirection() const { return _moonDirection; }
 
-        /// The night sky: its base colour and brightness, the stars (brightness, the share of
-        /// sky cells holding one, a size multiplier), the twilight glow, and the moon disk
-        /// (angular radius in degrees, brightness).
+        /// The night sky: star density is the share of sky cells holding one, the moon size an
+        /// angular radius in degrees.
         void setNightColor(const Color& color) { _nightColor = color; }
         [[nodiscard]] const Color& nightColor() const { return _nightColor; }
         void setNightBrightness(const float value) { _nightBrightness = value; }
@@ -131,7 +122,7 @@ namespace visutwin::canvas
         void setMoonGlow(const float value) { _moonGlow = value; }
         [[nodiscard]] float moonGlow() const { return _moonGlow; }
 
-        /// The atlas the scene is lit by (null before the first update).
+        /// Null before the first update.
         [[nodiscard]] Texture* envAtlas() const { return _envAtlas.get(); }
 
     private:

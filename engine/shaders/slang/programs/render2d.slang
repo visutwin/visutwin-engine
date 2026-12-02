@@ -3,24 +3,20 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The performance HUD's 2D renderer. Every quad carries a mode, constant across it, so
-// each branch is uniform within a quad: a solid rectangle fetches nothing, text and graphs
-// fetch once.
+// The performance HUD's 2D renderer. Each quad carries a constant mode, so branches are uniform
+// per quad.
 //
-// Vertex stream: the engine's packed 56-byte layout, reinterpreted.
+// Vertex stream: the packed 56-byte layout, reinterpreted.
 //   position = (x, y, mode), x and y in [0, 1] of the target from its bottom-left corner
 //   normal   = colour rgb, display space
 //   uv0      = texture coordinate (v = 0 the texture's top row)
 //   tangent  = (1 / quad height in points, height fraction from the quad bottom, colour alpha, 0)
-// Modes: 0 solid, 1 regular text on page 0, 2 graph, 3 bold text on page 0, 4 regular text
-// on page 1, 5 bold text on page 1.
+// Modes: 0 solid, 1 / 3 regular / bold text on page 0, 2 graph, 4 / 5 regular / bold on page 1.
 //
-// Uniform block (the material slot): clr multiplies every fragment; params is (graph cursor
-// u, MSDF pixel range, page 0 width, page 0 height); pages is (page 1 width, page 1 height).
-// Textures, on the material slots that keep their own sampler: 0 and 1 the regular and
-// bold page 0, 4 and 5 the regular and bold page 1, 3 the graph history (REPEAT in u, so
-// the cursor scrolls it). Graph texel: r is the sample over the row's scale, a is nonzero
-// where a sample exists and its value is the height of the budget line.
+// Uniforms: clr multiplies every fragment; params (graph cursor u, MSDF pixel range, page 0
+// size); pages (page 1 size). Textures: 0 / 1 page 0 regular / bold, 4 / 5 page 1, 3 the graph
+// history (REPEAT in u). Graph texel: r the sample over the row's scale, a nonzero where a sample
+// exists, its value the budget line's height.
 #include "bindings.slang"
 
 struct Render2dUniforms
@@ -74,8 +70,7 @@ float render2dMsdf(float3 s, float2 uvWidth, float pixelRange, float2 pageSize)
 [shader("fragment")]
 float4 render2dFragment(Varyings input) : SV_Target0
 {
-    // Derivatives before any branch: a 2x2 pixel quad can straddle two HUD quads of
-    // different modes, and a derivative taken inside the branch is then undefined.
+    // Derivatives before any branch: a pixel quad can straddle HUD quads of different modes.
     const float2 uvWidth = fwidth(input.uv);
     float alpha = 1.0;
     if (input.mode > 4.5) {

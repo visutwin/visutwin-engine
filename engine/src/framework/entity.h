@@ -25,10 +25,6 @@ namespace visutwin::canvas
     /**
      * @brief ECS entity — a GraphNode that hosts components defining its behavior.
      * @ingroup group_framework_ecs
-     *
-     * Entities form the leaves of the scene graph. Functionality is added by attaching
-     * Component instances (Camera, Render, Light, Script, etc.) via addComponent<T>().
-     * Component lookup is O(1) through an internal type-ID map.
      */
     class Entity : public GraphNode
     {
@@ -36,36 +32,25 @@ namespace visutwin::canvas
         Entity();
         virtual ~Entity();
 
-        /// This entity's id: unique in the process and never reused (entityId.h). A clone gets
-        /// a new one.
+        /// Unique in the process and never reused; a clone gets a new one.
         [[nodiscard]] EntityId id() const { return _id; }
 
-        /// The live entity with this id, or null when there is none or it is being destroyed.
-        /// Any engine's; Engine::entityById keeps to one.
+        /// The live entity with this id in any engine, or null (also while it is being destroyed).
         [[nodiscard]] static Entity* findById(EntityId id);
 
-        /// The names from below the root of this entity's hierarchy down to it, joined by '/'
-        /// ("Car/Wheel"); empty for the root. Engine::entityByPath finds the entity from it,
-        /// the FIRST child of each name where siblings share one.
+        /// Names from below the root down to this entity joined by '/' ("Car/Wheel"); empty for the
+        /// root. Engine::entityByPath resolves it to the FIRST child of each name.
         [[nodiscard]] std::string path() const;
 
-        /// Tear the entity down in a DEFINED order: descendants first, then this
-        /// entity's components disabled lowest-`order()` first and released in the
-        /// reverse of their creation order, then a `destroy` event. Idempotent, and
-        /// called by the destructor — before it existed, components died in
-        /// `unordered_map` order while siblings they referenced might already be
-        /// gone. It does NOT free the node: ownership stays with the parent's
-        /// `unique_ptr` (or the caller's), which is what actually reclaims memory.
+        /// Tears down in a defined order (descendants, disable by `order()`, release in reverse creation
+        /// order, `destroy` event). Idempotent; the destructor calls it. Does NOT free the node: the
+        /// parent's `unique_ptr` (or the caller) owns it.
         void destroy();
 
-        /// True once destroy() has begun. Component teardown can reach back into
-        /// the entity, and this is how it can tell.
+        /// True once destroy() has begun, for component teardown that reaches back into the entity.
         [[nodiscard]] bool destroying() const { return _destroying; }
 
-        /// Components sorted for lifecycle dispatch: by `Component::order()`, ties
-        /// broken by creation order. Enable and disable walk this rather than the
-        /// component map, whose iteration order is a hash detail and varies run to
-        /// run.
+        /// By `Component::order()`, ties by creation order: lifecycle dispatch never walks the map.
         [[nodiscard]] std::vector<Component*> orderedComponents() const;
 
         Component* addComponentInstance(std::unique_ptr<Component> component, ComponentTypeID typeId)
@@ -88,26 +73,18 @@ namespace visutwin::canvas
             return raw;
         }
 
-        /// Detach and destroy the component registered under `typeId`, if any.
-        /// Disables it first, so it tears down the same way it would during entity
-        /// destruction, and fires `beforeremove` on the component while it is still
-        /// valid. Returns false when the entity has no such component.
+        /// Disables, fires `beforeremove`, and destroys the component under `typeId`; false if absent.
         bool removeComponentInstance(ComponentTypeID typeId);
 
-        /// The type id this component is registered under, or nothing if it is not
-        /// on this entity.
         [[nodiscard]] std::optional<ComponentTypeID> componentTypeIdOf(const Component* component) const;
 
-        /// Remove this entity's component of the given type, through the system that owns it
-        /// (so its `beforeremove` / `remove` events fire, as for Entity::destroy), or directly
-        /// when it has none.
+        /// Removes the component through its owning system, so `beforeremove` / `remove` fire.
         template <class ComponentType>
         bool removeComponent()
         {
             return removeComponentOfType(componentTypeID<ComponentType>());
         }
 
-        /// removeComponent<T>() by type id.
         bool removeComponentOfType(ComponentTypeID typeId);
 
         template <class ComponentType>
@@ -143,10 +120,7 @@ namespace visutwin::canvas
             return raw;
         }
 
-        /**
-         * Get the component of the specified type from this entity.
-         * Returns nullptr if the entity does not have a component of that type.
-         */
+        /** Null when the entity has no component of that type. */
         template <class T>
         requires std::derived_from<T, Component>
         T* findComponent()
@@ -158,9 +132,7 @@ namespace visutwin::canvas
             return static_cast<T*>(it->second);
         }
 
-        /**
-         * Search the entity and all of its descendants for all components of specified type.
-         */
+        /** All components of this type in the entity and its descendants. */
         template <class T>
         requires std::derived_from<T, Component>
         std::vector<T*> findComponents()
@@ -188,46 +160,28 @@ namespace visutwin::canvas
         Engine* engine() const { return _engine; }
         void setEngine(Engine* engine) { _engine = engine; }
 
-        /**
-         * Called when the entity's enabled-in-hierarchy state changes.
-         * Propagates onEnable/onDisable to components.
-         *
-         */
+        /** Propagates onEnable/onDisable to the components. */
         void onHierarchyStateChanged(bool enabled) override;
 
-        /// Lists every component of this subtree in the registry of the engine it is now
-        /// under (a glTF container's components wait for this: they are built in no engine's
-        /// hierarchy), moving any from another engine's registry.
+        /// Lists the subtree's components in the registry of the engine it is now under (a glTF
+        /// container's are built in none), moving any from another engine's.
         void onInsertedIntoParent() override;
 
         /**
-         * Deep copy of this entity and its Entity descendants: name,
-         * tags, local transform, enabled flag, and every component through
-         * Component::cloneFrom, in creation order. Then a second pass over the whole
-         * copy, Component::resolveClonedReferences, points each reference into the
-         * source subtree — a joint's ends, a button's image, a skin's bones — at the
-         * matching copy. The clone has no parent; add it to one (which enables its
-         * components) and it is the caller's to own until then.
+         * Deep copy of this entity and its Entity descendants, components through
+         * Component::cloneFrom, then Component::resolveClonedReferences remaps references into the
+         * copy. The clone has no parent and is the caller's to own until added to one.
          */
         Entity* clone() const;
 
-        /// A child that clone() leaves out: one its owner builds for itself and can
-        /// build again, such as the entity an element is drawn through. Copied, it
-        /// would draw the SOURCE's geometry from under the clone, beside the visual
-        /// the clone's own owner then makes.
+        /// clone() leaves this child out: its owner rebuilds it, and a copy would draw the SOURCE's
+        /// geometry.
         void setExcludedFromClone(const bool value) { _excludedFromClone = value; }
         [[nodiscard]] bool excludedFromClone() const { return _excludedFromClone; }
 
-        /**
-         * Access the component type map (for iteration during clone).
-         */
         const std::unordered_map<ComponentTypeID, Component*>& components() const { return _components; }
 
-        /**
-         * Find the Engine reference by walking up the hierarchy.
-         * Entities created by parsers (e.g., GLB) may not have _engine set directly,
-         * but their ancestor (typically the root) does.
-         */
+        /** Walks up the hierarchy: parser-built entities may not have _engine set themselves. */
         Engine* findEngine() const;
 
     private:
@@ -240,7 +194,6 @@ namespace visutwin::canvas
         bool _destroying = false;
         bool _excludedFromClone = false;
 
-        // Component map for generic access
         std::unordered_map<ComponentTypeID, Component*> _components;
         std::vector<std::unique_ptr<Component>> _componentStorage;
 

@@ -35,67 +35,49 @@ namespace visutwin::canvas
     {
         PrimitiveType type = PrimitiveType::PRIMITIVE_TRIANGLES;
 
-        /** Offset of the first index or vertex to dispatch */
+        /** Offset of the first index or vertex */
         int base = 0;
 
-        /** Number added to each index value before indexing into the vertex buffers (WebGPU only) */
+        /** Added to each index before indexing the vertex buffers */
         int baseVertex = 0;
 
-        /** Number of indices or vertices to dispatch */
+        /** Number of indices or vertices */
         int count = 0;
 
-        /** The first instance drawn: per-instance vertex data is fetched from this instance on */
+        /** Per-instance vertex data is fetched from this instance on */
         int firstInstance = 0;
 
-        /** Whether to interpret the primitive as indexed */
         bool indexed = false;
     };
 
-    /**
-     * Helper class used to store vertex/index data streams and related properties
-     * when mesh is programmatically modified.
-     */
+    /** Vertex/index streams kept while a mesh is modified programmatically. */
     struct GeometryData
     {
-        // Maximum number of vertices that can be stored without reallocation
         int maxVertices = 0;
 
-        // Maximum number of indices that can be stored without reallocation
         int maxIndices = 0;
 
-        // Current number of vertices in use
         int vertexCount = 0;
 
-        // Current number of indices in use
         int indexCount = 0;
     };
 
     /**
      * @brief GPU-resident geometry defined by vertex/index buffers and one or more Primitives.
      * @ingroup group_scene_renderer
-     *
-     * A Mesh holds VertexBuffer and optional IndexBuffer data plus Primitive descriptors
-     * that control draw call parameters (type, base, count). Two APIs are available:
-     * a simple API (setPositions, setUvs, etc.) for convenience, and direct buffer
-     * manipulation for full control. Meshes are reference-counted and shared across
-     * MeshInstance objects.
      */
     class Mesh : public RefCountedObject
     {
     public:
-        /// Identity for ordering draws: assigned from a
-        /// process-wide counter in creation order, so two runs that build the same
-        /// scene give its meshes the same ids. The forward sort key orders the draws
-        /// of one material on it.
+        /// Creation-order id (stable across runs), which the sort key orders a material's
+        /// draws on; never the address.
         uint32_t id() const { return _id; }
 
         int aabbVer() const { return _aabbVer; }
 
         const BoundingBox& aabb() const { return _aabb; }
 
-        // Both move the CullVersion only for what the cull sweep reads: the bounds when
-        // they change (the HUD sets the same box on every rebuild), the vertex buffer when
-        // it appears or goes (the immediate lines bind a ring slot every frame).
+        // Both bump the CullVersion only when what the cull sweep reads changes.
         void setAabb(const BoundingBox& bounds)
         {
             if (!bounds.sameAs(_aabb)) {
@@ -133,8 +115,7 @@ namespace visutwin::canvas
         }
 
         std::shared_ptr<VertexBuffer> getVertexBuffer() const { return _vertexBuffer; }
-        /// Whether there is geometry to draw, without the shared_ptr copy getVertexBuffer
-        /// makes — for the per-instance tests of the culling sweeps.
+        /// For the culling sweeps: avoids getVertexBuffer's shared_ptr copy.
         [[nodiscard]] bool hasVertexBuffer() const { return _vertexBuffer != nullptr; }
 
         std::shared_ptr<IndexBuffer> getIndexBuffer(const size_t style = 0) const
@@ -147,15 +128,11 @@ namespace visutwin::canvas
             return style < _primitive.size() ? _primitive[style] : Primitive{};
         }
 
-        /// Builds render style 1's (RENDERSTYLE_WIREFRAME) index buffer and primitive from the
-        /// solid ones: a line list holding every edge of the triangles once (each triangle's three
-        /// edges, unindexed, for a mesh without an index buffer). A mesh with no triangles gets
-        /// none. Run it again after the solid geometry changes. The index buffer is created on the
-        /// vertex buffer's device.
+        /// Builds the wireframe style's line list (every triangle edge once) from the solid
+        /// geometry; run it again after that changes.
         void generateWireframe();
 
-        /// The style a draw of this mesh in `style` takes: `style` once that style has geometry,
-        /// the solid one otherwise.
+        /// `style` if that style has geometry, otherwise the solid one.
         size_t drawStyle(const size_t style) const
         {
             return style < _primitive.size() && _primitive[style].count > 0 ? style : 0;
@@ -167,22 +144,19 @@ namespace visutwin::canvas
         static uint32_t nextId();
         uint32_t _id = nextId();
 
-        // Internal AABB version counter
         int _aabbVer = 0;
 
-        // AABB representing object space bounds
+        // Object-space bounds
         BoundingBox _aabb;
 
-        // Geometry data for programmatic mesh modification
         std::unique_ptr<GeometryData> _geometryData;
 
-        // Array of index buffers for different render styles
+        // Index buffer per render style
         std::vector<std::shared_ptr<IndexBuffer>> _indexBuffer;
 
-        // The vertex buffer holding vertex data
         std::shared_ptr<VertexBuffer> _vertexBuffer;
 
-        // Array of primitive objects defining how to interpret vertex/index data
+        // Primitive per render style
         std::vector<Primitive> _primitive;
     };
 }

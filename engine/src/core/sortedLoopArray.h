@@ -51,10 +51,8 @@ namespace visutwin::canvas
 
         void remove(const T& item)
         {
-            // The list is sorted by key, so the item is in the run of its own key:
-            // found by bisection, where a scan from the front makes removing K of N
-            // items cost K x N. A list that is not sorted right now (append(), or a key
-            // changed before sort()) falls back to the scan.
+            // By bisection within the item's key run (a scan makes removing K of N cost K x N);
+            // a list not sorted right now (append(), a key changed before sort()) falls back to the scan.
             const float key = _keyExtractor(item);
             auto it = std::lower_bound(items.begin(), items.end(), key, [&](const T& candidate, const float value) {
                 return _keyExtractor(candidate) < value;

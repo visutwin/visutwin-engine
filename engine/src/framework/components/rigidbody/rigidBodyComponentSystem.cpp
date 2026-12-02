@@ -22,8 +22,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        /// Nearest first, with the entity pointer as a tiebreak so two hits at the same
-        /// fraction keep a stable relative order across calls.
+        /// Ties broken by entity pointer, for a stable order across calls.
         void sortByHitFraction(std::vector<RaycastResult>& results)
         {
             std::sort(results.begin(), results.end(),
@@ -40,7 +39,7 @@ namespace visutwin::canvas
     {
         constexpr float EPS = 1e-6f;
 
-        /// The vector projected onto the XZ plane (y dropped), for the Y-axis capsule body.
+        /// y dropped, for the Y-axis capsule body.
         Vector3 flattenY(const Vector3& v)
         {
             return Vector3(v.getX(), 0.0f, v.getZ());
@@ -208,9 +207,8 @@ namespace visutwin::canvas
             return true;
         }
 
-        // The CPU fallback for raycastFirst / raycastAll when the application supplies no
-        // PhysicsWorld: analytic intersections against each CollisionComponent's shape in its
-        // entity's space. With a world supplied (Jolt) the queries go to the simulation instead.
+        // The CPU fallback for raycasts without a PhysicsWorld: analytic intersections with each
+        // CollisionComponent's shape in its entity's space.
         bool intersectCollisionShape(
             const CollisionComponent* collision, const Vector3& start, const Vector3& end,
             float& outT, Vector3& outPoint, Vector3& outNormal)
@@ -239,7 +237,7 @@ namespace visutwin::canvas
                 hit = intersectSegmentCapsuleY(localStart, localEnd, collision->radius(), collision->height(),
                     localT, localPoint, localNormal);
             } else {
-                // Fallback for unsupported shapes: conservative world-bounds sphere.
+                // Unsupported shapes: a conservative world-bounds sphere.
                 float sphereT = 0.0f;
                 Vector3 spherePoint;
                 Vector3 sphereNormal;
@@ -285,8 +283,7 @@ namespace visutwin::canvas
         results.reserve(instancesOf<RigidBodyComponent>(componentRegistry()).size());
 
         for (auto* rigidbody : instancesOf<RigidBodyComponent>(componentRegistry())) {
-            // active(), not enabled(): a collider on a disabled entity, or under a
-            // disabled parent, must not be hit — the rule every gathering loop follows.
+            // active(), not enabled().
             if (!rigidbody || !rigidbody->active() || !rigidbody->entity()) {
                 continue;
             }
@@ -333,11 +330,9 @@ namespace visutwin::canvas
 
         const auto physicsStart = std::chrono::high_resolution_clock::now();
 
-        // Create bodies BEFORE stepping so an entity added this frame is part of the
-        // very first step rather than a frame behind. The same call writes kinematic
-        // transforms into the simulation and reads dynamic ones back out, which is why
-        // it runs on both sides of the step. Every component is visited, inactive ones
-        // included: the sync takes a body that is no longer simulated out of the world.
+        // Create bodies BEFORE stepping so a new entity is in the first step. The sync writes kinematic
+        // transforms in and reads dynamic ones back, hence both sides. Inactive components are visited
+        // too, so their bodies are removed.
         for (auto* body : instancesOf<RigidBodyComponent>(componentRegistry())) {
             if (body && body->entity()) {
                 body->syncFromSimulation(*_world);
@@ -350,7 +345,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Accumulated across the substeps of one frame; Engine::update zeroes it.
+        // Accumulated over one frame's substeps; Engine::update zeroes it.
         if (_engine && _engine->stats()) {
             const auto physicsEnd = std::chrono::high_resolution_clock::now();
             _engine->stats()->frame().physicsTime +=
@@ -365,10 +360,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // "fixedUpdate", not "update": Engine::update owns a fixed-timestep accumulator
-        // and fires this zero or more times per frame with a constant delta. Stepping on
-        // the variable frame delta made the simulation frame-rate dependent, and the
-        // accumulator that exists to prevent exactly that had no subscribers at all.
+        // Fixed timestep: Engine::update fires this zero or more times per frame.
         engine->systems()->on("fixedUpdate", [this](const float fixedDt) {
             if (resolveWorld() == nullptr) {
                 return;
@@ -386,8 +378,7 @@ namespace visutwin::canvas
             _engine->systems()->off("fixedUpdate", HandleEventCallback(), this);
         }
         if (_world != nullptr) {
-            // Components can outlive the system, so hand their bodies back before
-            // the world goes; a body freed twice is a crash on the way out.
+            // Components can outlive the system: hand their bodies back before the world goes.
             for (auto* body : instancesOf<RigidBodyComponent>(componentRegistry())) {
                 if (body) { body->releaseBody(*_world); }
             }
@@ -435,9 +426,7 @@ namespace visutwin::canvas
             }
             results.push_back(result);
         }
-        // Nearest first, the same order the CPU fallback returns. The physics world is
-        // free to report hits in whatever order its broadphase walked them, so without
-        // this the ordering silently depended on whether a world was supplied.
+        // The world reports hits in broadphase order; sort to match the CPU fallback.
         sortByHitFraction(results);
         return results;
     }

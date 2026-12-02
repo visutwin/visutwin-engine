@@ -3,21 +3,9 @@
 //
 // Created by Arnis Lektauers on 07.03.2026
 //
-// Variable-size triple-buffered ring buffer for matrix palettes (dynamic batches and
-// GPU skinning).
-//
-// Unlike MetalUniformRingBuffer (fixed-slot-size, 256B-aligned), this uses
-// bump allocation to handle variable-size palette data efficiently:
-//   - 10 instances → 640B + padding = 768B
-//   - 33 instances → 2.1KB + padding = 2.25KB
-//   - 330 instances → 21KB + padding = 21.25KB
-//
-// Same triple-buffered pattern as MetalUniformRingBuffer, paced by the same MetalFrameGate:
-//   1. beginFrame()           — after the gate: grow if the last frame overflowed,
-//                               advance to the next region
-//   2. allocate(data, size, version) — bump-allocate, memcpy data, return offset;
-//                               a repeated version returns this frame's first copy
-//   3. encoder->setVertexBufferOffset(offset, 6) — cheap offset-only bind
+// Per-frame ring of bump-allocated matrix palettes (dynamic batches and skinning), one copy per
+// palette version a frame, grown at a frame boundary. AGENTS.md, "A matrix palette is uploaded
+// once a FRAME".
 //
 #pragma once
 
@@ -36,9 +24,7 @@ namespace visutwin::canvas
     public:
         static constexpr int kMaxInflightFrames = MetalFrameGate::kMaxInflightFrames;
         static constexpr size_t kAlignment = 256;          // Metal constant buffer offset alignment
-        // Starting size of a frame region, not a limit: a frame that asks for more
-        // grows the ring (see growIfNeeded). 256KB = 4096 matrices, across every
-        // dynamic batch and skin drawn in one frame.
+        // Starting size of a frame region, not a limit: a frame that asks for more grows the ring.
         static constexpr size_t kInitialRegionSize = 256 * 1024;
 
         MetalPaletteRingBuffer(MTL::Device* device, MetalFrameGate& gate, const char* label = "PaletteRing")
@@ -55,16 +41,12 @@ namespace visutwin::canvas
             }
         }
 
-        // Non-copyable, non-movable
         MetalPaletteRingBuffer(const MetalPaletteRingBuffer&) = delete;
         MetalPaletteRingBuffer& operator=(const MetalPaletteRingBuffer&) = delete;
         MetalPaletteRingBuffer(MetalPaletteRingBuffer&&) = delete;
         MetalPaletteRingBuffer& operator=(MetalPaletteRingBuffer&&) = delete;
 
-        /**
-         * Call at frame start, after MetalFrameGate::waitForFrame() has made the region
-         * free. Must be called before any allocate() calls for the new frame.
-         */
+        /// At frame start, after MetalFrameGate::waitForFrame() and before any allocate().
         void beginFrame()
         {
             growIfNeeded();
@@ -82,19 +64,12 @@ namespace visutwin::canvas
         }
 
         /**
-         * Place palette data in this frame's region.
+         * Copies a palette into this frame's region and returns its byte offset in buffer().
          *
-         * @param data Pointer to palette data (N × float4x4, column-major)
-         * @param size Size in bytes of the palette data
-         * @param contentVersion Nonzero names the contents (GraphicsDevice::
-         *        nextPaletteVersion): every draw carrying the same version this frame
-         *        gets the one copy. 0 is never shared.
-         * @return Byte offset into the MTLBuffer — pass to setVertexBufferOffset()
-         *
-         * Returns SIZE_MAX if the palette does not fit the frame region. The frame is
-         * then wrong for that draw and cannot be made right — the buffer is bound for
-         * the whole pass — so the demand is counted and the ring grows at the next
-         * frame boundary.
+         * @param contentVersion Nonzero: every draw of the frame with this version gets the one
+         *        copy (GraphicsDevice::nextPaletteVersion). 0 is never shared.
+         * @return SIZE_MAX when it does not fit; the demand is counted and the ring grows at the
+         *         next frame boundary.
          */
         [[nodiscard]] size_t allocate(const void* data, const size_t size, const uint64_t contentVersion = 0)
         {
@@ -110,7 +85,7 @@ namespace visutwin::canvas
                 return SIZE_MAX;
             }
 
-            // Region 0 before the first beginFrame(), as MetalUniformRingBuffer
+            // Region 0 before the first beginFrame().
             const size_t region = _frameIndex < 0 ? 0 : static_cast<size_t>(_frameIndex);
             const size_t absoluteOffset = region * _frame.regionSize() + *allocation.offset;
             if (allocation.isNew) {
@@ -139,14 +114,8 @@ namespace visutwin::canvas
             }
         }
 
-        /**
-         * Reallocate to fit what the PREVIOUS frame asked for, behind a full drain: the
-         * palette offset is bound against the buffer bound when the pass began, so the
-         * buffer can be replaced only where nothing in flight references it. The caller
-         * has waited for this region; the other regions are waited for here. (The uniform
-         * rings grow mid-frame instead, re-binding their new buffer; this one has not
-         * needed to.)
-         */
+        /// Reallocates to fit what the previous frame asked for, behind a drain: offsets are bound
+        /// against the buffer bound when the pass began, so it is replaced only with nothing in flight.
         void growIfNeeded()
         {
             if (!_frame.overflowed()) {
@@ -175,8 +144,7 @@ namespace visutwin::canvas
         MetalFrameGate& _gate;
 
         size_t _totalSize = 0;
-        int _frameIndex = -1;   // Will become 0 on first beginFrame()
-        // Offsets, sharing and demand of the frame in progress.
+        int _frameIndex = -1;   // -1 until the first beginFrame()
         PaletteFrameAllocator _frame;
     };
 }

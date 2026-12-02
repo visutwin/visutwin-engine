@@ -62,12 +62,10 @@ namespace visutwin::canvas
         int width() const { return _width; }
         int height() const { return _height; }
 
-        /// True when the last prepare() read a rendered id buffer back, false when it
-        /// fell back to bounds.
+        /// False when the last prepare() fell back to bounds.
         bool usesIdBuffer() const { return _idBufferValid; }
 
-        /// The id buffer the last prepare() rendered (each candidate's id as its colour) and its
-        /// depth, for display; null before the first prepare() or without a render target.
+        /// The last id buffer and its depth, for display; null before the first prepare().
         Texture* colorBuffer() const { return _colorBuffer.get(); }
         Texture* depthBuffer() const { return _depthBuffer.get(); }
 
@@ -83,8 +81,8 @@ namespace visutwin::canvas
             BoundingSphere bounds;
         };
 
-        /// The id pass's stand-in for one mesh instance, kept across prepare() calls
-        /// while the source still has the same mesh, node and material state.
+        /// The id pass's stand-in for one instance, kept while the source's mesh, node and material
+        /// state stay the same.
         struct PickDraw
         {
             const void* mesh = nullptr;
@@ -123,8 +121,7 @@ namespace visutwin::canvas
         void forgetCamera();
 
         CameraComponent* _camera = nullptr;
-        // Follows the camera's entity: destroyed, the camera is forgotten (with the cached view
-        // of the pick layer it held), so neither the destructor nor a later read reaches it.
+        // Forgets the camera (and its cached view of the pick layer) when its entity is destroyed.
         DestroyWatch _cameraWatch;
         Scene* _scene = nullptr;
         bool _depth = false;

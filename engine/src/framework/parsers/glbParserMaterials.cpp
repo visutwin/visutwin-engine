@@ -51,21 +51,13 @@ namespace visutwin::canvas
     using namespace gltf;
 
     /**
-     * Apply KHR_materials_transmission / _ior / _volume / _dispersion to a
-     * StandardMaterial. Volume attenuation feeds the Beer-law transmittance;
-     * dispersion feeds the per-channel refraction in the dynamic grab path.
+     * KHR_materials_transmission / _ior / _volume / _dispersion. Transmission or volume makes the
+     * material blended (setTransparent, not setAlphaMode(BLEND), which would turn depth writes off)
+     * with grab-pass refraction.
      *
-     * A material carrying transmission OR volume
-     * is made blended and switched to dynamic (grab-pass) refraction: without both it
-     * renders in the opaque pass and refracts only the environment. Blending
-     * is setTransparent(true), NOT setAlphaMode(BLEND), which would also
-     * turn depth writes off.
-     *
-     * DEVIATIONS: `ior` is stored as an IOR where upstream stores 1 / ior (see
-     * StandardMaterial::refractionIndex). The attenuation colour is stored LINEAR, as
-     * glTF authors it; upstream gamma-encodes it and decodes it again on upload, so
-     * the shader sees the same value. KHR_texture_transform on the transmission and
-     * thickness textures is not applied: those maps have no transform of their own.
+     * DEVIATIONS: `ior` is stored as an IOR, not 1 / ior; the attenuation colour is stored linear
+     * (upstream round-trips it through gamma to the same value); the transmission and thickness
+     * maps take no KHR_texture_transform.
      */
     static void applyVolumeExtensions(const tinygltf::Material& srcMaterial, StandardMaterial* material,
         const std::function<std::shared_ptr<Texture>(int)>& getOrCreateTexture)
@@ -135,11 +127,8 @@ namespace visutwin::canvas
     }
 
     /**
-     * Apply KHR_materials_emissive_strength: a linear multiplier on the emissive
-     * term, which is how a glTF asset asks for an emitter brighter than white.
-     * It lands on emissiveIntensity because StandardMaterial::updateUniforms
-     * uploads linear(emissive) * emissiveIntensity — the factor is already
-     * linearised there, so the strength must not be gamma-corrected with it.
+     * KHR_materials_emissive_strength, on emissiveIntensity: updateUniforms multiplies it after
+     * linearising the emissive, so the strength is not gamma-corrected.
      */
     static void applyEmissiveStrength(const tinygltf::Material& srcMaterial, StandardMaterial* material)
     {
@@ -155,28 +144,12 @@ namespace visutwin::canvas
     }
 
     /**
-     * Apply KHR_texture_transform to every texture slot that carries one. The
-     * extension lives on the texture INFO, not on the material, so each slot is
-     * read separately: base colour, metallic-roughness, normal, occlusion and
-     * emissive, which are the five StandardMaterial can transform.
+     * KHR_texture_transform on the five slots StandardMaterial can transform, converted exactly as
+     * upstream does (AGENTS.md); test with a rotation AND an offset, since a pure scale hides a V
+     * sign error. Writes the StandardMaterial per-map properties: updateUniforms overwrites the
+     * base Material's TextureTransform fields.
      *
-     * The UVs are the file's own (v = 0 at the image's top row), and the per-map packing
-     * is upstream's, so upstream's conversion applies as it stands: tiling = scale,
-     * rotation = -T in degrees, offset = (gx, 1 - sy - gy). The packing's
-     *     v' = sin(r) tx u + cos(r) ty v + (1 - ty - oy)
-     * then reproduces glTF's [[sx cosT, sy sinT, gx], [-sx sinT, sy cosT, gy]] term by
-     * term. Test a change here with a rotation AND an offset rendered against the same
-     * transform baked into the mesh UVs: a sign error in the V term is invisible under a
-     * pure SCALE, because the two spellings then differ by a whole number of tiles and
-     * REPEAT wrapping hides it.
-     *
-     * These are the STANDARDMATERIAL per-map properties, not the base Material's
-     * TextureTransform fields: `StandardMaterial::updateUniforms` pushes its own
-     * tiling/offset/rotation into those base fields on every pack, so anything
-     * written there directly is overwritten before it reaches the GPU — the same
-     * trap as setDiffuse versus setBaseColorFactor.
-     *
-     * DEVIATION: the extension's own `texCoord` override is ignored. The texture info's texCoord still selects the UV set.
+     * DEVIATION: the extension's own `texCoord` override is ignored.
      */
     static void applyTextureTransforms(const tinygltf::Material& srcMaterial, StandardMaterial* material)
     {
@@ -252,10 +225,8 @@ namespace visutwin::canvas
     }
 
     /**
-     * Apply KHR_materials_clearcoat to a StandardMaterial. glTF stores coat
-     * roughness while the material stores gloss, so the factor routes through
-     * setClearCoatGloss + setClearCoatGlossInvert(true). The intensity map is
-     * read from R and the roughness map from G, as the extension stores them.
+     * KHR_materials_clearcoat. glTF stores coat roughness, hence setClearCoatGlossInvert(true);
+     * intensity map in R, roughness map in G.
      */
     static void applyClearcoat(
         const tinygltf::Material& srcMaterial,
@@ -283,11 +254,7 @@ namespace visutwin::canvas
             return -1;
         };
 
-        // A deliberately reproduced upstream quirk: the coat's strength is a QUARTER of the
-        // file's clearcoatFactor (upstream calls it a temporary workaround for matching the
-        // glTF sample viewer's clear-coat look). Passed through unscaled, every glTF coat drew
-        // several times stronger than upstream's: ClearCoatTest's coated column added 17
-        // counts of environment reflection where upstream adds 6.5.
+        // Reproduced upstream quirk: the coat strength is a QUARTER of clearcoatFactor.
         material->setClearCoat(readNumber("clearcoatFactor", 0.0f) * 0.25f);
         material->setClearCoatGloss(readNumber("clearcoatRoughnessFactor", 0.0f));
         material->setClearCoatGlossInvert(true);
@@ -306,8 +273,7 @@ namespace visutwin::canvas
         }
         if (const int idx = textureIndex("clearcoatNormalTexture"); idx >= 0) {
             if (const auto tex = getOrCreateTexture(idx)) material->setClearCoatNormalMap(tex.get());
-            // The texture info's scale scales the coat normal map's XY, as the base
-            // normalTexture.scale does the base normal map (spec default 1).
+            // Its scale scales the coat normal map's XY (spec default 1).
             const auto info = cc.Get("clearcoatNormalTexture");
             material->setClearCoatBumpiness(
                 info.Has("scale") && info.Get("scale").IsNumber()
@@ -315,8 +281,7 @@ namespace visutwin::canvas
         }
     }
 
-    // Readers for a material extension object. A missing or mistyped key answers
-    // the fallback, which is the extension's spec default at every call site.
+    // A missing or mistyped key answers the fallback, the spec default at every call site.
     static float extensionNumber(const tinygltf::Value& ext, const char* key, const float fallback)
     {
         if (ext.Has(key)) {
@@ -340,10 +305,8 @@ namespace visutwin::canvas
         return fallback;
     }
 
-    // DEVIATION: the sheen and iridescence extensions allow TEXTURES, and this engine's
-    // material has no sheen or iridescence maps (the specular and anisotropy textures ARE
-    // read). The factors are applied; a texture is ignored with one warning per extension and
-    // process, so the file still loads.
+    // DEVIATION: there are no sheen maps; a sheen texture is ignored with one warning per process,
+    // so the file still loads.
     static void warnIgnoredExtensionTextures(const tinygltf::Value& ext, const char* extension,
         std::initializer_list<const char*> textureKeys)
     {
@@ -369,10 +332,8 @@ namespace visutwin::canvas
     }
 
     /**
-     * KHR_materials_sheen: the colour factor is
-     * linear in the file and stored gamma-encoded (both shaders decode it), the
-     * roughness factor is the sheen roughness. An absent colour factor is the spec's
-     * default of black: no sheen.
+     * KHR_materials_sheen: the colour is linear in the file and stored gamma-encoded; an absent
+     * colour factor is the spec's black.
      */
     static void applySheen(const tinygltf::Material& srcMaterial, StandardMaterial* material)
     {
@@ -388,10 +349,8 @@ namespace visutwin::canvas
     }
 
     /**
-     * KHR_materials_specular, for a metallic-rough
-     * material: the colour factor tints the non-metal F0 (stored gamma-encoded),
-     * the factor scales it, and their textures (colour rgb, factor alpha) scale them per
-     * texel; metals are untouched.
+     * KHR_materials_specular for a metallic-rough material: scales the non-metal F0 (colour
+     * stored gamma-encoded); metals are untouched.
      */
     static void applySpecularExtension(const tinygltf::Material& srcMaterial, StandardMaterial* material,
         const std::function<std::shared_ptr<Texture>(int)>& getOrCreateTexture)
@@ -405,8 +364,7 @@ namespace visutwin::canvas
         material->setSpecular(color);
         material->setUseMetalnessSpecularColor(true);
         material->setSpecularityFactor(extensionNumber(*ext, "specularFactor", 1.0f));
-        // The textures: specularTexture's alpha scales the factor, specularColorTexture's rgb
-        // (sRGB) tints the colour, each on the UV set it names.
+        // specularTexture's alpha scales the factor, specularColorTexture's rgb (sRGB) the colour.
         const auto textureOf = [&](const char* name, int& uv) -> std::shared_ptr<Texture> {
             if (!ext->Has(name)) {
                 return nullptr;
@@ -428,9 +386,8 @@ namespace visutwin::canvas
     }
 
     /**
-     * KHR_materials_iridescence: the factor, the thin film's IOR (stored as an IOR
-     * here, see StandardMaterial) and its thickness. Without a thickness texture the
-     * spec's film is the MAXIMUM thickness; the minimum only matters to the texture.
+     * KHR_materials_iridescence (thin-film IOR stored as an IOR). Without a thickness texture the
+     * film is the MAXIMUM thickness.
      */
     static void applyIridescence(const tinygltf::Material& srcMaterial, StandardMaterial* material,
         const std::function<std::shared_ptr<Texture>(int)>& getOrCreateTexture)
@@ -443,8 +400,7 @@ namespace visutwin::canvas
         material->setIridescenceIOR(extensionNumber(*ext, "iridescenceIor", 1.3f));
         material->setIridescenceThicknessMin(extensionNumber(*ext, "iridescenceThicknessMinimum", 100.0f));
         material->setIridescenceThicknessMax(extensionNumber(*ext, "iridescenceThicknessMaximum", 400.0f));
-        // The maps, each on the texture coordinate set the file names: the intensity in r, the
-        // thickness in g (both channels as the extension defines them).
+        // Intensity in r, thickness in g, each on the set the file names.
         const auto textureOf = [&](const char* name, int& texCoord) -> std::shared_ptr<Texture> {
             if (!ext->Has(name)) {
                 return nullptr;
@@ -466,10 +422,8 @@ namespace visutwin::canvas
     }
 
     /**
-     * KHR_materials_diffuse_transmission: the fraction of the diffuse light passing through the
-     * surface and the colour it is tinted by (stored in gamma space, as every material colour),
-     * with their textures on the UV sets the file names: the fraction in the texture's ALPHA,
-     * the colour in its rgb (sRGB).
+     * KHR_materials_diffuse_transmission: fraction in the texture's alpha, colour (sRGB, stored
+     * gamma-encoded) in its rgb.
      */
     static void applyDiffuseTransmission(const tinygltf::Material& srcMaterial, StandardMaterial* material,
         const std::function<std::shared_ptr<Texture>(int)>& getOrCreateTexture)
@@ -503,11 +457,7 @@ namespace visutwin::canvas
         }
     }
 
-    /**
-     * KHR_materials_anisotropy: the strength, the rotation (radians in the file, degrees on
-     * the material, from the tangent toward the bitangent) and the anisotropy texture
-     * (direction in rg, strength in b) on its texture coordinate set.
-     */
+    /// KHR_materials_anisotropy: rotation is radians in the file, degrees on the material.
     static void applyAnisotropyExtension(const tinygltf::Material& srcMaterial, StandardMaterial* material,
         const std::function<std::shared_ptr<Texture>(int)>& getOrCreateTexture)
     {
@@ -531,10 +481,7 @@ namespace visutwin::canvas
         }
     }
 
-    /**
-     * Apply KHR_materials_pbrSpecularGlossiness extension to a StandardMaterial.
-     * Maps diffuseTexture → baseColorTexture and specular/glossiness factors.
-     */
+    /// KHR_materials_pbrSpecularGlossiness.
     static void applySpecularGlossiness(
         const tinygltf::Material& srcMaterial,
         StandardMaterial* material,
@@ -545,11 +492,8 @@ namespace visutwin::canvas
 
         const auto& sg = sgIt->second;
 
-        // diffuseFactor → the diffuse colour and the opacity (its 4th component), white
-        // and opaque when absent. Opacity only: whether the material blends is the
-        // file's alphaMode, which createGltfMaterial has already applied. An alpha
-        // below 1 does not turn an OPAQUE material into a blended one, and a BLEND
-        // material keeps exactly the alpha the file gives it.
+        // diffuseFactor gives the colour and opacity only; whether the material blends is the file's
+        // alphaMode, already applied.
         Color diffColor(1.0f, 1.0f, 1.0f, 1.0f);
         if (sg.Has("diffuseFactor")) {
             const auto df = sg.Get("diffuseFactor");
@@ -566,13 +510,11 @@ namespace visutwin::canvas
         material->setDiffuse(gammaColor);
         material->setOpacity(diffColor.a);
 
-        // diffuseTexture → baseColorTexture
         if (sg.Has("diffuseTexture")) {
             const auto dt = sg.Get("diffuseTexture");
             if (dt.IsObject() && dt.Has("index")) {
                 const int texIdx = dt.Get("index").GetNumberAsInt();
                 if (auto tex = getOrCreateTexture(texIdx)) {
-                    // Set on BOTH base Material and StandardMaterial paths
                     material->setBaseColorTexture(tex.get());
                     material->setHasBaseColorTexture(true);
                     material->setDiffuseMap(tex.get());
@@ -585,17 +527,13 @@ namespace visutwin::canvas
             }
         }
 
-        // The specular workflow of the KHR_materials_pbrSpecularGlossiness
-        // extension: useMetalness off, `specular` stored in sRGB (the factor
-        // is linear, so it is gamma-encoded here and linearised again on upload), and
-        // the extension's defaults — white specular, glossiness 1 — when a factor is
-        // absent. Leaving the specular black would render no specular at all.
+        // Specular workflow, with the extension's defaults (white specular, glossiness 1): a black
+        // specular would render none. The linear factor is stored gamma-encoded.
         material->setUseMetalness(false);
         material->setMetalness(0.0f);
         material->setMetallicFactor(0.0f);
 
-        // specularGlossinessTexture: rgb = specular color (sRGB), a = glossiness.
-        // Bound at the metal-rough slot (3); the SPEC_GLOSS variant reinterprets it.
+        // rgb = specular colour (sRGB), a = glossiness, at the metal-rough slot (3).
         if (sg.Has("specularGlossinessTexture")) {
             auto sgt = sg.Get("specularGlossinessTexture");
             if (sgt.IsObject() && sgt.Has("index")) {
@@ -631,9 +569,7 @@ namespace visutwin::canvas
     }
     namespace gltf
     {
-        // One glTF material, for EVERY load path: the synchronous parse(), createFromModel
-        // and createFromPrepared (the two asynchronous ones). Never give a path its own
-        // copy: copies drift, and nothing notices because no example loads asynchronously.
+        // The one glTF material path for every load path; never give a path its own copy.
         // `textureCount`, when given, counts the core textures bound.
         std::shared_ptr<StandardMaterial> createGltfMaterial(const tinygltf::Material& srcMaterial,
             const std::function<std::shared_ptr<Texture>(int)>& getOrCreateTexture, size_t* textureCount)
@@ -641,8 +577,6 @@ namespace visutwin::canvas
             auto material = std::make_shared<StandardMaterial>();
             material->setName(srcMaterial.name.empty() ? "glTF-material" : srcMaterial.name);
 
-            // A core texture that the model names but that could not be created is worth a
-            // warning on every path; before, only one async path said so.
             const auto bindTexture = [&](const int textureIndex, const char* what) -> std::shared_ptr<Texture> {
                 auto texture = getOrCreateTexture(textureIndex);
                 if (texture) {
@@ -664,9 +598,7 @@ namespace visutwin::canvas
                     static_cast<float>(pbr.baseColorFactor[2]),
                     static_cast<float>(pbr.baseColorFactor[3]));
                 material->setBaseColorFactor(baseColor);
-                // Also set StandardMaterial diffuse + opacity so that updateUniforms() uses
-                // the glTF base color (not white default). glTF baseColorFactor is linear;
-                // StandardMaterial.diffuse expects sRGB (the shader applies srgbToLinear).
+                // The StandardMaterial diffuse is what reaches the GPU; it is stored sRGB, the factor linear.
                 Color diffuseColor(baseColor);
                 diffuseColor.gamma();
                 material->setDiffuse(diffuseColor);
@@ -676,10 +608,9 @@ namespace visutwin::canvas
             const float roughnessFactor = static_cast<float>(pbr.roughnessFactor);
             material->setMetallicFactor(metallicFactor);
             material->setRoughnessFactor(roughnessFactor);
-            // StandardMaterial convention: gloss = 1 - roughness (glossInvert=false).
+            // gloss = 1 - roughness.
             material->setMetalness(metallicFactor);
             material->setGloss(1.0f - roughnessFactor);
-            // glTF metallic-roughness: useMetalness is set for every glTF material.
             material->setUseMetalness(true);
 
             if (!srcMaterial.alphaMode.empty()) {
@@ -741,7 +672,7 @@ namespace visutwin::canvas
                 material->setOcclusionStrength(static_cast<float>(srcMaterial.occlusionTexture.strength));
             }
             if (srcMaterial.emissiveFactor.size() == 3) {
-                // glTF emissiveFactor is linear; material.emissive expects sRGB.
+                // emissiveFactor is linear; material emissive is sRGB.
                 Color emissiveColor(
                     static_cast<float>(srcMaterial.emissiveFactor[0]),
                     static_cast<float>(srcMaterial.emissiveFactor[1]),
@@ -749,8 +680,7 @@ namespace visutwin::canvas
                     1.0f);
                 emissiveColor.gamma();
                 material->setEmissiveFactor(emissiveColor);
-                // StandardMaterial::updateUniforms overrides emissiveFactor with
-                // _emissive * _emissiveIntensity — mirror into the authoritative slot.
+                // updateUniforms overrides emissiveFactor from the StandardMaterial emissive.
                 material->setEmissive(emissiveColor);
             }
             if (srcMaterial.emissiveTexture.index >= 0) {
@@ -791,9 +721,7 @@ namespace visutwin::canvas
             return material;
         }
 
-        // The material a primitive with no material gets: an empty glTF material, so the
-        // specification's defaults (white, metallic 1, roughness 1: a rough white metal that
-        // reflects the environment), the same path as every other material.
+        // The glTF default material (white, metallic 1, roughness 1), through the same path.
         std::shared_ptr<StandardMaterial> createDefaultGltfMaterial()
         {
             tinygltf::Material empty;
@@ -801,8 +729,7 @@ namespace visutwin::canvas
             return createGltfMaterial(empty, [](int) { return std::shared_ptr<Texture>(); });
         }
 
-        // KHR_materials_variants on a primitive: each
-        // mapping gives one material to a list of variant indices.
+        // KHR_materials_variants: each mapping gives one material to a list of variant indices.
         std::vector<std::pair<int, int>> primitiveVariantMaterials(const tinygltf::Primitive& primitive)
         {
             std::vector<std::pair<int, int>> result;
@@ -825,10 +752,8 @@ namespace visutwin::canvas
             return result;
         }
 
-        // A point cloud draws unlit with its vertex colours, from a COPY of its glTF
-        // material so the point bits cannot leak onto triangle meshes sharing it. An
-        // animated model's clouds glow additively without writing depth; the merged
-        // static cloud stays opaque.
+        // Points draw unlit from a COPY of the material, so the point bits do not leak onto meshes
+        // sharing it. An animated model's clouds blend additively without depth writes.
         std::shared_ptr<Material> pointCloudMaterial(const std::vector<std::shared_ptr<Material>>& materials,
             const int materialIndex, const bool animated)
         {

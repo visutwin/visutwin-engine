@@ -11,7 +11,7 @@
 namespace visutwin::canvas
 {
     /**
-    * Allows an Entity to render a mesh or a primitive shape like a box, capsule, sphere, cylinder, cone etc
+    * Renders a mesh, or a primitive shape (box, capsule, sphere, cylinder, cone ...).
      */
     class RenderComponentSystem : public ComponentSystem<RenderComponent, RenderComponentData>
     {

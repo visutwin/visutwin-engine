@@ -3,18 +3,9 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// A UI screen: the rectangle its
-// descendant elements are laid out in, and the projection that carries them to clip space
-// (screen space) or onto a plane in the world (world space).
-//
-// Screen units: the screen is `resolution / scale` units across, and an element's model
-// space has its origin at the screen's TOP-LEFT corner with y UP (so a position inside the
-// screen has y in [-height, 0]); `screenMatrix()` is
-// `ortho(0, w, -h, 0, 1, -1)`, scaled by (w/2, h/2) for a world-space screen.
-//
-// A screen-space screen takes its resolution from Engine::canvasSize() — window POINTS, the
-// unit of the mouse — and follows it as the window resizes (ScreenComponentSystem polls it
-// each update).
+// A UI screen: the rectangle its elements are laid out in, projected to clip space (screen
+// space) or onto a world plane. It is `resolution / scale` units across, origin TOP-LEFT with y
+// UP. A screen-space screen's resolution is Engine::canvasSize() in window points.
 //
 #pragma once
 
@@ -41,19 +32,16 @@ namespace visutwin::canvas
         ScreenComponent(IComponentSystem* system, Entity* entity);
         ~ScreenComponent() override;
 
-        /// Binds the elements already below this entity that have no screen yet,
-        /// so a screen added after its elements still owns them.
+        /// Binds the elements below that have no screen yet.
         void initializeComponentData() override;
         void cloneFrom(const Component* source) override;
 
 
-        /// A world-space screen takes this as given; a screen-space one ignores it and
-        /// follows the canvas.
+        /// Ignored by a screen-space screen, which follows the canvas.
         const Vector2& resolution() const { return _resolution; }
         void setResolution(const Vector2& value);
 
-        /// The resolution the UI was authored for. With ScreenScaleMode::None it reads back
-        /// as the resolution itself.
+        /// With ScreenScaleMode::None it reads back as the resolution.
         const Vector2& referenceResolution() const;
         void setReferenceResolution(const Vector2& value);
 
@@ -75,21 +63,16 @@ namespace visutwin::canvas
         float scale() const { return _scale; }
         const Matrix4& screenMatrix() const { return _screenMatrix; }
 
-        /// Called by ScreenComponentSystem when the canvas changes size.
         void onCanvasResize(int width, int height);
 
-        // Elements laid out on this screen.
         void bindElement(ElementComponent* element);
         void unbindElement(ElementComponent* element);
         const std::vector<ElementComponent*>& elements() const { return _elements; }
 
-        /// Queue a draw-order sync; the screen system resolves it
-        /// on its next update, so a burst of hierarchy edits costs one pass.
+        /// Queued; the screen system resolves it once on its next update.
         void syncDrawOrder() { _drawOrderDirty = true; }
         bool drawOrderDirty() const { return _drawOrderDirty; }
-        /// Every element under the screen entity gets
-        /// the next order depth-first from 1, so children draw over their parent and later
-        /// siblings over earlier ones.
+        /// Numbers the elements depth-first from 1.
         void processDrawOrderSync();
 
     private:

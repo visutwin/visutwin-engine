@@ -12,10 +12,6 @@ namespace visutwin::canvas
     /**
      * @brief Axis-Aligned Bounding Box defined by center and half-extents.
      * @ingroup group_core_shape
-     *
-     * Used for frustum culling, spatial queries, and broad-phase collision detection.
-     * Supports union (add), transform, and intersection tests against rays, spheres,
-     * and other AABBs.
      */
     class BoundingBox
     {
@@ -35,7 +31,7 @@ namespace visutwin::canvas
         const Vector3& halfExtents() const { return _halfExtents; }
         void setHalfExtents(const Vector3& halfExtents) { _halfExtents = halfExtents; }
 
-        /// Exact comparison of the centre and the half extents, component by component.
+        /// Exact, component by component.
         bool sameAs(const BoundingBox& other) const
         {
             return _center.getX() == other._center.getX() && _center.getY() == other._center.getY() &&
@@ -55,10 +51,9 @@ namespace visutwin::canvas
     private:
         Vector3 _center;
 
-        // Half the distance across the box in each axis
         Vector3 _halfExtents;
 
-        // Cached min/max vectors for getMin/getMax (avoid repeated allocations)
+        // Cached for getMin / getMax.
         mutable Vector3 _min;
         mutable Vector3 _max;
     };

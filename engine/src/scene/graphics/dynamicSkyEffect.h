@@ -3,34 +3,15 @@
 //
 // Created by Arnis Lektauers on 17.10.2026
 //
-// A dynamic sky as a camera frame effect: the effect takes over the sky of its camera with a day
-// sky of an analytic atmosphere lit by the sun, a night sky of stars and the moon, and optionally
-// clouds drifting with the wind: one flat layer of noise (CloudTechnique::Flat) or volumetric
-// clouds ray marched through a layer of 3D noise (Volumetric), which for a perspective camera
-// render to a texture of their own at cloudResolution of the scene (their noise is generated on
-// the CPU on first use, dynamicSkyNoise.h). The time of day is the sun's azimuth and elevation,
-// and the effect keeps a directional light (`light`) in sync with the sun and the moon.
+// A dynamic sky as a camera frame effect: an analytic day atmosphere, a night sky with the moon,
+// and optional flat or volumetric clouds; keeps a directional light (`light`) in sync with the
+// sun and the moon, and with `lighting` lights the scene from a generated env atlas
+// (Scene::setEnvAtlas), regenerated as the sky changes. The sky is a mesh on the Skybox layer
+// drawn only by the effect's camera (rendersSky hides the scene's sky there).
 //
-// It also lights the scene from its sky: the environment atlas it generates goes to
-// Scene::setEnvAtlas (`lighting`), regenerated when the sun or the moon moved by
-// lightingThreshold degrees or a setting changed, and with lightingInterpolation blended from
-// one update to the next over the time between them. Cameras without the effect render the
-// scene's sky from that atlas, a still image of this sky.
-//
-//     auto sky = std::make_shared<DynamicSkyEffect>();
-//     sky->setLight(sunEntity->findComponent<LightComponent>());
-//     sky->clouds = true;
-//     camera->addFrameEffect(sky);
-//
-// Its passes: the lighting (preScene, only on frames it is due or blends), the volumetric cloud
-// buffer (preScene). The sky itself is a mesh instance on the Skybox layer drawn by the effect's
-// camera alone (MeshInstance::setOnlyCamera), while CameraFrameEffect::rendersSky hides the
-// scene's sky from that camera.
-//
-// DEVIATIONS: the clouds drift by the world's time (the effect's dt), as upstream's, but a
-// paused world also holds the lighting blend; the lighting is generated in an offline scope from
-// a targetless pass (upstream's FramePass), and a blend starts from a shader copy of the atlas
-// shown rather than a texture copy, which Vulkan refuses while a frame records.
+// DEVIATIONS: a paused world also holds the lighting blend; the lighting is generated in an
+// offline scope from a targetless pass, and a blend starts from a shader copy of the atlas, since
+// Vulkan refuses a texture copy while a frame records.
 //
 #pragma once
 
@@ -126,26 +107,19 @@ namespace visutwin::canvas
         float windDirection = 45.0f;
 
         // ---- the haze
-        /// Whether the sky hazes the scene its camera renders (the aerial perspective): with
-        /// their distance, lit surfaces fade into the colour of the sky behind them, warm toward
-        /// a low sun, blue away from it, the night sky's gradient after sunset. Densest at
-        /// hazeBaseHeight and thinning with the height above it (hazeHeight). While on, the
-        /// effect gives its camera a fog of its own (FOG_DYNAMIC_SKY_HAZE, Camera::setFog) in
-        /// place of the camera's or the scene's, and gives the previous one back when it is
-        /// turned off or the effect is removed. Particles and splats render without fog under
-        /// it; a material opts out with StandardMaterial::setUseFog(false).
+        /// The aerial perspective: gives the camera a FOG_DYNAMIC_SKY_HAZE fog (Camera::setFog) in place
+        /// of its own while on, and gives the previous one back when turned off or removed. Particles and
+        /// splats get no fog under it.
         bool haze = false;
-        /// The density at hazeBaseHeight per world unit: a level view at that height is hidden
-        /// by 95% of the haze at about 3 / density.
+        /// Density per world unit at hazeBaseHeight; a level view is 95% hazed at about 3 / density.
         float hazeDensity = 0.0005f;
         /// The height over which the density falls to about a third, in world units.
         float hazeHeight = 1000.0f;
         /// The height the haze is densest at, usually the lowest ground of the scene.
         float hazeBaseHeight = 0.0f;
 
-        /// The sky's colour in a world direction (need not be normalized): its linear radiance
-        /// without the sun disc, the stars and the moon, as the shaders evaluate it
-        /// (vtdynamicsky), as of the last frame's update.
+        /// The sky's linear radiance in a world direction (not necessarily normalized), without the sun
+        /// disc, stars and moon, as of the last update. CPU twin of vtdynamicsky: change both.
         [[nodiscard]] Color getSkyColor(const Vector3& direction) const;
 
         // ---- the lighting
@@ -161,8 +135,7 @@ namespace visutwin::canvas
         /// Blends the lighting from one update to the next over the time between them.
         bool lightingInterpolation = false;
 
-        /// The directional light kept in sync with the sun and the moon (its direction, colour and
-        /// intensity), or null. A destroyed light's entity clears it.
+        /// Kept in sync with the sun and the moon; a destroyed light's entity clears it.
         void setLight(LightComponent* light);
         [[nodiscard]] LightComponent* light() const { return _light; }
 
@@ -178,9 +151,8 @@ namespace visutwin::canvas
         void frameUpdate(const CameraFrameEffectContext& context) override;
         void detached() override;
 
-        /// The world direction toward the sun this frame.
         [[nodiscard]] const Vector3& sunDirection() const { return _sunDir; }
-        /// The atlas the scene is lit with (null before the first lighting).
+        /// Null before the first lighting.
         [[nodiscard]] Texture* envAtlas() const { return _envAtlas.get(); }
         /// How many times the lighting was generated, and the blend toward the latest (1: done).
         [[nodiscard]] int bakeCount() const { return _bakeCount; }
@@ -188,9 +160,7 @@ namespace visutwin::canvas
         [[nodiscard]] bool hasClouds() const { return cloudType != CloudType::None; }
         /// Whether the volumetric clouds render to a texture of their own (a perspective camera).
         [[nodiscard]] bool cloudsBuffered() const;
-        /// The sky's mesh instance (null without passes).
         [[nodiscard]] MeshInstance* skyMeshInstance() const { return _meshInstance.get(); }
-        /// The variant of dynamic-sky.slang the sky draws with.
         [[nodiscard]] const std::string& skyVariant() const { return _skyVariant; }
 
         /// Called by the lighting pass: generates the lighting on a frame it is due, and blends it.
@@ -290,8 +260,7 @@ namespace visutwin::canvas
         std::array<float, 32> _bakedSettings{};
         float _driftSinceBake = 0.0f;
 
-        // The camera given the haze fog, while it has it, and the fog it had before (none: the
-        // scene's).
+        // The camera given the haze fog, and the fog it had before (none: the scene's).
         CameraComponent* _hazeCamera = nullptr;
         bool _hazeCameraHadFog = false;
         FogParams _hazeCameraFog;

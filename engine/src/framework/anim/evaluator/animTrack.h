@@ -34,8 +34,6 @@ namespace visutwin::canvas
         bool hasValue = false;
     };
 
-    // AnimData wraps a flat float array + component count.
-    //
     struct AnimData
     {
         int components = 1;          // values per element (1=scalar, 3=vec3, 4=quat)
@@ -44,8 +42,7 @@ namespace visutwin::canvas
         size_t count() const { return components > 0 ? data.size() / static_cast<size_t>(components) : 0; }
     };
 
-    /// Which property a curve drives, decided once when the curve is added from its
-    /// propertyPath, so evaluation compares an enum rather than strings.
+    /// Decided once in addCurve, so evaluation compares an enum, not strings.
     enum class AnimProperty : uint8_t
     {
         Unknown = 0,
@@ -53,8 +50,7 @@ namespace visutwin::canvas
         Rotation,   // "localRotation"
         Scale,      // "localScale"
         Weights,    // "weights"
-        // "localEulerAngles", in degrees: the angles are interpolated, then turned into the
-        // rotation, as a slerp between keys 180 degrees apart would have no direction
+        // "localEulerAngles" in degrees: the angles interpolate, then make the rotation.
         EulerAngles,
         // A property of a component other than the entity (AnimCurve::component): its value
         Value
@@ -80,7 +76,6 @@ namespace visutwin::canvas
         return true;
     }
 
-    //
     enum class AnimInterpolation : uint8_t
     {
         STEP = 0,       // ANIM_INTERPOLATION_STEP
@@ -88,13 +83,10 @@ namespace visutwin::canvas
         CUBIC = 2       // ANIM_INTERPOLATION_CUBIC
     };
 
-    // AnimCurve links input times → output values for one property of one node.
     struct AnimCurve
     {
-        // Target node, resolved by the AnimBinder. The GLB parser writes a PATH of
-        // node names from the glTF root down, joined with '/' ("Root/Arm/Hand"), so
-        // two nodes sharing a name in different branches stay distinct; a bare name
-        // still resolves by findByName. Also the key the evaluator blends on.
+        // A '/' path of node names from the glTF root (a bare name still resolves by findByName); also
+        // the key the evaluator blends on.
         std::string nodeName;
         std::string propertyPath;      // "localPosition", "localRotation", "localScale", "weights"
         // The component whose property the curve drives ("light"), or empty / "entity" for the
@@ -145,8 +137,7 @@ namespace visutwin::canvas
         const std::vector<AnimEvent>& events() const { return _events; }
         void setEvents(std::vector<AnimEvent> events);
 
-        // Curve-based API. addCurve gives the curve its target index (one per distinct
-        // nodeName, in first-seen order) and its property.
+        // Gives the curve its target index (one per distinct nodeName, first-seen order) and property.
         void addCurve(const AnimCurve& curve);
         void addInput(const AnimData& input) { _inputs.push_back(input); }
         void addOutput(const AnimData& output) { _outputs.push_back(output); }
@@ -158,16 +149,13 @@ namespace visutwin::canvas
         /// The distinct node paths the curves drive, in first-seen order.
         const std::vector<std::string>& targets() const { return _targets; }
 
-        /// Process-unique identity of this track's target list: an evaluator caches how
-        /// the track's targets map onto its own nodes under it. A copy gets a new one.
+        /// Process-unique identity of the target list, which evaluators key their mapping on; a copy
+        /// gets a new one.
         uint64_t serial() const { return _serial.value; }
 
         /**
-         * Evaluates every curve at `time` into `out[curve.targetIndex]`, one entry per
-         * target. A target some curve evaluated is marked in `touched` (as the map the
-         * old signature filled gained an entry); the caller clears the has* flags of the
-         * entries and the marks before the call. Nothing is allocated here and no string
-         * is hashed or compared: this runs per clip per frame.
+         * Evaluates every curve at `time` into `out[curve.targetIndex]` and marks the target in
+         * `touched`; the caller clears the has* flags and marks first. Allocates and hashes nothing.
          */
         void eval(float time, AnimTransform* out, uint8_t* touched) const;
 

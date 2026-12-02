@@ -5,9 +5,8 @@
 //
 // A text label a gizmo shows this frame, for the application to draw.
 //
-// DEVIATION: upstream shows each as an HTML element over the canvas; here the gizmo only keeps
-// what to show and where, and the application draws it (the examples with a UI text element,
-// see examples/gizmoLabels.h).
+// DEVIATION: the gizmo keeps only what to show and where; the application draws it (the examples:
+// examples/gizmoLabels.h).
 //
 #pragma once
 
@@ -20,8 +19,7 @@ namespace visutwin::canvas
         bool visible = false;
         /// The text, labels in their colour as text markup (`[color="#rrggbb"]X[/color]`).
         std::string markup;
-        /// Where it goes, in canvas points from the top-left: the horizontal centre of the text
-        /// and its top edge.
+        /// Canvas points from the top-left: the text's horizontal centre and top edge.
         float x = 0.0f;
         float y = 0.0f;
     };

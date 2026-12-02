@@ -62,8 +62,7 @@ namespace visutwin::canvas
     {
         TrackBinding& binding = _trackBindings[track.serial()];
         const auto& targets = track.targets();
-        // Targets are only ever appended (AnimTrack::addCurve), so a binding made
-        // earlier is extended rather than rebuilt.
+        // Targets are only appended (AnimTrack::addCurve): extend, never rebuild.
         while (binding.slots.size() < targets.size()) {
             const std::string& path = targets[binding.slots.size()];
             const auto [it, inserted] = _slotLookup.try_emplace(path, _slots.size());
@@ -109,16 +108,9 @@ namespace visutwin::canvas
             return;
         }
 
-        // N-clip sequential blend compositing:
-        // per node/property, the first contributing clip SETS the value regardless of
-        // its weight; each subsequent clip lerps the accumulated value toward its own
-        // by its blendWeight. Clips added later (the transition's destination state)
-        // therefore composite over earlier ones. A clip with weight >= 1 resets the
-        // accumulation. Only clips with weight > 0 advance their time.
-        //
-        // Per node the accumulation lives in a persistent SLOT, and each clip's track
-        // evaluates into a reused array indexed by its own targets, so an update hashes
-        // no node path and allocates nothing per animated node.
+        // Sequential blend per node and property: the first contributing clip SETS the value, each later
+        // one lerps toward its own by its blendWeight (weight >= 1 resets). Only clips with weight > 0
+        // advance. The accumulation lives in persistent slots: no hashing or allocation per node.
         _touchedSlots.clear();
 
         for (const auto& clip : _clips) {
@@ -156,7 +148,6 @@ namespace visutwin::canvas
                 const size_t slotIndex = binding.slots[t];
                 Slot& acc = _slots[slotIndex];
                 if (!acc.touched) {
-                    // The first contribution this update: reset the slot's counters and flags.
                     acc.touched = true;
                     acc.posCounter = acc.rotCounter = acc.sclCounter = acc.wgtCounter = acc.valCounter = 0;
                     acc.value.hasPosition = acc.value.hasRotation = acc.value.hasScale = false;
@@ -217,8 +208,7 @@ namespace visutwin::canvas
             }
         }
 
-        // A component composing several layers takes the pose here and writes nothing
-        // itself; see setPoseSink.
+        // A component composing layers takes the pose here (setPoseSink).
         if (_poseSink) {
             for (const size_t slotIndex : _touchedSlots) {
                 _slots[slotIndex].touched = false;
@@ -244,8 +234,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Morph weight channels: push blended weights into the target node's
-        // morph instances (glTF "weights" animation).
+        // Morph weight channels into the target node's morph instances.
         for (const size_t slotIndex : _touchedSlots) {
             Slot& acc = _slots[slotIndex];
             acc.touched = false;

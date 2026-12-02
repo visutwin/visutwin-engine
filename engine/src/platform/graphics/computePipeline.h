@@ -3,17 +3,13 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Base interface for compute pipeline state caching.
-// Backend implementations (Metal, Vulkan) provide concrete PSO management.
+// Base of the backends' compute pipeline caches.
 //
 #pragma once
 
 namespace visutwin::canvas
 {
-    /**
-     * Abstract base for compute pipeline state objects.
-     * Backends subclass this to manage their own pipeline caching.
-     */
+    /** Base of a backend's compute pipeline state objects. */
     class ComputePipelineBase
     {
     public:

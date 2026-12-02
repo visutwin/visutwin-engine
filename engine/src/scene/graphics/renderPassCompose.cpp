@@ -3,9 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// The post chain, drawn once through QuadRender rather than through a device
-// virtual implemented separately per backend. The shader is the Slang program
-// compose.slang; its uniform layout lives in composeShaders.h.
+// The post chain in one quad: the Slang program compose.slang, its block in composeShaders.h.
 //
 #include "renderPassCompose.h"
 
@@ -22,10 +20,8 @@ namespace visutwin::canvas
 {
     void RenderPassCompose::prepareShaders()
     {
-        // The compose effects as they are now: built every time, because an effect's defines
-        // and uniform names can change from frame to frame. The shader for the generated file
-        // is cached on the device by its text, so an unchanged composition costs the
-        // generation and a lookup.
+        // Built every time (an effect's defines and uniform names can change per frame); the shader is
+        // cached by the generated text, so an unchanged composition costs a lookup.
         _effectsBuild = buildComposeEffects(_effects, _debugView);
         std::string errors;
         for (const auto& error : _effectsBuild.errors) {
@@ -48,8 +44,7 @@ namespace visutwin::canvas
             return;
         }
         _shaderSwitches = switches;
-        // The switches are the program's feature word 0, so every combination is a function
-        // specialised from the one library.
+        // The switches are feature word 0: every combination specialises the one library.
         ShaderFeatureSet features;
         features.setWord(0, switches);
         if (_effectsBuild.source.empty()) {
@@ -58,7 +53,7 @@ namespace visutwin::canvas
         }
         auto composed = getOrCreateSlangShaderWithFiles(gd.get(), "compose",
             {{"compose-effects.slang", _effectsBuild.source}}, {}, features);
-        // A chunk that does not compile leaves the frame without its effects rather than black.
+        // A chunk that fails to compile drops the effects rather than blacking out the frame.
         if (composed) {
             setShader(composed);
         } else {
@@ -73,8 +68,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Normally there already: the frame graph prepares every pass's shaders first. A
-        // setting changed since then (by a frame-graph pass of this frame) re-specialises.
+        // Normally prepared already; a setting changed since by a pass of this frame re-specialises.
         if (!shader()) {
             prepareShaders();
         }
@@ -117,12 +111,7 @@ namespace visutwin::canvas
         uniforms.blurTextureUpscale = _blurTextureUpscale ? 1u : 0u;
         uniforms.bloomIntensity = _bloomIntensity;
         uniforms.dofIntensity = _dofIntensity;
-        // The CAS kernel is fed
-        // lerp(-0.125, -0.2, sharpness): the weight must be NEGATIVE to sharpen.
-        // With the raw positive user value the same kernel is a convex blend of
-        // the pixel with its four neighbours, i.e. a blur, which is what this
-        // pass did for as long as it existed. Zero keeps the stage off; the
-        // shaders gate on `< 0`.
+        // The CAS weight must be NEGATIVE to sharpen (a positive one blurs); 0 keeps the stage off.
         uniforms.sharpness = _sharpness > 0.0f ? (-0.125f - 0.075f * _sharpness) : 0.0f;
         uniforms.tonemapMode = static_cast<uint32_t>(_toneMapping);
         uniforms.exposure = _exposure;
@@ -140,7 +129,7 @@ namespace visutwin::canvas
         uniforms.dofCameraFar = _dofCameraFar;
         uniforms.cameraOrthographic = _cameraOrthographic ? 1u : 0u;
 
-        // The compose effects' uniforms, and the debug view (the depth view needs a depth).
+        // The effects' uniforms, and the debug view (the depth view needs a depth).
         packComposeEffectData(_effectsBuild, uniforms.effectData);
         uniforms.debugMode = composeDebugMode(_debugView, _effectsBuild);
         if (uniforms.debugMode == compose_shaders::kComposeDebugDepth && !_depthTexture) {
@@ -157,14 +146,13 @@ namespace visutwin::canvas
         uniforms.vignetteColorG = c.vignetteColor[1];
         uniforms.vignetteColorB = c.vignetteColor[2];
 
-        // The user value scaled to shader units.
         uniforms.fringingIntensity = c.fringingIntensity / 1024.0f;
 
         uniforms.gradingEnabled = c.gradingEnabled ? 1u : 0u;
         uniforms.gradingBrightness = c.gradingBrightness;
         uniforms.gradingContrast = c.gradingContrast;
         uniforms.gradingSaturation = c.gradingSaturation;
-        // the tint scales each output channel of the mixer, so it is folded into its rows
+        // The tint scales each output channel, so it folds into the mixer rows.
         for (int i = 0; i < 3; ++i) {
             uniforms.gradingMixerRed[i] = c.gradingMixerRed[i] * c.gradingTint[0];
             uniforms.gradingMixerGreen[i] = c.gradingMixerGreen[i] * c.gradingTint[1];
@@ -187,9 +175,8 @@ namespace visutwin::canvas
         uniforms.lutIntensity2 = c.colorLUTIntensity2;
         uniforms.lutBlend = c.colorLUTBlend;
 
-        // Slots match the input declarations in compose.slang. 6 and 7 carry the
-        // multi-pass DOF's CoC and blur; when both are bound the shader reads them
-        // instead of running its single-pass depth blur.
+        // Slots match compose.slang. With 6 (CoC) and 7 (blur) both bound the multi-pass DOF replaces
+        // the single-pass blur.
         const bool multipassDof = _cocTexture != nullptr && _blurTexture != nullptr;
         uniforms.dofMultipass = multipassDof ? 1u : 0u;
         if (multipassDof && _blurTexture->width() > 0 && _blurTexture->height() > 0) {

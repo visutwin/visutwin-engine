@@ -13,9 +13,9 @@
 namespace visutwin::canvas
 {
     /**
-     * Fills `touch` (one finger's movement, or with two or more the movement of the
-     * first two fingers' midpoint), `count` (+1 per finger down, -1 per finger up)
-     * and `pinch` (the decrease in the first two fingers' distance), in canvas points.
+     * Fills `touch` (one finger's movement, or the first two fingers' midpoint's), `count` (+1 per
+     * finger down, -1 up) and `pinch` (the decrease in the first two fingers' distance), in canvas
+     * points.
      *
      * DEVIATION: listens to the engine's TouchDevice rather than DOM pointer events.
      */

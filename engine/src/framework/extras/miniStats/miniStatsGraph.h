@@ -17,17 +17,11 @@ namespace visutwin::canvas
     class Texture;
 
     /**
-     * The performance HUD's history: one RGBA8 row per graph, one column per frame, kept
-     * on the CPU and uploaded once a frame. The write column (the cursor) is shared by
-     * every row and advances once a frame while graphs are shown.
+     * The performance HUD's history: one RGBA8 row per graph, one column per frame, sharing one
+     * cursor. A texel's r is the sample over the row's scale, its a the budget line's height
+     * (0 draws nothing).
      *
-     * A texel's r is the sample over its row's scale and a marks a sample: its value is
-     * the height of the budget line (170 for timings, whose scale is 1.5 budgets; 255 for
-     * counts, whose scale has no budget). A cleared texel draws nothing.
-     *
-     * The upload goes to the next of maxFramesInFlight() textures in turn: on Metal a
-     * texture upload is a copy into memory the GPU reads directly, and the frames still in
-     * flight read the textures uploaded before.
+     * Uploads go round a ring of maxFramesInFlight() textures (the frames-in-flight rule).
      */
     class MiniStatsHistory
     {
@@ -69,28 +63,22 @@ namespace visutwin::canvas
     };
 
     /**
-     * One row of the performance HUD: a counter averaged over the text refresh window,
-     * with its peak, and its per-frame history. A heading row (headerOnly) has no value
-     * of its own; a resource row (countOnly) shows a count that is set, not sampled, and
-     * keeps no average or peak.
+     * One row of the performance HUD: an averaged counter with its peak and history. A heading
+     * row has no value; a count row shows a set count with no average or peak.
      */
     class MiniStatsGraph
     {
     public:
-        /// The value this frame: a sum of whatever the counter adds up (CPU: update plus
-        /// render).
+        /// The value this frame.
         using Sampler = std::function<float()>;
 
         MiniStatsGraph(std::string name, float watermark, float textRefreshMs, Sampler sampler,
                        int decimals = 0, std::string units = {});
 
-        /// Feeds one frame of `ms` milliseconds. With `history`, the sample is also written
-        /// into this row's column at the history's cursor. Returns a bitmask: 1 when the
-        /// average text changed, 2 when the peak text did.
+        /// Feeds one frame. Returns 1 when the average text changed, | 2 when the peak text did.
         int update(float ms, MiniStatsHistory* history);
 
-        /// Writes `value` into this row's column at the cursor, clearing the row first if it
-        /// is new, and growing a count row's scale (rescaling what it holds) when needed.
+        /// Writes `value` at the cursor, growing a count row's scale (rescaling its history).
         void updateHistory(float value, MiniStatsHistory& history);
 
         /// `value` with this row's decimals.

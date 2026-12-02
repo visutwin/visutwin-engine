@@ -124,10 +124,8 @@ namespace visutwin::canvas
 
     float AnimController::activeStateTimeScale() const
     {
-        // The playback speed of the state's first clip rather than the state's speed: the two
-        // differ (a blend tree's children play at their own speed), and the exit times, the
-        // progress and the end of a non-looping state are all measured against what the clip
-        // plays.
+        // The state's first clip's speed, not the state's: exit times, progress and a non-looping end
+        // are measured against what the clip plays (AGENTS.md, anim controller clock).
         if (const AnimClip* clip = activeStateClip()) {
             return clip->speed();
         }
@@ -141,8 +139,7 @@ namespace visutwin::canvas
             return 1.0f;
         }
         if (const AnimClip* clip = activeStateClip()) {
-            // The time in state advances at the clip's speed, so it is already the clip's
-            // playback time; a clip playing in reverse runs from 0 toward negative values.
+            // Already the clip's playback time; a reversed clip runs toward negative values.
             const float duration = clip->track() ? clip->track()->duration() : 0.0f;
             if (duration <= 0.0f) {
                 return 1.0f;
@@ -220,17 +217,15 @@ namespace visutwin::canvas
 
     bool AnimController::isTransitionValid(const AnimTransition& transition) const
     {
-        // if the transition is moving to the already active state, ignore it
         if (transition.to() == _activeStateName) {
             return false;
         }
-        // when an exit time is present, only exit if it falls within the frame's delta time.
-        // A transition out of a state without a timeline (START, END: they play nothing)
-        // ignores its exit time, which could never be met.
+        // An exit time must fall within this frame's delta. START and END play nothing, so a transition
+        // out of them ignores its exit time.
         if (transition.hasExitTime() && !isAnimControlState(transition.from())) {
             float progressBefore = getActiveStateProgressForTime(_timeInStateBefore);
             float progress = getActiveStateProgressForTime(_timeInState);
-            // exit times < 1 on looping states are checked every loop
+            // Exit times < 1 on a looping state are checked every loop.
             const AnimState* state = activeState();
             if (transition.exitTime() < 1.0f && state && state->loop()) {
                 progressBefore -= std::floor(progressBefore);
@@ -260,8 +255,7 @@ namespace visutwin::canvas
     AnimTransition* AnimController::firstValidTransitionFrom(const std::string* a, const std::string* b,
         const std::string* c)
     {
-        // The states' lists in the order given, each in priority order: the first valid one wins.
-        // This runs every frame, so it allocates nothing once the lists are cached.
+        // Each state's list in priority order, the first valid wins; allocation-free once cached.
         for (const std::string* state : {a, b, c}) {
             if (state) {
                 if (AnimTransition* transition = firstValidTransition(findTransitionsFromState(*state))) {
@@ -312,8 +306,7 @@ namespace visutwin::canvas
 
     void AnimController::updateStateFromTransition(const AnimTransition& transition)
     {
-        // If transition.from is set, we transition away from the current active state
-        // (which could be the previous, active or ANY state). Otherwise clear previousState.
+        // With a `from`, the previous state is the one left (previous, active or ANY); otherwise cleared.
         if (!transition.from().empty()) {
             _previousStateName = _activeStateName;
         } else {
@@ -322,7 +315,6 @@ namespace visutwin::canvas
         _activeStateName = transition.to();
         _activeStateDurationDirty = true;
 
-        // Consume any triggers that were required to activate this transition.
         for (const auto& condition : transition.conditions()) {
             const AnimParameter* parameter = findParameter(condition.parameterName);
             if (parameter && parameter->type == AnimParameterType::TRIGGER && _consumeTrigger) {
@@ -337,8 +329,7 @@ namespace visutwin::canvas
 
             _transitionPreviousStates.push_back({*_previousStateName, 1.0f});
 
-            // If this transition interrupts another, redistribute previous-state weights
-            // based on the progress through the interrupted transition.
+            // Interrupting a transition: previous-state weights follow its progress.
             const float interpolatedTime = std::min(
                 _totalTransitionTime != 0.0f ? _currTransitionTime / _totalTransitionTime : 1.0f, 1.0f);
             for (size_t i = 0; i < _transitionPreviousStates.size(); ++i) {
@@ -351,8 +342,8 @@ namespace visutwin::canvas
                 }
                 const AnimState* state = findState(_transitionPreviousStates[i].name);
                 if (!state) continue;
-                // Rename previous-state clips to include their position in the previous
-                // states array, uniquely identifying clips added over multiple transitions.
+                // Previous-state clips are renamed by their position in the array, so clips added over several
+                // transitions stay unique.
                 for (const auto* animation : state->animations()) {
                     if (!animation) continue;
                     const std::string previousName =
@@ -364,7 +355,6 @@ namespace visutwin::canvas
                             clip->setName(previousName);
                         }
                     }
-                    // Pause all but the most recent previous-state clips to reduce cost.
                     if (clip && i != _transitionPreviousStates.size() - 1) {
                         clip->pause();
                     }
@@ -391,7 +381,6 @@ namespace visutwin::canvas
         _timeInState = timeInState;
         _timeInStateBefore = timeInState;
 
-        // Add clips to the evaluator for each animation in the new state.
         for (const auto* animation : newActiveState->animations()) {
             if (!animation) continue;
             AnimClip* clip = _animEvaluator->findClip(animation->name());
@@ -423,7 +412,6 @@ namespace visutwin::canvas
         if (!findState(newStateName)) {
             return;
         }
-        // Use a graph transition when one exists; otherwise move instantly.
         AnimTransition* transition = findTransition(_activeStateName, newStateName);
         if (!transition) {
             _animEvaluator->removeClips();
@@ -520,9 +508,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Advance time when looping or before the active state's end, at the clip's playback
-        // speed. Past a non-looping state's end the frame is shortened to what the clip takes
-        // to reach it, divided back into real time.
+        // Past a non-looping state's end the step is shortened to reach it, in real time.
         if (state->loop() || _timeInState < activeStateDuration()) {
             const float timeScale = activeStateTimeScale();
             _timeInStateBefore = _timeInState;
@@ -533,7 +519,6 @@ namespace visutwin::canvas
             }
         }
 
-        // Transition between states when one is available from the active state.
         if (const AnimTransition* transition = findTransition(_activeStateName)) {
             updateStateFromTransition(*transition);
             state = activeState();
@@ -544,7 +529,6 @@ namespace visutwin::canvas
             if (_currTransitionTime <= _totalTransitionTime) {
                 const float interpolatedTime = _totalTransitionTime != 0.0f
                     ? _currTransitionTime / _totalTransitionTime : 1.0f;
-                // Weight previous-state clips by (1 - t) and the active state's by t.
                 for (size_t i = 0; i < _transitionPreviousStates.size(); ++i) {
                     const AnimState* previousState = findState(_transitionPreviousStates[i].name);
                     if (!previousState) continue;
@@ -568,7 +552,7 @@ namespace visutwin::canvas
                 }
             } else {
                 _isTransitioning = false;
-                // Remove all previous-state clips; active-state clips are at the end.
+                // Active-state clips are at the end.
                 if (state) {
                     const size_t activeClips = state->animations().size();
                     const size_t totalClips = _animEvaluator->clips().size();
@@ -585,7 +569,6 @@ namespace visutwin::canvas
                 }
             }
         } else if (state && state->blendTree() && state->blendTree()->isBlendTree()) {
-            // Blend-tree states refresh their child weights (and speeds when synced) each frame.
             for (const auto* animation : state->animations()) {
                 if (!animation) continue;
                 if (AnimClip* clip = _animEvaluator->findClip(animation->name())) {

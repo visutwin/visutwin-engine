@@ -35,14 +35,11 @@ namespace visutwin::canvas
     static_assert(sizeof(PackedVertex) == 56, "PackedVertex must be 56 bytes (14 floats)");
 
     /**
-     * Per-vertex tangents from the UVs (Lengyel's accumulation), written into tx..tw, with the
-     * handedness in tw. `indices` lists triangles; when empty, every three vertices are one.
-     * A vertex whose UVs are degenerate takes a tangent perpendicular to its normal.
+     * Per-vertex tangents from the UVs (Lengyel), handedness in tw; `indices` empty means every three
+     * vertices are a triangle. Degenerate UVs give a tangent perpendicular to the normal.
      *
-     * NOTE the handedness: the bitangent cross(n, t) * w points toward INCREASING v here, the
-     * opposite of `calculateTangents` (scene/geometry/geometryUtils.h), which the built-in
-     * primitives use. The parsers flip V into the vertex, so this is the sign their meshes shade
-     * with; do not merge the two functions without re-deriving that.
+     * NOTE: the bitangent cross(n, t) * w points toward INCREASING v, the opposite of
+     * `calculateTangents`; the glTF parser negates w. Do not merge the two without re-deriving it.
      */
     void generateTangents(std::vector<PackedVertex>& vertices, const std::vector<uint32_t>& indices);
 
@@ -50,10 +47,8 @@ namespace visutwin::canvas
     void tangentFromNormal(float nx, float ny, float nz, float& tx, float& ty, float& tz, float& tw);
 
     /**
-     * The GPU mesh of packed vertices and a triangle list: a static vertex buffer in `format`
-     * (a 56-byte PackedVertex layout), an index buffer of 16-bit indices when every vertex fits
-     * and 32-bit otherwise, one indexed triangle-list primitive, and the bounds [minPos, maxPos].
-     * Decoding, winding, normals, tangents and the bounds policy stay the parser's.
+     * The GPU mesh of packed vertices: a static vertex buffer in `format`, 16-bit indices when they
+     * fit, one triangle-list primitive and the bounds. Everything else stays the parser's.
      */
     std::shared_ptr<Mesh> createPackedMesh(GraphicsDevice& device, const std::shared_ptr<VertexFormat>& format,
         const std::vector<PackedVertex>& vertices, const std::vector<uint32_t>& indices,

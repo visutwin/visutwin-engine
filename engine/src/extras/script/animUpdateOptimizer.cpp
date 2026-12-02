@@ -27,8 +27,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // Each camera's frustum, built once a frame (by render version) and shared by every
-        // script using the camera; keyed on the camera entity's id, which is never reused.
+        // Built once a frame and shared per camera; keyed on the entity id, which is never reused.
         struct CameraFrustum
         {
             int frame = -1;

@@ -3,31 +3,19 @@
 //
 // Created by Arnis Lektauers on 17.10.2026
 //
-// The dynamic sky effect (DynamicSkyEffect), one program, a variant per pass (DS_PASS):
-//   0 sky           the sky the effect draws for its camera, on its own sky mesh: the day
-//                   atmosphere, the night sky, their lights and the clouds composited over them
-//                   (none, flat, volumetric marched here, or volumetric read from the cloud
-//                   buffer, its light range compressed when it is 8-bit);
-//   1 cloud-buffer  the volumetric clouds into a texture of their own, at a reduced resolution;
-//   2 bake          one face of the cube the scene's lighting is generated from: the sky
-//                   without its lights (the sun disc, stars, moon), the clouds evaluated in place;
-//   3 blend         the lighting blended from its previous update to its latest, RGBP decoded
-//                   and encoded again (DS_COPY: a texel copy of an atlas).
+// The dynamic sky effect (DynamicSkyEffect), a variant per pass (DS_PASS): 0 the sky and its
+// clouds, 1 the volumetric cloud buffer, 2 one face of the lighting bake cube (no sun disc, stars
+// or moon), 3 the lighting blend between updates (DS_COPY: a texel copy).
 //
-// The day atmosphere is a port of the three.js `Sky` shader (MIT licensed), which implements the
-// Preetham et al. analytic daylight model:
-//   - Model:  A. J. Preetham, P. Shirley, B. Smits, "A Practical Analytic Model for Daylight" (1999)
-//   - Shader: three.js `Sky` - Simon Wallner (original atmospheric scattering), Martin Upitis
-//             (improved Rayleigh/Mie), Joshua Koo / zz85 (three.js port). https://threejs.org (MIT)
-// The volumetric clouds are adapted from the sky shaders demo of the Godot Engine demo projects,
+// The day atmosphere ports the three.js `Sky` shader (MIT; Simon Wallner, Martin Upitis, Joshua
+// Koo / zz85, https://threejs.org), the Preetham et al. daylight model (1999). The volumetric
+// clouds are adapted from the Godot Engine demo projects' sky shaders,
 // https://github.com/godotengine/godot-demo-projects/tree/master/3d/sky_shaders - MIT License,
 // Copyright (c) 2014-present Godot Engine contributors, Copyright (c) 2007-2014 Juan Linietsky,
-// Ariel Manzur. Based on A. Schneider, "The Real-Time Volumetric Cloudscapes of Horizon: Zero
-// Dawn", SIGGRAPH 2015.
+// Ariel Manzur; after A. Schneider, "The Real-Time Volumetric Cloudscapes of Horizon: Zero Dawn".
 //
-// Directions are in sky space: the world turned by Scene::skyboxRotation, with X flipped, as the
-// engine samples cubemaps and the environment atlas, so the visible sky and its baked lighting
-// line up.
+// Directions are in sky space: the world turned by Scene::skyboxRotation with X flipped, as the
+// engine samples cubemaps and the atlas.
 //
 // @variant sky: DS_PASS=0
 // @variant sky-flat: DS_PASS=0 DS_CLOUDS_FLAT=1
@@ -88,9 +76,8 @@ float3 columns3(float4 c[3], float3 v) { return c[0].xyz * v.x + c[1].xyz * v.y 
 
 // ---- the atmosphere and the night sky
 
-// The radiance of the last day-sky evaluation (lighting the clouds) and its sun disc, a light of
-// the sky composited apart from it.
-// Zero until the day sky runs: at night it does not, and the sun disc is read all the same.
+// The last day-sky radiance (lights the clouds) and the sun disc. Initialised: the night path
+// never writes them but reads the disc.
 static float3 dsScatter = float3(0.0, 0.0, 0.0);
 static float3 dsSunDisc = float3(0.0, 0.0, 0.0);
 
@@ -123,8 +110,8 @@ float dsHash13(float3 p3)
 }
 
 #if DS_PASS == 0
-// The lights of the night sky: the stars, one candidate per cell of a grid along the view
-// direction, and the moon disc, their edges anti-aliased against the pixel footprint.
+// Night lights: stars, one candidate per grid cell along the view, and the moon disc, edges
+// anti-aliased against the pixel footprint.
 float3 dynamicSkyNightLights(float3 dir)
 {
     const float3 p = dir * 70.0;
@@ -146,8 +133,7 @@ float3 dynamicSkyNightLights(float3 dir)
 }
 #endif
 
-// The sky's radiance in a direction without its lights, the day and the night blended, and the
-// ambient light around it. The branch is the same for every pixel.
+// Sky radiance without its lights, day and night blended, and its ambient.
 float3 dynamicSkyBase(float3 dir, out float3 ambient)
 {
     const float nb = sky.night.w;
@@ -181,12 +167,8 @@ float3 dynamicSkyAmbient(float3 dir)
 // ---- the textures, per pass: a material draw reads them through the material rows, a quad
 // pass through its inputs (with their own samplers, so the noise repeats on both backends).
 
-// One reader per map, declared per pass over what that pass has bound: the sky material's
-// draw reads the bindless table through its lanes (the weather map on the base colour slot,
-// the two cloud noise ARRAYS on the normal and metal-rough slots, the blue noise on the
-// occlusion slot and the cloud buffer on the emissive slot), while a quad pass has no
-// material and no lanes, so it reads its inputs. The material readers exist in every
-// material variant: a lane read costs nothing where no code calls it.
+// One reader per map per pass: the material pass reads its lanes, a quad pass (no lanes) its
+// inputs.
 #if DS_PASS == 0
 VT_DECLARE_BINDLESS_TABLE
 VT_DECLARE_MAP_LANES
@@ -230,16 +212,16 @@ float dsLayerDistance(float y, float h)
     return -b + sqrt(b * b + 2.0 * kPlanetRadius * h + h * h);
 }
 
-// how visible the clouds in a direction are, 0-1: they fade into the haze with the distance,
-// and out toward the horizon
+// Visibility of the clouds in a direction, 0-1: fading into haze with distance and toward the
+// horizon.
 float dynamicSkyCloudFade(float3 dir)
 {
     const float t = dsLayerDistance(max(dir.y, 0.0), sky.cloudParams.w);
     return sky.cloudShading.x * smoothstep(0.0, 0.08, dir.y) * exp(-t / 120.0);
 }
 
-// the clouds over the sky behind them and its lights; the lights, far brighter than the clouds,
-// pass by the transmittance alone, and the dense clouds the march stopped in block them fully
+// Clouds over the sky and its lights; the lights pass by transmittance alone, and dense clouds
+// the march stopped in block them fully.
 float3 dynamicSkyCompositeClouds(float3 skyColor, float3 lights, float4 clouds, float3 dir)
 {
     const float lightsTransmit = lerp(1.0, clamp((clouds.a - 0.01) / 0.99, 0.0, 1.0), sky.cloudShading.x);
@@ -348,8 +330,7 @@ float dsFieldCoverage(float weather)
     return field * max(coverage, 0.3) * lerp(0.6, 1.0, weather);
 }
 
-// the density at a point in repeats of the shapes, at the height fraction h; the detail erodes
-// the edges, and the softness thins or thickens the clouds
+// Density at a point in shape repeats, at height fraction h; the detail erodes the edges.
 float dsVolumeDensity(float3 p, float h, float coverage, float kind, bool detail)
 {
     const float shape = dsShapeNoise(p + float3(sky.cloudOffset.x, 0.0, sky.cloudOffset.y));
@@ -371,8 +352,7 @@ float dsJitter(float2 pixel)
     return frac(noise + sky.cloudShading.w);
 }
 
-// the volumetric clouds in a direction: coarse steps of the cheap density without the detail
-// across the empty sky, stepping back into fine steps on finding a cloud, until it is left
+// Volumetric clouds: coarse steps without detail through empty sky, fine steps inside a cloud.
 float4 dynamicSkyCloudsVolumetric(float3 dir, float3 ambient, float2 pixel)
 {
     const float fadeIn = sky.cloudShading.x * smoothstep(0.0, 0.08, dir.y);
@@ -481,9 +461,8 @@ float4 dsCloudsTap(float2 uv)
     return clouds;
 }
 
-// the clouds along a sky direction (before the X flip), from the texture they were rendered to:
-// the direction projected as the pass derives each texel's, blurred over 3x3 of its texels by 4
-// bilinear taps 2/3 of a texel from the centre, which removes the grain of the jittered steps
+// The clouds along a sky direction (before the X flip) from the cloud buffer, blurred over 3x3
+// texels by 4 bilinear taps to remove the jitter grain.
 float4 dynamicSkyCloudsBuffer(float3 rotatedDir)
 {
     const float3 v = columns3(sky.bufferView, rotatedDir);
@@ -518,8 +497,8 @@ DynamicSkyVarying dynamicSkyVertex(DynamicSkyVertexIn input)
 {
     DynamicSkyVarying output;
 #if DS_PASS == 0
-    // the sky mesh follows the camera: the pre-transform position is the view ray, drawn a hair
-    // inside the far plane
+    // The sky mesh follows the camera; the pre-transform position is the view ray, drawn just
+    // inside the far plane.
     float4 clip = mul(float4(input.position, 1.0), mul(drawModel(), drawViewProjection()));
     clip.z = clip.w - 1.0e-7;
     output.position = clip;

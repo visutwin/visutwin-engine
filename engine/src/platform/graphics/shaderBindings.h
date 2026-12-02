@@ -3,36 +3,23 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// THE texture binding table: every material and scene texture slot of both backends,
-// declared once. Everything else is derived from these two X-macro lists:
-//   - Metal: MetalTextureBinder::kMaxTextureSlots (a material's maps are not rows but lanes
-//     of the bindless table, bindlessTable.h; the rows are the quad inputs);
-//   - Vulkan: kMaterialTextureBindings (set 1, in QUAD SLOT ORDER), the separate-image
-//     predicate, kSceneTextureBindingCount and vulkanSceneDescriptorType (set 3);
-//   - Vulkan's validateForwardLayout, which holds the forward and shadow programs'
-//     reflected bindings to the set-1 and set-3 rows;
-//   - the generated Slang declarations (tools/generate_shader_bindings.py ->
-//     bindings.slang), where a declaration carries BOTH `register(tN)`, the Metal slot,
-//     and `[[vk::binding(b, set)]]`, the Vulkan one.
-// A new slot is one row here. Two rules the rows encode: a material row is APPENDED,
-// never inserted, because a Vulkan quad pass's input i is the i-th material row; and a
-// Vulkan material texture is a SEPARATE image (SeparateImage, read through the shared
-// sampler at the Sampler row) unless it is one of the six quad inputs that keep their own
-// sampler, since MoltenVK's fragment stage is at its 16-sampler limit.
+// The texture binding table of both backends, declared once; the Metal binder limits, the Vulkan
+// set 1 / set 3 layouts, validateForwardLayout and the generated bindings.slang derive from it.
+// A new slot is one row (AGENTS.md, adding a texture slot). APPEND a material row, never insert:
+// a Vulkan quad pass's input i is the i-th material row. A new material texture is a SEPARATE
+// image on Vulkan, whose fragment stage is at MoltenVK's 16-sampler limit.
 //
 // Columns: X(name, type, kind, metalSlot, vkBinding, ownSampler, metalMaterialSlot)
 //   type:     Tex2D | TexCube | Tex2DArray | Sampler
 //   kind:     CombinedSampler (Vulkan: texture + its own sampler; Metal: a texture slot
 //             and, with ownSampler, a sampler slot), SeparateImage (Vulkan: image through
 //             the shared sampler), Sampler (a sampler state), MetalOnly (no Vulkan binding)
-//   metalSlot: the Metal fragment texture slot; >= 100 is a VERTEX texture (slot - 100,
-//             a vertex-stage slot would be 100 + its index; none is left);
+//   metalSlot: the Metal fragment texture slot (>= 100 would be a vertex texture; none is left);
 //             for a Sampler row the Metal sampler slot; -1 for none (a constexpr sampler)
 //   vkBinding: the Vulkan binding in the list's set (1 material, 3 scene); -1 for none
 //   ownSampler: the map is read through its texture's own sampler state on both backends
-//   metalMaterialSlot: a fragment slot the Metal material binder owns (clears when the
-//             material has no map there); 0 for a slot another binder owns (quad input 2
-//             is the scene env atlas on Metal) and for vertex and sampler rows
+//   metalMaterialSlot: a fragment slot the Metal material binder owns (clears when unset);
+//             0 for a slot another binder owns, and for vertex and sampler rows
 //
 #pragma once
 
@@ -58,12 +45,9 @@ namespace visutwin::canvas
     X(clearCoatGlossMap,  Tex2D,   SeparateImage,   13,  13, 0, 0) \
     X(clearCoatNormalMap, Tex2D,   SeparateImage,   14,  14, 0, 0)
 
-    // Set 3 on Vulkan: the per-pass scene textures. The VSM moment maps are Metal-only
-    // slots: the spot pair because Vulkan rebinds the spot slots 2 / 3 with the linear
-    // sampler, the directional pair because one specialised Metal library cannot give slot
-    // 6 / 35 two types (Vulkan reads moments and depth from bindings 1 / 22). The user map is
-    // the application's texture for its own chunk overrides (Scene::setUserShaderData), read
-    // through the material sampler, which repeats.
+    // Set 3 on Vulkan: the per-pass scene textures. The VSM moment maps are Metal-only: Vulkan
+    // reads the spot pair through bindings 2 / 3 and the directional pair from 1 / 22, while one
+    // specialised Metal library cannot give slot 6 / 35 two types. The user map repeats.
 #define VT_SCENE_TEXTURE_BINDINGS(X) \
     X(envAtlas,              Tex2D,      CombinedSampler, 2,  0,  0, 0) \
     X(shadowMap0,            Tex2D,      SeparateImage,   6,  1,  0, 0) \
@@ -95,10 +79,8 @@ namespace visutwin::canvas
     X(shadowMoments1,        Tex2D,      MetalOnly,       40, -1, 0, 0) \
     X(userMap,               Tex2D,      SeparateImage,   46, 24, 0, 0)
 
-    // Quad inputs 8 and up: fragment-only SEPARATE images, named by their material row. On Metal
-    // input n is texture n, on Vulkan the named row's binding; both read them through the quad
-    // sampler (VT_DECLARE_QUAD_SAMPLER). Rows only a material draw uses, so a quad pass that
-    // binds them takes nothing from a material.
+    // Quad inputs 8 and up: separate images named by their material row (Metal texture n, Vulkan
+    // that row's binding), read through the quad sampler; rows only a material draw uses.
 #define VT_QUAD_EXTRA_INPUTS(X) X(detailNormalMap) X(clearCoatMap) X(clearCoatGlossMap) X(clearCoatNormalMap)
 
     enum class ShaderBindingType : uint8_t { Tex2D, TexCube, Tex2DArray, Sampler };
@@ -225,8 +207,7 @@ namespace visutwin::canvas
         }
     }
 
-    // ---- Derived constants, with the literals they replaced pinned so the tables above
-    // ---- cannot drift from what the shaders of both backends declare.
+    // ---- Derived constants, the literals they replaced pinned so the tables cannot drift.
 
     /// Vulkan set 1 bindings in quad-slot order (every material row).
     inline constexpr auto kMaterialTextureBindings =
@@ -243,8 +224,7 @@ namespace visutwin::canvas
     inline constexpr uint32_t kSceneTextureBindingCount = static_cast<uint32_t>(shaderBindings::maxSceneVkBinding() + 1);
     static_assert(kSceneTextureBindingCount == 25);
 
-    /// True for a set-1 binding declared as a SEPARATE image (`texture2D`) that the
-    /// shader combines with the sampler at kMaterialExtraSamplerBinding.
+    /// A set-1 binding declared as a separate image, read through kMaterialExtraSamplerBinding.
     constexpr bool vulkanMaterialBindingIsSeparateImage(const uint32_t binding)
     {
         return shaderBindings::materialBindingKind(binding) == ShaderBindingKind::SeparateImage;

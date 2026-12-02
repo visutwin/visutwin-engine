@@ -109,9 +109,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // The movement since the last update belongs to the drag before this press. An update
-        // applies one action, so the movement is dropped when that drag had another action,
-        // rather than applied by the action of this button.
+        // The movement since the last update belongs to the drag before this press; an update
+        // applies one action, so it is dropped when that drag had another action.
         const int owner = _pressedButton >= 0 ? _pressedButton : _activeButton;
         if (owner >= 0 && _buttonActions[owner] != _buttonActions[button]) {
             _desktopInput.deltas.at("mouse").read();
@@ -149,10 +148,8 @@ namespace visutwin::canvas
         }
         _ready = true;
 
-        // DEVIATION: upstream starts from the entity's position looking at the world origin,
-        // which throws away the direction the camera was given (and, from the origin itself,
-        // levels it). The camera's own direction is kept: the focus is the point straight ahead
-        // at the origin's distance, the origin itself for a camera already aimed at it.
+        // DEVIATION: upstream looks from the entity at the world origin, discarding the camera's
+        // direction; here the focus is straight ahead at the origin's distance.
         const Vector3 position = owner->position();
         const float distance = position.length() > 1.0e-4f ? position.length() : 1.0f;
         _pose.look(position, position + cameraForward() * distance);
@@ -166,9 +163,8 @@ namespace visutwin::canvas
 
     void CameraControls::initialize()
     {
-        // The pose is taken at the first update (or the first call that needs it), not here:
-        // a script initializes as it is added, before the camera has been placed, and the pose
-        // taken then would undo the placing on the first frame.
+        // The pose is taken at the first update: at initialize the camera is not yet placed, and
+        // the pose would undo its placing.
     }
 
     void CameraControls::setMode(Mode mode)
@@ -262,8 +258,7 @@ namespace visutwin::canvas
         const Vector3 position = entity()->position();
         _startZoomDist = position.distance(point);
         _controller->attach(_pose.look(position, point), false);
-        // Moving the camera now rather than on the next update keeps a frame
-        // rendered before that update (a screenshot of frame 0) on the new view.
+        // Moved now, so a frame rendered before the next update shows the new view.
         applyPose();
     }
 
@@ -329,8 +324,7 @@ namespace visutwin::canvas
 
     void CameraControls::storeResetState()
     {
-        // Before setup (the controls just added, the camera not yet placed) the state to store is
-        // the one setup will take: stored then.
+        // Before setup the state is stored when setup takes it.
         if (!_ready) {
             _storeResetOnSetup = true;
             return;
@@ -373,8 +367,7 @@ namespace visutwin::canvas
             return Vector3(0.0f);
         }
 
-        // Deltas into device coordinates, then scaled by the half size of the view
-        // at the given distance.
+        // Deltas into device coordinates, scaled by the view's half size at the distance.
         const float nx = -(dx / static_cast<float>(width)) * 2.0f;
         const float ny = (dy / static_cast<float>(height)) * 2.0f;
         const float aspect = camera->aspectRatio();
@@ -404,8 +397,7 @@ namespace visutwin::canvas
             return Vector3(0.0f);
         }
 
-        // The point of the plane under a canvas position: the ray from the near to the far clip
-        // distance, or none when the plane is not in view there.
+        // Where the near-to-far ray under a canvas position meets the plane, or none.
         const auto toPlane = [&](const float sx, const float sy, Vector3& out) {
             const Vector3 nearPoint = _camera->screenToWorld(sx, sy, camera->nearClip());
             const Vector3 farPoint = _camera->screenToWorld(sx, sy, camera->farClip());
@@ -422,9 +414,8 @@ namespace visutwin::canvas
             return Vector3(0.0f);
         }
 
-        // The view moves against the cursor, measured along the right and forward directions
-        // turned by the yaw alone: the directions the orbit controller moves the focus point
-        // along. The directions of the camera itself would flip once it looks past straight down.
+        // Along right and forward turned by the yaw alone, as the orbit controller moves the focus;
+        // the camera's own axes would flip once it looks past straight down.
         const Vector3 shift = before - after;
         const Quaternion yawRotation = Quaternion::fromEulerAngles(0.0f, yaw, 0.0f);
         const Vector3 right = yawRotation * Vector3(1.0f, 0.0f, 0.0f);
@@ -434,8 +425,8 @@ namespace visutwin::canvas
 
     void CameraControls::appendMouseMove(const MouseAction action, const float dx, const float dy, const float orbit)
     {
-        // A button ignored by the camera leaves its mouse movement to the application. Panning
-        // follows the pan action, or shift with any other.
+        // A button with no action leaves its movement to the application. Panning follows the pan
+        // action, or shift with any other.
         const float follow = action != MouseAction::NONE ? 1.0f : 0.0f;
         const float pan = (action == MouseAction::PAN || (_state.shift != 0.0f && follow != 0.0f)) ? 1.0f : 0.0f;
 
@@ -455,9 +446,8 @@ namespace visutwin::canvas
         }
         if (!_sourcesAttached) {
             if (Engine* engine = entity()->engine()) {
-                // The cursor position is tracked for the ground pan, which holds the ground
-                // under it, and the pressed button is taken from the press itself. Subscribed
-                // before the desktop source, so a press is seen here first.
+                // Tracks the cursor for the ground pan and the press's button. Subscribed before
+                // the desktop source, so a press is seen here first.
                 if (Mouse* mouse = engine->mouse()) {
                     _pointerHandles.push_back(mouse->on("mousedown", [this](const MouseEvent& e) { onMouseDown(e); }));
                     _pointerHandles.push_back(mouse->on("mousemove", [this](const MouseEvent& e) {
@@ -495,7 +485,6 @@ namespace visutwin::canvas
         applyDeadZone(leftStick, _gamepadDeadZone.x, _gamepadDeadZone.y);
         applyDeadZone(rightStick, _gamepadDeadZone.x, _gamepadDeadZone.y);
 
-        // state
         const auto k = [&key](const int code) { return key[static_cast<size_t>(code)]; };
         _state.axis += Vector3(
             (k(KC::letter('D')) - k(KC::letter('A'))) + (k(KC::RIGHT) - k(KC::LEFT)),
@@ -508,8 +497,7 @@ namespace visutwin::canvas
         _state.ctrl += k(KC::CTRL);
         _state.touches += count[0];
 
-        // A pressed button starts the mode of its action, and the mouse movement follows the
-        // action of the last button pressed.
+        // A press starts its action's mode; movement follows the last button pressed.
         const int pressedButton = _pressedButton;
         _pressedButton = -1;
         if (pressedButton >= 0) {

@@ -17,22 +17,12 @@ namespace visutwin::canvas
     struct FontResource;
 
     /**
-     * The performance HUD's text: measures a string and places its glyphs as Render2d
-     * quads, cut to a width and ended with an ellipsis when it does not fit.
+     * The performance HUD's text: places glyphs as Render2d quads, ellipsised to a width.
+     * REGULAR for labels, BOLD for figures; both MSDF fonts whose digits share one advance.
+     * Glyphs past page 1, or missing, draw as '?'. Sizes are font sizes in points.
      *
-     * Two styles: REGULAR for labels and BOLD for figures. Both fonts must be MSDF fonts
-     * whose digits share one advance, so a changing figure does not shift sideways (the
-     * shipped Roboto regular and bold do). A glyph may be on page 0 or 1 of its font;
-     * pages beyond that, and code points the font lacks, draw as '?'.
-     *
-     * Positions are in points from the bottom-left corner, `baseline` the line's
-     * baseline. A size is the font size in points, as a text element's: glyph metrics
-     * scale by size / 32, the fonts' em.
-     *
-     * DEVIATION: the HUD's text is drawn from the two MSDF fonts the application passes
-     * in, where upstream rasterises system fonts (a proportional face for labels and a
-     * semibold monospace one for figures) into an atlas of its own at start-up. Kerning
-     * is applied between every pair of glyphs.
+     * DEVIATION: drawn from the two MSDF fonts the application passes, where upstream
+     * rasterises system fonts.
      */
     class MiniStatsText
     {
@@ -56,9 +46,8 @@ namespace visutwin::canvas
         [[nodiscard]] float measure(std::string_view text, Style style) const;
 
         /**
-         * Places `text` with its pen starting at `x` on `baseline` and returns the width
-         * it took, at most `maxWidth`. A text wider than `maxWidth` is cut so that an
-         * ellipsis fits after it; the glyph the cut falls in is cut, texture included.
+         * Places `text` from `x` on `baseline` and returns the width taken, at most `maxWidth`;
+         * a wider text is cut to fit an ellipsis.
          */
         float render(Render2d& renderer, std::string_view text, float x, float baseline, Style style,
                      uint32_t color, float maxWidth = std::numeric_limits<float>::infinity()) const;
@@ -78,8 +67,7 @@ namespace visutwin::canvas
         };
 
         [[nodiscard]] const Face& face(Style style) const { return style == Style::Bold ? _bold : _regular; }
-        /// The glyph for `code`, or the fallback when the font lacks it or it is on a page
-        /// the renderer does not bind.
+        /// The glyph for `code`, or the fallback when it is missing or on an unbound page.
         [[nodiscard]] const FontGlyph* glyph(const Face& face, char32_t code) const;
         void renderRun(Render2d& renderer, std::u32string_view text, float x, float baseline, Style style,
                        uint32_t color, float limit) const;

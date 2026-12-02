@@ -23,13 +23,9 @@ namespace visutwin::canvas
      * @brief Screen-corner orientation gizmo.
      * @ingroup group_framework
      *
-     * Shows the world axes as a small gnomon anchored to the top-right corner of the
-     * view: three colored axis rods with filled handle spheres on the positive ends and
-     * outlined handles on the negative ends. Clicking a handle fires EVENT_CAMERAALIGN
-     * with the corresponding world axis so the app can snap its camera.
-     * DEVIATION: upstream renders SVG circles into the DOM; this port renders unlit 3D
-     * meshes on the Immediate layer (depth test off, drawn last) and picks handles with
-     * a ray-sphere test.
+     * The world axes as a gnomon in the view's top-right corner; clicking a handle fires
+     * EVENT_CAMERAALIGN with its axis. DEVIATION: unlit 3D meshes on the Immediate layer,
+     * picked by a ray-sphere test, where upstream draws SVG in the DOM.
      */
     class ViewCube : public EventHandler
     {
@@ -43,8 +39,7 @@ namespace visutwin::canvas
         /// Anchor the gnomon to the camera's top-right corner. Call once per frame.
         void update(Entity* cameraEntity);
 
-        /// Handle a click at window coordinates; fires EVENT_CAMERAALIGN when a handle
-        /// is hit and returns the world axis.
+        /// A click at window coordinates; returns the axis of a handle hit.
         std::optional<Vector3> onClick(float x, float y, float screenWidth, float screenHeight,
             Entity* cameraEntity);
 

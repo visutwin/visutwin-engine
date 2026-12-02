@@ -22,12 +22,8 @@ namespace visutwin::canvas
     class AnimComponent;
 
     /**
-     * A layer of an AnimComponent: an independent state machine (AnimController) with its
-     * own AnimEvaluator. The layer does not write the hierarchy itself: its evaluator
-     * hands the layer's pose to the component, which composes every layer's value for
-     * a node by layer weight and blend type and writes once.
-     * A weight of 0.25 is therefore a quarter contribution, not an on/off switch, and
-     * a mask limits the layer to the listed node paths.
+     * A layer of an AnimComponent: a state machine with its own evaluator, whose pose the
+     * component composes by weight and blend type (a weight is a contribution, not a switch).
      */
     class AnimComponentLayer
     {
@@ -48,8 +44,7 @@ namespace visutwin::canvas
         /** Node paths this layer may drive (curve nodeName); empty = every node. */
         const std::unordered_set<std::string>& mask() const { return _mask; }
         void setMask(std::unordered_set<std::string> value) { _mask = std::move(value); ++_maskVersion; }
-        /** Node paths the layer drives with their whole subtree (upstream's `{children: true}`),
-         *  beside the exact paths of mask(). */
+        /** Paths driven with their whole subtree, beside the exact paths of mask(). */
         const std::vector<std::string>& maskSubtrees() const { return _maskSubtrees; }
         void setMaskSubtrees(std::vector<std::string> value) { _maskSubtrees = std::move(value); ++_maskVersion; }
         /** True when the layer has no mask: it drives every node. */
@@ -67,7 +62,7 @@ namespace visutwin::canvas
             }
             return false;
         }
-        /// Bumped by setMask, so a caller caching drives() per node knows when to ask again.
+        /// Lets a caller caching drives() per node know when to ask again.
         uint64_t maskVersion() const { return _maskVersion; }
         AnimEvaluator* evaluator() const { return _evaluator.get(); }
 
@@ -79,9 +74,8 @@ namespace visutwin::canvas
         void reset() { _controller->reset(); }
 
         /**
-         * Blend from the active state to the named one over `time` seconds, whatever the graph's
-         * transitions say; a negative offset
-         * is none, starting the new state from its beginning.
+         * Blend to the named state over `time` seconds, whatever the graph's transitions say; a
+         * negative offset starts the new state from its beginning.
          */
         void transition(const std::string& to, const float time = 0.0f, const float transitionOffset = -1.0f)
         {

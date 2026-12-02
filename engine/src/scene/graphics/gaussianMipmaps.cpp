@@ -31,7 +31,7 @@ namespace visutwin::canvas
         }
     }
 
-    // A quad pass the generator drives from outside: the shader setter is a subclass's.
+    // Exposes the shader setter to the generator.
     class GaussianMipmapGenerator::QuadPass final : public RenderPassShaderQuad
     {
     public:
@@ -64,7 +64,7 @@ namespace visutwin::canvas
         const uint32_t width = levelSize(texture->width(), 1);
         const uint32_t height = levelSize(texture->height(), 1);
         if (!scratch.texture || scratch.texture->width() < width || scratch.texture->height() < height) {
-            // grown to fit the textures it served before as well
+            // Grown to fit the textures it served before as well.
             TextureOptions options;
             options.name = "GaussianMipmapScratch";
             options.width = std::max(width, scratch.texture ? scratch.texture->width() : 0u);
@@ -133,8 +133,7 @@ namespace visutwin::canvas
         if (!texture || !texture->gaussianMipmaps() || texture->getNumLevels() <= 1) {
             return false;
         }
-        // The first render target over a texture created empty recreates its GPU image, so
-        // the targets exist before anything is rendered or copied into it.
+        // The targets exist first: the first target over a texture created empty recreates its image.
         for (uint32_t level = 1; level < texture->getNumLevels(); ++level) {
             if (!levelTarget(texture, level)) {
                 return false;
@@ -156,8 +155,7 @@ namespace visutwin::canvas
         if (!scratchTarget || !target) {
             return;
         }
-        // The two draws of a level, into the targets generate() renders them into: every level
-        // shares their formats, so one level builds every pipeline.
+        // Every level shares the targets' formats, so one level builds every pipeline.
         _blurPass->init(scratchTarget);
         _blurPass->setQuadTextureBinding(0, texture);
         _blurPass->precompile();
@@ -192,7 +190,7 @@ namespace visutwin::canvas
             const float height = static_cast<float>(levelSize(texture->height(), level));
             const Vector4 viewport(0.0f, 0.0f, width, height);
 
-            // the level, blurred from the one above it, into the scratch texture's corner
+            // The level, blurred from the one above, into the scratch's corner...
             MipmapUniforms blur{};
             blur.source[0] = 1.0f / static_cast<float>(levelSize(texture->width(), level - 1));
             blur.source[1] = 1.0f / static_cast<float>(levelSize(texture->height(), level - 1));
@@ -205,7 +203,7 @@ namespace visutwin::canvas
             _blurPass->setQuadUniforms(blur);
             _blurPass->render();
 
-            // and from there into the texture's own level
+            // ...and from there into the texture's own level.
             MipmapUniforms copy{};
             copy.source[0] = 1.0f / scratchWidth;
             copy.source[1] = 1.0f / scratchHeight;

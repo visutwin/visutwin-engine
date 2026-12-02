@@ -19,21 +19,13 @@ namespace visutwin::canvas
     class Shader;
 
     /**
-     * Copies the cookie of every clustered spot and
-     * omni light into its slot of the cookie atlas, so the cluster loop samples cookies
-     * from one texture (see LightTextureAtlas). A spot's 2D cookie fills the rect its
-     * projection maps to; an omni light's cube cookie is drawn face by face into the
-     * same 3x2 tiles its shadow uses, each face through the camera that renders the
-     * shadow face, so a direction lands on the same atlas texel in both.
+     * Copies each clustered spot and omni cookie into its slot of the cookie atlas: a spot's into
+     * the rect its projection maps to, an omni's face by face through the shadow face cameras,
+     * so a direction lands on the same texel as in the shadow. Copied when the light got a new
+     * slot, the atlas lost its contents, or the cookie's upload version moved.
      *
-     * A cookie is copied only when its light was given a different slot, or the atlas
-     * lost its contents (the cookie texture is taken to be static; its upload
-     * version is not tracked).
-     *
-     * DEVIATION, in the exact direction: upstream copies a spot cookie into the WHOLE
-     * slot and an omni face at exactly 90 degrees, then samples them through the
-     * shadow's inset rect and widened faces, a few pixels of stretch; here the copy
-     * targets the rects the sampling uses.
+     * DEVIATION: the copy targets the inset rects and widened faces the sampling uses, not the
+     * whole slot at exactly 90 degrees.
      */
     class RenderPassCookieRenderer : public RenderPass
     {

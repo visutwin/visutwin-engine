@@ -18,12 +18,9 @@ namespace visutwin::canvas
     /**
      * Background depth sorter for Gaussian splats, on a std::thread.
      *
-     * Counting sort over view-direction-projected distances, with a coarse chunk
-     * histogram distributing sort-key bits where the splats actually are.
-     * DEVIATION: the order written for the GPU is reversed (farthest first) and
-     * splats behind the camera are trimmed off via the instance count, so the
-     * vertex shader can index `order[instance_id]` directly for back-to-front
-     * blending.
+     * Counting sort over projected distances, with a chunk histogram spending key bits where
+     * the splats are. DEVIATION: the order is farthest first and splats behind the camera are
+     * trimmed via the instance count, so the vertex stage indexes `order[instance]` directly.
      */
     class GSplatSorter
     {
@@ -36,9 +33,8 @@ namespace visutwin::canvas
         void setCamera(const Vector3& position, const Vector3& direction);
 
         /**
-         * Fetch the newest sort result if one is ready. `outOrder` receives one
-         * uint32 per splat, farthest first; `outVisibleCount` excludes splats
-         * behind the camera. Returns false when no new result is available.
+         * Fetches the newest result if ready: one index per splat, farthest first;
+         * `outVisibleCount` excludes splats behind the camera. False when nothing new.
          */
         bool fetchResult(std::vector<uint32_t>& outOrder, uint32_t& outVisibleCount);
 

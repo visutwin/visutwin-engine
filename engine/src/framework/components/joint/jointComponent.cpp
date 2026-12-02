@@ -30,8 +30,7 @@ namespace visutwin::canvas
 
     JointComponent::~JointComponent()
     {
-        // Safe whether or not the ends still exist: a retained handle outlives its
-        // emitter and off() then does nothing.
+        // Safe if the ends are gone: off() on a retained handle does nothing.
         dropJoint();
         unlistInstance();
     }
@@ -56,8 +55,7 @@ namespace visutwin::canvas
         if (owner == nullptr || registry == nullptr) {
             return;
         }
-        // Without compacting the list: this runs from a body's teardown, which may itself
-        // be inside a loop over the joints.
+        // Without compacting: this may run inside a loop over the joints.
         registry->list<JointComponent>().forEachLive([owner](JointComponent* joint) {
             if (joint->_joint != nullptr && (joint->_entityA == owner || joint->_entityB == owner)) {
                 joint->dropJoint();
@@ -66,10 +64,8 @@ namespace visutwin::canvas
         });
     }
 
-    // An end's entity going away frees its body, and with it this constraint, a
-    // little later in the same teardown; the entity itself is freed after that. So
-    // the joint lets go of both now, while they are still valid, rather than keep
-    // pointers the next update would read.
+    // The end's body, and with it this constraint, is freed later in the same teardown: let go of
+    // both now while they are valid.
     void JointComponent::watchEnd(Entity* entity, DestroyWatch& watch, const bool isA)
     {
         watch.watch(entity, [this, isA] {
@@ -140,8 +136,7 @@ namespace visutwin::canvas
     void JointComponent::setMotorSpeed(const float value)
     {
         _motorSpeed = value;
-        // Live, so a scene can reverse a motor without rebuilding the constraint —
-        // which is what the physics/joints example's patrolling slider does every few seconds.
+        // Live, so a motor can reverse without rebuilding the constraint.
         if (_joint != nullptr) {
             _joint->setMotorSpeed(_type == PhysicsJointType::Hinge ? value * kDegToRad : value);
         }
@@ -203,8 +198,7 @@ namespace visutwin::canvas
     void JointComponent::syncToSimulation(PhysicsWorld& world)
     {
         if (!active()) {
-            // Normally already done by onDisable; this also covers a state change that
-            // reached no hook.
+            // Usually done by onDisable; this covers a state change that reached no hook.
             dropJoint();
             return;
         }
@@ -250,8 +244,7 @@ namespace visutwin::canvas
         desc.bodyA = rigidA->physicsBody();
         desc.bodyB = rigidB != nullptr ? rigidB->physicsBody() : nullptr;
         if (desc.bodyA == nullptr || (_entityB != nullptr && desc.bodyB == nullptr)) {
-            // The rigid bodies exist but have not reached their own first update
-            // yet. Try again next frame rather than warning.
+            // The bodies exist but have not had their first update: retry next frame, quietly.
             return;
         }
 
@@ -260,7 +253,6 @@ namespace visutwin::canvas
         desc.framePosition = frame->position();
         desc.frameRotation = frame->rotation();
         desc.enableLimits = _enableLimits;
-        // Hinge limits are authored in degrees, slider limits in metres.
         const bool angular = _type == PhysicsJointType::Hinge;
         desc.minLimit = angular ? _minLimit * kDegToRad : _minLimit;
         desc.maxLimit = angular ? _maxLimit * kDegToRad : _maxLimit;
@@ -314,9 +306,8 @@ namespace visutwin::canvas
         _linearStiffness = src->_linearStiffness;
         _linearEquilibrium = src->_linearEquilibrium;
         _wantEnabled = src->_wantEnabled;
-        // The ends as they are; resolveClonedReferences moves any end inside the
-        // cloned subtree onto its copy. The break callback is not copied — it was
-        // written for the source joint.
+        // resolveClonedReferences moves ends inside the cloned subtree onto their copies. The break
+        // callback is not copied.
         setEntityA(src->_entityA);
         setEntityB(src->_entityB);
         markStale();

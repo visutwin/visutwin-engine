@@ -10,10 +10,7 @@
 
 namespace visutwin::canvas
 {
-    /**
-     * Metal bind group format.
-     * Describes the layout of buffers and textures in a bind group.
-     */
+    /// Metal bind group format: the layout of a bind group's buffers and textures.
     class MetalBindGroupFormat : public BindGroupFormat
     {
     public:

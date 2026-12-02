@@ -17,15 +17,10 @@
 namespace visutwin::canvas
 {
     /**
-     * A physical key, by POSITION on the keyboard rather than by the character it
-     * produces — W is the key left of S whatever the layout says it types.
+     * A physical key by POSITION: W is the key left of S whatever the layout types.
      *
-     * DEVIATION: the enumerators ARE the SDL scancodes rather than a private
-     * numbering with a translation table. The platform layer is SDL either way (the
-     * devices are fed SDL events), a table of a hundred entries is a hundred chances
-     * to mistype one, and an unlisted key still works: `static_cast<Key>(
-     * SDL_SCANCODE_...)` is a valid Key, which is why this list can stay short
-     * without limiting anyone.
+     * DEVIATION: the enumerators ARE SDL scancodes (no translation table), so an unlisted
+     * key works through `static_cast<Key>(SDL_SCANCODE_...)`.
      */
     enum class Key : int
     {
@@ -77,8 +72,8 @@ namespace visutwin::canvas
         Right = SDL_BUTTON_RIGHT,
     };
 
-    /// Modifier keys held when an event was produced. Carried on the event rather
-    /// than queried afterwards, because by the time a handler runs the key may be up.
+    /// Modifier keys held when the event was produced (the key may be up by the time a
+    /// handler runs).
     struct KeyModifiers
     {
         bool shift = false;
@@ -90,8 +85,7 @@ namespace visutwin::canvas
     struct KeyboardEvent
     {
         Key key = Key::A;
-        /// The character the key produces under the current layout, 0 when it
-        /// produces none (a modifier, an arrow). `key` is the positional identity.
+        /// The character under the current layout, 0 for none (a modifier, an arrow).
         uint32_t character = 0;
         bool repeat = false;
         KeyModifiers modifiers;
@@ -99,32 +93,26 @@ namespace visutwin::canvas
 
     struct MouseEvent
     {
-        /// Position in window pixels, top-left origin — the same space the renderer
-        /// reports its size in, so a screen-space pick needs no conversion.
+        /// Position in window points, top-left origin (the space of Engine::canvasSize).
         float x = 0.0f;
         float y = 0.0f;
-        /// Movement since the previous move event. Zero on the first event after
-        /// attach or focus loss, where there is no previous position to subtract.
+        /// Movement since the previous move event; zero on the first after attach or focus loss.
         float dx = 0.0f;
         float dy = 0.0f;
         /// Wheel movement, in notches. Positive is away from the user.
         float wheelDelta = 0.0f;
         MouseButton button = MouseButton::None;
         KeyModifiers modifiers;
-        /// SDL synthesized this event from a touch (its `which` is SDL_TOUCH_MOUSEID). A
-        /// handler that also listens to the touch device skips these, as a browser page
-        /// cancels the mouse events that follow a tap with `preventDefault`.
+        /// SDL synthesized this event from a touch; a handler also listening to touches skips it.
         bool fromTouch = false;
-        /// A number no other mouse event of the process carries (never 0), so several
-        /// listeners can tell whether they are handling the same event: the first gizmo hit
-        /// claims a press, and the gizmos after it, handling the same press, leave it.
+        /// Unique per mouse event in the process (never 0), so several listeners can tell they
+        /// handle the same event.
         uint64_t serial = 0;
     };
 
     struct Touch
     {
-        /// Stable for the life of one finger's contact, so a caller can follow it
-        /// across move events. SDL reuses ids after release.
+        /// Stable for one finger's contact; SDL reuses ids after release.
         int64_t id = 0;
         float x = 0.0f;
         float y = 0.0f;
@@ -132,8 +120,7 @@ namespace visutwin::canvas
 
     struct TouchEvent
     {
-        /// Every finger currently in contact, including the ones this event is not
-        /// about — a pinch needs both, and only the changed one is in `changed`.
+        /// Every finger in contact; `changed` holds the ones this event is about.
         std::vector<Touch> touches;
         std::vector<Touch> changed;
     };

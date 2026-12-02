@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// Camera-facing icons of a constant screen size, drawn with an OverlayRenderer and picked by
-// their backdrops: a glyph over a disc in the backdrop colour.
+// Camera-facing icons of a constant screen size: a glyph over a pickable backdrop disc.
 //
 #pragma once
 
@@ -25,10 +24,8 @@ namespace visutwin::canvas
     public:
         OverlayIcons(OverlayRenderer* renderer, Gizmo* gizmo);
 
-        /// Starts a frame.
         void begin() { _placed.count = 0; }
 
-        /// An icon at a world position, marking `node`.
         void add(OverlayIcon kind, const Vector3& position, GraphNode* node);
 
         /// The node whose icon, placed this frame, was picked by its backdrop or glyph, or null.

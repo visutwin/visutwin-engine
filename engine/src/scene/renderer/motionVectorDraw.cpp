@@ -95,8 +95,7 @@ namespace visutwin::canvas
         if (!device || !programLibrary || !meshInstance || !meshInstance->mesh()) {
             return false;
         }
-        // A screen-space instance has no place in the scene, and a splat cloud is drawn by a
-        // program of its own, which writes no motion.
+        // Screen-space instances and splat clouds write no motion.
         if (meshInstance->screenSpace() || meshInstance->gsplatInstance()) {
             return false;
         }
@@ -106,8 +105,7 @@ namespace visutwin::canvas
         // A dynamic batch's vertices are placed by its palette alone.
         const Matrix4 world = node && !dynamicBatch ? node->worldTransform() : Matrix4::identity();
 
-        // What deforms it, as it is this frame. The skin's palette is the one the forward
-        // pass drew with (the update is once a frame, whoever asks first).
+        // The deformers as they are this frame (the skin palette is the one the forward pass used).
         auto* skin = dynamicBatch ? nullptr : meshInstance->skinInstance();
         auto* morph = dynamicBatch ? nullptr : meshInstance->morphInstance();
         auto* batch = dynamicBatch ? meshInstance->skinBatchInstance() : nullptr;
@@ -135,8 +133,7 @@ namespace visutwin::canvas
             return false;
         }
 
-        // Outside its visibility range it is not there, and inside a fade band it is dithered
-        // as its forward draw is.
+        // Culled outside its visibility range, dithered inside a fade band.
         MeshInstance::LodFadeDraw lod;
         if (view.lodViewer) {
             lod.state = meshInstance->visibilityFrom(*view.lodViewer);
@@ -154,8 +151,8 @@ namespace visutwin::canvas
         const bool skinned = skin != nullptr;
         const bool instancedDraw = instanced && !skinned && !morphed;
 
-        // The material is bound when its opacity decides where the surface is, or when the
-        // instance's copy of its block carries clipping planes or a crossfade.
+        // The material is bound when its opacity decides the surface, or its block copy carries
+        // clipping planes or a crossfade.
         const Material* frontendMaterial = shadowFrontendMaterial(meshInstance);
         Material* material = meshInstance->material();
         const ClipPlanes* cameraClip = view.cameraClip && !view.cameraClip->empty() ? view.cameraClip : nullptr;
@@ -189,8 +186,8 @@ namespace visutwin::canvas
         device->setInstanceMaterialUniforms(clipUniforms, clipUniforms ? meshInstance->overriddenUniformsVersion() : 0);
         device->setShader(shader);
 
-        // The motion palette: the previous transform for every draw, the previous weights of a
-        // morphed one and the joint pairs of a skinned or batched one.
+        // The motion palette: the previous transform, a morph's previous weights, a skin's or
+        // batch's joint pairs.
         MorphInstance::GpuMorphParams morphParams;
         std::array<float, MorphInstance::MAX_ACTIVE_TARGETS> previousWeights{};
         if (morphed) {

@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Per-pass texture binding deduplication.
-// Extracted from MetalGraphicsDevice for single-responsibility decomposition.
+// Per-pass texture and sampler binding deduplication.
 //
 #include "metalTextureBinder.h"
 
@@ -24,12 +23,10 @@ namespace visutwin::canvas
     {
         assert(slot >= 0 && slot < kMaxTextureSlots);
 
-        // Skip if the same texture is already bound at this slot.
         if (!_dirty && _boundTextures[slot] == texture) {
             return;
         }
 
-        // Update the cache and perform the actual Metal bind.
         _boundTextures[slot] = texture;
         if (texture) {
             if (auto* hw = dynamic_cast<gpu::MetalTexture*>(texture->impl())) {
@@ -85,10 +82,7 @@ namespace visutwin::canvas
     {
         bindCached(encoder, 2, envAtlas);
         bindCached(encoder, 6, shadow);
-        // Slot 7 is NOT a scene slot: it is a quad input row (once the material's clearcoat
-        // intensity map). The scene depth that used to be bound here, which no forward
-        // shader reads (particles and SSR take the depth grab at 25), overwrote that map on
-        // every draw, and the shader skipped the unbound map.
+        // Slot 7 is NOT a scene slot: it is a quad input row.
         bindCached(encoder, 8, skyboxCubeMap);
         bindCached(encoder, 9, reflection);
         bindCached(encoder, 10, reflectionDepth);

@@ -14,12 +14,8 @@ namespace visutwin::canvas
     class PhysicsWorld;
 
     /**
-     * Creates the constraints its components describe, once both ends have a
-     * physics body.
-     *
-     * Register it AFTER RigidBodyComponentSystem so bodies exist by the time
-     * joints are built; the joint component tolerates the other order too, it just
-     * spends a frame waiting.
+     * Builds the constraints once both ends have a body. Register it AFTER
+     * RigidBodyComponentSystem, or the joints wait a frame.
      */
     class JointComponentSystem : public ComponentSystem<JointComponent, JointComponentData>
     {

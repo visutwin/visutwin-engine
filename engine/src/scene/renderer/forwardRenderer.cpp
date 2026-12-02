@@ -39,20 +39,9 @@ namespace visutwin::canvas
             return cameras;
         }
 
-        // The DESIGNATED camera of the frame fits every directional shadow. A realtime
-        // shadow is also fitted for each other camera and rendered right before it draws,
-        // each camera keeping its own matrices (Light::storeDirectionalFit), so the
-        // light's one atlas serves the cameras in turn. A one-shot or static shadow is
-        // rendered once, into that same atlas, so it has ONE fit, the designated
-        // camera's, which every camera samples. Designate the presentation camera: the
-        // last camera that renders to the backbuffer (null render target); fall back to
-        // the last camera seen.
-        //
-        // A lightmap bake takes priority for the frame it runs in: its cameras always
-        // have a render target, so the rule above would fit the cascades to the
-        // presentation camera and bake whatever shadows happen to suit the current
-        // view. Fitting to the bake camera instead is what puts real shadows into the
-        // lightmap; the presentation camera re-fits on the next (non-bake) frame.
+        // The designated camera fits every directional shadow; one-shot and static shadows have
+        // only its fit. A lightmap bake's camera wins for its frame (so the bake gets real
+        // shadows), otherwise the last camera rendering to the back buffer, else the last seen.
         Camera* selectShadowFitCamera(const std::vector<RenderAction*>& actions)
         {
             Camera* presentationCamera = nullptr;
@@ -82,13 +71,8 @@ namespace visutwin::canvas
             return action.layer->id() == LAYERID_DEPTH;
         }
 
-        // A camera that renders through a frame does its own grabbing, from the
-        // offscreen scene target rather than the back buffer: the camera frame owns
-        // BOTH grabs, the scene colour copy and the post-opaque
-        // depth copy SSR marches against (CameraFrameOptions::sceneDepthMap, from
-        // requestSceneDepthMap), plus the scene depth publication from its own
-        // attachment or prepass texture. Any other camera that asked for a grab gets
-        // standalone grab passes at its depth layer.
+        // A camera frame does its own grabs from its offscreen target; any other camera that
+        // asked for a grab gets standalone grab passes at its depth layer.
         bool usesStandaloneGrabs(const RenderAction& action)
         {
             const bool cameraOwnsGrabs = action.camera && action.camera->onPostprocessing();
@@ -107,19 +91,15 @@ namespace visutwin::canvas
         frameGraph->reset();
         syncShadowComponentRegistry();
 
-        // New frame for GPU skinning: bone palettes recompute lazily at first use
-        // (shadow or forward pass) and are shared for the rest of the frame.
+        // GPU skinning: palettes recompute lazily at first use and are shared for the frame.
         SkinInstance::beginFrame();
 
         createMissingCameraFrames(*layerComposition);
 
-        // Culling happens at BUILD time, and in this order: camera transforms are
-        // final for the frame by the time the graph is assembled, and every shadow
-        // and cookie pass below is built from the visibility worked out here.
+        // Culling happens at build time; every shadow and cookie pass below is built from it.
         cullMeshInstancesForFrame(*layerComposition);
         cullLightsForFrame(*layerComposition);
 
-        // App-injected passes (Renderer::addPrependPass) run first.
         for (const auto& prependPass : _prependPasses) {
             if (prependPass) {
                 frameGraph->addRenderPass(prependPass);
@@ -131,25 +111,21 @@ namespace visutwin::canvas
             addClusteredLightingPass(frameGraph, atlasLights);
         }
 
-        // Drop the frame's grid assignments; the pooled grids themselves survive.
-        // A grid is built per DISTINCT light set, not once for the whole frame.
+        // Drop the frame's grid assignments; the pooled grids survive.
         resetClusters();
 
         cullDirectionalShadowsAndInstances(*layerComposition);
 
         addRenderActionPasses(frameGraph, layerComposition);
 
-        // App-injected passes (Renderer::addAppendPass) run last, before frame end.
         for (const auto& appendPass : _appendPasses) {
             if (appendPass) {
                 frameGraph->addRenderPass(appendPass);
             }
         }
 
-        // Every shadow pass this frame will have has now been added, so a one-shot
-        // request can be retired — and only now. Retiring it while the passes are
-        // still being decided would make the predicate impure, and a culled light
-        // would lose the shadow it asked for.
+        // Only now that every shadow pass is added: retiring a one-shot request earlier would
+        // make the predicate impure and lose a culled light's shadow.
         consumeOneShotShadows();
     }
 
@@ -192,12 +168,8 @@ namespace visutwin::canvas
         // and a camera frame reads that request when it is built.
         syncOitDepthRequests(layerComposition);
 
-        // Built only when its block is added to the graph, after the cull, a camera frame's
-        // first frame would render without what its effects add to the scene and the update
-        // reads (the dynamic sky's mesh and environment atlas, which the Water script and the
-        // auto exposure's first measurement then missed). The camera's actions up to the one
-        // that triggers its post-processing are its block; the graph build hands the frame its
-        // actual block every frame.
+        // Built before the cull so the first frame gets what its effects add to the scene (the
+        // dynamic sky's mesh and atlas). The graph build hands the frame its actual block.
         const auto& actions = layerComposition.renderActions();
         for (size_t end = 0; end < actions.size(); ++end) {
             RenderAction* action = actions[end];
@@ -222,26 +194,17 @@ namespace visutwin::canvas
 
     void ForwardRenderer::cullMeshInstancesForFrame(LayerComposition& layerComposition)
     {
-        // Mesh-instance culling, once per (camera, layer) for the whole frame.
-        // The frame graph asks for the pairs it will actually render, and the batch
-        // fills a cache both sublayer passes then read, rather than each sublayer
-        // sweeping the whole scene and throwing away the half that belongs to the
-        // other. Culling per batch is also what gives the precull and postcull events their
-        // contract, once per camera rather than once per layer.
+        // Mesh-instance culling, once per (camera, layer), into a cache both sublayers read;
+        // batched so precull / postcull fire once per camera.
         const auto& actions = layerComposition.renderActions();
 
-        // ASPECT_AUTO before anything reads a camera's projection: the cull below,
-        // and the shadow fit after it; resolved only at DRAW time, the cull would see
-        // last frame's aspect. renderForwardLayer still sets it from the target it
-        // actually draws to, which normally agrees.
+        // ASPECT_AUTO before the cull and the shadow fit read the projection.
         for (Camera* cam : uniqueCameras(actions)) {
             resolveAutoAspectRatio(cam);
         }
 
-        // What a camera frame's effects ask of their camera, decided per frame before the cull
-        // and before anything renders: the scene's sky is drawn unless an active effect renders
-        // one in its place, and the camera jitters as much as the most demanding active effect
-        // (TAA) needs; one that left its frame drops the jitter the frame gave it.
+        // Per frame, before the cull: the scene's sky is drawn unless an active effect draws
+        // one, and the camera jitters as much as its most demanding effect needs.
         for (Camera* cam : uniqueCameras(actions)) {
             cam->setSkyVisible(true);
         }
@@ -274,14 +237,8 @@ namespace visutwin::canvas
 
     void ForwardRenderer::cullLightsForFrame(LayerComposition& layerComposition)
     {
-        // Light visibility, before anything is built from it. Every shadow and cookie
-        // pass is created only for a light some camera can reach, so this has to come
-        // first. Do not fold it into the per-camera loop that culls shadow maps and
-        // dispatches GPU instance culling: that loop runs AFTER the local shadow passes
-        // are built, so the passes would be built from the PREVIOUS frame's visibility. A frame-late cull is worse than none: it
-        // renders the shadow of a light that has just left the view and skips one
-        // that has just entered.
-        //
+        // Light visibility before anything is built from it. Not in the per-camera shadow loop
+        // below, which runs after the local shadow passes are built (a frame-late cull).
         // The flag is a union over cameras, so the reset is outside the loop.
         resetLightVisibility();
         for (Camera* cam : uniqueCameras(layerComposition.renderActions())) {
@@ -292,14 +249,8 @@ namespace visutwin::canvas
     std::vector<Light*> ForwardRenderer::addLocalShadowPasses(FrameGraph* frameGraph)
     {
         _atlasSlotLights.clear();
-        // Cull + render local-light shadow maps for shadow-casting spot/point lights.
-        // Runs in BOTH clustered and non-clustered modes. Routing under clustering:
-        // every shadow-casting spot AND omni light renders into the shared
-        // LightTextureAtlas — one packed 2D depth texture, a slot per light — and is
-        // sampled by the clustered fragment shader, arbitrarily many and none of them
-        // through the bounded main light array. A light the atlas has no slot left
-        // for casts no shadow this frame. Non-clustered mode: every
-        // shadow-casting local owns its own map (a cubemap for an omni light).
+        // Local-light shadows. Clustered: every shadowed spot and omni renders into the shared
+        // LightTextureAtlas (no slot left, no shadow). Non-clustered: each owns its own map.
         const bool clusteredMode = _scene->clusteredLightingEnabled();
         std::vector<Light*> atlasLights;         // clustered: shadow-casting spots and omnis
         std::vector<Light*> localShadowLights;   // non-clustered: own maps, per-face passes
@@ -315,38 +266,21 @@ namespace visutwin::canvas
                 continue;
             }
             if (clusteredMode) {
-                // Only a light some camera reaches this frame takes an atlas slot: the
-                // atlas is split by the number of lights in it, so counting the ones
-                // out of view would shrink every visible light's slot for shadows
-                // nobody samples (64 casters with 4 in view: an 8x8 split, not 2x2).
-                // A culled light that comes back finds its slot taken or re-split and
-                // is re-armed by the atlas, as any re-slotted light is.
+                // Only visible lights take atlas slots: the split follows their count.
                 if (sceneLight->visibleThisFrame()) {
                     atlasLights.push_back(sceneLight);
                 }
             } else {
-                // A light that was atlased while clustering was on must not keep
-                // its slot: the cull would widen an omni's faces for a tile it no
-                // longer renders into, and the pass would skip it.
+                // A light atlased while clustering was on must not keep its slot.
                 sceneLight->setAtlasViewportAllocated(false);
                 localShadowLights.push_back(sceneLight);
             }
         }
 
-        // Assign atlas slots BEFORE culling: cullLocalLights reads each light's
-        // slot to widen an omni face and to fold a spot's rect into its VP, and
-        // it targets the shadow cameras at the atlas through the ShadowMap
-        // wrapper the atlas installs.
+        // Assign atlas slots BEFORE cullLocalLights, which reads them.
         if (clusteredMode && _lightTextureAtlas) {
-            // Configured right before it updates, so the first update creates the
-            // atlas at the SCENE's resolution and a later change is applied on the
-            // next frame (configure only records; update resizes). Configured
-            // anywhere later in the frame, the first frame allocated the 2048
-            // default and resized it a frame later.
-            //
-            // A light with a cookie needs a slot too, shadowed or not:
-            // its cookie is copied into the same rect of the cookie
-            // atlas. Only the shadow casters are culled and rendered below.
+            // Configured right before it updates (AGENTS.md, shadow atlas resolution). A cookie
+            // light needs a slot too, shadowed or not; only the casters are culled below.
             std::vector<Light*>& slotLights = _atlasSlotLights;
             slotLights = atlasLights;
             bool anyCookieLight = false;
@@ -383,8 +317,7 @@ namespace visutwin::canvas
         if (!cullList.empty()) {
             _shadowRendererLocal->cullLocalLights(cullList, _device);
         }
-        // Per-face passes for the lights that own their maps (non-clustered mode
-        // only; the list is empty under clustering).
+        // Per-face passes for lights owning their maps (empty under clustering).
         _shadowRendererLocal->buildNonClusteredRenderPasses(frameGraph, localShadowLights);
         return atlasLights;
     }
@@ -392,12 +325,8 @@ namespace visutwin::canvas
     void ForwardRenderer::addClusteredLightingPass(FrameGraph* frameGraph, const std::vector<Light*>& atlasLights)
     {
         const auto lighting = _scene->lighting();
-        // The clustered atlas pass renders every atlased light's faces into the
-        // atlas in ONE pass (RenderPassShadowLocalClustered), fed the atlas
-        // lights; it takes only those with a slot and a pending render.
-        // The cookie pass copies the cookies of the scene's lights that hold an atlas
-        // slot into the cookie atlas (see RenderPassCookieRenderer); the cluster loop
-        // samples it.
+        // One atlas pass renders every atlased light with a pending render; the cookie pass
+        // copies the slotted lights' cookies into the cookie atlas.
         _renderPassUpdateClustered->update(frameGraph, lighting.shadowsEnabled, lighting.cookiesEnabled,
             _atlasSlotLights, atlasLights);
         frameGraph->addRenderPass(_renderPassUpdateClustered);
@@ -405,14 +334,12 @@ namespace visutwin::canvas
 
     void ForwardRenderer::cullDirectionalShadowsAndInstances(LayerComposition& layerComposition)
     {
-        // Positions the directional shadow cameras and populates
-        // _cameraDirShadowLights. Last frame's entries are dropped first so destroyed
-        // cameras don't linger as stale (dangling) keys.
+        // Fits the directional shadow cameras into _cameraDirShadowLights, cleared first so a
+        // destroyed camera leaves no dangling key.
         _cameraDirShadowLights.clear();
 
-        // The designated camera fits every directional shadow (one-shot and static ones are
-        // rendered once, for it, and sampled by all); every other camera fits its own
-        // realtime ones, rendered right before it draws (addRenderActionPasses).
+        // The designated camera fits every directional shadow; other cameras fit their own
+        // realtime ones, rendered right before they draw.
         const auto& actions = layerComposition.renderActions();
         // The shadows with shadow bounds: one fit for every camera.
         cullBoundedShadowmaps();
@@ -436,16 +363,14 @@ namespace visutwin::canvas
             cullShadowmaps(cam, cameraComponent, cam == shadowFitCamera);
         }
 
-        // GPU instance culling, once for every camera that draws this frame, each into
-        // its own output, before any pass draws.
+        // GPU instance culling for every camera, each into its own output, before any pass.
         dispatchGpuInstanceCulling(cameras);
         dispatchGSplatSorts(actions);
     }
 
     void ForwardRenderer::addRenderActionPasses(FrameGraph* frameGraph, LayerComposition* layerComposition)
     {
-        // Consecutive render actions are grouped into BLOCKS, each rendered by one
-        // pass (a forward pass, or a camera frame for a post-processed camera).
+        // Consecutive render actions form BLOCKS, each rendered by one pass.
         const auto& renderActions = layerComposition->renderActions();
         const int actionCount = static_cast<int>(renderActions.size());
         int startIndex = 0;
@@ -455,9 +380,8 @@ namespace visutwin::canvas
         bool boundedShadowsAdded = false;
         for (int i = 0; i < actionCount; i++) {
             auto* renderAction = renderActions[i];
-            // A camera's directional shadows render right before its first action: the
-            // light's one map is reused camera after camera, each with its own fit. The
-            // shadows with shadow bounds render once, before the frame's first camera.
+            // A camera's directional shadows render right before its first action; bounded
+            // shadows once, before the frame's first camera.
             if (renderAction->firstCameraUse && renderAction->camera) {
                 if (!boundedShadowsAdded) {
                     boundedShadowsAdded = true;
@@ -466,9 +390,8 @@ namespace visutwin::canvas
                 addDirectionalShadowPasses(frameGraph, renderAction->camera->camera());
             }
             if (renderAction->useCameraPasses) {
-                // Schedule the camera's own passes. The first and the last forward pass among
-                // them fire the camera's prerender and postrender, as the composition's
-                // actions do for a camera rendering its layers.
+                // The first and last forward pass among the camera's own passes fire its
+                // prerender and postrender.
                 const auto& cameraPasses = renderAction->camera->renderPasses();
                 RenderPassForward* firstForward = nullptr;
                 RenderPassForward* lastForward = nullptr;
@@ -504,9 +427,8 @@ namespace visutwin::canvas
 
             const RenderAction* nextRenderAction = i + 1 < actionCount ? renderActions[i + 1] : nullptr;
             if (endsRenderActionBlock(*renderAction, nextRenderAction, renderTarget)) {
-                // A multi-view camera (the eyes and depth slices of an XR session) renders the
-                // block once per view, each into the view's own target; a session whose views
-                // have not arrived renders nothing.
+                // A multi-view camera renders the block once per view into the view's target;
+                // with no views yet it renders nothing.
                 Camera* blockCamera = renderAction->camera ? renderAction->camera->camera() : nullptr;
                 if (blockCamera && blockCamera->multiView()) {
                     const auto& views = blockCamera->views();
@@ -533,8 +455,7 @@ namespace visutwin::canvas
                 if (renderAction->renderTarget && renderAction->renderTarget->depthResolveBuffer()) {
                     addDepthResolvePass(frameGraph, renderAction->renderTarget);
                 }
-                // a target whose colour buffer takes the Gaussian mipmap filter gets its chain
-                // rendered after it (the backends leave such a chain alone)
+                // a target asking for Gaussian mips gets its chain rendered after it
                 if (renderAction->renderTarget && renderAction->renderTarget->colorBufferCount() > 0 &&
                     renderAction->renderTarget->getColorBuffer(0) &&
                     renderAction->renderTarget->getColorBuffer(0)->gaussianMipmaps()) {
@@ -622,14 +543,8 @@ namespace visutwin::canvas
             return true;
         }
 
-        // A camera that grabs through standalone passes ends a block at its depth
-        // layer, and the block before it, so the grab runs between the two. A camera
-        // frame must NOT be split there: it has to receive every render action of the
-        // camera. Splitting there would hand it only the actions after the grab - the
-        // opaque world and the sky would go straight to the back buffer and compose
-        // would overwrite them with a target holding just the transparent tail, which is
-        // a black frame for any camera that asked for a grab and for any
-        // post-processing at the same time.
+        // A camera with standalone grabs ends a block at its depth layer so the grab runs
+        // between. A camera frame must not be split there: it needs every action of its camera.
         const bool isGrabPass = isDepthLayerAction(action) && usesStandaloneGrabs(action);
         const bool isNextLayerDepth = !next->useCameraPasses && isDepthLayerAction(*next);
         const bool isNextLayerGrabPass = isNextLayerDepth && usesStandaloneGrabs(action);
@@ -637,13 +552,9 @@ namespace visutwin::canvas
             return true;
         }
 
-        // The depth layer uses a null render target (separate from the camera's target).
-        // When it is NOT a grab pass it will be skipped as depth-only, so it should not
-        // break the current block — otherwise the camera-frame postprocessing pass ends
-        // up missing the opaque world layer that precedes the depth layer, causing the
-        // scene to render black when TAA/DOF is enabled.
-        // A pass renders one camera: it clears only for its first action, so a second
-        // camera sharing it would lose its own clears.
+        // A non-grab depth layer is skipped as depth-only and must not break the block (a camera
+        // frame would lose the opaque world). A camera change always ends the block: a pass
+        // clears only for its first action.
         if (next->camera != action.camera) {
             return true;
         }
@@ -664,8 +575,7 @@ namespace visutwin::canvas
         RenderAction* lastAction = layerComposition->renderActions()[endIndex];
         const bool isDepthLayer = isDepthLayerAction(*lastAction);
         const bool multiView = _blockViewIndex >= 0;
-        // DEVIATION: a multi-view camera renders its layers straight into its views' targets:
-        // no camera frame (post-processing) and no scene colour or depth grab, which are built
+        // DEVIATION: a multi-view camera gets no camera frame and no scene grabs; both are built
         // around one view and one target.
         if (multiView && !_multiViewLimitsWarned &&
             (rendersThroughCameraFrame(*lastAction) || (isDepthLayer && lastAction->camera &&
@@ -706,13 +616,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // Get or create persistent CameraFrame on the camera component.
-        // The CameraFrame manages its own internal offscreen render
-        // targets (scene color, depth, TAA history). Persisting it across
-        // frames avoids reallocating ~56MB of GPU textures per frame and
-        // preserves TAA history for correct temporal accumulation.
-        // The frame composes into what the camera renders into: its own target, or the back
-        // buffer (null).
+        // The persistent CameraFrame (its targets and TAA history survive frames) composes into
+        // the camera's target, or the back buffer (null).
         CameraComponent* cameraComponent = renderActions[endIndex]->camera;
         const std::shared_ptr<RenderTarget>& target = renderActions[endIndex]->renderTarget;
         auto cameraFramePass = cameraComponent->cameraFrame();
@@ -765,19 +670,13 @@ namespace visutwin::canvas
         if (_blockViewIndex >= 0) {
             passTarget = _blockViewTarget;
         } else if (!passTarget && renderTarget != nullptr) {
-            // Intentional fallback to preserve API shape until render actions are the single source of truth.
+            // Fallback until render actions are the single source of truth.
             passTarget = firstRenderAction->camera->camera() ? firstRenderAction->camera->camera()->renderTarget() : nullptr;
         }
 
-        // A block holds the actions of one camera (endsRenderActionBlock splits on a change).
-        // The actions keep the COMPOSITION's firstCameraUse / lastCameraUse: whether
-        // this is the camera's first / last action of the whole frame, which is what
-        // prerender / postrender and the directional-shadow split mean (a render step copies
-        // them and the action is never mutated). Do not rewrite them
-        // here per block: a camera split into blocks would fire its events once per
-        // block, and the next frame's split would read the rewritten flag.
-        // An order-independent transparency layer splits the block: the actions before it, its
-        // accumulation and composite (RenderPassOit), the actions after it.
+        // A block holds one camera's actions. Keep the composition's firstCameraUse /
+        // lastCameraUse; never rewrite them per block (AGENTS.md). An order-independent
+        // transparency layer splits the block around its RenderPassOit.
         std::shared_ptr<RenderPassForward> mainPass;
         for (int i = startIndex; i <= endIndex; ++i) {
             auto* ra = renderActions[i];

@@ -20,12 +20,10 @@ namespace visutwin::canvas
     {
         DerivedLighting out;
 
-        // A draw on a dynamic mesh accepts the clustered lights that affect dynamic meshes;
-        // any other draw (a lightmapped mesh, a bake) the ones that affect lightmapped meshes.
+        // Dynamic draws accept lights affecting dynamic meshes; any other draw, lightmapped ones.
         out.clusterLightAccept = (meshLightMask & MASK_AFFECT_DYNAMIC) != 0u
             ? MASK_AFFECT_DYNAMIC : MASK_AFFECT_LIGHTMAPPED;
 
-        // Ambient SH light probes: nine premultiplied irradiance coefficients.
         if (ambientSH) {
             for (int i = 0; i < 9; ++i) {
                 ambientSH[i].store(out.ambientSH[i]);
@@ -33,8 +31,7 @@ namespace visutwin::canvas
             }
         }
 
-        // The camera view-projection for the fragment stage's screen projections (refraction,
-        // SSR), column-major as Matrix4::store writes it.
+        // Column-major, as Matrix4::store writes it.
         if (viewProjection) {
             viewProjection->store(out.viewProjection);
         } else {

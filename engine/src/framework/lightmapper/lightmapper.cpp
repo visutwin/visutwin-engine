@@ -25,8 +25,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // PackedVertex byte offsets (mirrors the parser's 56-byte layout; larger
-        // strides — e.g. skinned 88 — share this 56-byte prefix).
+        // The parsers' 56-byte layout; larger strides (skinned 88) share it as a prefix.
         constexpr size_t OFF_POS = 0;    // float3
         constexpr size_t OFF_NRM = 12;   // float3
         constexpr size_t OFF_UV1 = 48;   // float2
@@ -40,7 +39,6 @@ namespace visutwin::canvas
             return v;
         }
 
-        // Read indexed triangles from a mesh's CPU-side storage.
         template <typename Emit>
         void forEachTriangle(const Mesh& mesh, const Emit& emit)
         {
@@ -94,9 +92,7 @@ namespace visutwin::canvas
             return static_cast<float>(bits) * 2.3283064365386963e-10f;
         }
 
-        /// Lightmaps store LINEAR light — the shader samples them without a decode, so the
-        /// GPU baker's accumulating virtual-light passes can sum in linear space. 8 bits of
-        /// linear is coarse in the darks, but a lightmap is low-frequency by nature.
+        /// Lightmaps store LINEAR light, sampled without a decode.
         uint8_t toLightmapByte(const float linear)
         {
             const float c = std::clamp(linear, 0.0f, 1.0f);
@@ -114,8 +110,7 @@ namespace visutwin::canvas
             y = r * std::sin(theta);
         }
 
-        /// Fibonacci sphere, optionally
-        /// covering only the top `end` part of the sphere (y from +1 downwards).
+        /// Fibonacci sphere, optionally only its top `end` part (y from +1 down).
         Vector3 spherePointDeterministic(const int index, const int numPoints, const float end)
         {
             const float start = 1.0f;                 // 1 - 2 * 0
@@ -157,9 +152,7 @@ namespace visutwin::canvas
 
     namespace
     {
-        // Resolution: either fixed, or derived from the target's world-space bounds.
-        // The ceiling is the device's
-        // own texture limit — a bounds-derived resolution has no other one.
+        // Fixed, or from the world bounds capped at the device's texture limit.
         int resolveLightmapSize(const Mesh& target, const Matrix4& worldTransform,
             const Lightmapper::Options& options, const int maxSize)
         {
@@ -189,8 +182,7 @@ namespace visutwin::canvas
                 8, std::clamp(options.maxResolution, 8, maxSize));
         }
 
-        /// The target's texels that its UV1 unwrap covers, each with the world
-        /// surface point and normal it maps to.
+        /// The texels the UV1 unwrap covers, with their world point and normal.
         struct UvSurface
         {
             std::vector<Vector3> position;
@@ -199,9 +191,7 @@ namespace visutwin::canvas
             std::vector<uint32_t> texels;   // covered texel indices, in rasterization order
         };
 
-        // Rasterize the target's triangles in UV1 space, recording the world surface
-        // point + normal for each covered texel. The first triangle to reach a texel
-        // keeps it.
+        // The first triangle to reach a texel keeps it.
         UvSurface rasterizeUv1(const Mesh& target, const Matrix4& worldTransform, const int size)
         {
             const size_t texelCount = static_cast<size_t>(size) * size;
@@ -253,8 +243,7 @@ namespace visutwin::canvas
             return surface;
         }
 
-        /// Runs fn(begin, end) over [0, count) split into threadCount contiguous chunks,
-        /// on the calling thread when one is enough.
+        /// fn(begin, end) over [0, count) in threadCount contiguous chunks.
         template <typename Fn>
         void parallelFor(const size_t count, const size_t threadCount, const Fn& fn)
         {
@@ -272,8 +261,7 @@ namespace visutwin::canvas
             for (auto& th : pool) th.join();
         }
 
-        /// Direct + ambient/AO lighting at a world surface point, by ray casting
-        /// against the occluder BVH.
+        /// Direct and ambient/AO lighting at a surface point, by rays against the occluder BVH.
         class TexelShader
         {
         public:
@@ -345,9 +333,7 @@ namespace visutwin::canvas
                 lit.b += light.color.b * s;
             }
 
-            /// The unoccluded fraction of the light: 0 or 1 for a hard shadow ray, and
-            /// for a soft directional light the fraction of rays spread over a
-            /// bakeArea-degree cone.
+            /// The unoccluded fraction of the light; a soft directional spreads its rays over a cone.
             float shadowVisibility(const Lightmapper::Light& light, const Vector3& origin, const Vector3& L,
                 const float reach) const
             {
@@ -374,9 +360,8 @@ namespace visutwin::canvas
                 return static_cast<float>(unshadowed) / static_cast<float>(light.bakeNumSamples);
             }
 
-            // Ambient is baked from N occlusion rays spread over the top `spherePart`
-            // of the sphere, weighted by N·L as N virtual directional lights would be,
-            // then shaped by a contrast and brightness curve.
+            // N occlusion rays over the top `spherePart`, weighted by N.L like N virtual directionals, then
+            // shaped by contrast and brightness.
             float ambientBakeOcclusion(const Vector3& origin, const Vector3& N) const
             {
                 float weight = 0.0f;
@@ -399,8 +384,7 @@ namespace visutwin::canvas
                 return std::clamp(ambientOcclusion + _options.ambientBakeOcclusionBrightness, 0.0f, 1.0f);
             }
 
-            /// The unoccluded fraction of a cosine-weighted hemisphere, sampled with a
-            /// low-discrepancy sequence.
+            /// Cosine-weighted hemisphere, low-discrepancy samples.
             float hemisphereOcclusion(const Vector3& origin, const Vector3& N) const
             {
                 const Vector3 up = std::fabs(N.getY()) < 0.99f ? Vector3(0, 1, 0) : Vector3(1, 0, 0);
@@ -426,9 +410,8 @@ namespace visutwin::canvas
             const Lightmapper::Options& _options;
         };
 
-        // Bilateral denoise over the shaded texels (driven by two sigmas: filterRange spatially, filterSmoothness on
-        // intensity, so lighting detail survives while ray noise is smoothed away).
-        // Only covered texels contribute, so it runs before dilation.
+        // Bilateral denoise (filterRange spatially, filterSmoothness on intensity) over covered texels
+        // only, so before dilation.
         void bilateralFilter(std::vector<Vector3>& accum, const UvSurface& surface, const int size,
             const Lightmapper::Options& options, const size_t threadCount)
         {
@@ -474,9 +457,7 @@ namespace visutwin::canvas
             accum.swap(filtered);
         }
 
-        // Dilate covered texels outward to fill seams (bilinear sampling at UV
-        // borders otherwise fetches black): each pass gives every uncovered texel
-        // the mean of its covered 8-neighbours.
+        // Fills seams: each pass gives every uncovered texel the mean of its covered 8-neighbours.
         void dilateSeams(std::vector<Vector3>& accum, std::vector<uint8_t> covered, const int size,
             const int iterations)
         {
@@ -543,18 +524,16 @@ namespace visutwin::canvas
 
         const int size = resolveLightmapSize(target, worldTransform, options, _device->maxTextureSize());
 
-        // 4-wide SIMD BVH over the occluder triangles for shadow/AO any-hit queries
-        // (lightmapperBvh.h).
+        // 4-wide SIMD BVH for the any-hit queries.
         std::vector<BvhTriangle> triangles;
         triangles.reserve(_occluders.size());
         for (const auto& t : _occluders) triangles.push_back({t.a, t.b, t.c});
         LightmapperBvh bvh;
         bvh.build(triangles);
 
-        // Cheap: which texels the target covers, and where they are in the world.
         const UvSurface surface = rasterizeUv1(target, worldTransform, size);
 
-        // Expensive: shade the covered texels in parallel (ray casting).
+        // Shade the covered texels in parallel.
         const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
         const size_t threadCount = std::min<size_t>(hw, std::max<size_t>(1, surface.texels.size() / 1024 + 1));
         const TexelShader shader(bvh, _lights, options);

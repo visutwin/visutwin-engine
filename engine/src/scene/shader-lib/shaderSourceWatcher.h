@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 08.11.2026
 //
-// Watches a shader source tree for changes by polling file modification times: every
-// .slang file under a directory, recursively. Polling a tree of a few hundred files costs
-// well under a millisecond and needs nothing per platform, which a development tool on two
-// operating systems prefers to FSEvents and inotify. The engine polls it once a frame when
-// VISUTWIN_SHADER_WATCH is set (Engine::pollShaderSources), at most once per interval.
+// Watches a shader source tree by polling .slang modification times (portable, and well under
+// a millisecond for a few hundred files). Polled per frame under VISUTWIN_SHADER_WATCH.
 //
 #pragma once
 
@@ -23,9 +20,8 @@ namespace visutwin::canvas
         explicit ShaderSourceWatcher(std::filesystem::path directory,
             std::chrono::milliseconds interval = std::chrono::milliseconds(250));
 
-        /// Whether a .slang file under the directory was added, removed or modified since the
-        /// previous look; the first look records the tree and answers false. Looks at most once
-        /// per interval (a zero interval looks at every call) and otherwise answers false.
+        /// Whether a .slang file was added, removed or modified since the previous look; the first
+        /// look answers false. Looks at most once per interval, otherwise answers false.
         bool poll();
 
         const std::filesystem::path& directory() const { return _directory; }

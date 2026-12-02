@@ -3,41 +3,20 @@
 //
 // Created by Arnis Lektauers on 19.11.2026
 //
-// The ambient modifier: forwardModifyAmbient receives the ambient diffuse irradiance of the scene
-// at a surface (the SH probes, the environment atlas or the flat ambient, with the environment's
-// intensity) and returns the surface's, and sets the scale of the surface's environment
-// reflections (1: unchanged). The ambient chunk calls it along the normal, and along the flipped
-// normal for diffuse transmission. A chunk override may replace it; it must define
-// forwardModifyAmbient with this signature.
+// The ambient modifier: forwardModifyAmbient takes the scene's ambient diffuse at a surface and
+// returns the surface's, and sets the scale of its environment reflections (1 unchanged). An
+// override must define it with this signature.
 //
-// DEVIATION: upstream's default modifier is the identity and its probe volume replaces the chunk;
-// here the probe volume is the default, compiled in only under VT_FEATURE_PROBE_VOLUME, so its
-// materials keep the bundled program.
+// DEVIATION: upstream's default is the identity and its probe volume replaces the chunk; here the
+// probe volume is the default under VT_FEATURE_PROBE_VOLUME, so its materials keep the bundled
+// program.
 //
-// The probe volume (ProbeVolume, extras/probeVolume): a box grid of L1 SH probes of the incoming
-// radiance. A 3D texture stores them as three sub-volumes stacked along its depth, for the red,
-// green and blue channels, each texel holding the L0 and the three L1 coefficients of one channel
-// of one probe, at the centres of the cells; the hardware filters them trilinearly between the
-// eight probes around a position.
-//
-// To reduce light leaking, the weights of the eight probes can exclude the invalid probes, which
-// are inside geometry, and favour the probes in front of the surface. The weights are collapsed
-// into a single sample position the hardware filtering approximates them at, so this costs a
-// fetch of the validity of the probes and no further filtered fetches. The probes moved out of
-// geometry when baked (ProbeVolume::offsets) are interpolated at their grid positions, while the
-// leak reduction and the visibility use the positions they were captured at.
-//
-// With visibility, the weights also exclude the probes the surface is hidden from: each probe has
-// an octahedral map of the mean and the mean squared distance to the closest surface around each
-// direction, in a tile of a 2D atlas, and its weight is the Chebyshev bound of the probability
-// that it sees the surface (Majercik et al., DDGI): a filtered fetch per probe.
-//
-// The probes also occlude the environment reflections where they are darker than the
-// environment, such as inside a closed room: the reflections scale by the ratio of the luminance
-// of the probes' ambient to the environment's, up to 1.
-//
-// Under VT_FEATURE_PROBE_VOLUME_DEBUG the surface shows the probe of its cell, as it is stored,
-// for small spheres drawn around the probes.
+// The probe volume: a box grid of L1 SH probes in a 3D texture (r, g, b sub-volumes stacked in
+// depth), filtered trilinearly. Leak reduction (invalid probes excluded, probes in front
+// favoured) and DDGI-style visibility (Majercik et al.) are folded into one sample position.
+// Offset probes are interpolated at grid positions; leak reduction and visibility use their
+// capture positions. Reflections scale by the probes' luminance over the environment's, up to 1.
+// VT_FEATURE_PROBE_VOLUME_DEBUG shows the cell's stored probe.
 
 // Reads a probe volume texture through its bindless lane, at an explicit LOD.
 float4 probeVolumeSample(uint lane, float3 uvw)
@@ -45,8 +24,8 @@ float4 probeVolumeSample(uint lane, float3 uvw)
     return VT_BINDLESS_VOLUME(lane).SampleLevel(VT_BINDLESS_SAMPLER(lane), uvw, 0.0);
 }
 
-// The L0 and L1 coefficients of a channel. Half float texels store them as they are, 8-bit texels
-// sqrt(L0 / scale) and L1 / (sqrt(3) L0) mapped to 0..1.
+// L0 and L1 of a channel: half-float texels as stored; 8-bit texels as sqrt(L0 / scale) and
+// L1 / (sqrt(3) L0) mapped to 0..1.
 float4 decodeProbeVolumeTexel(float4 texel)
 {
     const ProbeVolumeData pv = lighting.probeVolume;
@@ -77,8 +56,7 @@ float2 probeVolumeOctahedral(float3 dir)
     return p * 0.5 + 0.5;
 }
 
-// The visibility of a probe from a position: the Chebyshev bound of the probability that the
-// probe sees the position, from the mean and the variance of the distances it sees that way.
+// Chebyshev bound of the probability that the probe sees the position.
 float getProbeVolumeVisibility(float probe, float3 fromProbe)
 {
     const ProbeVolumeData pv = lighting.probeVolume;
@@ -147,8 +125,7 @@ float3 getProbeVolumeGrid(float3 worldNormal, float3 worldPosition)
         float valid = float((validity >> i) & 1);
         float probeWeight = lerp(1.0, valid * (facing * facing + 0.2), leakReduction);
 
-        // The visibility of the probe from the position, with the small weights crushed, as a
-        // little light is still visible due to the logarithmic perception (DDGI).
+        // Visibility, small weights crushed (DDGI).
         if (useVisibility && weight > 0.0) {
             float probe = probeGrid.x + count.x * (probeGrid.y + count.y * probeGrid.z);
             probeWeight *= getProbeVolumeVisibility(probe, position - probePosition);

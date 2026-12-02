@@ -53,9 +53,7 @@ namespace visutwin::canvas
         const ShaderLanguage language = device->shaderLanguage();
         const std::string& sourceCode = sources.forLanguage(language);
         if (sourceCode.empty()) {
-            // The other language being present is the interesting case: the material was
-            // written for one backend and this is the other one. Say which is missing
-            // rather than letting the object render untextured with no explanation.
+            // Say which language is missing rather than render with no explanation.
             spdlog::error("ShaderMaterial '{}' has no {} source, which is what this device "
                 "requires. Shader override was not created.", uniqueName, languageName(language));
             return;

@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 09.11.2026
 //
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of the C API library: a binary
-// linking the static engine supplies it (see examples/exampleApp.cpp), and this library is one.
+// The metal-cpp *_PRIVATE_IMPLEMENTATION unit: every binary linking the static engine supplies one.
 //
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION

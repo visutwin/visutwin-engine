@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 20.11.2026
 //
-// The built-in primitives' CPU geometry and the mesh built from it, declared in
-// primitiveGeometry.h (moved out of renderComponent.cpp, which keeps only the component).
+// The built-in primitives' CPU geometry and the mesh built from it.
 //
 #include "primitiveGeometry.h"
 
@@ -38,14 +37,11 @@ namespace visutwin::canvas
             geometry.uvs.insert(geometry.uvs.end(), {u, v});
         }
 
-        // Every lightmap cell keeps an 8/64 border of
-        // its own size free, so bilinear taps and the bake's dilation stay inside it.
+        // Keeps bilinear taps and the bake's dilation inside each cell.
         constexpr float kUv1Padding = 8.0f / 64.0f;
         constexpr float kUv1PaddingScale = 1.0f - kUv1Padding * 2.0f;
 
-        // One UV1. (u, v) are UNFLIPPED coordinates in
-        // [0, 1] for the part; they are padded, scaled into the part's cell and offset
-        // to it, and stored as (u, 1 - v) like every other uv here.
+        // (u, v) are unflipped [0, 1] coordinates within the part, stored as (u, 1 - v).
         void pushUv1(PrimitiveGeometry& geometry, const float u, const float v,
             const float scaleU, const float scaleV, const float offsetU, const float offsetV)
         {
@@ -54,9 +50,7 @@ namespace visutwin::canvas
             geometry.uvs1.insert(geometry.uvs1.end(), {cellU, 1.0f - cellV});
         }
 
-        // Every primitive's tangent frame is derived from its UVs rather than written
-        // by hand: hand-written frames gave the box (1, 0, 0) on every face — parallel
-        // to the normal on +/-X — and the sphere and capsule caps a reversed tangent.
+        // Hand-written tangent frames were wrong on several primitives; derive them.
         PrimitiveGeometry withTangents(PrimitiveGeometry geometry)
         {
             geometry.tangents = calculateTangents(geometry.positions, geometry.normals, geometry.uvs, geometry.indices);
@@ -73,8 +67,6 @@ namespace visutwin::canvas
         }
 
         const int vertexCount = static_cast<int>(geometry.positions.size() / 3);
-        // A primitive without an unwrap of its own (the plane and sphere) uses its UV0
-        // as UV1.
         const std::vector<float>& uvs1 =
             geometry.uvs1.size() == geometry.uvs.size() ? geometry.uvs1 : geometry.uvs;
         const bool hasTangents = geometry.tangents.size() >= static_cast<size_t>(vertexCount) * 4u;
@@ -215,8 +207,7 @@ namespace visutwin::canvas
                             position.getX(), position.getY(), position.getZ(),
                             faceNormals[side][0], faceNormals[side][1], faceNormals[side][2],
                             u, 1.0f - v);
-                        // The six faces pack 3x2, one face per cell (the
-                        // top third of the square stays empty rather than stretching).
+                        // The six faces pack 3x2 (the top third stays empty).
                         pushUv1(geometry, u, v, 1.0f / 3.0f, 1.0f / 3.0f,
                             static_cast<float>(side % 3) / 3.0f, static_cast<float>(side / 3) / 3.0f);
 
@@ -244,9 +235,7 @@ namespace visutwin::canvas
                 std::vector<double> fractions;  // distance along the rounded surface / total
             };
 
-            // Samples one axis of a face from -halfExtent to +halfExtent: each rounded end covers
-            // the 45 degrees of arc up to the seam with the neighbouring face at equal angles, the
-            // flat part between them evenly.
+            // Each rounded end covers its 45 degrees of arc at equal angles, the flat part evenly.
             AxisSamples sampleRoundedAxis(const double halfExtent, const double radius, const int flatSegments,
                 const int roundSegments)
             {
@@ -260,8 +249,7 @@ namespace visutwin::canvas
                 std::vector<double> arcs;
                 for (int i = 1; i <= roundSegments; ++i) {
                     const double angle = static_cast<double>(i) / roundSegments * std::numbers::pi / 4.0;
-                    // The last sample sits exactly on the box's edge, so neighbouring faces build
-                    // bit-identical vertices along the seam.
+                    // Exactly on the edge, so neighbouring faces build bit-identical seam vertices.
                     roundCoords.push_back(i == roundSegments ? halfExtent : inner + radius * std::tan(angle));
                     arcs.push_back(radius * angle);
                 }
@@ -286,8 +274,7 @@ namespace visutwin::canvas
 
         PrimitiveGeometry createRoundedBoxGeometry(const RoundedBoxGeometryOptions& options)
         {
-            // The box's faces in its order and orientation: the axis and sign of the normal, of u
-            // and of v.
+            // Face order and orientation as the box: axis and sign of the normal, u and v.
             struct Face { int n, ns, u, us, v, vs; };
             constexpr std::array<Face, 6> faces = {{
                 {2, 1, 0, 1, 1, 1},      // front
@@ -327,8 +314,7 @@ namespace visutwin::canvas
                         p[face.u] = face.us * uSamples.coords[static_cast<size_t>(i)];
                         p[face.v] = face.vs * vSamples.coords[static_cast<size_t>(j)];
 
-                        // Onto the rounded box: clamp to the inner box, then push back out by the
-                        // radius in the direction the point was clamped from.
+                        // Clamp to the inner box, then push back out by the radius.
                         if (radius > 0.0) {
                             double lengthSq = 0.0;
                             for (int k = 0; k < 3; ++k) {
@@ -355,7 +341,6 @@ namespace visutwin::canvas
                             static_cast<float>(c[0]), static_cast<float>(c[1] + options.yOffset), static_cast<float>(c[2]),
                             static_cast<float>(n[0]), static_cast<float>(n[1]), static_cast<float>(n[2]),
                             u, 1.0f - v);
-                        // the box's 3x2 cells
                         pushUv1(geometry, u, v, 1.0f / 3.0f, 1.0f / 3.0f,
                             static_cast<float>(side % 3) / 3.0f, static_cast<float>(side / 3) / 3.0f);
 
@@ -391,9 +376,7 @@ namespace visutwin::canvas
                 const float sinTheta = std::sin(theta);
                 const float cosTheta = std::cos(theta);
 
-                // Each pole vertex is used by a single triangle, so its u is centred on that
-                // triangle's segment: the top triangles use the vertex at the
-                // segment's end, the bottom ones the vertex at its start.
+                // A pole vertex serves one triangle, so its u is centred on that triangle's segment.
                 float poleUOffset = 0.0f;
                 if (lat == 0) {
                     poleUOffset = 0.5f / static_cast<float>(longitudeBands);
@@ -440,10 +423,7 @@ namespace visutwin::canvas
 
             if (height > 0.0f) {
                 for (int i = 0; i <= heightSegments; ++i) {
-                    // A row with a zero radius collapses to the tip, and each of its vertices is
-                    // used by a single triangle, so the vertex is centred on that triangle's
-                    // segment to keep its normal and u unskewed. The triangles
-                    // use the vertex at the segment's start at the top, and its end at the bottom.
+                    // A tip vertex serves one triangle, so it is centred on that triangle's segment.
                     float tipOffset = 0.0f;
                     if (i == heightSegments && peakRadius == 0.0f) {
                         tipOffset = 0.5f;
@@ -470,8 +450,7 @@ namespace visutwin::canvas
                             pos.getX(), pos.getY(), pos.getZ(),
                             norm.getX(), norm.getY(), norm.getZ(),
                             u, v);
-                        // The body fills the first third, full height, with u and v
-                        // swapped so the sweep runs down the long side of the cell.
+                        // The body fills the first third, u and v swapped to run down the cell's long side.
                         pushUv1(geometry, 1.0f - v, u, 1.0f / 3.0f, 1.0f, 0.0f, 0.0f);
 
                         if (i < heightSegments && j < capSegments) {
@@ -495,12 +474,9 @@ namespace visutwin::canvas
                 const int latitudeBands = std::max(1, capSegments / 2);
                 const int longitudeBands = capSegments;
                 const float capOffset = height * 0.5f;
-                // Each pole vertex is used by a single triangle, so its u is centred on that
-                // triangle's segment: the top cap's triangles use the vertex at the segment's end,
-                // the bottom cap's the vertex at its start.
+                // A pole vertex serves one triangle, so its u is centred on that triangle's segment.
                 const float poleUOffset = 0.5f / static_cast<float>(longitudeBands);
-                // The caps index from the vertices made so far: with a zero height there is no body
-                // (a capsule as tall as it is wide indexed vertices that did not exist).
+                // The caps index from the vertices made so far: a zero height has no body.
                 const auto topOffset = static_cast<uint32_t>(geometry.positions.size() / 3);
 
                 for (int lat = 0; lat <= latitudeBands; ++lat) {
@@ -579,9 +555,7 @@ namespace visutwin::canvas
                     }
                 }
             } else {
-                // The caps index from the vertices made so far: the body is skipped at a zero
-                // height, and a cap at a zero radius (an inverted cone indexed its
-                // top cap past the vertices).
+                // The caps index from the vertices made so far: no body at zero height, no cap at zero radius.
                 auto offset = static_cast<uint32_t>(geometry.positions.size() / 3);
                 if (baseRadius > 0.0f) {
                     for (int i = 0; i < capSegments; ++i) {
@@ -638,26 +612,19 @@ namespace visutwin::canvas
 
         PrimitiveGeometry createCapsuleGeometry()
         {
-            // Defaults: radius=0.5, height=2, heightSegments=1, sides=20.
             return createConeBaseGeometry(0.5f, 0.5f, 1.0f, 1, 20, true);
         }
 
         PrimitiveGeometry createPlaneGeometry()
         {
-            // createPlane: unit quad on XZ plane, Y up, centered at origin
             PrimitiveGeometry geometry;
 
-            // 4 vertices: (-0.5, 0, -0.5) to (0.5, 0, 0.5)
-            // Normal pointing up (+Y). UVs: u = 0..1 along +X, v = 0 at z = -0.5 and 1 at
-            // z = +0.5 (`1 - v` of a v running from +Z to -Z). The far edge samples the image's top row, which stands the
-            // picture upright once the plane is rotated +90 degrees about X. The derived
-            // tangent is +X (+u) and cross(n, t) * w is -Z, toward the image's top.
+            // UVs: v = 0 at z = -0.5, the image's top once stood up by +90 degrees about X.
             pushVertex(geometry, -0.5f, 0.0f,  0.5f,  0.0f, 1.0f, 0.0f,  0.0f, 1.0f);
             pushVertex(geometry,  0.5f, 0.0f,  0.5f,  0.0f, 1.0f, 0.0f,  1.0f, 1.0f);
             pushVertex(geometry,  0.5f, 0.0f, -0.5f,  0.0f, 1.0f, 0.0f,  1.0f, 0.0f);
             pushVertex(geometry, -0.5f, 0.0f, -0.5f,  0.0f, 1.0f, 0.0f,  0.0f, 0.0f);
 
-            // Two triangles
             geometry.indices = {0, 1, 2, 0, 2, 3};
 
             return withTangents(std::move(geometry));
@@ -666,9 +633,7 @@ namespace visutwin::canvas
         PrimitiveGeometry createTorusGeometry(const float tubeRadius, const float ringRadius,
             const float sectorAngleDegrees, const int segments, const int sides)
         {
-            // `segments` cross-sections around the ring, `sides` divisions around the
-            // tube, lying in the XZ plane. Its UVs are (i / sides, j / segments) after
-            // `1 - v`, and UV1 is UV0.
+            // In the XZ plane; UV1 is UV0.
             PrimitiveGeometry geometry;
             const float sectorAngle = sectorAngleDegrees * PI_F / 180.0f;
             for (int i = 0; i <= sides; ++i) {
@@ -700,17 +665,13 @@ namespace visutwin::canvas
 
         PrimitiveGeometry createTorusGeometry()
         {
-            // Defaults: tube 0.2, ring 0.3, a full ring, 30 x 20.
             return createTorusGeometry(0.2f, 0.3f, 360.0f, 30, 20);
         }
 
         PrimitiveGeometry createCircleGeometry(const float radius, const int sectors, const int rings,
             const float ringExponent)
         {
-            // A flat disc in the XZ plane facing +Y: a centre vertex and `rings` concentric rings
-            // of `sectors` vertices each. Ring r sits at radius * (r / rings)^ringExponent, so an
-            // exponent above 1 gathers the rings toward the centre. The UVs map the bounding
-            // square planarly, v = 0 at -Z as on the plane, and UV1 is UV0.
+            // Ring r at radius * (r / rings)^ringExponent; UVs planar over the bounding square, UV1 = UV0.
             PrimitiveGeometry geometry;
             const int sectorCount = std::max(sectors, 3);
             const int ringCount = std::max(rings, 1);

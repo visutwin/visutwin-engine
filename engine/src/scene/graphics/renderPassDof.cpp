@@ -79,8 +79,7 @@ namespace visutwin::canvas
         }
 
         if (_blurPass) {
-            // One radius for both; the quality
-            // level changes the textures' resolution, not the radius.
+            // One radius for both; the quality changes the textures' resolution.
             _blurPass->setBlurRadiusNear(_blurRadius);
             _blurPass->setBlurRadiusFar(_blurRadius);
             _blurPass->setBlurRings(_blurRings);

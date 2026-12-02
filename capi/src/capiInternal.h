@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 22.11.2026
 //
-// Internal to the C API: the engine record behind a vt_engine and the helpers every entry
-// point uses (the thread's error, the exception guard, the engine and entity checks, the
-// typed property access). The entry points themselves are in visutwin.cpp and capi*.cpp, one
-// file per section of visutwin.h. Not installed; include it from those files only.
+// Internal to the C API: the engine record behind a vt_engine and the helpers every entry point
+// uses. Not installed; include it from visutwin.cpp and capi*.cpp only.
 #pragma once
 
 #include "visutwin/visutwin.h"
@@ -98,17 +96,16 @@ struct vt_engine
     };
     std::unordered_map<uint64_t, Offscreen> offscreen;
 
-    // renderMaterials and offscreen belong to one COMPONENT, not to the entity: these clear an
-    // entry when its component goes, by whatever path (vt_component_remove, the entity
-    // destroyed, a script), so a component added again starts without its predecessor's state.
+    // renderMaterials and offscreen belong to one COMPONENT: these clear an entry when its
+    // component goes by any path, so a component added again starts clean.
     visutwin::canvas::EventHandlePtr renderRemoved;
     visutwin::canvas::EventHandlePtr cameraRemoved;
 
     // The environment atlas the scene lights with, which it holds by raw pointer.
     std::shared_ptr<void> environment;
 
-    // The window's mouse and keys as the SDL events of the last poll left them (the engine's
-    // input devices end their press edges inside the update, before a caller could read them).
+    // As the last poll's SDL events left them: the engine's input devices end their press edges
+    // inside the update, before a caller could read them.
     vt_input_state input{sizeof(vt_input_state), 0.0f, 0.0f, 0u, 0u, 0u, 0.0f, 0.0f, 0};
     std::array<uint8_t, SDL_SCANCODE_COUNT> keysDown{};
     std::array<uint8_t, SDL_SCANCODE_COUNT> keysPressed{};
@@ -122,9 +119,8 @@ struct vt_engine
 
 namespace visutwin::canvas::capi
 {
-    // The thread's last error, one for the whole library (defined in capiSupport.cpp): every
-    // file reads and writes the same one. Not an inline variable: ld64 rejects the per-file
-    // initialisation routines an inline thread_local std::string emits as duplicates.
+    // The thread's last error, one for the library (defined in capiSupport.cpp). Not an inline
+    // variable: ld64 rejects the per-file initialisers an inline thread_local std::string emits.
     extern thread_local std::string lastError;
 
     vt_status fail(const vt_status status, std::string message);

@@ -71,7 +71,7 @@ namespace visutwin::canvas
         }
         _output = zeroedBuffer(_device, kInstanceSize, static_cast<int>(std::max(maxInstances, 1u)));
         _maxInstances = _output ? std::max(maxInstances, 1u) : 0u;
-        // The kernels bind the buffer by name, and a new allocation is a new buffer.
+        // A new allocation is a new buffer to bind.
         _reset->setParameter("output", _output);
         _cull->setParameter("output", _output);
         _occlusionCull->setParameter("output", _output);
@@ -87,14 +87,13 @@ namespace visutwin::canvas
         if (!_output) {
             return;
         }
-        // The occlusion variant only with a pyramid to test against; the handle is read when
-        // the dispatch is recorded (Compute::prepareDispatch).
+        // Occlusion only with a pyramid; the handle is read when the dispatch is recorded.
         const bool occlusion = hiZ && params.occlusion[0] != 0.0f;
         Compute* cull = occlusion ? _occlusionCull.get() : _cull.get();
         if (occlusion) {
             _occlusionCull->setHiZMap(hiZ);
         }
-        // A thread per instance, sized from the kernel's own workgroup size.
+        // A thread per instance.
         cull->setupDispatchThreads(params.instanceCount);
         InstanceCullParams block = params;
         block.dispatchRowThreads = cull->dispatchRowThreads();

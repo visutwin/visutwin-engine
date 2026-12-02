@@ -15,8 +15,7 @@ namespace visutwin::canvas
     class ComponentRegistry;
 
     /**
-     * A render pass used to render directional shadows.
-     *
+     * Renders a directional light's shadow cascades.
      */
     class RenderPassShadowDirectional final : public RenderPass
     {
@@ -26,7 +25,7 @@ namespace visutwin::canvas
             const ShadowRenderer* shadowRenderer = nullptr);
 
         void execute() override;
-        /// The draws of execute(), into a precompile pass (Engine::precompile).
+        /// The draws of execute(), into a precompile pass.
         void precompile() override;
         void prepareShaders() override;
 

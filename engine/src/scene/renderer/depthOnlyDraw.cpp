@@ -29,8 +29,8 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // A splat cloud cast as opaque footprints: every splat, its gaussian clipped at the
-        // instance's alpha clip, from the pass's camera at the viewport's pixel size.
+        // A splat cloud cast as opaque footprints clipped at the instance's alpha clip, from
+        // the pass's camera at the viewport's pixel size.
         bool drawGSplatDepthOnly(GraphicsDevice* device, MeshInstance* meshInstance, GSplatInstance& gsplat,
             const Matrix4& viewProjection, DepthOnlyShaders& shaders, Camera* camera)
         {
@@ -47,8 +47,7 @@ namespace visutwin::canvas
                 }
             }
             const bool orthographic = camera->projection() == ProjectionType::Orthographic;
-            // A perspective VSM pass stores the distance from the light (a spot), as the mesh
-            // casters' moments do; an orthographic one the depth.
+            // Perspective VSM stores the distance from the light, orthographic the depth.
             const int vsmMode = shaders.vsm ? (orthographic ? 1 : 2) : 0;
             const Matrix4 model = meshInstance->node() ? meshInstance->node()->worldTransform() : Matrix4::identity();
             const GpuGSplatParams params = gsplat.shadowParams(model, camera->node()->worldTransform().inverse(),
@@ -84,13 +83,11 @@ namespace visutwin::canvas
         if (!device || !programLibrary || !meshInstance || !meshInstance->mesh()) {
             return false;
         }
-        // A screen-space instance's vertices are already in clip space; no depth-only
-        // view of it means anything (see MeshInstance::setScreenSpace).
+        // A screen-space instance has no depth-only view.
         if (meshInstance->screenSpace()) {
             return false;
         }
-        // Outside its visibility range for the camera the pass draws for: not there, and
-        // inside a fade band dithered like its forward draw.
+        // Culled outside its visibility range, dithered inside a fade band.
         MeshInstance::LodFadeDraw lod;
         if (shaders.lodViewer) {
             lod.state = meshInstance->visibilityFrom(*shaders.lodViewer);
@@ -111,24 +108,15 @@ namespace visutwin::canvas
         }
 
         meshInstance->setVisibleThisFrame(true);
-        // The caster's own cull mode, as the forward pass applies it. Left unset,
-        // the depth passes drew with whatever the previous draw had chosen: the
-        // device default on the first frame and the last full-screen quad's
-        // CULLFACE_NONE on every frame after — so a torch light sitting inside its
-        // handle escaped the cylinder once (back faces culled) and was sealed in by
-        // it forever after, on ambient-occlusion's one-shot omni shadows.
+        // The caster's own cull mode, or the previous draw's would apply (AGENTS.md).
         device->setCullMode(resolveCullMode(meshInstance->material(), meshInstance->node()));
         device->setVertexBuffer(meshInstance->mesh()->getVertexBuffer(), 0);
 
-        // A caster whose depth depends on its material — masked alpha, or shadow
-        // dithering — needs its uniforms and base-colour texture bound so the shader
-        // can run the opacity frontend before writing depth. Every other caster binds
-        // nothing, exactly as the depth-only passes always did.
+        // A masked or shadow-dithered caster binds its material for the opacity frontend.
         const Material* frontendMaterial = shadowFrontendMaterial(meshInstance);
 
-        // A clipped caster discards what its planes, and the pass camera's, clip. The
-        // planes ride in the instance's copy of its material's block, so the material is
-        // bound for it whether or not its opacity decides the depth.
+        // A clipped caster's planes ride in its copy of the material block, so it binds the
+        // material too.
         Material* material = meshInstance->material();
         const ClipPlanes* cameraClip = shaders.cameraClip && !shaders.cameraClip->empty() ? shaders.cameraClip : nullptr;
         uint32_t clip = CLIP_PLANES_NONE;
@@ -154,10 +142,7 @@ namespace visutwin::canvas
         const bool isInstanced = instancing.vertexBuffer && instancing.count > 0;
 
         if (isInstanced) {
-            // Hardware instancing: the caster cloud transforms through the per-instance
-            // matrices in the vertex stage, so bind the instance buffer at slot 5 and
-            // draw instanced — the same contract the forward pass uses. Without this
-            // every instance would draw from the mesh instance's own node transform.
+            // Hardware instancing: the instance buffer at slot 5, drawn instanced.
             const bool instanceColor = instancing.vertexBuffer->format() &&
                 instancing.vertexBuffer->format()->hasInstanceColor();
             auto& cachedVariant = instanceColor ? shaders.instancedColor : shaders.instanced;
@@ -173,9 +158,7 @@ namespace visutwin::canvas
             drawWithCommands(*device, mesh->getPrimitive(mesh->drawStyle(meshInstance->renderStyle())),
                 mesh->getIndexBuffer(mesh->drawStyle(meshInstance->renderStyle())), instancing.count,
                 meshInstance->drawCommandsFor(camera));
-            // Unbind the per-instance buffer — the backends pick the instancing vertex
-            // layout by scanning the bound slots, so a leftover binding would follow the
-            // next, non-instanced caster into its pipeline.
+            // Unbind slot 5: a leftover binding would follow the next caster into its pipeline.
             device->setVertexBuffer(nullptr, 5);
             device->setShader(shaders.plain);
         } else if (meshInstance->isDynamicBatch()) {
@@ -195,8 +178,8 @@ namespace visutwin::canvas
                 mesh->getIndexBuffer(mesh->drawStyle(meshInstance->renderStyle())), 1, -1, true, true);
             device->setShader(shaders.plain);
         } else if (meshInstance->skinInstance() || meshInstance->morphInstance()) {
-            // Skinned/morphed caster: switch to the matching variant, bind the bone
-            // palette (slot 6) and/or the morph buffers (slots 9/10).
+            // Skinned / morphed: the matching variant, the palette (slot 6), the morph buffers
+            // (slots 9/10).
             const bool skinned = meshInstance->skinInstance() != nullptr;
             const bool morphed = meshInstance->morphInstance() != nullptr;
             auto& cachedVariant = skinned
@@ -209,8 +192,7 @@ namespace visutwin::canvas
             }
             if (skinned) {
                 auto* si = meshInstance->skinInstance();
-                // The mesh's hierarchy and the skeleton's (which can sit elsewhere, or above the
-                // mesh) were drawn this frame: their anim components are visible.
+                // Marks the mesh's and the skeleton's hierarchies drawn for their anim components.
                 if (meshInstance->node() && !device->precompilePass()) {
                     meshInstance->node()->markDeformedRendered(device->renderVersion());
                 }
@@ -218,8 +200,7 @@ namespace visutwin::canvas
                     si->rootBone()->markDeformedRendered(device->renderVersion());
                 }
                 {
-                    // A shadow pass often reaches a skin before the forward pass does,
-                    // so the palette update is timed wherever it actually happens.
+                    // The palette updates wherever first reached, so it is timed here too.
                     const ScopedMilliseconds skinTimer(device->frameCounters().skinTime);
                     si->updateMatrixPalette(meshInstance->node());
                 }
@@ -247,8 +228,8 @@ namespace visutwin::canvas
                 mesh->getIndexBuffer(mesh->drawStyle(meshInstance->renderStyle())), 1, -1, true, true);
             device->setShader(shaders.plain);
         } else {
-            // The pass-wide shader is already bound; a caster with an opacity frontend
-            // swaps in its own variant and puts the plain one back, as above.
+            // A caster with a frontend or clipping swaps in its own variant and restores the
+            // plain one.
             if (frontendMaterial || clip) {
                 if (const auto variant = programLibrary->getShadowShader(frontendMaterial,
                         false, false, false, false, false, shaders.vsm, clip); variant || device->precompilePass()) {
@@ -257,7 +238,7 @@ namespace visutwin::canvas
             }
             const auto modelMatrix = meshInstance->node()
                 ? meshInstance->node()->worldTransform() : Matrix4::identity();
-            // The mesh's dither offset, the same one its forward draws use (MeshInstance::ditherId).
+            // The mesh's dither offset, as its forward draws use.
             device->setTransformUniforms(viewProjection, modelMatrix, meshInstance->ditherId(modelMatrix));
             drawWithCommands(*device, mesh->getPrimitive(mesh->drawStyle(meshInstance->renderStyle())),
                 mesh->getIndexBuffer(mesh->drawStyle(meshInstance->renderStyle())), 1,

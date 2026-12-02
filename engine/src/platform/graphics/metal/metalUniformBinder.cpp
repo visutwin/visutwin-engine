@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Uniform packing, ring-buffer allocation, and per-pass deduplication.
-// Extracted from MetalGraphicsDevice for single-responsibility decomposition.
+// Metal uniform packing, ring-buffer allocation and per-pass deduplication.
 //
 #include "metalUniformBinder.h"
 
@@ -56,40 +55,25 @@ namespace visutwin::canvas
             return;
         }
 
-        // SceneData (VP matrix) at slot 1 — only re-send when the VP changes.
-        // Within a single camera/layer pass the VP is identical for all draws,
-        // but multi-layer passes may switch cameras with different VP matrices.
+        // The view-projection at slot 1, sent when it changes.
         const SceneData sceneData{toSimdMatrix(viewProjection)};
         if (!_sceneDataBoundThisPass ||
             std::memcmp(&sceneData.projViewMatrix, &_cachedSceneVP, sizeof(simd::float4x4)) != 0) {
             encoder->setVertexBytes(&sceneData, sizeof(SceneData), 1);
-            // The fragment stage reads it too: a VSM spot shadow pass recovers the
-            // light's position and range from it (shadowDistanceRatio).
+            // The fragment stage too: a VSM spot shadow recovers the light from it.
             encoder->setFragmentBytes(&sceneData, sizeof(SceneData), 1);
             _cachedSceneVP = sceneData.projViewMatrix;
             _sceneDataBoundThisPass = true;
         }
 
-        // ModelData at slot 2 — changes per draw, allocated from ring buffer.
-        // Normal matrix = (M^-1)^T of the upper-left 3x3, built by Matrix4::normalMatrix
-        // from 3x3 cofactors instead of a full 4x4 inverse().transpose() (~5-7x cheaper).
-        // The cofactor matrix C satisfies: (M^-1)^T = C / det(M).
-        // Since the vertex shader multiplies by float4(normal, 0.0), only the 3x3 matters.
-        //
-        // Dividing by the SIGNED determinant is what makes this the inverse
-        // transpose rather than a cofactor matrix, and a mirrored mesh depends on
-        // that sign: its normals flip with its surface, and the renderer flips
-        // which of its faces is culled to match.
-        // A near-singular 3x3 (|det| <= 1e-8) uploads a zero normal matrix.
+        // The normal matrix keeps the determinant's SIGN: a mirrored mesh depends on it
+        // (AGENTS.md, normals and mirrored meshes).
         ModelData modelData{
             toSimdMatrix(model),
             toSimdMatrix(model.normalMatrix())
         };
-        // The dither pattern offset rides in the model's projective element (see
-        // GraphicsDevice::setTransformUniforms); the normal matrix is built without it.
+        // The dither offset rides in the model's [0].w; the normal matrix is built without it.
         modelData.modelMatrix.columns[0][3] = ditherId;
-        // Allocate ModelData from ring buffer and update offset (slot 2).
-        // The ring buffer itself was bound to slot 2 in startRenderPass().
         const size_t transformOffset = transformRing->allocate(&modelData, sizeof(ModelData));
         if (transformRing->buffer() != _encoderTransformBuffer) {
             encoder->setVertexBuffer(transformRing->buffer(), transformOffset, 2);
@@ -110,8 +94,7 @@ namespace visutwin::canvas
         const int toneMapping, const Vector3* ambientSH, const Matrix4* viewProjection,
         const uint32_t meshLightMask)
     {
-        // The values are decided in deriveLighting and laid out by packLightingBlock, both
-        // shared with the Vulkan backend; this only keeps the textures to bind.
+        // deriveLighting and packLightingBlock are shared with Vulkan; this keeps the textures.
         markLightingChanged();
         auto& lu = _lightingUniforms;
         const DerivedLighting derived = deriveLighting(ambientColor, lights, std::size(lu.lights),
@@ -122,8 +105,7 @@ namespace visutwin::canvas
 
         _shadowTexture = textures.shadowMap[0];
         _shadowTexture1 = textures.shadowMap[1];
-        // A VSM spot's map is a colour (moments) texture, which a depth2d argument
-        // cannot take: it goes to its own slot (37 / 38) and the depth slot stays empty.
+        // A VSM spot's moments cannot sit in a depth2d slot: they go to 37 / 38 instead.
         _localShadowTexture0 = textures.localVsm[0] ? nullptr : textures.localShadowMap[0];
         _localShadowTexture1 = textures.localVsm[1] ? nullptr : textures.localShadowMap[1];
         _localVsmTexture0 = textures.localVsm[0] ? textures.localShadowMap[0] : nullptr;
@@ -179,8 +161,7 @@ namespace visutwin::canvas
             columns[i * 4 + 1] = c.getY();
             columns[i * 4 + 2] = c.getZ();
         }
-        // w of the first column says "rotated", so an unrotated sky skips the multiply
-        // and renders bit-identically.
+        // w of the first column says "rotated", so an unrotated sky skips the multiply.
         const bool identity = columns[0] == 1.0f && columns[5] == 1.0f && columns[10] == 1.0f;
         columns[3] = identity ? 0.0f : 1.0f;
         if (std::memcmp(columns, _lightingUniforms.skyboxRotation, sizeof(columns)) == 0) {
@@ -245,9 +226,8 @@ namespace visutwin::canvas
 
     void MetalUniformBinder::setAtmosphereUniforms(const void* data, const size_t size)
     {
-        // The six atmosphere vec4s are contiguous in the block and laid out exactly like
-        // the Scene's storage, so the caller's block copies straight in. A short block
-        // writes only its prefix and leaves the remaining defaults.
+        // Laid out like the Scene's storage, so the block copies straight in; a short one writes
+        // its prefix only.
         if (!data || size == 0 || size > kLightingBlockAtmosphereBytes) {
             return;
         }
@@ -277,17 +257,8 @@ namespace visutwin::canvas
         const size_t uniformSize,
         const bool hdrPass, const uint32_t contactShadowLane, const uint32_t hiZLane)
     {
-        // Material-slot block at slot 3 — skip the ring allocation when the block is the
-        // one the previous draw uploaded (consecutive draws sharing a material carry
-        // identical data), or the default block a material-less draw of this pass already
-        // uploaded: every opaque shadow caster and prepass draw carries that same block,
-        // and need not take a ring slot of its own.
-        //
-        // A null key is NOT a cache key: a quad pass has no material and puts its own
-        // block in this slot, so every quad draw would compare equal to the last and
-        // silently reuse the FIRST draw's uniforms. That is invisible while a pass draws
-        // one quad, but a pass drawing a rect list (the environment bakes) would have every
-        // draw after the first read the first one's block.
+        // Slot 3 reuses the previous draw's upload, or the pass's default block. A null key is
+        // NEVER reused: every quad draw would otherwise read the first quad's block.
         syncUniformRing(uniformRing);
         size_t materialOffset;
         if (materialKey != nullptr && _materialBoundThisPass && materialKey == _lastMaterialKey
@@ -322,8 +293,7 @@ namespace visutwin::canvas
             _materialOffsetSetThisPass = true;
         }
 
-        // Set HDR pass flag (bit 5) — forward shaders check this at runtime
-        // to skip tonemapping + gamma when CameraFrame handles them.
+        // Bit 5: linear HDR output under a camera frame.
         const uint32_t flags = hdrPass
             ? (_lightingUniforms.flagsAndPad[0] | (1u << 5))
             : (_lightingUniforms.flagsAndPad[0] & ~(1u << 5));
@@ -341,15 +311,8 @@ namespace visutwin::canvas
             markLightingChanged();
         }
 
-        // LightingUniforms at slot 4: reuse the previous upload when the block is
-        // unchanged, which is nearly every draw — the renderer sets it once per layer.
-        // "Unchanged" is a VERSION every writer of the block bumps, so a draw costs one
-        // integer compare. A memcmp (let alone a hash) of the whole ~2.6 KB block per draw
-        // is a large share of the frame's CPU at high draw counts, and pure waste in a
-        // shadow pass, whose draws never read lighting at all. The block is
-        // still compared exactly when the version HAS moved, so a writer that put the
-        // same values back (the per-layer setLightingUniforms of a second sublayer)
-        // costs one compare rather than an upload.
+        // Slot 4: compare the VERSION, never hash the block per draw (AGENTS.md); compared
+        // exactly only when the version moved.
         if (!_lightingBoundThisPass || _lightingVersion != _lastLightingVersion) {
             if (!_lightingBoundThisPass ||
                 std::memcmp(&_lightingUniforms, &_lastLightingUniforms, sizeof(LightingUniforms)) != 0) {
@@ -357,8 +320,7 @@ namespace visutwin::canvas
                 // A growth here leaves slot 3's cached offsets in the old buffer: drop them.
                 syncUniformRing(uniformRing);
                 std::memcpy(&_lastLightingUniforms, &_lightingUniforms, sizeof(LightingUniforms));
-                // Slot 4's offset is moved only here, so it needs setting only on upload. The
-                // vertex stage gets it too, for a program that reads the camera from it (grid).
+                // Moved only here. The vertex stage gets it too (the grid reads the camera from it).
                 if (uniformRing->buffer() != _encoderLightingBuffer) {
                     encoder->setFragmentBuffer(uniformRing->buffer(), _lastLightingOffset, 4);
                     encoder->setVertexBuffer(uniformRing->buffer(), _lastLightingOffset, 4);
@@ -382,18 +344,14 @@ namespace visutwin::canvas
 
     bool MetalUniformBinder::isMaterialChanged(const Material* mat) const
     {
-        // Same key AND version as the block submitPerDrawUniforms last uploaded: a material
-        // edited between two draws of one pass (markUniformsDirty moves the version) is
-        // packed, uploaded and its textures bound again.
+        // Same key AND version as the last upload, so an edit mid-pass uploads again.
         return !_materialBoundThisPass || static_cast<const void*>(mat) != _lastMaterialKey
             || (mat && mat->uniformsVersion() != _lastMaterialVersion);
     }
 
     void MetalUniformBinder::syncUniformRing(const MetalUniformRingBuffer* uniformRing)
     {
-        // Every cached offset is into the buffer it was allocated from; once the ring has
-        // grown into a new one, reusing such an offset against the slot's new buffer would
-        // read another draw's block. Drop them all, so each block is uploaded again.
+        // An offset into the old buffer would read another draw's block in the new one.
         if (uniformRing->buffer() == _cachedOffsetsBuffer) {
             return;
         }

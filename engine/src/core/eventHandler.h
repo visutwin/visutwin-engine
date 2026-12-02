@@ -20,15 +20,11 @@ namespace visutwin::canvas
     using EventArgs = std::vector<std::any>;
     using HandleEventCallback = std::function<void(const EventArgs&)>;
 
-    /// The function a callback was made from, when it was made from one: what
-    /// EventHandler::off(name, callback) compares, since the wrapped std::function
-    /// holding it cannot be compared. Every function pointer type converts to this one
-    /// and back unchanged, so two callbacks have the same identity exactly when they
-    /// were made from the same function.
+    /// What off(name, callback) compares, since a std::function cannot be: the function a
+    /// callback was made from. Every function pointer converts to it and back unchanged.
     using EventCallbackIdentity = void (*)();
 
-    /// A callable that has an identity: a function pointer, a function, or a lambda
-    /// without captures (which converts to a pointer to one function per lambda).
+    /// A function pointer, a function, or a captureless lambda.
     template<typename Fn>
     concept ComparableEventCallback = requires(Fn& fn) { +fn; } &&
         std::is_pointer_v<decltype(+std::declval<Fn&>())> &&
@@ -44,10 +40,8 @@ namespace visutwin::canvas
 
         void callback(const EventArgs& args) const;
 
-        // Remove this event from its handler.
         void off();
 
-        // Mark if the event has been removed
         void setRemoved(bool value);
 
         [[nodiscard]] bool removed() const { return _removed; }
@@ -67,14 +61,12 @@ namespace visutwin::canvas
 
         bool _removed;
 
-        // The function the callback was made from, or null when it was made from
-        // something that cannot be compared (a capturing lambda, a std::function).
+        // Null when made from something that cannot be compared (a capturing lambda, a std::function).
         EventCallbackIdentity _identity;
     };
 
-    // Shared ownership: the EventHandler keeps a reference while subscribed;
-    // a caller-retained copy stays valid after removal (off() becomes a no-op),
-    // so storing the handle for later unsubscribe is safe.
+    // The handler holds a reference while subscribed; a retained copy stays valid after removal
+    // (off() is then a no-op).
     using EventHandlePtr = std::shared_ptr<EventHandle>;
 
     /**
@@ -83,9 +75,7 @@ namespace visutwin::canvas
     class EventHandler
     {
     public:
-        // Marks all outstanding handles removed and detaches them, so an
-        // EventHandlePtr retained by a subscriber stays safe (off() becomes a
-        // no-op) even when the emitter is destroyed first.
+        // Detaches every handle, so a retained EventHandlePtr stays safe after the emitter dies.
         virtual ~EventHandler();
 
         EventHandler() = default;
@@ -113,19 +103,16 @@ namespace visutwin::canvas
         }
 
         /**
-         * Removes callbacks. An empty name removes from every event; an empty callback
-         * removes every callback (within `scope` when one is given). A non-empty
-         * HandleEventCallback removes the callbacks registered with the same function,
-         * which it can name only when it holds a plain `void(*)(const EventArgs&)`; any
-         * other non-empty std::function identifies nothing (a debug build asserts).
+         * An empty name removes from every event; an empty callback removes every callback (within
+         * `scope` when given). A non-empty HandleEventCallback can name only a plain
+         * `void(*)(const EventArgs&)`; any other identifies nothing (a debug build asserts).
          */
         EventHandler* off(const std::string& name = "", const HandleEventCallback& callback = HandleEventCallback(),
                           void* scope = nullptr);
         EventHandler* offByHandle(EventHandle* handle);
 
-        /// Removes the callbacks registered with the same function pointer or the same
-        /// captureless lambda (the same lambda OBJECT: two lambda expressions are two
-        /// functions, however alike they read).
+        /// Matches by function identity: the same function pointer or the same captureless lambda
+        /// OBJECT (two alike lambda expressions are two functions).
         template<typename Callback>
         EventHandler* off(const std::string& name, Callback&& callback, void* scope = nullptr)
             requires(!std::is_same_v<std::decay_t<Callback>, HandleEventCallback>)
@@ -151,18 +138,15 @@ namespace visutwin::canvas
     private:
         void compactRemovedHandles();
 
-        /// Removes the callbacks of `name` (every event when empty) within `scope` (any
-        /// when null): all of them when `matchAll`, otherwise those whose identity is
-        /// `identity`, so a null identity removes nothing.
+        /// A null `name` / `scope` matches any; without `matchAll`, only callbacks whose identity
+        /// is `identity` (a null identity removes nothing).
         EventHandler* removeCallbacks(const std::string& name, EventCallbackIdentity identity, bool matchAll,
             void* scope);
 
-        /// The function a std::function holding a plain handler pointer was made from.
         static EventCallbackIdentity identityOf(const HandleEventCallback& callback);
 
-        // Constrained away from HandleEventCallback: a non-const std::function argument
-        // would otherwise bind to this template better than to the const& overload above
-        // and come back with no identity.
+        // Constrained away from HandleEventCallback: a non-const std::function would bind here
+        // better than to the const& overload and come back with no identity.
         template<typename Callback>
         static EventCallbackIdentity identityOf(Callback& callback)
             requires(!std::is_same_v<std::decay_t<Callback>, HandleEventCallback>)
@@ -270,20 +254,15 @@ namespace visutwin::canvas
             }
         }
 
-        // Map of event names to their callback lists
         std::unordered_map<std::string, std::vector<EventHandle*>> _callbacks;
 
-        // Map of currently active (executing) callback lists
+        // The lists currently being dispatched.
         std::unordered_map<std::string, std::vector<EventHandle*>> _callbackActive;
 
-        // Owner storage; removed handles are only released by compactRemovedHandles()
-        // once no fire() is on the stack (_dispatchDepth == 0). Callers holding an
-        // EventHandlePtr keep the object alive beyond that.
+        // Removed handles are released only by compactRemovedHandles() once no fire() is on the stack.
         std::vector<std::shared_ptr<EventHandle>> _eventHandles;
 
-        // Number of fire() frames currently on the stack (any event name).
-        // Guards handle compaction: freeing removed handles mid-dispatch would
-        // leave dangling pointers in the lists the active loops iterate.
+        // fire() frames on the stack; compaction mid-dispatch would leave dangling pointers.
         int _dispatchDepth = 0;
     };
 
@@ -300,36 +279,30 @@ namespace visutwin::canvas
         }
 
         std::vector<EventHandle*>* callbacks = nullptr;
-        // Local (not static/shared): a nested fire() taking the clone path must
-        // not clobber the list an outer clone-path frame is still iterating.
+        // Local, not static: a nested fire() must not clobber the list an outer frame iterates.
         std::vector<EventHandle*> clonedCallbacks;
         std::vector<EventHandle*>& callbacksInitial = callbacksIt->second;
 
         bool ownsActiveEntry = false;
         auto activeIt = _callbackActive.find(name);
         if (activeIt == _callbackActive.end()) {
-            // when starting callback execution ensure we store a list of initial callbacks
             _callbackActive[name] = callbacksInitial;
             ownsActiveEntry = true;
         } else if (activeIt->second != callbacksInitial) {
-            // if we are trying to execute a callback while there is an active execution right now
-            // and the active list has been already modified,
-            // then we go to an unoptimized path and clone the callbacks list to ensure execution consistency
+            // The active list was modified during a dispatch: iterate a clone.
             clonedCallbacks = callbacksInitial;
             callbacks = &clonedCallbacks;
         }
-        // else: reentrant fire of the same, unmodified event — share the existing
-        // active entry. Only the frame that created it (ownsActiveEntry) may erase
-        // it below; erasing here would destroy the vector the outer frame iterates.
+        // else: a reentrant fire of the same, unmodified list shares the active entry, which only
+        // its creator (ownsActiveEntry) may erase.
 
         std::vector<EventHandle*>& activeCallbacks = callbacks ? *callbacks : _callbackActive[name];
         EventArgs eventArgs;
         eventArgs.reserve(sizeof...(Args));
         (eventArgs.emplace_back(std::forward<Args>(args)), ...);
 
-        // Unwinds the dispatch whether the loop ends or a callback throws: a depth left raised
-        // would stop handle compaction for good, and an active entry left behind would make
-        // every later fire of the name iterate a stale list.
+        // Unwinds even when a callback throws: a raised depth would stop compaction for good, and a
+        // stale active entry would be iterated by every later fire.
         struct DispatchScope
         {
             EventHandler& handler;
@@ -349,16 +322,14 @@ namespace visutwin::canvas
 
         for (size_t i = 0; i < activeCallbacks.size(); i++) {
             EventHandle* evt = activeCallbacks[i];
-            // DEVIATION: a handle removed during this dispatch is skipped, where upstream still
-            // calls a listener removed after the dispatch began. Its owner may already be gone
-            // (a destructor unsubscribing), and calling it would reach freed memory.
+            // DEVIATION: a handle removed during this dispatch is skipped (upstream still calls
+            // it): its owner may already be destroyed.
             if (!evt || !evt->_callback || evt->_removed) {
                 continue;
             }
 
             if (evt->_once) {
-                // Consumed BEFORE it is called: the callback may fire this event again, which
-                // must not call it a second time, or throw, which must not leave it subscribed.
+                // Removed BEFORE it is called, so a re-fire or a throw cannot call it twice.
                 const HandleEventCallback callback = evt->_callback;
                 offByHandle(evt);
                 callback(eventArgs);

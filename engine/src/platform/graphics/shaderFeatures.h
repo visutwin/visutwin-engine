@@ -3,18 +3,10 @@
 //
 // Created by Arnis Lektauers on 23.07.2026
 //
-// Shared shader feature contract. ProgramLibrary resolves these once, and the shader
-// reads them as `vtFeatureMaskN` constants, specialised per variant: Metal function
-// constants, Vulkan specialization constants.
-//
-// Feature indices are assigned automatically from declaration order, so adding
-// a feature is a one-line edit here and nothing else — there is no bit budget
-// to account for. ShaderFeatureSet widens by one 32-bit word every 32 features,
-// and every consumer follows: tools/generate_shader_bindings.py reads this same list to
-// emit one `vtFeatureMaskN` constant per word and a `VT_FEATURE_*_BIT` per feature into
-// bindings.slang, which Metal specialises as function constants and Vulkan as
-// specialization constants. Order is otherwise arbitrary;
-// nothing persists an index across builds, so the list may be reordered freely.
+// The shader feature list, resolved by ProgramLibrary and read as `vtFeatureMaskN` constants
+// (Metal function / Vulkan specialization constants). Adding a feature is one line here: indices
+// follow declaration order, the words widen every 32 features, generate_shader_bindings.py emits
+// the Slang side, and nothing persists an index, so the list may be reordered.
 #pragma once
 
 #include <array>
@@ -137,8 +129,7 @@
 
 namespace visutwin::canvas
 {
-    /// Feature identity. The value is a dense INDEX (not a bit mask) assigned
-    /// from declaration order in VT_SHADER_FEATURES.
+    /// A dense INDEX (not a bit mask), from declaration order.
     enum class ShaderFeature : uint32_t
     {
 #define VT_DECLARE_SHADER_FEATURE(symbol, defineName) symbol,
@@ -150,20 +141,12 @@ namespace visutwin::canvas
     inline constexpr size_t kShaderFeatureCount =
         static_cast<size_t>(ShaderFeature::Count);
 
-    /// Number of 32-bit words needed to hold every feature. This is also the
-    /// number of specialization constants the Vulkan backend binds, and it
-    /// grows automatically as features are added.
+    /// 32-bit words holding every feature; also the Vulkan specialization constant count.
     inline constexpr size_t kShaderFeatureWordCount =
         (kShaderFeatureCount + 31u) / 32u;
 
     /**
-     * A resolved set of shader features — the backend-independent description
-     * of one shader variant.
-     *
-     * Replaces the former fixed 64-bit mask: the storage widens with the
-     * feature list instead of capping it, and cache keying goes through
-     * hash() + equality rather than the raw value, so no arithmetic anywhere
-     * depends on the set fitting in a machine word.
+     * The features of one shader variant. Caches key it by hash() and full equality.
      */
     class ShaderFeatureSet
     {
@@ -188,8 +171,7 @@ namespace visutwin::canvas
             return (_words[index >> 5u] & (1u << (index & 31u))) != 0u;
         }
 
-        /// True when every listed feature is present — the "does this variant
-        /// carry the features I asked for" check used by the smoke tests.
+        /// True when every listed feature is present.
         [[nodiscard]] constexpr bool testAll(const std::initializer_list<ShaderFeature> features) const
         {
             for (const auto feature : features) {
@@ -198,9 +180,8 @@ namespace visutwin::canvas
             return true;
         }
 
-        /// A whole word at once. The words are a program's specialization constants; a
-        /// program other than the forward and shadow ones (compose) may give the bits of a
-        /// word its own meaning, documented in that program.
+        /// A whole word at once. A program other than forward and shadow (compose) may give a
+        /// word's bits its own meaning.
         constexpr ShaderFeatureSet& setWord(const size_t index, const uint32_t value)
         {
             _words[index] = value;
@@ -212,10 +193,8 @@ namespace visutwin::canvas
 
         constexpr bool operator==(const ShaderFeatureSet&) const = default;
 
-        /// FNV-1a over the feature words. Used to derive a stable numeric
-        /// suffix for generated entry-point names and to seed hash containers;
-        /// the cache itself compares full sets, so a collision here cannot
-        /// select the wrong variant.
+        /// FNV-1a over the words, for names and hash containers; caches compare full sets, so a
+        /// collision cannot select the wrong variant.
         [[nodiscard]] constexpr uint64_t hash() const
         {
             uint64_t value = kFnv1aOffsetBasis;

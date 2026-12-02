@@ -21,14 +21,9 @@ namespace visutwin::canvas
     };
 
     /**
-     * The XR backend over OpenXR: a headset through whichever OpenXR runtime the system has
-     * active. Null when the engine was built without it (VISUTWIN_XR_OPENXR, the "openxr"
-     * vcpkg feature). Creating it starts nothing: the runtime is contacted when a session is
-     * asked about or started, and a system with no runtime simply has no session to offer.
-     *
-     * The views are rendered straight into the runtime's swapchain images. Controllers are
-     * read through one action set with bindings for the common interaction profiles; the
-     * depth slices of a session are submitted as projection layers, farthest first.
+     * The XR backend over the system's active OpenXR runtime; null in a build without
+     * VISUTWIN_XR_OPENXR. Contacts the runtime only when a session is asked about. Views render into
+     * the runtime's swapchain images; depth slices go out as projection layers, farthest first.
      */
     std::shared_ptr<XrBackend> createOpenXrBackend(const OpenXrOptions& options = {});
 }

@@ -25,10 +25,7 @@ namespace visutwin::canvas::gpu
         QUERY_RESOLVE = 0x0200
     };
 
-    /**
-     * Metal implementation of a GPU buffer.
-     * Wraps MTL::Buffer and provides buffer management functionality.
-     */
+    /// Metal GPU buffer over an MTL::Buffer.
     class MetalBuffer : public HardwareBuffer {
     public:
         explicit MetalBuffer(const BufferUsage usageFlags) : _usageFlags(usageFlags) {}
@@ -36,13 +33,6 @@ namespace visutwin::canvas::gpu
 
         void allocate(MTL::Device* device, size_t size);
 
-        /**
-         * Write data to a storage buffer
-         *
-         * @param bufferOffset - The offset into the buffer to write to
-         * @param data - The source data
-         * @param dataSize - The number of bytes to write
-         */
         void write(size_t bufferOffset, const void* data, size_t dataSize) const;
 
         [[nodiscard]] size_t size() const {
@@ -57,15 +47,12 @@ namespace visutwin::canvas::gpu
         void upload(GraphicsDevice* device, const void* data, size_t size) override;
         void* nativeHandle() const override { return _buffer; }
 
-        // Unlock the buffer and upload data to GPU
+        // Allocates on first use, then copies the storage in.
         void unlock(MetalGraphicsDevice* device, const std::vector<uint8_t>& storage);
 
-        // Allocate the buffer with the specified size
         void allocate(MetalGraphicsDevice* device, size_t size);
 
-        /// Adopt a pre-existing MTL::Buffer, taking ownership via retain/release.
-        /// Used for zero-copy paths where the buffer was allocated externally
-        /// (e.g., GPU compute output buffers).
+        /// Takes a reference to an externally allocated MTL::Buffer (retained, released later).
         void adoptBuffer(MTL::Buffer* buffer);
 
         /// Releases the MTL::Buffer now (the owner's device is going away).

@@ -17,8 +17,7 @@ namespace visutwin::canvas
 {
     class Texture;
 
-    /// A cylinder line from `gap` out to `gap + lineLength`, capped
-    /// by a cone head. Picked against the cone and a cylinder fattened by `tolerance`.
+    /// A line from `gap` to `gap + lineLength` capped by a cone, picked with `tolerance` added.
     class ArrowShape final : public Shape
     {
     public:
@@ -58,12 +57,10 @@ namespace visutwin::canvas
         float sectorAngle = 360.0f;
     };
 
-    /// A torus segment (`sectorAngle` degrees of a ring in the shape's
-    /// XZ plane) and the full ring, of which one shows at a time.
+    /// A `sectorAngle`-degree torus segment in the XZ plane and the full ring; one shows at a time.
     class ArcShape final : public Shape
     {
     public:
-        /// Torus segment counts for rendering and for intersection.
         static constexpr int kRenderSegments = 80;
         static constexpr int kIntersectSegments = 20;
 
@@ -154,9 +151,8 @@ namespace visutwin::canvas
         Entity* _line = nullptr;
     };
 
-    /// The two-axis handle, a square offset from the centre into the
-    /// quadrant `flipped` selects, drawn translucent and double sided, with an outline along
-    /// its two outer edges.
+    /// The two-axis handle: a translucent square in the quadrant `flipped` selects, outlined on
+    /// its outer edges.
     class PlaneShape final : public Shape
     {
     public:
@@ -169,10 +165,10 @@ namespace visutwin::canvas
         float gap() const { return _gap; }
         void setGap(float value) { _gap = value; update(); }
 
-        /// A factor of the fill's alpha (the outline keeps the full colour). 0.35 by default.
+        /// Scales the fill's alpha, not the outline's (0.35).
         float opacity() const { return _opacity; }
         void setOpacity(float value) { _opacity = value; hover(_hovered); }
-        /// The outline thickness in the gizmo's units; 0 hides it. 0.01 by default.
+        /// In the gizmo's units; 0 hides it (0.01).
         float outlineThickness() const { return _outlineThickness; }
         void setOutlineThickness(float value) { _outlineThickness = value; update(); }
 
@@ -183,7 +179,6 @@ namespace visutwin::canvas
         const Vector3& flipped() const { return _flipped; }
         void setFlipped(const Vector3& value);
 
-        /// The local position the plane is placed at.
         const Vector3& position() const { return _position; }
 
     protected:
@@ -216,8 +211,7 @@ namespace visutwin::canvas
         float _radius = 0.03f;
     };
 
-    /// A capsule along y of radius 1, `height` (caps included, at least 2) its height in
-    /// radii: the entity's scale sets the radius.
+    /// Along y, radius 1, `height` in radii with caps (at least 2); the entity's scale sets the radius.
     class CapsuleShape final : public Shape
     {
     public:
@@ -245,8 +239,7 @@ namespace visutwin::canvas
         float twist = 0.0f;
     };
 
-    /// A unit cone along y, its base of radius 0.5 at y = -0.5. Picking keeps the initial
-    /// peak radius.
+    /// A unit cone along y, base radius 0.5 at y = -0.5. Picking keeps the initial peak radius.
     class ConeShape final : public Shape
     {
     public:
@@ -266,8 +259,7 @@ namespace visutwin::canvas
         Entity* _body = nullptr;
     };
 
-    /// A unit square on the xz plane drawing a texture's coverage in the shape's colour, its
-    /// image's top row toward -z. Double sided, and not picked by itself.
+    /// A unit square on xz drawing a texture's coverage, top row toward -z. Not picked.
     class GlyphShape final : public Shape
     {
     public:

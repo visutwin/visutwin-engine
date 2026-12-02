@@ -261,8 +261,7 @@ namespace visutwin::canvas
             }
         }
 
-        // The block this replaces goes back to the arena, which keeps it out of use until
-        // no frame in flight can still be drawing it.
+        // The arena keeps the replaced block out of use while a frame in flight may read it.
         _block = _quads.empty() ? nullptr : _arena->allocate(_vertices, _indices);
         if (!_block) {
             _meshInstance->setVisible(false);

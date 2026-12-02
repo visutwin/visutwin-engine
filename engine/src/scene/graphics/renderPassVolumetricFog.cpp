@@ -44,11 +44,11 @@ namespace visutwin::canvas
         {
             Texture* depthTexture = nullptr;
 
-            // Camera basis for reconstructing a world-space ray per pixel.
+            // Camera basis for a world-space ray per pixel.
             Matrix4 invView = Matrix4::identity();
             float cameraPosition[3] = {0.0f, 0.0f, 0.0f};
             float cameraForward[3] = {0.0f, 0.0f, -1.0f};
-            // tan(fovY/2) * aspect and tan(fovY/2) - scales NDC to the near plane.
+            // tan(fovY/2) * aspect and tan(fovY/2): NDC to the near plane.
             float projScaleX = 1.0f;
             float projScaleY = 1.0f;
 
@@ -71,21 +71,19 @@ namespace visutwin::canvas
             float shadowIntensity = 1.0f;
             float extinction = 1.0f;
 
-            // Directional shadow cascades. When shadowTexture is null the march is unshadowed.
+            // Directional shadow cascades; a null shadowTexture marches unshadowed.
             Texture* shadowTexture = nullptr;
             std::array<Matrix4, 4> shadowMatrixPalette = {};
             float shadowCascadeDistances[4] = {0.0f, 0.0f, 0.0f, 0.0f};
             float shadowCascadeCount = 1.0f;
             float shadowBias = 0.0f;
             float shadowDistance = 0.0f;
-            // The map holds EVSM moments (a VSM light), tested with the forward pass's
-            // Chebyshev bound and this variance bias instead of a depth comparison.
+            // EVSM moments (a VSM light), tested with the forward pass's Chebyshev bound and this bias.
             bool vsmShadows = false;
             float vsmBias = 0.0f;
         };
 
-        // Depth-aware upsample of the fog texture, blended over the scene as
-        // `scene * transmittance + inscatter`.
+        // Depth-aware upsample blended as `scene * transmittance + inscatter`.
         struct VolumetricFogCombineParams
         {
             Texture* depthTexture = nullptr;
@@ -96,8 +94,7 @@ namespace visutwin::canvas
             float cameraFar = 1000.0f;
         };
 
-        // The directional light the fog scatters: the first enabled, casting
-        // directional light.
+        // The first enabled, shadow-casting directional light.
         LightComponent* findDirectionalLight(ComponentRegistry* registry)
         {
             for (auto* component : instancesOf<LightComponent>(registry)) {
@@ -116,8 +113,7 @@ namespace visutwin::canvas
         Texture* sourceTexture, CameraComponent* cameraComponent)
         : RenderPassShaderQuad(device), _sourceTexture(sourceTexture), _cameraComponent(cameraComponent)
     {
-        // rgb = in-scattered light (HDR), a = transmittance. Linear filtering so the combine pass
-        // can sample between texels.
+        // rgb in-scattered light (HDR), a transmittance; linear so the combine can sample between texels.
         auto [texture, target] = createColorTarget(device.get(), "VolumetricFogTexture",
             PixelFormat::PIXELFORMAT_RGBA16F, 1, 1, "VolumetricFogTarget");
         _fogTexture = std::move(texture);
@@ -125,7 +121,7 @@ namespace visutwin::canvas
 
         setScale(_scale);
 
-        // The march writes every pixel, so the clear only matters before the first draw.
+        // The march writes every pixel: the clear matters only before the first draw.
         const Color clearBlack(0.0f, 0.0f, 0.0f, 1.0f);
         setClearColor(&clearBlack);
     }
@@ -159,8 +155,7 @@ namespace visutwin::canvas
         }
 
         Texture* depthTexture = gd->sceneDepthMap();
-        // A precompile pass binds nothing, so it builds the pipeline without the map, which an
-        // earlier pass of a rendered frame publishes.
+        // A precompile binds nothing, so it builds the pipeline without the map.
         if (!depthTexture && !gd->precompilePass()) {
             return;
         }
@@ -174,14 +169,13 @@ namespace visutwin::canvas
         VolumetricFogPassParams params;
         params.depthTexture = depthTexture;
 
-        // The camera's world transform IS the inverse view matrix.
+        // The camera's world transform is the inverse view.
         const Matrix4 cameraWorld = cameraNode->worldTransform();
         params.invView = cameraWorld;
 
         const Vector3 cameraPosition(cameraWorld.getColumn(3));
         cameraPosition.store(params.cameraPosition);
 
-        // The camera looks down its local -Z.
         Vector3 forward = Vector3(cameraWorld.getColumn(2)) * -1.0f;
         if (forward.lengthSquared() > 1e-8f) {
             forward = forward.normalized();
@@ -190,7 +184,7 @@ namespace visutwin::canvas
         }
         forward.store(params.cameraForward);
 
-        // NDC -> near plane scale. Mirrors the perspective half-size derivation.
+        // NDC to near-plane scale.
         const float fovRad = camera->fov() * (std::numbers::pi_v<float> / 180.0f);
         const float aspect = camera->aspectRatio();
         if (camera->horizontalFov()) {
@@ -217,15 +211,12 @@ namespace visutwin::canvas
             params.tint[i] = _settings.tint[i];
         }
 
-        // Match the lit scene: the forward pass multiplies light by the scene exposure, so the
-        // fog's in-scattering has to be scaled the same way or it will not sit in the same range.
+        // Scaled by the scene exposure, as the forward pass scales its lights.
         const float exposure = _scene ? _scene->exposureFor(_cameraComponent ? _cameraComponent->camera() : nullptr) : 1.0f;
 
         auto* lightComponent = findDirectionalLight(_scene ? _scene->componentRegistry() : nullptr);
         if (lightComponent) {
-            // The light's LINEAR colour and intensity split, as every lit path takes them; the
-            // authored colour is gamma encoded, and used raw it over-lit the fog (a moon tinted
-            // (0.6, 0.75, 1) scattered 1.5 to 2.8 times too much).
+            // The light's linear colour / intensity split (lightRadiance); the authored colour is gamma.
             const LightRadiance radiance = lightRadiance(lightComponent->color(),
                 lightComponent->renderIntensity(_scene && _scene->physicalUnits()));
             const float scale = _settings.intensity * radiance.intensity * exposure;
@@ -233,8 +224,7 @@ namespace visutwin::canvas
             params.lightColor[1] = radiance.linearColor[1] * scale;
             params.lightColor[2] = radiance.linearColor[2] * scale;
 
-            // direction() is the direction light travels; the phase function wants the direction
-            // towards the light (same convention as the forward pass's `L = -lightDir`).
+            // The phase function wants the direction towards the light (the forward pass's L = -lightDir).
             Vector3 towardsLight = lightComponent->direction() * -1.0f;
             if (towardsLight.lengthSquared() > 1e-8f) {
                 towardsLight = towardsLight.normalized();
@@ -243,19 +233,18 @@ namespace visutwin::canvas
             }
             towardsLight.store(params.lightDirection);
 
-            // Shadow cascades, when the light actually rendered a shadow map this frame.
+            // Only when the light rendered a shadow map this frame.
             Light* sceneLight = lightComponent->light();
             if (_settings.shadowIntensity > 0.0f && sceneLight && sceneLight->shadowMap() &&
                 lightComponent->castShadows()) {
                 params.shadowTexture = sceneLight->shadowMap()->shadowTexture();
 
-                // The palette holds 4 column-major matrices back to back, each already baking in
-                // projection, view, the atlas viewport remap and the [0,1] depth mapping.
-                // The fit this camera samples (its own for a realtime shadow).
+                // The fit this camera samples (its own for a realtime shadow). Each palette matrix already
+                // includes the atlas viewport remap and the [0,1] depth mapping.
                 Camera* fogCamera = _cameraComponent ? _cameraComponent->camera() : nullptr;
                 const auto& palette = sceneLight->shadowMatrixPalette(fogCamera);
                 for (int cascade = 0; cascade < 4; ++cascade) {
-                    // The palette is column-major, 16 floats per cascade: Matrix4's own layout.
+                    // 16 column-major floats per cascade: Matrix4's own layout.
                     params.shadowMatrixPalette[cascade] = Matrix4::load(&palette[cascade * 16]);
                 }
                 const auto& distances = sceneLight->shadowCascadeDistances(fogCamera);
@@ -263,13 +252,10 @@ namespace visutwin::canvas
                     params.shadowCascadeDistances[i] = distances[i];
                 }
                 params.shadowCascadeCount = static_cast<float>(std::max(sceneLight->shadowCascadeCount(), 1));
-                // NOT sceneLight->shadowBias(): that value (typically 0.05) is the world-space
-                // normal-bias scale. The depth comparison against the [0,1] cascade depth uses a
-                // much smaller constant - rendererForwardLights.cpp uses 0.0001 for the forward PCF path, and
-                // the fog march has to match or every sample tests as lit.
+                // Not shadowBias() (the world-space normal bias): the depth compare uses the forward PCF
+                // path's constant, which the fog must match or every sample tests lit.
                 params.shadowBias = 0.0001f;
-                // A shadow with shadow bounds covers them at any distance (its split distances
-                // are 1e30 too).
+                // Shadow bounds cover any distance (their split distances are 1e30 too).
                 params.shadowDistance = sceneLight->shadowBounds() ? 1e30f : sceneLight->shadowDistance();
                 // The forward pass's directional VSM bias: over the first cascade's fitted range.
                 if (sceneLight->shadowType() == SHADOW_VSM_16F) {
@@ -286,14 +272,11 @@ namespace visutwin::canvas
             params.ambient[i] = _settings.ambientColor[i] * _settings.ambientIntensity * exposure;
         }
 
-        // Cycle the dither so a TAA-enabled camera resolves it to smooth fog.
+        // Cycle the dither so TAA resolves it to smooth fog.
         params.noiseOffset = static_cast<float>(_frameIndex % 8) * (1.0f / 8.0f);
         ++_frameIndex;
 
-        // Pack into the GPU block and draw through the shared quad path — no
-        // backend pass class involved.
         volumetric_fog::FogUniforms uniforms{};
-        // Both MSL float4x4 and GLSL mat4 are column-major, which is what Matrix4::store writes.
         params.invView.store(uniforms.invView);
         for (int i = 0; i < 4; ++i) {
             params.shadowMatrixPalette[i].store(uniforms.shadowMatrixPalette[i]);
@@ -329,7 +312,7 @@ namespace visutwin::canvas
         uniforms.cameraParams[2] = params.extinction;
         uniforms.cameraParams[3] = params.shadowTexture ? static_cast<float>(params.shadowTexture->width()) : 1.0f;
 
-        // The variant follows the light's shadow type, which may change at run time.
+        // Follows the light's shadow type, which may change at run time.
         const bool vsmVariant = params.shadowTexture && params.vsmShadows;
         if (!shader() || vsmVariant != _marchVsmVariant) {
             setShader(getOrCreateSlangShader(gd.get(), "fog-march", vsmVariant ? "vsm" : "depth"));
@@ -338,9 +321,8 @@ namespace visutwin::canvas
         if (!shader()) {
             return;
         }
-        // The shadow slot must always carry a resource even on the unshadowed
-        // branch — a declared-but-unbound texture is invalid on both backends.
-        // Fall back to the depth texture, which is the same 2D depth format.
+        // The shadow slot always carries a resource (unbound is invalid on both backends): the depth,
+        // the same 2D depth format.
         setQuadTextureBinding(0, depthTexture);
         setQuadTextureBinding(1, params.shadowTexture ? params.shadowTexture : depthTexture);
         setQuadUniforms(uniforms);
@@ -355,8 +337,7 @@ namespace visutwin::canvas
     void RenderPassVolumetricFog::renderLocalLights(Texture* depthTexture, const Matrix4& cameraWorld,
         const float projScaleX, const float projScaleY, const float exposure, const float noiseOffset)
     {
-        // Local lights live in the clustered lighting, whose atlases hold their shadows and
-        // cookies; without it they are ignored.
+        // Local lights come from the clustered lighting's atlases; without it they are ignored.
         const auto gd = device();
         Engine* engine = _cameraComponent->entity() ? _cameraComponent->entity()->engine() : nullptr;
         if (!_scene || !_scene->clusteredLightingEnabled() || !engine || !engine->renderer()) {
@@ -374,8 +355,7 @@ namespace visutwin::canvas
             _localQuad = std::make_shared<QuadRender>(_localShader);
         }
 
-        // In-scattered light adds to the fog texture; the transmittance the march stored in
-        // alpha is kept (ONE/ONE colour, ZERO/ONE alpha).
+        // Additive in-scattering, keeping the march's transmittance (ONE/ONE colour, ZERO/ONE alpha).
         static const auto additive = [] {
             auto blend = std::make_shared<BlendState>();
             blend->setEnabled(true);
@@ -428,8 +408,7 @@ namespace visutwin::canvas
             if (!(isSpot ? _settings.localSpotLights : isOmni && _settings.localOmniLights)) {
                 continue;
             }
-            // A precompile pass builds the one pipeline every light draws with: one draw of
-            // the first light that takes part, wherever it is (it may not be in view yet).
+            // A precompile builds the one pipeline every light draws with, from the first light taking part.
             if (gd->precompilePass()) {
                 _localQuad->setUniforms(u);
                 _localQuad->render(&fullViewport, nullptr);
@@ -440,9 +419,8 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // The screen bounds of the light's volume: the view
-            // space box of its bounding sphere, projected. A volume crossing the near plane
-            // takes the whole screen.
+            // Screen bounds: the view-space box of the light's bounding sphere, projected; a volume crossing
+            // the near plane takes the whole screen.
             const BoundingSphere sphere = light->boundingSphere();
             const Vector3 centreView = view.transformPoint(sphere.center());
             const float radius = sphere.radius();
@@ -483,8 +461,7 @@ namespace visutwin::canvas
             position.store(u.lightPosRange);
             u.lightPosRange[3] = std::max(component->range(), 1e-4f);
 
-            // The light's colour, linear, at the surfaces' intensity (lightRadiance, the rule
-            // the light loops use) and the scene exposure.
+            // Linear colour at the surfaces' intensity (lightRadiance) and the scene exposure.
             const LightRadiance radiance = lightRadiance(component->color(), component->renderIntensity(physicalUnits));
             const float scale = _settings.localIntensity * exposure * component->volumetricScattering() *
                 radiance.intensity;
@@ -497,8 +474,7 @@ namespace visutwin::canvas
             u.lightDir[3] = isSpot ? 1.0f : 0.0f;
             u.lightAtten[0] = component->falloffMode() == LightFalloff::LIGHTFALLOFF_LINEAR ? 1.0f : 0.0f;
 
-            // The atlases, sampled only by a light the atlas gave a slot this frame — the
-            // condition the cluster loop uses too.
+            // Sampled only by a light given an atlas slot this frame, as the cluster loop does.
             const bool hasSlot = light->atlasViewportAllocated();
             const bool useShadow = shadowsEnabled && hasSlot && component->castShadows() &&
                 light->shadowIntensity() > 0.0f;
@@ -545,13 +521,8 @@ namespace visutwin::canvas
         Texture* fogTexture)
         : RenderPassShaderQuad(device), _cameraComponent(cameraComponent), _fogTexture(fogTexture)
     {
-        // This pass composites fog over the scene using the scene DEPTH, and it
-        // renders into the scene target — which carries that same depth as its
-        // attachment. It reads depth and never writes it, so the attachment must be
-        // bound read-only: sampling an attachment is legal only in that case, and a
-        // combined image sampler cannot be given an attachment-optimal layout at all.
-        // The depth ops cannot express this, since storeDepth is set to preserve the
-        // contents for later passes.
+        // Samples the scene depth that is also this target's attachment: bound read-only (AGENTS.md,
+        // setDepthReadOnly), which the depth ops cannot express.
         setDepthReadOnly(true);
     }
 
@@ -563,8 +534,7 @@ namespace visutwin::canvas
         }
 
         Texture* depthTexture = gd->sceneDepthMap();
-        // A precompile pass binds nothing, so it builds the pipeline without the map, which an
-        // earlier pass of a rendered frame publishes.
+        // A precompile binds nothing, so it builds the pipeline without the map.
         if (!depthTexture && !gd->precompilePass()) {
             return;
         }

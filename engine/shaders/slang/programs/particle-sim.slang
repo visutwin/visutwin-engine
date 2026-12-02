@@ -3,30 +3,20 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The GPU particle simulation, dispatched through the generic Compute seam: the storage
-// buffer "particles" at binding 0 and the uniform block after it (Compute's name order).
+// The GPU particle simulation over Compute: buffer "particles" at binding 0, the uniform block
+// after it (name order). The block IS GpuParticleSimParams (size pinned by its static_assert).
 //
-// The step is deterministic: birth state derives from an INTEGER hash (PCG) of the particle
-// index and the emitter's step counter, so an emitter needs no CPU round trip and every
-// target draws the same numbers bit for bit. Do not use frac(sin(x) * 43758): GPU sine at
-// large arguments is neither uniform nor the same across targets, and a seed that includes
-// the running time loses precision the longer an emitter runs. The per-life seed is kept
-// in motion.w as a float holding 24 bits, which is exact.
+// Birth state comes from an INTEGER hash (PCG) of the index and step counter, identical on every
+// target; never frac(sin(x) * 43758), which is neither uniform nor portable. The per-life seed
+// (24 bits) sits exactly in motion.w.
 //
-// The particle clock: a life <= 0 is unborn and re-spawned every step; reaching the
-// lifetime wraps the life back by the emission period, max(lifetime, numParticles * rate),
-// which shows the particle again when the emitter loops and hides it when it does not;
-// stopping hides every particle not yet born. A hidden particle keeps its clock running, so
-// playing again brings it back at its next wrap.
+// The clock (AGENTS.md, particles): life <= 0 is unborn and re-spawned; at the lifetime it wraps
+// back by max(lifetime, numParticles * rate), shown when looping, hidden otherwise; stopping
+// hides the unborn, whose clocks keep running.
 //
-// Velocity is the integrated initial velocity with gravity and damping (a DEVIATION) PLUS
-// the velocity graphs: the local graph turned by the emitter and the world graph, each a
-// random point between graph and graph2 per particle life, and the radial speed graph
-// (velocityLut.w / velocityLut2.w) along the direction from the emitter's centre. The graph
-// speed of rotation is integrated into the angle. A wrap takes the emission period of a
-// random rate between rate and rate2 (graphParams.w is rate2 - rate).
-//
-// The uniform block IS GpuParticleSimParams (1280 bytes, pinned by its static_assert).
+// Velocity: the integrated initial velocity with gravity and damping (a DEVIATION) plus the
+// local, world and radial graphs, each a per-life random point between graph and graph2. A wrap
+// takes the period of a random rate between rate and rate2 (graphParams.w is rate2 - rate).
 
 struct Particle
 {
@@ -73,7 +63,6 @@ float4 sampleLut(float4 lut[16], float nlife)
     return lerp(lut[index], lut[min(index + 1, 15)], position - float(index));
 }
 
-/// The emitter's position: the translation column of its transform.
 float3 emitterOrigin()
 {
     return params.emitterTransform[3].xyz;
@@ -111,29 +100,23 @@ void particleSimKernel(uint3 dispatchId : SV_DispatchThreadID)
     }
 
     if (respawn) {
-        // Spawn position from the emitter shape, velocity from the initial speed + spread, per-particle
-        // lifetime and rotation from the hashed seed.
-        // ONE random vector, bounds, places the particle AND picks where it falls between
-        // each pair of graphs (below): a spread is correlated with the spawn position, so a
-        // local velocity spread from +v to -v sends every particle back through the centre.
-        // Reproduced on purpose; independent draws give a visibly wider cloud.
+        // ONE random vector both places the particle and picks its point between each graph
+        // pair, correlating spread with position (reproduced; independent draws widen the cloud).
         const uint lifeSeed = pcgHash(gid ^ pcgHash(uint(params.angleParams.z))) & 0xFFFFFFu;
         const float3 bounds = rnd3(lifeSeed) - 0.5;
         const float3 r3b = rnd3(lifeSeed + 3u);
 
         float3 localPos;
-        // The initial speed's direction: out along the spawn direction from a sphere, down the
-        // emitter's -Z from a box.
+        // The initial speed's direction: outward from a sphere, the emitter's -Z from a box.
         float3 initialDirection = float3(0.0, 0.0, -1.0);
         if (params.shapeParams.w > 0.5) {
-            // Sphere: the direction of bounds, at a radius UNIFORM in [0, radius] (denser
-            // toward the centre, not uniform in volume).
+            // Sphere: radius uniform in [0, radius], so denser toward the centre.
             const float3 dir = normalize(bounds + float3(1e-5, 0.0, 0.0));
             localPos = dir * (params.shapeParams.x * r3b.x);
             initialDirection = dir;
         } else {
-            // Box: the largest component of bounds lands on its face of the box shell at
-            // that size, the others are scaled by twice that size (not uniform in volume).
+            // Box: the largest component lands on its face of the shell, the others scaled by
+            // twice that size.
             const float3 a = abs(bounds);
             const float m = max(a.x, max(a.y, a.z));
             const float3 shell = float3(a.x == m ? sign(bounds.x) : 2.0 * bounds.x,

@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 06.11.2026
 //
-// The material block's map lanes (MaterialUniforms::mapLanes, bindlessResidency.h): one per
-// map the forward and shadow programs sample, in this order, each named by the MATERIAL
-// SLOT the map is set under (TextureSlot::slot, the number a material has always named its
-// textures by). Every map reads through its texture's own sampler state (sampler 0 when the
-// texture is in the default state). tools/generate_shader_bindings.py reads this list into bindings.slang as
-// VT_MAP_LANE_<name>, so the shaders index the lanes by the same names.
+// The draw's map lanes (bindlessResidency.h): one per map the forward and shadow programs
+// sample, named by the MATERIAL SLOT the map is set under. tools/generate_shader_bindings.py
+// emits them into bindings.slang as VT_MAP_LANE_<name>.
 #pragma once
 
 #include <cstdint>
@@ -42,14 +39,11 @@ namespace visutwin::canvas
     X(planarReflectionMap,        51) \
     X(displacementMap,            141)
 
-    /// The material slot of the vertex-stage displacement map (StandardMaterial::setDisplacementMap),
-    /// a lane and no row: it was vertex texture 41 before the table.
+    /// The material slot of the displacement map (a lane, no binding row).
     inline constexpr int kDisplacementMapMetalSlot = 141;
 
-    /// The per-draw lanes block (bindlessTable.h): lane i at [i / 4][i % 4], the texture index in
-    /// the low 24 bits and the sampler index above, 0 for no map. Packed by
-    /// Material::packedMapLanes and uploaded per draw by the device with the instance's own
-    /// lightmap written over the lightmap lane (GraphicsDevice::drawMapLanes).
+    /// Per-draw lanes block: lane i at [i / 4][i % 4], texture index in the low 24 bits, sampler
+    /// index above, 0 for no map. The device writes the instance's lightmap over its lane.
     struct MaterialMapLanes
     {
         uint32_t lanes[7][4] = {};

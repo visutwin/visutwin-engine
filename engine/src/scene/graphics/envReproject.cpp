@@ -29,9 +29,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Work out both ends' projections. An explicit option wins; otherwise the
-        // textures speak for themselves, and an unset projection means EQUIRECT so
-        // that callers written before octahedral support keep their old behaviour.
+        // An explicit option wins; else the texture decides, and an unset projection means EQUIRECT.
         const auto resolve = [](const TextureProjection requested, const Texture* texture,
                                 const bool forceCube) {
             if (requested != TextureProjection::TEXTUREPROJECTION_NONE) {
@@ -54,7 +52,6 @@ namespace visutwin::canvas
             options.targetProjection, options.target.get(), false);
 
         if (targetProjection == TextureProjection::TEXTUREPROJECTION_CUBE) {
-            // A cube target is written face by face by the caller, not by one pass.
             spdlog::warn("reprojectTexture: cubemap targets are not supported; "
                          "treating the target as equirect");
             targetProjection = TextureProjection::TEXTUREPROJECTION_EQUIRECT;
@@ -132,8 +129,7 @@ namespace visutwin::canvas
         request.encodeRgbp = options.encodeRgbp;
         request.decodeSrgb = options.decodeSrgb;
 
-        // A zero width or height means "the whole target", the convention the
-        // callers already used.
+        // A zero width or height means the whole target.
         const auto sized = [&](const auto& r) {
             return EnvBakeRect{r.rectX, r.rectY,
                 r.rectW > 0 ? r.rectW : static_cast<int>(options.target->width()),

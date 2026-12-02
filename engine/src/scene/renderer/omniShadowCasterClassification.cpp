@@ -33,27 +33,22 @@ namespace visutwin::canvas
             faces[face]->visibleCastersFrame = frame;
         }
 
-        // The six frusta share their near, far and field of view, so one camera's
-        // parameters describe all of them.
+        // The six frusta share near, far and field of view.
         const Camera* shadowCamera = faces[0]->shadowCamera.get();
         const float nearClip = shadowCamera->nearClip();
         const float farClip = shadowCamera->farClip();
         const float slope = std::tan(shadowCamera->fov() * 0.5f *
             (std::numbers::pi_v<float> / 180.0f));
 
-        // The union of the six frusta is bounded by an axis-aligned cube of this half
-        // side. It is LARGER than the light's range: each face's far plane is flat and
-        // perpendicular to its axis, so the frustum corners stick out past the range
-        // sphere. Rejecting against a sphere here would drop casters sitting in those
-        // corners, which do get lit.
+        // A cube bounding all six frusta: LARGER than the range, since the flat far planes'
+        // corners stick out past the range sphere (a sphere test would drop lit casters).
         const float bounds = farClip * slope;
 
-        // Light space is world space translated to put the light at the origin.
         const Vector3 lightPosition = light->node()->position();
 
         for (const auto& caster : casters) {
             MeshInstance* meshInstance = caster.meshInstance;
-            // A caster with culling switched off is in every face.
+            // Culling off: in every face.
             if (!caster.cull) {
                 for (auto* face : faces) {
                     face->visibleCasters.push_back(meshInstance);
@@ -70,8 +65,7 @@ namespace visutwin::canvas
             const float ey = halfExtents.getY();
             const float ez = halfExtents.getZ();
 
-            // Cheap rejection against the cube that bounds all six frusta:
-            // |x| > bounds + ex is x > bounds + ex || x < -bounds - ex, per axis.
+            // Cheap rejection against the bounding cube.
             if (distance.getX() > bounds + ex ||
                 distance.getY() > bounds + ey ||
                 distance.getZ() > bounds + ez) {
@@ -82,12 +76,9 @@ namespace visutwin::canvas
             const float y = offset.getY();
             const float z = offset.getZ();
 
-            // A box is outside a plane when its signed distance is no greater than
-            // minus its extent along that plane's normal. For a face with axial extent
-            // ea and lateral extents eu, ev that reads: axial + ea > near,
-            // axial - ea < far, and (slope * axial -+ lateral) > -(slope * ea + e).
-            // The 1 / sqrt(1 + slope^2) that would normalize the side-plane normals
-            // appears on both sides and is dropped.
+            // A box is outside a plane when its signed distance is at most minus its extent along
+            // the normal: axial + ea > near, axial - ea < far, slope * axial -+ lateral >
+            // -(slope * ea + e). The side normals' common 1 / sqrt(1 + slope^2) cancels.
             const float slopeX = slope * x;
             const float slopeY = slope * y;
             const float slopeZ = slope * z;

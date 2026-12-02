@@ -34,7 +34,6 @@ namespace visutwin::canvas
     {
     }
 
-    // lines 204-216.
     void ShadowRendererDirectional::generateSplitDistances(Light* light, const float nearDist, const float farDist)
     {
         float* distances = light->shadowCascadeDistancesData();
@@ -57,9 +56,7 @@ namespace visutwin::canvas
 
     namespace
     {
-        // Shadow camera rotation: align -Z with the light direction. Directional lights
-        // emit along -Y, so the light rotation is applied, then a -90° rotation on X
-        // to map -Y → -Z.
+        // Aligns the shadow camera's -Z with the light: the light emits along -Y.
         Quaternion shadowCameraRotation(const Light& light)
         {
             const Quaternion lightRotation = light.node() ? light.node()->rotation() : Quaternion();
@@ -111,12 +108,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Pixel-align the shadow camera position to avoid shadow swimming:
-        //   sizeRatio = 0.25 * shadowResolution / radius
-        // (algebraically equivalent to 0.5 * cascadeRes / radius for the 4-cascade 2×2
-        // atlas layout, since cascadeRes = 0.5·resolution.) Only the lateral position
-        // gets quantised; depth is taken
-        // straight from the centroid.
+        // Pixel-aligns the lateral position (not depth) to avoid shadow swimming.
         Vector3 snapToShadowTexels(const Vector3& center, const float radius, const int resolution,
             const Matrix4& shadowRotMat)
         {
@@ -133,11 +125,8 @@ namespace visutwin::canvas
             return up * x + right * y + forward * z;
         }
 
-        // Position the shadow camera far behind the center, looking along the light,
-        // with an orthographic projection that encompasses the cascade's bounding
-        // sphere. It is positioned at center + forward * 1,000,000 initially for
-        // culling, then tightens near/far to the actual caster depth range (see
-        // fitDepthRange).
+        // An orthographic camera over the cascade's sphere, a million units back along the light
+        // for the cull; fitDepthRange tightens it.
         void placeWideShadowCamera(const CascadeCamera& cascade, const Quaternion& rotation,
             const Vector3& center, const float radius)
         {
@@ -152,15 +141,14 @@ namespace visutwin::canvas
             cascade.camera->setAspectRatio(1.0f);
         }
 
-        /// The union of the casters' bounds inside the frustum (a caster that is not
-        /// culled always counts); nullopt when none is.
+        /// The union of the casters' bounds inside the frustum (an unculled caster always
+        /// counts); nullopt when none is.
         std::optional<BoundingBox> casterBounds(const std::vector<MeshInstance*>& casters, const Frustum& frustum)
         {
             std::optional<BoundingBox> bounds;
             for (auto* meshInstance : casters) {
                 const BoundingBox worldAabb = meshInstance->aabb();
-                // The rest of shouldRenderShadowMeshInstance: the frustum, for a
-                // caster that is culled at all.
+                // The frustum test, for a caster that is culled at all.
                 if (meshInstance->cull() && !isVisibleInFrustum(frustum, worldAabb)) {
                     continue;
                 }
@@ -173,17 +161,10 @@ namespace visutwin::canvas
             return bounds;
         }
 
-        // Place the shadow camera back at the cascade's texel-snapped `center`, moved along
-        // its axis so the near plane sits just behind the nearest point of the box along the
-        // light, and set the far clip to the box's depth span.
-        //
-        // DEVIATION: upstream fits from the wide camera, a million units back, and moves it
-        // forward by the fitted depth. Upstream's doubles keep that exact; in floats a
-        // position a million units out is only good to about 0.06, so the depths and the
-        // camera's final position (lateral too, undoing the texel snap) jumped in those
-        // steps as a caster moved by any amount (0.3 units of fly moved its shadow camera
-        // by 3 to 6 cm). The depths here are measured from the centre, where they are a few
-        // units at most, and the camera keeps its texel-snapped position.
+        // Places the camera at the texel-snapped `center`, near plane just behind the box along
+        // the light, far clip at the box's depth span.
+        // DEVIATION: depths are measured from the centre, not from the wide camera a million
+        // units back, which floats cannot place precisely enough (the camera jittered).
         void fitDepthRange(const CascadeCamera& cascade, const Vector3& center, const BoundingBox& fitAabb)
         {
             const Matrix4 rotation = Matrix4::trs(Vector3(0.0f), cascade.node->rotation(), Vector3(1.0f));
@@ -206,13 +187,8 @@ namespace visutwin::canvas
             cascade.camera->setFarClip(depthMax - depthMin + 0.2f);
         }
 
-        // The casters the pass draws, against the FITTED frustum, so the pass need not
-        // collect the whole scene a second time. Not the set the sweep found: that one
-        // is tested from a camera a million units back, where the side planes are only
-        // good to about a tenth of a unit, so it disagrees with the fitted frustum about
-        // casters sitting on a cascade's edge. The fitted camera is close, so this is the
-        // exact answer, and it costs a frustum test per caster rather than a sweep of the
-        // scene.
+        // Records the casters against the FITTED frustum for the pass. Not the sweep's set: its
+        // camera is a million units back and its side planes disagree on cascade edges.
         void recordFittedCasters(const CascadeCamera& cascade, const std::vector<MeshInstance*>& casters,
             const int frame)
         {
@@ -228,8 +204,7 @@ namespace visutwin::canvas
             }
         }
 
-        // The empty texels left around the shadow bounds in the shadow map: the receivers
-        // outside the bounds sample them, as the map is sampled clamped to its edge.
+        // Empty texels around the shadow bounds, which receivers outside them sample (clamped).
         constexpr int kBoundsBorderTexels = 2;
 
         /// The half extent of the projection of a box with half extents `h` on a unit axis.
@@ -239,25 +214,17 @@ namespace visutwin::canvas
                 std::abs(axis.getZ()) * h.getZ();
         }
 
-        // The viewport-scaled shadow matrix for this cascade, stored in the light's
-        // matrix palette (column-major, 16 floats per cascade):
-        //   shadowMatrix = viewportMatrix × shadowCamProj × shadowCamView
+        // The cascade's viewport-scaled shadow matrix, into the light's palette.
         void storeCascadeShadowMatrix(Light& light, const int cascade, const CascadeCamera& cascadeCam,
             const Vector4& vp)
         {
             const Matrix4 shadowView = cascadeCam.node->worldTransform().inverse();
             const Matrix4 shadowVP = cascadeCam.camera->projectionMatrix() * shadowView;
 
-            // Maps clip coords to the cascade's viewport
-            // sub-region, with the Y scale negated for the top-left texture origin (the
-            // translate is unchanged, since the viewport rect is already top-left) and
-            // NDC z [-1,1] -> [0,1] baked in because the shader reads the final shadow depth.
-            // LightCamera::viewportProjectionBias is exactly that matrix, the one the
-            // clustered spot rects use too.
+            // LightCamera::viewportProjectionBias: the viewport rect, top-left origin, z to [0,1].
             const Matrix4 shadowMatrix = LightCamera::viewportProjectionBias(vp) * shadowVP;
 
-            // Matrix4 is 64 bytes on all SIMD backends — memcpy directly (same H1 fix
-            // as SkinBatchInstance::updateMatrices).
+            // Matrix4 is 64 bytes on every SIMD backend.
             float* palette = light.shadowMatrixPaletteData();
             std::memcpy(&palette[cascade * 16], &shadowMatrix, 64);
         }
@@ -269,7 +236,6 @@ namespace visutwin::canvas
             return;
         }
 
-        // Compute split distances for all cascades.
         const float nearDist = camera->nearClip();
         const float farDist = std::min(camera->farClip(), light->shadowDistance());
         generateSplitDistances(light, nearDist, farDist);
@@ -282,14 +248,8 @@ namespace visutwin::canvas
         const int cascadeCount = std::min(light->shadowCascadeCount(), 4);
         const float* distances = light->shadowCascadeDistances().data();
 
-        // The scene's casters for this camera, collected ONCE for all the cascades, with
-        // everything that does not depend on a cascade decided here too: what is left
-        // per cascade is the frustum test.
-        //
-        // The SAME caster set the pass will draw, through the shared collector. A sweep of
-        // the engine's render components would miss the batch mesh instances, which belong
-        // to no component; the pass draws them anyway, so a batch outside a depth range
-        // fitted without them would be clipped out of the shadow map, its shadow absent.
+        // The casters, collected once for every cascade through the shared collector (which
+        // includes batches, belonging to no component); per cascade only the frustum is left.
         static thread_local std::vector<MeshInstance*> casters;
         casters.clear();
         collectShadowCasters(casters, _shadowRenderer->componentRegistry(), camera);
@@ -299,14 +259,8 @@ namespace visutwin::canvas
         });
 
         // ── Pass 1: place each cascade's camera and measure its casters ──────────
-        // The camera covers the cascade's slice of the view frustum, wide in depth.
-        // Its caster box, kept for pass 2, is the union of the casters it sees from
-        // there (orthoHeight = radius, farClip = 2e6: everything laterally inside the
-        // cascade, at any depth — which also catches casters above the slice, such as
-        // wing tips higher than the ground the cascade covers). The caster set is
-        // rotation-invariant for static scenes, so the depth range fitted from it is
-        // identical frame to frame and stored EVSM moments do not drift (a depth range
-        // from the frustum corners would move with the view and flicker).
+        // The caster box is everything laterally inside the cascade at any depth, so a static
+        // scene's fitted range does not move with the view (EVSM moments would drift).
         std::array<std::optional<BoundingBox>, 4> cascadeAabb{};
         std::array<Vector3, 4> cascadeCenter{};
         for (int cascade = 0; cascade < cascadeCount; ++cascade) {
@@ -329,19 +283,9 @@ namespace visutwin::canvas
         }
 
         // ── Pass 2: depth-range tightening, then the casters and the shadow matrix ─
-        // Split from the sweep above because PCSS needs the UNION of the cascades'
-        // caster boxes, which is not known until all of them have been swept.
-        //
-        // PCSS scales its penumbra by the cascade's caster DEPTH RANGE, so a range
-        // that moves makes the softness move with it: a single mesh crossing a
-        // cascade's cull boundary changes that cascade's range and the shadows under
-        // it visibly change width. Tightening every cascade against the union instead
-        // makes the range depend on the whole visible caster set rather than on which
-        // cascade a caster happens to land in, so it stops jumping.
-        //
-        // Only PCSS. The other shadow types never read the range — it is a fit, not a
-        // shader input — and they are better off with per-cascade tightening, which
-        // buys them depth precision.
+        // PCSS scales its penumbra by the depth range, so under PCSS every cascade is tightened
+        // to the union of the boxes and the softness does not jump as casters cross cascades.
+        // Other types tighten per cascade, for depth precision.
         std::optional<BoundingBox> unionAabb;
         if (light->shadowType() == ShadowType::SHADOW_PCSS_32F) {
             for (int cascade = 0; cascade < cascadeCount; ++cascade) {
@@ -362,11 +306,7 @@ namespace visutwin::canvas
             if (!cascadeCam) {
                 continue;
             }
-            // The union where PCSS asked for it — note it tightens even a cascade with
-            // no casters of its own, which is the point: its range must still be
-            // sensible. Otherwise this cascade's own box, and nothing at all when it
-            // has none, leaving the wide camera pass 1 set up (whose shadow pass is
-            // then a no-op anyway).
+            // A cascade with no box (and no PCSS union) keeps pass 1's wide camera.
             if (const auto& fitAabb = unionAabb ? unionAabb : cascadeAabb[cascade]) {
                 fitDepthRange(*cascadeCam, cascadeCenter[cascade], *fitAabb);
             }
@@ -477,7 +417,6 @@ namespace visutwin::canvas
             return nullptr;
         }
 
-        // Prepare all cascade faces (each gets its render target assigned).
         const int faceCount = light->numShadowFaces();
         Camera* shadowCamera = nullptr;
         for (int f = 0; f < faceCount; ++f) {
@@ -509,27 +448,21 @@ namespace visutwin::canvas
                     continue;
                 }
 
-                // Single render pass per light — the pass internally loops over all cascades
-                // with per-cascade viewport/scissor.
+                // One pass per light, looping over the cascades' viewports.
                 auto renderPass = getLightRenderPass(light, camera, 0, true);
                 if (renderPass) {
                     frameGraph->addRenderPass(renderPass);
                 }
 
-                // EVSM_16F: ping-pong gaussian blur on the moments texture so
-                // forward sampling sees a filtered variance and produces stable,
-                // soft shadows (without blur, the per-texel variance shimmers
-                // as receiver geometry moves through sub-texel positions).
+                // VSM: a separable blur of the moments, so the variance does not shimmer.
                 if (light->shadowType() == SHADOW_VSM_16F && light->shadowMap()) {
                     ShadowMap* sm = light->shadowMap();
                     if (sm->blurTempTexture() && sm->blurTempRenderTarget() &&
                         !sm->renderTargets().empty()) {
                         const int resolution = light->shadowResolution();
-                        // Convert the total-tap count to half-kernel size.
-                        // vsmBlurSize is total taps and should be odd; halfSize = (taps - 1) / 2.
+                        // vsmBlurSize is total taps (odd); the kernel takes the half size.
                         const int filterSize = std::max(1, (light->vsmBlurSize() - 1) / 2);
-                        // Multi-cascade atlases pack 0.5x0.5 quadrants — the
-                        // blur must not mix moments across cascade seams.
+                        // The blur must not mix moments across cascade quadrants.
                         const float tileSize = light->shadowCascadeCount() > 1 ? 0.5f : 1.0f;
                         // Pass 1 — horizontal: shadowTexture → blurTemp.
                         auto blurH = std::make_shared<RenderPassVsmBlur>(_device,

@@ -3,8 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// SDL's modifier state, mouse buttons and touch device kinds in the engine's terms, for
-// every place that turns an SDL event into one: the input devices and the UI's element input.
+// SDL modifiers, mouse buttons and touch device kinds in the engine's terms, shared by the
+// input devices and the UI's element input.
 //
 #pragma once
 
@@ -34,10 +34,8 @@ namespace visutwin::canvas
         return keyModifiersFromSdl(SDL_GetModState());
     }
 
-    /// Whether a finger event's device is a touch SCREEN. A trackpad reports its contacts
-    /// as finger events too (an INDIRECT device), and those are not touches: the pointer
-    /// they move arrives as mouse events. SDL's touch device list exists only once video is
-    /// up; asked before that, SDL_GetTouchDeviceType dereferences it and crashes.
+    /// Whether a finger event's device is a touch SCREEN (a trackpad's fingers are not
+    /// touches). Call only once SDL video is up: SDL_GetTouchDeviceType crashes before that.
     inline bool isDirectTouchDevice(const SDL_TouchID touchId)
     {
         return SDL_WasInit(SDL_INIT_VIDEO) != 0 && SDL_GetTouchDeviceType(touchId) == SDL_TOUCH_DEVICE_DIRECT;

@@ -3,16 +3,11 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The particle render shader: one instance per particle, its quad (four vertices of a
-// triangle strip) or its mesh generated from the vertex id, with the particle read from
-// the simulation's pool. The colour is linear and owes the target the forward pass's output
-// stage: tone mapped with the scene's exposure and gamma-encoded, or left linear on a camera
-// frame's HDR scene.
-//
-// Bindings, a particle draw's: the pool at Metal buffer 7 / Vulkan set 6 binding 0, the
-// sort order at 8 / binding 1, a mesh emitter's vertices (14 floats each) at 9 / binding 2,
-// the render parameters at 11 / binding 3; the colour and normal maps at the material's
-// first two texture slots, the scene depth grab for softening at its scene slot.
+// Particles: one instance per particle, a quad (or mesh) from the vertex id, read from the
+// simulation's pool. The colour is linear and owes the target the forward output stage.
+// Bindings: pool Metal 7 / set 6 binding 0, sort order 8 / 1, mesh vertices (14 floats) 9 / 2,
+// parameters 11 / 3; colour and normal maps at the material's first two slots, the depth grab
+// for softening at its scene slot.
 import vtsrgb;
 #include "bindings.slang"
 
@@ -55,9 +50,7 @@ struct ParticleRenderParams
 [[vk::binding(2, 6)]] StructuredBuffer<float> meshVertices : register(t9);
 [[vk::binding(3, 6)]] ConstantBuffer<ParticleRenderParams> params : register(b11);
 
-// The colour and normal maps come from the bindless table through the emitter material's
-// lanes (its base colour and normal slots). Metal reads them through the linear clamped
-// sampler (linear mips) at slot 7, Vulkan through each texture's own, as they always did.
+// The colour and normal maps through the emitter material's lanes (base colour, normal).
 VT_DECLARE_BINDLESS_TABLE
 VT_DECLARE_MAP_LANES
 #if defined(VT_TARGET_METAL)
@@ -83,8 +76,7 @@ struct ParticleVaryings
     [[vk::location(7)]] float viewDepth : TEXCOORD3; // linear depth, for softening
 };
 
-// The simulation's PCG hash, for the per-particle random points between a graph and its
-// graph2.
+// The simulation's PCG hash, for the per-life random point between a graph and its graph2.
 uint particlePcgHash(uint v)
 {
     const uint state = v * 747796405u + 2891336453u;
@@ -168,8 +160,7 @@ ParticleVaryings particleVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanIn
     const float3 viewVelocity = mul(float4(p.motion.xyz, 0.0), params.modelView).xyz;
     float2 velocityV = viewVelocity.xy;
     if (screenSpace) {
-        // The offset x is scaled by height / width below, so the direction of motion is
-        // measured in the same units.
+        // In the same units as the offset's x, which is scaled by height / width below.
         velocityV.x /= params.motionParams.w;
     }
     velocityV = length(velocityV) > 1e-6 ? normalize(velocityV) : velocityV;
@@ -213,9 +204,8 @@ ParticleVaryings particleVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanIn
         viewPos.xyz += viewOffset;
         clip = mul(viewPos, params.projection);
     } else {
-        // A billboard in view space. In SCREEN SPACE the model matrix already lands in clip
-        // space (the view and projection are identity) and the quad is sized in viewport
-        // heights, its x scaled by height / width.
+        // A view-space billboard. In SCREEN SPACE the model matrix lands in clip space and the
+        // quad is sized in viewport heights, x scaled by height / width.
         if (params.motionParams.y > 0.0) {
             const float3 previous = viewPos.xyz - viewVelocity * params.motionParams.y;
             const float interpolation = dot(-velocityV, normalize(offset)) * 0.5 + 0.5;
@@ -248,9 +238,8 @@ ParticleVaryings particleVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanIn
         }
     }
 
-    // The sprite-sheet frame from the particle's life (tile 0 = top-left). animIndex
-    // selects WHICH animation in the sheet: each is numFrames tiles long and they run in
-    // reading order, so a 4x4 sheet at 4 frames holds four of them.
+    // The sprite frame from the life (tile 0 top-left); animIndex picks the animation, each
+    // numFrames tiles in reading order.
     const float2 tiles = max(params.animParams.xy, float2(1.0));
     const float numFrames = max(params.animParams.z, 1.0);
     // A random animation per particle is picked from its index, so it holds for every life.
@@ -278,9 +267,7 @@ float4 particleFS(ParticleVaryings input) : SV_Target0
         // The colour map is sRGB-authored.
         texel.rgb = srgbToLinear(texel.rgb);
     } else {
-        // No colour map: a white disc whose alpha falls linearly from 0.5 at the centre to
-        // 0 at the quad's edge (the default texture: a 16-texel radial ramp, bilinearly
-        // filtered, which is this ramp).
+        // No colour map: alpha falls from 0.5 at the centre to 0 at the edge (the default ramp).
         texel.a = saturate(0.5 - length(frac(input.uv) - 0.5));
     }
     float alpha = texel.a * input.color.a;
@@ -318,9 +305,8 @@ float4 particleFS(ParticleVaryings input) : SV_Target0
                negNormal.z * params.lightCube[4].xyz + posNormal.z * params.lightCube[5].xyz;
     }
 
-    // The camera's fog at the view depth, the depth the forward fog uses, before tone mapping.
-    // An additive particle fades to black with distance instead of to the fog colour (adding
-    // the fog colour would brighten everything behind it).
+    // The camera's fog at the view depth, before tone mapping; an additive particle fades to
+    // black instead of the fog colour.
     const uint fogType = uint(params.fogParams.w + 0.5);
     if (fogType != 0u) {
         float fogFactor;
@@ -336,8 +322,7 @@ float4 particleFS(ParticleVaryings input) : SV_Target0
         rgb = lerp(params.fogColor.xyz * params.fogColor.w, rgb, saturate(fogFactor));
     }
 
-    // The colour is linear: a gamma target tone-maps it with the scene's exposure and
-    // encodes it, a camera frame's linear HDR scene leaves both to compose.
+    // A gamma target tone-maps and encodes; a camera frame's linear scene leaves it to compose.
     if (input.output.z < 0.5) {
         rgb = toneMapExposed(rgb, input.output.x, int(input.output.y + 0.5));
         rgb = linearToSrgb(rgb);

@@ -18,24 +18,10 @@
 namespace visutwin::canvas
 {
     /**
-     * Manages touch input by handling and dispatching touch events.
-     *
-     * Fires `touchstart`, `touchmove`, `touchend` and `touchcancel`, each with a
-     * TouchEvent carrying every finger in contact and the subset this event is
-     * about. A gesture needs both lists: a pinch is defined by two fingers, only one
-     * of which moved.
-     *
-     * Positions are window POINTS, the space Mouse and the UI's element input report in
-     * (not the back buffer's pixels). SDL reports touches in normalized [0,1] window
-     * coordinates, so the device has to be told the window size to convert; without it
-     * the positions stay normalized, which is wrong rather than merely unscaled, so
-     * setWindowSize is not optional for a touch application. Engine sets it from
-     * `canvasSize()` and keeps it current on resize.
-     *
-     * Only a touch SCREEN's fingers are touches. A trackpad's contacts arrive as SDL
-     * finger events too, but they move the pointer, which is reported as mouse events;
-     * counted here as well, every trackpad gesture would also be a touch at the window
-     * position the trackpad's coordinates happen to map to.
+     * Touch-screen input: fires `touchstart`, `touchmove`, `touchend` and `touchcancel` with a
+     * TouchEvent. Positions are window POINTS, converted from SDL's normalized coordinates by
+     * setWindowSize, which a touch application must call (Engine does). A trackpad's fingers
+     * are not touches.
      */
     class TouchDevice : public EventHandler
     {
@@ -45,17 +31,14 @@ namespace visutwin::canvas
         /// Drop every tracked finger without an event (teardown).
         void detach();
 
-        /// End every tracked finger with a `touchcancel`. Losing window focus does this: a
-        /// touch in progress then never sends its end, and a listener counting fingers
-        /// (a pinch, MultiTouchSource) would otherwise count it down for good.
+        /// End every tracked finger with a `touchcancel` (on focus loss, where no end arrives).
         void cancelAll();
 
         /// The window size in points.
         void setWindowSize(int width, int height);
 
-        /// Which devices' fingers are touches: by default the direct (touch screen) ones,
-        /// `isDirectTouchDevice`. A test, which cannot register an SDL touch device, passes
-        /// its own; null restores the default.
+        /// Which devices' fingers are touches (default `isDirectTouchDevice`; null restores it).
+        /// For tests, which cannot register an SDL touch device.
         void setDeviceFilter(std::function<bool(SDL_TouchID)> filter) { _deviceFilter = std::move(filter); }
 
         /// Fingers currently in contact, in the order they touched down.

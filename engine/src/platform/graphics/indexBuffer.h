@@ -20,8 +20,7 @@ namespace visutwin::canvas
     class GraphicsDevice;
     struct DeviceVRAM;
 
-    /// Bytes one index occupies in the given format. The device's VRAM tracking
-    /// and every backend upload size derive from this, so it has exactly one home.
+    /// Bytes per index: VRAM tracking and every backend upload derive from it.
     constexpr int indexFormatBytes(const IndexFormat format)
     {
         switch (format) {
@@ -33,52 +32,45 @@ namespace visutwin::canvas
     }
 
     /**
-     * An index buffer stores index values into a VertexBuffer. Indexed graphical primitives
-     * can normally use less memory than unindexed primitives (if vertices are shared).
-     *
-     * Typically, index buffers are set on Mesh objects.
+     * Index values into a VertexBuffer, usually set on a Mesh.
      */
     class IndexBuffer
     {
     public:
         IndexBuffer(GraphicsDevice* graphicsDevice, IndexFormat format, int numIndices);
 
-        // Defined rather than defaulted: the destructor releases this buffer's
-        // share of the device's tracked VRAM, as VertexBuffer's does.
+        // Releases the buffer's VRAM share.
         virtual ~IndexBuffer();
 
         IndexFormat format() const { return _format; }
 
         int numIndices() const { return _numIndices; }
 
-        /// Size of the index data in bytes — what the device's VRAM tracking counts.
+        /// What VRAM tracking counts.
         int numBytes() const { return _numBytes; }
 
         virtual void* nativeBuffer() const { return nullptr; }
 
         virtual bool setData(const std::vector<uint8_t>& data) { (void)data; return false; }
 
-        /// Overwrites `size` bytes at byte `offset` and leaves the rest alone
-        /// (VertexBuffer::writeRange, with the same hazard). The buffer must already hold
-        /// data — setData allocates it — and the bytes are in the buffer's own index
-        /// format. False when the backend cannot, or the range does not fit.
+        /// Overwrites a byte range in the buffer's own index format, leaving the rest (the
+        /// hazard of VertexBuffer::writeRange). The buffer must hold data already (setData).
+        /// False when the backend cannot or the range does not fit.
         virtual bool writeRange(size_t /*offset*/, const void* /*data*/, size_t /*size*/) { return false; }
 
-        /** CPU-side index data. Used by BatchManager to read indices for merging. */
+        /** The CPU copy (BatchManager reads indices from it). */
         const std::vector<uint8_t>& storage() const { return _storage; }
 
     protected:
-        /// Releases the backend's GPU buffer now, while the device can still free it; the
-        /// device is torn down next. Afterwards setData and writeRange must do nothing.
+        /// Releases the GPU buffer while the device can still free it; setData and writeRange
+        /// must then do nothing.
         virtual void releaseGpuBuffer() {}
 
     private:
-        // The device detaches every buffer still alive when it is torn down.
         friend class GraphicsDevice;
 
-        /// Called by the device while it is torn down: releases the GPU buffer, gives back
-        /// this buffer's share of the tracked VRAM and forgets the device. The CPU copy
-        /// stays, so the buffer can be destroyed, or read through storage(), at any time.
+        /// Called by the device during teardown: releases the GPU buffer and VRAM share and
+        /// forgets the device. The CPU copy stays.
         void detachFromDevice();
 
         static int _nextId;
@@ -86,7 +78,7 @@ namespace visutwin::canvas
         static void adjustVramSizeTracking(DeviceVRAM& vram, int size);
 
     protected:
-        /// Null once the device has been torn down (detachFromDevice).
+        /// Null once the device has been torn down.
         GraphicsDevice* _device = nullptr;
         std::vector<uint8_t> _storage;
 

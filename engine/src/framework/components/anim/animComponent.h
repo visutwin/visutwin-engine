@@ -31,9 +31,8 @@ namespace visutwin::canvas
         INTERVAL = 2    ///< skipped: not due under the evaluation interval
     };
     /**
-     * The modern animation component: drives the entity hierarchy through a
-     * state graph of layers, states, transitions with conditions, and blend trees, controlled
-     * by named parameters. Complements the legacy AnimationComponent (single-clip cross-fade).
+     * Drives the entity hierarchy through a state graph of layers, states, transitions and blend
+     * trees controlled by named parameters (the legacy single-clip one is AnimationComponent).
      */
     class AnimComponent : public Component
     {
@@ -45,7 +44,6 @@ namespace visutwin::canvas
         void cloneFrom(const Component* source) override;
 
 
-        /** Build layers and parameters from a state graph description. */
         void loadStateGraph(const AnimStateGraph& stateGraph);
         void removeStateGraph();
 
@@ -55,10 +53,9 @@ namespace visutwin::canvas
         }
         AnimComponentLayer* findLayer(const std::string& name) const;
         /**
-         * Adds a layer (or returns the one of that name): it starts in START with no
-         * transition, so it drives nothing until a state is assigned an animation and
-         * transitioned to. The mask lists the node paths it may drive, alone (`mask`) or with
-         * everything beneath them (`maskSubtrees`); both empty, it drives every node.
+         * Adds a layer, or returns the one of that name. It starts in START and drives nothing until
+         * transitioned to a state. `mask` lists node paths it may drive, `maskSubtrees` paths with
+         * everything beneath; both empty drives every node.
          */
         AnimComponentLayer* addLayer(const std::string& name, float weight = 1.0f,
                                      std::unordered_set<std::string> mask = {},
@@ -67,8 +64,7 @@ namespace visutwin::canvas
         const std::vector<std::unique_ptr<AnimComponentLayer>>& layers() const { return _layers; }
 
         /**
-         * Assign an animation track to a state (optionally a blend-tree leaf via
-         * "State.Leaf" paths) on the given layer (base layer when empty).
+         * `path` may name a blend-tree leaf as "State.Leaf"; an empty layer name is the base layer.
          */
         void assignAnimation(const std::string& path, const std::shared_ptr<AnimTrack>& track,
                              const std::string& layerName = {},
@@ -82,7 +78,7 @@ namespace visutwin::canvas
         void setInteger(const std::string& name, int value);
         bool getBoolean(const std::string& name) const;
         void setBoolean(const std::string& name, bool value);
-        /** Set a trigger; it resets automatically once consumed by a transition. */
+        /** Resets once a transition consumes it. */
         void setTrigger(const std::string& name);
         void resetTrigger(const std::string& name);
 
@@ -96,16 +92,13 @@ namespace visutwin::canvas
         void setSpeed(const float value) { _speed = value; }
 
         /**
-         * Normalise layer weights by their sum per animated node. Off by default, a layer's weight is its plain
-         * contribution: OVERWRITE blends toward the layer by that weight, ADDITIVE adds the
-         * layer's offset from the rest pose scaled by it. On, the weights of the layers
-         * driving a node are divided by their total and blended sequentially from
-         * identity, and layers beneath the topmost OVERWRITE layer drop out.
+         * Off, a layer's weight is its plain contribution; on, the weights driving a node are divided
+         * by their total and layers beneath the topmost OVERWRITE drop out (AGENTS.md, animation layers).
          */
         bool normalizeWeights() const { return _normalizeWeights; }
         void setNormalizeWeights(const bool value) { _normalizeWeights = value; }
 
-        /** A layer's evaluator reports its pose here (see AnimEvaluator::setPoseSink). */
+        /** A layer evaluator's pose sink (AnimEvaluator::setPoseSink). */
         void accumulateLayerPose(size_t layerIndex, size_t slot, const std::string& nodePath,
             const AnimTransform& value);
 
@@ -113,34 +106,24 @@ namespace visutwin::canvas
         void setActivate(const bool value) { _activate = value; }
 
         /**
-         * How the component updates while it is not visible: no skinned or morphed mesh
-         * instance on its root entity or beneath it was drawn in the previous frame, by any
-         * camera or shadow pass. FULL (the default) always updates fully; STATE updates the
-         * state graph, transitions and events but evaluates and applies nothing; NONE does not
-         * update at all, resuming where it stopped. Visibility is the previous frame's, so a
-         * character coming into view shows its last pose for one frame; an application that
-         * predicts visibility (bounds against the camera frustum) sets FULL on characters about
-         * to appear. A component animating no skinned or morphed mesh is never visible and
-         * should keep FULL.
+         * While no skinned or morphed draw of this entity was seen last frame: FULL updates fully,
+         * STATE updates the graph and events but evaluates nothing, NONE does not update. A component
+         * animating no skinned or morphed mesh is never visible and should keep FULL.
          */
         AnimOffscreenUpdate offscreenUpdate() const { return _offscreenUpdate; }
         void setOffscreenUpdate(const AnimOffscreenUpdate value) { _offscreenUpdate = value; }
 
         /**
-         * Evaluate and apply the animation every Nth frame (1, the default, is every frame);
-         * the state graph, transitions and events still update every frame. Components with
-         * the same interval are spread over its frames, and a component that has just become
-         * visible again is evaluated at once.
+         * Evaluate every Nth update (the graph and events still update every frame), spread over
+         * components by phase; a component seen again evaluates at once.
          */
         int evaluationInterval() const { return _evaluationInterval; }
         void setEvaluationInterval(int value);
 
         void reset();
-        /// One update, with the visibility and the schedule read from this component's system
-        /// and engine (without them the component counts as visible at update index 0).
+        /// Reads visibility and the schedule from the system and engine; without them, visible.
         AnimUpdateResult update(float dt);
-        /// One update against the render version of the frame just drawn (nullopt: visible)
-        /// and the update index shared by the components with an evaluation interval.
+        /// `renderVersion`: the frame just drawn (nullopt: visible).
         AnimUpdateResult update(float dt, std::optional<int> renderVersion, uint64_t updateIndex);
 
     private:
@@ -156,17 +139,12 @@ namespace visutwin::canvas
         bool _normalizeWeights = false;
         AnimOffscreenUpdate _offscreenUpdate = AnimOffscreenUpdate::FULL;
         int _evaluationInterval = 1;
-        // The frame of the interval this component evaluates in, spreading the components
-        // sharing an interval over its frames.
+        // Spreads the components sharing an interval over its frames.
         int _evaluationPhase = 0;
-        // The animation was skipped as not visible, so it is evaluated as soon as it is seen.
         bool _evaluationOffscreen = false;
 
-        // Per animated node: what each layer produced this update, and the node's
-        // rest value per property, captured the first time a layer drives it. Kept across frames, INDEXED: a layer's
-        // evaluator reports a node by its slot, which maps to a target once
-        // (_layerSlotTargets). The binder's answers and each layer's mask test are cached
-        // per target, so no node path is hashed per frame.
+        // Per animated node, indexed by slot through _layerSlotTargets so no path is hashed per frame
+        // (AGENTS.md, animation evaluation). Binder answers and mask tests are cached per target.
         struct LayerContribution
         {
             AnimTransform value;
@@ -195,7 +173,7 @@ namespace visutwin::canvas
         bool layerDrives(TargetValue& target, size_t layer);
         void writeComponentTarget(TargetValue& target, const std::string& nodePath, const std::string& component,
             const std::string& property);
-        // The graph loadStateGraph was given, kept so a clone can load the same one.
+        // Kept so a clone can load the same graph.
         std::optional<AnimStateGraph> _stateGraph;
         std::unique_ptr<AnimBinder> _binder;   // resolves node paths for the final write
 

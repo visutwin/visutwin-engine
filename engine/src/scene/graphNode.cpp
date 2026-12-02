@@ -19,8 +19,7 @@ namespace visutwin::canvas
 {
     GraphNode::~GraphNode()
     {
-        // A manually deleted attached node must first release the parent's
-        // unique_ptr without recursively deleting itself.
+        // Release the parent's unique_ptr without it deleting this node again.
         if (_parent) {
             if (const size_t slot = _parent->childSlot(this); slot != SIZE_MAX) {
                 _parent->_children[slot].release();
@@ -73,8 +72,8 @@ namespace visutwin::canvas
         _dirtyWorldRotation = true;
         _worldScaleSign = 0;
         _aabbVer++;
-        // The nodes mesh instances are bounded through move the cull version; the
-        // recursion above reaches every descendant, so a parent moving counts too.
+        // Only nodes mesh instance bounds are read through bump it; the recursion above
+        // covers a moving parent.
         if (_cullRelevant) {
             CullVersion::bump();
         }
@@ -91,8 +90,7 @@ namespace visutwin::canvas
 
     Quaternion GraphNode::rotation()
     {
-        // worldTransform() syncs first, so a clean transform here means the cached
-        // rotation is still valid; the decomposition only reruns after a dirtify.
+        // worldTransform() synced, so a clean transform means the cached rotation is valid.
         const Matrix4& world = worldTransform();
         if (_dirtyWorldRotation) {
             _worldRotation = Quaternion::fromMatrix4(world);
@@ -122,8 +120,7 @@ namespace visutwin::canvas
         }
         const Vector3 zAxis = (-back).normalized();
 
-        // Roll reference. When up is parallel to the view direction the cross product
-        // collapses, so fall back to an axis that is guaranteed not to be parallel.
+        // Fall back to a non-parallel axis when up is parallel to the view direction.
         Vector3 upAxis = up;
         Vector3 xAxis = upAxis.cross(zAxis);
         if (xAxis.lengthSquared() < 1e-12f) {
@@ -134,7 +131,7 @@ namespace visutwin::canvas
         xAxis = xAxis.normalized();
         const Vector3 yAxis = zAxis.cross(xAxis);
 
-        // Columns are the basis vectors — the convention Quaternion::fromMatrix4 reads.
+        // Columns are the basis vectors, as Quaternion::fromMatrix4 reads them.
         const Matrix4 basis(
             Vector4(xAxis, 0.0f),
             Vector4(yAxis, 0.0f),
@@ -208,7 +205,6 @@ namespace visutwin::canvas
                 _worldTransform = _localTransform;
             } else {
                 if (_scaleCompensation) {
-                    // Scale compensation logic (complex)
                     Vector3 parentWorldScale;
 
                     Vector3 scale = _localScale;
@@ -259,8 +255,6 @@ namespace visutwin::canvas
 
     void GraphNode::translateLocal(float x, float y, float z)
     {
-        // 
-        // Transform the translation vector by the local rotation, then add to local position.
         const Vector3 offset = _localRotation * Vector3(x, y, z);
         _localPosition = _localPosition + offset;
 
@@ -274,14 +268,10 @@ namespace visutwin::canvas
         const Quaternion rotation = Quaternion::fromEulerAngles(x, y, z);
 
         if (_parent == nullptr) {
-            // No parent, so local space IS world space — pre-multiply directly.
             _localRotation = rotation * _localRotation;
         } else {
-            // Bring the world-space rotation into the parent's frame before applying
-            // it to the node's world orientation, then store the result as local.
-            // Expanding this node's world rotation as parent * local keeps the parent
-            // as the only node queried: asking for our OWN world rotation would sync
-            // a world transform that the dirtify below immediately invalidates.
+            // Expanded as parent * local, so this node's own world transform is not synced
+            // only to be invalidated by the dirtify below.
             const Quaternion parentRotation = _parent->rotation();
             const Quaternion parentInverse = parentRotation.invert();
             _localRotation = (parentInverse * rotation) * (parentRotation * _localRotation);
@@ -326,8 +316,7 @@ namespace visutwin::canvas
 
         std::unique_ptr<GraphNode> ownership;
         if (node->_parent) {
-            // A move: the node keeps its enabled-in-hierarchy state across the detach, and
-            // onInsertChild notifies the subtree only if the new parent changes it.
+            // A move: onInsertChild notifies the subtree only if the new parent changes it.
             ownership = node->_parent->detachChild(node, false);
         } else {
             ownership.reset(node);
@@ -364,7 +353,7 @@ namespace visutwin::canvas
         if (!child || child->_parent != this) {
             return SIZE_MAX;
         }
-        // The child knows its slot; the scan is only a guard against a slot gone stale.
+        // The child knows its slot; the scan only guards against a stale slot.
         const size_t slot = child->_slotInParent;
         if (slot < _children.size() && _children[slot].get() == child) {
             return slot;
@@ -395,12 +384,8 @@ namespace visutwin::canvas
 
     std::unique_ptr<GraphNode> GraphNode::removeChild(GraphNode* child)
     {
-        // DEVIATION: a detached subtree is disabled in hierarchy here, where upstream leaves
-        // it enabled. Rendering, lighting and the other per-frame gathers walk global
-        // component lists filtered by active(), not the scene graph, so a detached entity
-        // that stayed active would keep rendering, lighting and simulating while in no
-        // scene. Moving a node between parents with addChild does not pass through this
-        // state (detachChild with disableDetached false).
+        // DEVIATION: a detached subtree is disabled in hierarchy (upstream leaves it enabled):
+        // per-frame gathers walk component lists by active(), so it would keep rendering.
         return detachChild(child, true);
     }
 
@@ -411,8 +396,7 @@ namespace visutwin::canvas
             return nullptr;
         }
 
-        // A hole, not an erase: see children(). The last child is simply popped, which
-        // keeps the list dense for the common remove-from-the-back loop.
+        // A hole, not an erase (see children()); the last child is popped.
         auto ownership = std::move(_children[slot]);
         if (slot + 1 == _children.size()) {
             _children.pop_back();
@@ -459,8 +443,6 @@ namespace visutwin::canvas
         node->_parent = this;
         node->onInsertedIntoParent();
 
-        // A child is enabled-in-hierarchy only if BOTH the parent hierarchy
-        // is enabled AND the child's own _enabled flag is true.
         bool enabledInHierarchy = enabled() && node->_enabled;
         if (node->_enabledInHierarchy != enabledInHierarchy) {
             node->_enabledInHierarchy = enabledInHierarchy;
@@ -496,9 +478,7 @@ namespace visutwin::canvas
         if (_enabled != value) {
             _enabled = value;
 
-            // A parentless node is a hierarchy root, so enabling it must also
-            // restore its hierarchy state. Attached nodes can only become
-            // enabled-in-hierarchy when their parent is enabled.
+            // A parentless node is a root, so enabling it restores its hierarchy state too.
             if (!value || !_parent || _parent->enabled()) {
                 notifyHierarchyStateChanged(this, value);
             }

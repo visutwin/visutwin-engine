@@ -3,16 +3,12 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The volumetric fog march: each low-resolution pixel's view ray is marched through
-// exponential height fog up to the scene depth (or the maximum distance), accumulating
-// sun in-scattering shadowed by the directional cascades and attenuated by Beer-Lambert.
-// rgb = in-scattered light, a = transmittance. Inputs: 0 scene depth (point sampled),
-// 1 the cascaded shadow map. The quad's v runs DOWN the screen, so NDC y is 1 - 2v. The
-// depth buffer stores distance along the view axis, so the ray length divides by the ray's
-// projection on the forward vector. The shadow tap is a bilinear comparison (VT_SHADOW_COMPARE)
-// of a depth map, or, under FOG_SHADOW_VSM, the EVSM test the forward pass applies to the
-// moments a VSM light stores (a depth comparison against moments shadows the fog wherever the
-// cleared map holds zero and lights it behind distant casters).
+// Volumetric fog march: each low-resolution ray through exponential height fog up to the scene
+// depth, sun in-scattering shadowed by the cascades, Beer-Lambert attenuated; rgb in-scatter, a
+// transmittance. Inputs: 0 depth (point), 1 the cascade map. v runs DOWN, so NDC y = 1 - 2v. The
+// depth is along the view axis, so the ray length divides by the ray's forward projection. The
+// shadow tap is VT_SHADOW_COMPARE, or under FOG_SHADOW_VSM the forward pass's EVSM test (a depth
+// compare against moments is wrong).
 // @variant depth: FOG_SHADOW_DEPTH=1
 // @variant vsm: FOG_SHADOW_VSM=1
 import vtquad;
@@ -42,8 +38,7 @@ VT_DECLARE_QUAD_DEPTH_INPUT0(depthTexture)
 #if defined(FOG_SHADOW_VSM)
 VT_DECLARE_QUAD_INPUT1(shadowTexture)
 
-// The forward pass's EVSM_16F test (sampleShadowVSM16): exponent kVsmExponent16F, cleared texels
-// (moments.z == 0) read as fully lit, reduceLightBleeding(0.1).
+// The forward pass's EVSM_16F test (sampleShadowVSM16).
 float fogShadowEVSM(float3 moments, float receiverZ, float vsmBias)
 {
     const float VSM_EXPONENT = kVsmExponent16F;
@@ -60,8 +55,7 @@ VT_DECLARE_QUAD_SHADOW_INPUT1(shadowTexture)
 VT_DECLARE_QUAD_COMPARE_SAMPLER
 #endif
 
-// The cascade is the first whose split distance exceeds the view depth, as the forward
-// pass picks it.
+// The cascade pick, as the forward pass makes it.
 float sampleFogShadow(float3 worldPos, float viewDepth)
 {
     if (viewDepth >= u.shadowParams.w) {

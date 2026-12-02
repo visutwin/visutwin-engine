@@ -3,16 +3,10 @@
 //
 // Created by Arnis Lektauers on 30.11.2026
 //
-// Screen-space contact shadows (RenderPassContactShadows): for each pixel of the scene depth,
-// a short march from the visible surface toward a directional light, in world space, each
-// step projected back to the screen. A step that falls behind the depth there, by less than
-// the thickness an occluder is taken to have, is in that occluder's shadow. Up to two lights,
-// one per channel: r and g hold how much of each reaches the surface (1 where the light is
-// not marched), which the forward light loop multiplies the light by.
-//
-// The steps start a different fraction of a step along the ray at each pixel (interleaved
-// gradient noise, moved every frame while the camera is jittered so that a temporal resolve
-// averages it), which trades the bands of a fixed step for noise.
+// Screen-space contact shadows (RenderPassContactShadows): a short world-space march from each
+// surface toward a directional light, each step projected back; a step behind the depth by less
+// than the occluder thickness is shadowed. r and g hold each light's reaching fraction (1 when
+// unmarched). The start is jittered per pixel and frame (interleaved gradient noise) for TAA.
 import vtquad;
 #include "bindings.slang"
 
@@ -56,12 +50,10 @@ float marchToward(float3 world, float3 toLight, float noise)
         }
         const float rayDepth = linearDepth(ndc.z * 0.5 + 0.5);
         const float sceneDepth = linearDepth(depthTexture.SampleLevel(uv, 0.0));
-        // Behind what the depth shows there, by more than the depth's own error at that
-        // distance and less than the occluder's thickness.
+        // Behind the depth by more than its error and less than the thickness.
         const float behind = rayDepth - sceneDepth;
         if (behind > 0.002 * rayDepth + 0.02 * u.params.y && behind < u.params.y) {
-            // An occluder found near the end of the march fades in, so the shadow has no
-            // hard end where the march stops.
+            // An occluder near the march's end fades in, so the shadow has no hard end.
             return 1.0 - u.params.w * (1.0 - smoothstep(0.75, 1.0, t));
         }
     }

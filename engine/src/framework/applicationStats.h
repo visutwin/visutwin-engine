@@ -9,9 +9,6 @@
 
 namespace visutwin::canvas
 {
-    /**
-     * Frame statistics structure
-     */
     struct FrameStats {
         float fps = 0.0f;
         float ms = 0.0f;
@@ -46,14 +43,11 @@ namespace visutwin::canvas
         double lightClustersTime = 0.0;
         int lightClusters = 0;
 
-        /// Compute dispatches (each Compute of a computeDispatch call) and compute passes
-        /// (each call) of the frame, its update included. Zero on a device without compute.
+        /// Including the update's; zero without compute.
         int computeDispatches = 0;
         int computePasses = 0;
 
-        /// Anim components that evaluated their animation in the last update, that skipped it
-        /// as not visible (AnimComponent::offscreenUpdate), and that skipped it under their
-        /// evaluation interval.
+        /// Anim components that evaluated, skipped as not visible, or skipped by their interval.
         int animEvaluated = 0;
         int animOffscreen = 0;
         int animIntervalSkipped = 0;
@@ -62,9 +56,6 @@ namespace visutwin::canvas
         int fpsAccum = 0;
     };
 
-    /**
-     * Draw call statistics structure
-     */
     struct DrawCallStats {
         int forward = 0;
         int depth = 0; // deprecated
@@ -80,9 +71,6 @@ namespace visutwin::canvas
         int removedByInstancing = 0; // deprecated
     };
 
-    /**
-     * Particle system statistics structure
-     */
     struct ParticleStats {
         int updatesPerFrame = 0;
         int _updatesPerFrame = 0;
@@ -94,9 +82,6 @@ namespace visutwin::canvas
         double renderTargetCreationTime = 0.0;
     };
 
-    /**
-     * Records performance-related statistics related to the application
-     */
     class ApplicationStats
     {
     public:

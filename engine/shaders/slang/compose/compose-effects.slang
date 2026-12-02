@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 13.10.2026
 //
-// The compose pass's hooks for the camera frame's compose effects, with no effect: each slot
-// returns its colour unchanged, and no effect provides a debug view. programs/compose.slang
-// includes this file; with effects, RenderPassCompose serves a generated one in its place
-// (buildComposeEffects in scene/graphics/composeEffects.h), defining the same functions.
+// The compose effect hooks with no effect: every slot is the identity, no debug view. With
+// effects RenderPassCompose serves a generated file in its place (buildComposeEffects).
 
 float4 composeSlotScene(float4 color, float2 uv)
 {

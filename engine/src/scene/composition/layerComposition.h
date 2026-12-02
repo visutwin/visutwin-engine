@@ -16,7 +16,7 @@
 namespace visutwin::canvas
 {
     /*
-    * Layer Composition is a collection of Layer that is fed to Scene#layers to define rendering.
+    * The ordered sublayers (opaque and transparent halves of layers) the scene renders.
     */
     class ComponentRegistry;
 
@@ -26,22 +26,19 @@ namespace visutwin::canvas
         LayerComposition(const std::string& name = "Untitled"): _name(name) {}
         ~LayerComposition();
 
-        // Adds part of the layer with opaque (non semi-transparent) objects to the end of the layerList
+        // Appends the layer's opaque sublayer.
         void pushOpaque(const std::shared_ptr<Layer>& layer);
 
-        // Adds part of the layer with semi-transparent objects to the end of the layerList
+        // Appends the layer's transparent sublayer.
         void pushTransparent(const std::shared_ptr<Layer>& layer);
 
-        // Inserts both sublayers of a layer at the given position in the layerList,
-        // opaque first then transparent. Pair it
-        // with getTransparentIndex/getOpaqueIndex to slot a layer relative to another.
+        // Inserts both sublayers at `index`, opaque first; pair with getTransparentIndex /
+        // getOpaqueIndex to slot a layer relative to another.
         void insert(const std::shared_ptr<Layer>& layer, int index);
 
         /**
-         * Insert ONLY the opaque sublayer at `index`. Needed
-         * to reorder a layer whose transparent half should not move with it — the
-         * depth layer's grab, for instance, has to run after the skydome's opaque
-         * draw so the grabbed scene colour includes the sky.
+         * Inserts ONLY the opaque sublayer at `index`, for a layer whose transparent half must
+         * not move with it (the depth layer's grab must follow the skydome's opaque draw).
          */
         void insertOpaque(const std::shared_ptr<Layer>& layer, int index);
 
@@ -54,9 +51,8 @@ namespace visutwin::canvas
         std::shared_ptr<Layer> getLayerById(int layerId) const;
         std::shared_ptr<Layer> getLayerByName(const std::string& name) const;
         bool isEnabled(const Layer* layer, bool transparent) const;
-        /// Negative when a transparent sublayer of
-        /// `layersA` draws after (on top of) every one of `layersB`, positive for the
-        /// reverse, 0 when they tie. Layer ids the composition lacks count for nothing.
+        /// Negative when a transparent sublayer of `layersA` draws after every one of `layersB`,
+        /// positive for the reverse, 0 on a tie. Ids the composition lacks count for nothing.
         int sortTransparentLayers(const std::vector<int>& layersA, const std::vector<int>& layersB) const;
         void markDirty() { _dirty = true; }
         /// The layers, each once per sublayer it has in the composition, in draw order.
@@ -79,38 +75,29 @@ namespace visutwin::canvas
 
         std::string _name;
 
-        // True if the composition needs to be updated before rendering.
         bool _dirty = true;
 
         std::vector<std::shared_ptr<Layer>> _layerList;
 
-        // A read-only array of boolean values, matching layerList.
-        // True means only semi-transparent objects are rendered, and false means opaque.
+        // Per sublayer: true for the transparent half.
         std::vector<bool> _subLayerList;
 
-        // A read-only array of boolean values, matching layerList.
-        // True means the layer is rendered; false means it's skipped.
+        // Per sublayer: whether it is rendered.
         std::vector<bool> _subLayerEnabled;
 
         std::vector<RenderAction*> _renderActions;
         size_t _lastCameraFingerprint = 0;
 
-        // Opaque sublayer order mapping (layer id -> index)
         std::unordered_map<int, int> _opaqueOrder;
 
-        // Transparent sublayer order mapping (layer id -> index)
         std::unordered_map<int, int> _transparentOrder;
 
-        // A mapping of Layer to its transparent index in layerList.
         std::map<std::shared_ptr<Layer>, int> _layerTransparentIndexMap;
 
-        // A mapping of Layer to its opaque index in layerList.
         std::map<std::shared_ptr<Layer>, int> _layerOpaqueIndexMap;
 
-        // A mapping of Layer::id to Layer.
         std::map<int, std::shared_ptr<Layer>> _layerIdMap;
 
-        // A mapping of Layer::name to Layer.
         std::map<std::string, std::shared_ptr<Layer>> _layerNameMap;
     };
 }

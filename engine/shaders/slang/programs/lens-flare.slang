@@ -3,25 +3,17 @@
 //
 // Created by Arnis Lektauers on 16.10.2026
 //
-// The lens flare effect's passes (LensFlareEffect), one variant each:
-//   shape      copies a shape texture (input 0) into a layer of the shape library, a texture
-//              array, decoded from gamma space when it is sRGB (the sRGB decode every colour
-//              texture here takes), storing the colour as its square root, which keeps precision in a
-//              shape's dark tail, and the coverage in alpha;
-//   occlusion  measures the visibility of each flare's source into its texel of a 32 x 1
-//              target: 24 taps of the scene depth (input 0) in a disc around the source,
-//              counting the ones the scene does not cover, moved from the previous frame's
-//              visibility (input 1) by the flare's blend factor, by at least one step of the
-//              8-bit storage so that a fade never stalls short of its target;
-//   sprite     draws the flare elements, added into the flare texture: each element's shape
-//              (a layer of the library, input 0), squared back, tinted by the colour the effect
-//              resolved and faded by its flare's visibility (input 1).
-// The occlusion and sprite variants draw geometry the effect builds every frame, in the
-// standard 56-byte vertex layout (see lensFlareEffect.cpp for what each attribute carries).
+// The lens flare effect's passes (LensFlareEffect), a variant each:
+//   shape      copies a shape (input 0) into a layer of the shape library, decoded if sRGB,
+//              stored as its square root (precision in the dark tail), coverage in alpha;
+//   occlusion  each flare's visibility into its texel of a 32 x 1 target: 24 depth taps in a
+//              disc, blended from the previous value (input 1) by at least one 8-bit step;
+//   sprite     the elements, squared back, tinted and faded by visibility (input 1).
+// Occlusion and sprite draw geometry the effect builds each frame (56-byte layout).
 //
-// DEVIATION: upstream draws the sprites instanced, reading the elements from a data texture and
-// the flares from a uniform array in its vertex stage; here the effect places the elements on
-// the CPU and the visibility is applied in the fragment stage, with the same result.
+// DEVIATION: upstream draws instanced sprites from a data texture; here the CPU places them and
+// the fragment stage applies the visibility, with the same result.
+//
 //
 // @variant shape: LF_PASS=0
 // @variant occlusion: LF_PASS=1
@@ -94,9 +86,8 @@ float4 lensFlareShade(LensFlareVarying input)
 VT_DECLARE_QUAD_DEPTH_INPUT0(depthTexture)
 VT_DECLARE_QUAD_TEXEL_INPUT1(previousVisibility)
 
-// a: the source in normalized device coordinates (y up), the linear depth it is tested at;
-// c: the radius of the disc in screen heights, the blend factor; b: x 1 on screen, 0 off screen
-// (the visibility is kept), -1 behind the camera, y the flare's texel.
+// a: the source in NDC (y up) and its tested linear depth; c: the disc radius in screen heights,
+// the blend factor; b: x 1 on screen, 0 off (kept), -1 behind, y the flare's texel.
 float4 lensFlareShade(LensFlareVarying input)
 {
     const int index = int(input.b.y + 0.5);
@@ -135,9 +126,7 @@ VT_DECLARE_QUAD_TEXEL_INPUT1(visibilityTexture)
 float4 lensFlareShade(LensFlareVarying input)
 {
     const float visibility = visibilityTexture.Load(int3(int(input.b.y + 0.5), 0, 0)).r;
-    // The mip level of an isotropic trilinear filter, taken explicitly: an explicit level is
-    // filtered without anisotropy on both backends, where Vulkan's sampler would otherwise
-    // keep a long thin streak sharper than Metal's quad sampler (and upstream) does.
+    // Explicit isotropic trilinear level: Vulkan's anisotropic sampler would keep streaks sharper.
     const float2 texel = input.uv * u.params.z;
     const float2 dx = ddx(texel);
     const float2 dy = ddy(texel);

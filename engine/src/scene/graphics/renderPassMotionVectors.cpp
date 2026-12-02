@@ -54,8 +54,7 @@ namespace visutwin::canvas
         _width = width;
         _height = height;
 
-        // Point sampled: a motion vector belongs to the surface at its texel, and one blended
-        // across a silhouette belongs to neither side.
+        // Point sampled: a vector blended across a silhouette belongs to neither side.
         if (_texture) {
             _texture->resize(width, height);
         } else {
@@ -72,8 +71,7 @@ namespace visutwin::canvas
             _texture->setAddressV(AddressMode::ADDRESS_CLAMP_TO_EDGE);
         }
 
-        // A new target each time: one over a depth texture another target resized cannot
-        // resize itself, since its own size already reads the new one.
+        // A new target each time: one over a depth texture another target resized cannot resize itself.
         RenderTargetOptions targetOptions;
         targetOptions.graphicsDevice = gd.get();
         targetOptions.colorBuffer = _texture.get();
@@ -88,7 +86,7 @@ namespace visutwin::canvas
         // Alpha 0: nothing moved here.
         const Color notMoved(0.0f, 0.0f, 0.0f, 0.0f);
         setClearColor(&notMoved);
-        // The scene's depth is tested, kept and never written.
+        // The scene's depth is tested and kept, never written.
         if (const auto depthOps = depthStencilOps()) {
             depthOps->clearDepth = false;
             depthOps->storeDepth = true;

@@ -3,13 +3,9 @@
 //
 // Created by Arnis Lektauers on 13.10.2026
 //
-// One mip level of one face of a gamma-encoded cube map, as the LINEAR average of the source
-// cube's level-0 texels it covers (input 0): each is decoded, the block averaged, the result
-// encoded again. A blit's mip chain averages the encoded values, which darkens a bright
-// feature against a dark surround at every level; an sRGB-format texture averages in linear
-// space, and so does this. Taps land on the source texels' centres (cubeFaceUvToDir is the
-// hardware lookup's face mapping), where the bilinear sample is the texel itself. The `linear`
-// variant serves a cube that stores linear colours (a half-float HDR capture): a plain average.
+// One mip of one face of a gamma-encoded cube as the LINEAR average of its level-0 texels
+// (a blit averages encoded values and darkens bright features). Taps land on texel centres.
+// `linear` serves a cube storing linear colours: a plain average.
 //
 // @variant gamma: CUBE_MIPS_GAMMA=1
 // @variant linear: CUBE_MIPS_LINEAR=1

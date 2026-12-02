@@ -56,9 +56,8 @@ namespace visutwin::canvas
             return 0;   // unsupported (e.g. list)
         }
 
-        // Build Sigma = R * S^2 * R^T from a normalized quaternion (w,x,y,z) and
-        // world-space scale, pack the display color + opacity, and produce a
-        // GpuSplat. colorRGB is display-linear-ish [0,1]; alpha is [0,1].
+        // Packs Sigma = R * S^2 * R^T (from a normalized w,x,y,z quaternion and world-space scale),
+        // the display colour and opacity into a GpuSplat.
         GpuSplat buildSplat(const float pos[3], float qw, float qx, float qy, float qz,
             const float scale[3], const float colorRGB[3], float alpha)
         {
@@ -114,9 +113,8 @@ namespace visutwin::canvas
 
         // ── Header ───────────────────────────────────────────────────────────
 
-        // Reads the generic ASCII header (multiple elements, mixed types) up to
-        // end_header. Only binary little-endian files with fixed-size properties are
-        // accepted; nullopt (logged) otherwise.
+        // Reads the ASCII header up to end_header. Only binary little-endian files with
+        // fixed-size properties are accepted; nullopt (logged) otherwise.
         std::optional<std::vector<PlyElement>> readPlyHeader(std::istream& file, const std::string& path)
         {
             std::string line;
@@ -260,8 +258,7 @@ namespace visutwin::canvas
             return buildSplat(pos, row[ply.pq0], row[ply.pq1], row[ply.pq2], row[ply.pq3], scale, colorRGB, alpha);
         }
 
-        // f_rest is channel-major: [R(shCoeffs), G(shCoeffs), B(shCoeffs)].
-        // Reorder to coefficient-major interleaved, zero-padded.
+        // f_rest is channel-major; reorder to coefficient-major interleaved, zero-padded.
         ShRow decodeUncompressedSh(const float* row, const UncompressedPly& ply)
         {
             ShRow sh{};
@@ -383,8 +380,8 @@ namespace visutwin::canvas
             return buildSplat(pos, qw, qx, qy, qz, scale, colorRGB, alpha);
         }
 
-        // The sh element is channel-major uchar: [R(shCoeffs), G, B]; dequant
-        // val = u8 * (8/255) - 4, reorder to coefficient-major interleaved.
+        // The sh element is channel-major uchar; dequantize u8 * (8/255) - 4 and reorder to
+        // coefficient-major interleaved.
         ShRow decodeCompressedSh(const CompressedPly& ply, const int i)
         {
             const uint8_t* shRow = ply.shBytes.data() + static_cast<size_t>(i) * ply.shCoeffs * 3;
@@ -479,33 +476,16 @@ namespace visutwin::canvas
         _centers.push_back(s.center[2]);
         _splats.push_back(s);
 
-        // The bounds have to carry each splat's EXTENT, not just its centre. A
-        // splat is an ellipsoid, so the cloud reaches visibly past the hull of
-        // its centres — by the size of the largest splat on the rim, which in a
-        // capture is usually one of the big background ones. Bounding the centres
-        // alone culls the whole cloud a moment early as the camera turns away, and
-        // the entire thing blinks out while part of it is still on screen.
-        //
-        // DEVIATION from upstream in the tighter direction, because this port
-        // stores something upstream does not. `calcAabb` pads isotropically by
-        // twice the LARGEST of the three scales and `calcAabbExact` takes the box
-        // of the rotated 2-sigma box; both are bounds of the ellipsoid rather than
-        // the ellipsoid's own. This parser discards rotation and scale at load and
-        // keeps the composed covariance Sigma = R S^2 R^T, whose DIAGONAL is the
-        // variance along each model axis — so sqrt of it is exactly the standard
-        // deviation along that axis and 2 sigma is the tightest axis-aligned bound
-        // there is. Same 2-sigma convention as upstream, so the two agree on a
-        // sphere and this one is smaller on anything elongated or rotated.
-        //
-        // max(., 0) because a variance is non-negative by construction but a
-        // near-degenerate splat can land a tiny negative there through rounding,
-        // and sqrt of that is a NaN which would swallow the whole bound.
+        // The bounds carry each splat's EXTENT, not just its centre, or the cloud is culled
+        // while part of it is still on screen. The covariance diagonal is the variance along
+        // each model axis, so 2 sqrt(Sigma_dd) is the exact 2-sigma bound.
+        // DEVIATION: tighter than upstream's padded or rotated-box bounds (same 2-sigma
+        // convention). max(., 0): rounding can make a tiny negative variance.
         const float extentX = 2.0f * std::sqrt(std::max(s.covA[0], 0.0f));
         const float extentY = 2.0f * std::sqrt(std::max(s.covB[0], 0.0f));
         const float extentZ = 2.0f * std::sqrt(std::max(s.covB[2], 0.0f));
 
-        // Skip a non-finite splat rather than let it poison the bounds. The splat itself is kept — it is the renderer's business, and one
-        // bad record should not move the box every other splat is culled by.
+        // Skip a non-finite splat in the bounds (the splat itself is kept).
         if (!std::isfinite(s.center[0]) || !std::isfinite(s.center[1]) ||
             !std::isfinite(s.center[2]) || !std::isfinite(extentX) ||
             !std::isfinite(extentY) || !std::isfinite(extentZ)) {
@@ -525,9 +505,7 @@ namespace visutwin::canvas
             _aabb.setCenter((bounds.min + bounds.max) * 0.5f);
             _aabb.setHalfExtents((bounds.max - bounds.min) * 0.5f);
         } else {
-            // Every splat was non-finite. The sentinels would make a box with a
-            // negative size that culls unpredictably, so say so and leave the
-            // degenerate box the default gives.
+            // Every splat was non-finite: warn and keep the default box.
             spdlog::warn("GSplatData: '{}' has no finite splat bounds", source);
             _aabb.setCenter(Vector3(0.0f));
             _aabb.setHalfExtents(Vector3(0.0f));
@@ -558,10 +536,8 @@ namespace visutwin::canvas
             if (!std::isfinite(pos[0]) || !std::isfinite(pos[1]) || !std::isfinite(pos[2])) {
                 continue;
             }
-            // The same packing as the PLY path, but the values arrive ACTIVATED: the
-            // scale is linear (no exp) and the opacity already went through the
-            // sigmoid. The colour is the SH degree-0 coefficient, decoded as the PLY's
-            // f_dc is. glTF quaternions are xyzw.
+            // The same packing as the PLY path, but ACTIVATED values: linear scale, post-sigmoid
+            // opacity, xyzw quaternions. The colour is the SH degree-0 coefficient.
             const float* dc = in.sh0.data() + i * 3;
             const float colorRGB[3] = {0.5f + dc[0] * SH_C0, 0.5f + dc[1] * SH_C0, 0.5f + dc[2] * SH_C0};
             const float* q = in.rotations.data() + i * 4;

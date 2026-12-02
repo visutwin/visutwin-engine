@@ -17,8 +17,7 @@
 #include <spdlog/spdlog.h>
 
 #include "framework/assets/stbImageFlip.h"
-// TexHint, for tagging the font atlas into the asset VRAM bucket. Reachable
-// transitively through graphicsDevice.h -> texture.h, but named directly here.
+// TexHint, for the asset VRAM bucket.
 #include "platform/graphics/constants.h"
 #include "platform/graphics/graphicsDevice.h"
 
@@ -141,18 +140,14 @@ namespace visutwin::canvas
             }
         }
 
-        /// One atlas page. An MSDF page keeps its distance field untouched and is sampled
-        /// BILINEARLY — the field is what makes an edge sharp at any scale. A bitmap page
-        /// gets its coverage in alpha (lifted from RGB when the alpha is flat) and keeps
-        /// nearest filtering.
+        /// An MSDF page keeps its field and samples BILINEARLY; a bitmap page gets coverage in alpha
+        /// and nearest filtering.
         Texture* loadFontPage(const std::string& path, const bool msdf, const std::shared_ptr<GraphicsDevice>& device)
         {
             int w = 0;
             int h = 0;
             int channels = 0;
-            // Glyph rects are top-left origin, so the atlas must NOT be flipped. Clearing
-            // only stb's global flag would be overridden by the GLB parser's thread-local
-            // one, and a font loaded after any GLB would draw every glyph upside down.
+            // Glyph rects are top-left origin: never flipped (through StbVerticalFlipScope, stbImageFlip.h).
             stbi_uc* pixels = nullptr;
             {
                 const StbVerticalFlipScope flipScope(false);
@@ -203,7 +198,7 @@ namespace visutwin::canvas
         }
     }
 
-    // DEVIATION: parser is a lightweight JSON-string scanner for bitmap-font schema.
+    // DEVIATION: a lightweight string scanner for the bitmap-font JSON schema, not a JSON parser.
     std::optional<FontResource*> loadBitmapFontResource(const std::string& jsonPath,
         const std::shared_ptr<GraphicsDevice>& graphicsDevice)
     {
@@ -268,9 +263,8 @@ namespace visutwin::canvas
                 while (true) {
                     const size_t keyStart = charsBlock.find('"', p);
                     if (keyStart == std::string::npos) break;
-                    // The key is the code point in format version 2 and the LETTER itself in
-                    // version 3 (the roboto font), which may be an escaped quote or
-                    // backslash, so the closing quote is found escape-aware.
+                    // The key is the code point in version 2 and the LETTER in version 3, maybe an escaped quote
+                    // or backslash: the closing quote is found escape-aware.
                     size_t keyEnd = keyStart + 1;
                     while (keyEnd < charsBlock.size() && charsBlock[keyEnd] != '"') {
                         keyEnd += charsBlock[keyEnd] == '\\' ? 2 : 1;
@@ -285,8 +279,7 @@ namespace visutwin::canvas
 
                     const std::string block = charsBlock.substr(glyphObjStart, *glyphObjEndOpt - glyphObjStart + 1);
                     FontGlyph glyph{};
-                    // The code point is the glyph's `id` in both versions; a version 2 key
-                    // is the fallback for a glyph without one.
+                    // `id` is the code point in both versions; a version 2 key is the fallback.
                     if (!parseIntField(block, "id", glyph.id)) {
                         glyph.id = charId;
                     }
@@ -380,9 +373,7 @@ namespace visutwin::canvas
                                     q = r2 + 1;
                                     continue;
                                 }
-                                // The value follows this key's own colon, so the search for it
-                                // starts at the key's closing quote (r2); searching for the key
-                                // itself from there would miss it and load no kerning at all.
+                                // The value follows this key's own colon, so search from the key's closing quote (r2).
                                 float value = 0.0f;
                                 const size_t colon = sub.find(':', r2);
                                 if (colon != std::string::npos) {

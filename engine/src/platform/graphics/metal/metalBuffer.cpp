@@ -51,10 +51,9 @@ namespace visutwin::canvas::gpu
         assert(device != nullptr && "Cannot unlock buffer without valid device");
 
         if (!_buffer) {
-            // Size needs to be a multiple of 4 for WebGPU
+            // Padded to a multiple of 4 bytes.
             size_t size = (storage.size() + 3) & ~3;
 
-            // Add COPY_DST usage flag for data uploads
             _usageFlags = static_cast<BufferUsage>(_usageFlags | BufferUsage::COPY_DST);
 
             allocate(device, size);
@@ -64,15 +63,12 @@ namespace visutwin::canvas::gpu
             return;
         }
 
-        // Copy only what the storage vector holds — the buffer length may be
-        // padded past storage.size() (4-byte alignment) or larger than a shrunk
-        // storage, and reading past the vector is an out-of-bounds read.
+        // The buffer may be padded past, or larger than a shrunk, storage: copy only what it holds.
         const size_t totalSize = std::min(storage.size(), static_cast<size_t>(_buffer->length()));
 
         write(0, storage.data(), totalSize);
 
-        // trace, not debug: this fires on every buffer write (per-frame for dynamic
-        // uniform/vertex buffers) and floods the console at debug level.
+        // trace: fires on every write.
         spdlog::trace("WriteBuffer: {} (size: {} bytes)", _buffer->label()->utf8String(), totalSize);
     }
 
@@ -86,7 +82,6 @@ namespace visutwin::canvas::gpu
         }
 
         MTL::ResourceOptions options = MTL::ResourceStorageModeShared;
-        // Cache mode adjustments for uniform buffers
         if (_usageFlags & UNIFORM) {
             options |= MTL::ResourceCPUCacheModeDefaultCache;
         } else {
@@ -95,7 +90,6 @@ namespace visutwin::canvas::gpu
 
         _buffer = device->raw()->newBuffer(size, options);
 
-        // Set the debug label based on usage
         const char* label = "";
         if (_usageFlags & VERTEX) {
             label = "VertexBuffer";
@@ -108,8 +102,7 @@ namespace visutwin::canvas::gpu
         }
         _buffer->setLabel(NS::String::string(label, NS::UTF8StringEncoding));
 
-        // trace, not debug: per-resource allocation spam (also happens per-frame for
-        // dynamically-sized buffers). Available at trace level when diagnosing allocs.
+        // trace: fires per allocation, per frame for dynamically sized buffers.
         spdlog::trace("Allocated Metal buffer: {} (size: {} bytes)", label, size);
     }
 
@@ -131,7 +124,7 @@ namespace visutwin::canvas::gpu
         }
         _buffer = buffer;
         if (_buffer) {
-            _buffer->retain();  // We now own a reference
+            _buffer->retain();
         }
     }
 }

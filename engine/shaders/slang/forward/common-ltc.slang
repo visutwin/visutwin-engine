@@ -9,8 +9,7 @@
 
 static const float LTC_LUT_SIZE = 64.0;
 
-// LUT coordinate. The LUT is indexed by (1 - gloss) squared, gloss being
-// 1 - perceptualRoughness, so this is the same value expressed directly.
+// LUT coordinate: indexed by (1 - gloss)^2, i.e. perceptualRoughness^2.
 float2 ltcUv(float3 N, float3 V, float perceptualRoughness) {
     float lutRoughness = max(perceptualRoughness * perceptualRoughness, 0.001);
     float dotNV = clamp(dot(N, V), 0.0, 1.0);
@@ -18,11 +17,8 @@ float2 ltcUv(float3 N, float3 V, float perceptualRoughness) {
     return uv * ((LTC_LUT_SIZE - 1.0) / LTC_LUT_SIZE) + (0.5 / LTC_LUT_SIZE);
 }
 
-// Range window only: a non-punctual light gets its
-// physical distance falloff from the LTC form factor, so only the artist-set
-// range is applied here. Range 0 is clamped,
-// so it extinguishes the light rather than lifting the range limit (the renderer
-// never uploads less than 1e-4 anyway).
+// Range window only: the LTC form factor supplies the physical falloff. Range 0 extinguishes
+// the light.
 float ltcFalloffWindow(float range, float3 toLight) {
     float sqrDist = dot(toLight, toLight);
     float invRadius = 1.0 / max(range, 1e-4);
@@ -240,15 +236,13 @@ float ltcEvaluateDisk(float3 N, float3 V, float3 P, float3x3 mInv,
     float scale = areaLightLut2.SampleLevel(linearClampSampler, uv, 0.0).w;
     float result = formFactor * scale;
 
-    // FixNan: the disk evaluator rarely produces NaNs; zero them
-    // before they spread through bloom/DOF blurs.
+    // The disk evaluator rarely produces NaNs; zero them before blurs spread them.
     return isnan(result) ? 0.0 : result;
 }
 
 
-// ── A light with a non-punctual shape (LightShape 1 rect, 2 disk, 3 sphere), as both
-// the main light loop and the cluster loop evaluate it. The corners come back through
-// p0..p3.
+// ── A shaped light (LightShape 1 rect, 2 disk, 3 sphere), for both light loops; the corners
+// come back through p0..p3.
 float ltcAreaLight(uint shape, float3 lightPos, float3 halfWidth, float3 halfHeight, float3 N,
                    float3 cameraPosition, out float3 p0, out float3 p1, out float3 p2, out float3 p3) {
     float sphereRadius = max(length(halfWidth), length(halfHeight));
@@ -267,8 +261,7 @@ float ltcAreaLight(uint shape, float3 lightPos, float3 halfWidth, float3 halfHei
     return sphereRadius;
 }
 
-// Diffuse form factor of a LOCAL area light, with the 16 that the punctual
-// inverse-square falloff carries.
+// Diffuse form factor of a local area light, with the 16 the punctual falloff carries.
 float ltcAreaDiffuse(uint shape, float sphereRadius, float3 lightPos, float3 N, float3 V, float3 P,
                      float3 p0, float3 p1, float3 p2, float3 p3) {
     if (shape == 2u) {

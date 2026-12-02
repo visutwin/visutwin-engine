@@ -30,8 +30,7 @@ namespace visutwin::canvas
         {
             if (engine && engine->systems()) {
                 engine->systems()->on("update", [engine](const float dt) {
-                    // stats.particles: emitters simulated this frame and
-                    // the time it took.
+                    // stats.particles: emitters simulated this frame and the time taken.
                     ParticleStats* stats = engine->stats() ? &engine->stats()->particles() : nullptr;
                     const auto start = std::chrono::steady_clock::now();
                     for (auto* component : engine->components().instances<ParticleSystemComponent>()) {

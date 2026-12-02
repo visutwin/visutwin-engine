@@ -68,9 +68,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // Two broad-phase layers is the standard split: everything static in one,
-        // everything that can move in the other, so the broad phase never tests a
-        // static pair against itself.
+        // Static bodies in one broad-phase layer, moving ones in the other.
         namespace BroadPhaseLayers
         {
             constexpr JPH::BroadPhaseLayer NON_MOVING(0);
@@ -144,8 +142,7 @@ namespace visutwin::canvas
         }
 
 #ifdef JPH_ENABLE_ASSERTS
-        // Without this Jolt aborts on a failed assert with nothing on stderr, which
-        // turns a mistake in a constraint description into a bare SIGTRAP.
+        // Without this a failed Jolt assert is a bare SIGTRAP with nothing on stderr.
         bool joltAssertFailed(const char* expression, const char* message,
             const char* file, const JPH::uint line)
         {
@@ -168,8 +165,8 @@ namespace visutwin::canvas
         class JoltBody;
         class JoltJoint;
 
-        // The shape alone, at its own origin. A dynamic body cannot take a triangle mesh, and an
-        // empty result (no error, no shape) says so; a Compound is built from `children`.
+        // The shape at its own origin. An empty result (no error, no shape) means a dynamic body asked
+        // for a triangle mesh; a Compound is built from `children`.
         JPH::ShapeSettings::ShapeResult createPrimitiveShape(const PhysicsShapeDesc& shape, const bool dynamic,
             const std::vector<PhysicsShapeDesc>& children)
         {
@@ -181,8 +178,7 @@ namespace visutwin::canvas
                 break;
             }
             case PhysicsShapeType::Capsule: {
-                // CollisionComponent's height is the FULL height including the caps,
-                // so the cylindrical half-height is (height - 2r) / 2.
+                // The FULL height includes the caps: half-height (height - 2r) / 2.
                 const float radius = std::max(shape.radius, 1e-3f);
                 const float halfCylinder = std::max(shape.height * 0.5f - radius, 1e-3f);
                 const JPH::CapsuleShapeSettings settings(halfCylinder, radius);
@@ -196,16 +192,13 @@ namespace visutwin::canvas
                 break;
             }
             case PhysicsShapeType::Plane: {
-                // Jolt has no infinite plane primitive worth using here; a very wide,
-                // thin box is the usual stand-in and behaves identically for contacts
-                // that stay inside it.
+                // No useful infinite plane: a wide, thin box stands in.
                 const JPH::BoxShapeSettings settings(JPH::Vec3(1000.0f, 0.5f, 1000.0f));
                 shapeResult = settings.Create();
                 break;
             }
             case PhysicsShapeType::Cone: {
-                // Jolt has no cone primitive: the hull of a 32-sided base circle and the
-                // apex, centred on half the height as Bullet's btConeShape is.
+                // No cone primitive: the hull of a 32-sided base and the apex, centred at half the height.
                 const float radius = std::max(shape.radius, 1e-3f);
                 const float halfHeight = std::max(shape.height * 0.5f, 1e-3f);
                 JPH::Array<JPH::Vec3> points;
@@ -215,8 +208,7 @@ namespace visutwin::canvas
                     points.push_back(JPH::Vec3(radius * std::cos(angle), -halfHeight, radius * std::sin(angle)));
                 }
                 points.push_back(JPH::Vec3(0.0f, halfHeight, 0.0f));
-                // The convex radius rounds the hull's edges inward; keep it small next to
-                // the cone so a narrow one keeps its shape.
+                // A small convex radius, so a narrow cone keeps its shape.
                 const JPH::ConvexHullShapeSettings settings(points,
                     std::min(JPH::cDefaultConvexRadius, 0.1f * std::min(radius, halfHeight)));
                 shapeResult = settings.Create();
@@ -322,8 +314,7 @@ namespace visutwin::canvas
                 const Vector3& start, const Vector3& end) const override;
 
             JPH::BodyInterface& bodies() { return _system.GetBodyInterface(); }
-            /// For the body state the body interface does not expose. Never call
-            /// bodies() while holding one of these locks.
+            /// Never call bodies() while holding one of these locks.
             [[nodiscard]] const JPH::BodyLockInterface& locks() const
             {
                 return _system.GetBodyLockInterface();
@@ -335,9 +326,7 @@ namespace visutwin::canvas
             [[nodiscard]] Entity* entityFor(JPH::BodyID id) const;
 
         private:
-            /// Removes every joint that names `body` at either end. A constraint
-            /// left pointing at a destroyed body is a dangling reference the
-            /// solver will happily walk into.
+            /// Removes every joint naming `body`, which would otherwise dangle inside the solver.
             void destroyJointsTouching(const JoltBody* body);
 
             JPH::PhysicsSystem _system;
@@ -349,8 +338,7 @@ namespace visutwin::canvas
             std::vector<std::unique_ptr<JoltBody>> _owned;
             std::vector<std::unique_ptr<JoltJoint>> _joints;
             std::unordered_map<JPH::uint32, Entity*> _entities;
-            // Jolt wants a fixed timestep; a long frame is split rather than
-            // integrated in one jump, which is what makes a stack stay standing.
+            // Fixed timestep: a long frame is split, which keeps stacks standing.
             float _accumulator = 0.0f;
         };
 
@@ -416,8 +404,7 @@ namespace visutwin::canvas
             }
             void setDamping(const float linear, const float angular) override
             {
-                // Damping lives on the motion properties, which the body interface does
-                // not expose; a static body has none.
+                // Damping lives on the motion properties, not exposed by the body interface.
                 JPH::BodyLockWrite lock(_world->locks(), _id);
                 if (!lock.Succeeded()) {
                     return;
@@ -437,14 +424,12 @@ namespace visutwin::canvas
                 if (!body.IsDynamic()) {
                     return true;
                 }
-                // A mass of 0 asks for the mass derived from the shape, which only body
-                // creation computes.
+                // Mass 0 asks for the shape's mass, which only body creation computes.
                 JPH::MotionProperties* motion = body.GetMotionProperties();
                 if (mass <= 0.0f || motion == nullptr || motion->GetInverseMassUnchecked() <= 0.0f) {
                     return false;
                 }
-                // Scales the inverse inertia by the same factor as the inverse mass, so the
-                // shape's mass distribution is kept.
+                // Scales inertia with mass, keeping the shape's mass distribution.
                 motion->ScaleToMass(mass);
                 return true;
             }
@@ -486,9 +471,7 @@ namespace visutwin::canvas
 
             void setMotorSpeed(const float speed) override
             {
-                // Dispatched on the sub-type rather than through DynamicCast,
-                // because Jolt's RTTI is an optional feature and this build does
-                // not enable it.
+                // By sub-type: Jolt's RTTI is not enabled in this build.
                 _motorSpeed = speed;
                 if (_constraint == nullptr) {
                     return;
@@ -515,9 +498,8 @@ namespace visutwin::canvas
                 return body != nullptr && (body == _bodyA || body == _bodyB);
             }
 
-            /// Polled once per step. Jolt does not break constraints itself, so the
-            /// world compares the impulse the solver applied last step against the
-            /// threshold and disables the constraint for good.
+            /// Polled once per step: Jolt does not break constraints, so the last step's impulse is compared
+            /// with the threshold and the constraint disabled for good.
             void updateBreak()
             {
                 if (_broken || _breakImpulse <= 0.0f || _constraint == nullptr) {
@@ -588,9 +570,7 @@ namespace visutwin::canvas
                 return;
             }
 
-            // Fixed 60 Hz substeps. Clamped to 8 so a stall (a breakpoint, a slow
-            // first frame) cannot spiral into a hundred catch-up steps that stall
-            // the next frame in turn.
+            // Fixed 60 Hz substeps, at most 8, so a stall cannot spiral into catch-up steps.
             constexpr float fixedStep = 1.0f / 60.0f;
             constexpr int maxSteps = 8;
 
@@ -686,9 +666,7 @@ namespace visutwin::canvas
                 return nullptr;
             }
 
-            // Both ends have to be locked at once, and Jolt refuses two separate
-            // same-priority locks — it asserts on the deadlock risk. BodyLockMulti
-            // takes them together and orders them itself.
+            // Jolt asserts on two separate same-priority locks; BodyLockMulti takes both in order.
             JPH::BodyID ids[2];
             int idCount = 0;
             const int indexA = a != nullptr ? idCount++ : -1;
@@ -699,18 +677,14 @@ namespace visutwin::canvas
             JPH::BodyLockMultiWrite lock(_system.GetBodyLockInterface(), ids, idCount);
             JPH::Body* joltA = a != nullptr ? lock.GetBody(indexA) : &JPH::Body::sFixedToWorld;
             JPH::Body* joltB = b != nullptr ? lock.GetBody(indexB) : &JPH::Body::sFixedToWorld;
-            // Every constraint below is created as (B, A), not (A, B). Jolt
-            // measures a constraint's angle and travel from body 1 toward body 2,
-            // so putting the ANCHOR first is what makes a positive motor speed and
-            // a positive limit move END A the way the caller means. Built the other
-            // way round, a slider told to run at +1.5 travels at -1.5.
+            // Built as (B, A): Jolt measures angle and travel from body 1 toward body 2, so the ANCHOR goes
+            // first for a positive motor speed or limit to move end A the caller's way.
             if (joltA == nullptr || joltB == nullptr) {
                 spdlog::error("JoltPhysicsWorld: a joint names a body that is gone");
                 return nullptr;
             }
 
-            // The frame's local X is the primary axis; Y is
-            // the reference direction the limits are measured from.
+            // Local X is the primary axis; Y the reference the limits are measured from.
             const JPH::Quat frame = toJolt(desc.frameRotation).Normalized();
             const JPH::Vec3 point = toJolt(desc.framePosition);
             const JPH::Vec3 axisX = (frame * JPH::Vec3::sAxisX()).Normalized();
@@ -792,8 +766,7 @@ namespace visutwin::canvas
                     }
                     settings.MakeFreeAxis(linear[i]);
                     if (stiffness[i] > 0.0f) {
-                        // A sprung free axis: Jolt drives it to a target position
-                        // with a stiffness/damping pair rather than a hard limit.
+                        // A sprung free axis: driven to a target by stiffness and damping instead of a hard limit.
                         settings.mLimitsSpringSettings[static_cast<int>(linear[i])].mMode =
                             JPH::ESpringMode::StiffnessAndDamping;
                         settings.mLimitsSpringSettings[static_cast<int>(linear[i])].mStiffness =
@@ -913,8 +886,7 @@ namespace visutwin::canvas
             return hits;
         }
 
-        // Jolt's globals are process-wide, so they are set up once however many
-        // worlds an application makes.
+        // Jolt's globals are process-wide: set up once.
         void ensureJoltInitialized()
         {
             static std::once_flag once;

@@ -3,9 +3,8 @@
 //
 // Created by Arnis Lektauers on 30.09.2026
 //
-// The layout a layout group gives its children, as a pure function: the caller reads each
-// child's sizes, limits and pivot, and applies the sizes and positions that come back. The
-// arithmetic, its order and its double precision follow upstream exactly.
+// The layout a layout group gives its children, as a pure function. The arithmetic, its order
+// and its double precision follow upstream exactly.
 //
 #pragma once
 
@@ -53,8 +52,7 @@ namespace visutwin::canvas
         Vector2 containerSize = Vector2(0.0f, 0.0f);
     };
 
-    /// One child: its own size and pivot, and the limits and share its layout child gives it
-    /// (the defaults where it has none).
+    /// One child; the layout child's limits and share, or the defaults.
     struct LayoutItem
     {
         float width = 0.0f;
@@ -68,7 +66,6 @@ namespace visutwin::canvas
         float fitHeightProportion = 0.0f;
     };
 
-    /// Where a child goes: its calculated size and its local position.
     struct LayoutPlacement
     {
         float width = 0.0f;
@@ -81,11 +78,9 @@ namespace visutwin::canvas
     {
         /// One per item, in the items' order.
         std::vector<LayoutPlacement> placements;
-        /// x and y of the laid-out block's bottom-left corner
-        /// within the group, its width and its height.
+        /// The laid-out block's bottom-left x, y, width and height.
         Vector4 bounds = Vector4(0.0f, 0.0f, 0.0f, 0.0f);
     };
 
-    /// Lay out `items` (the children taking part, in order) in a group of `options`.
     LayoutResult calculateLayout(const std::vector<LayoutItem>& items, const LayoutOptions& options);
 }

@@ -276,13 +276,11 @@ namespace visutwin::canvas
             }
             centre = centre * (1.0f / static_cast<float>(_viewStates.size()));
 
-            // The camera sits between its views, turned as the first: what culling's
-            // neighbours (sort distances, shadow fitting, scripts) take as the viewer.
+            // Between its views, turned as the first: the viewer for sorting, shadow fitting and scripts.
             entity->setLocalPosition(centre);
             entity->setLocalRotation(_viewStates[0].pose.rotation);
 
-            // Its own projection follows the first view's, for everything that reads the
-            // camera rather than a view.
+            // Its own projection follows the first view's.
             const XrFov& fov = _viewStates[0].fov;
             const float height = std::tan(fov.up) - std::tan(fov.down);
             const float width = std::tan(fov.right) - std::tan(fov.left);
@@ -343,8 +341,7 @@ namespace visutwin::canvas
                     cameraView.viewInverse = view.viewInvOffMat;
                     cameraView.viewport = target.viewport;
                     cameraView.renderTarget = target.target;
-                    // Only the farthest slice holds what lies at infinity; the others are
-                    // layers over it.
+                    // Only the farthest slice holds what lies at infinity; the others layer over it.
                     cameraView.background = s == slices - 1;
                     cameraViews.push_back(std::move(cameraView));
                 }

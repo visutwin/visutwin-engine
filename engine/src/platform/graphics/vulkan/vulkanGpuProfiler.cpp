@@ -26,8 +26,7 @@ namespace visutwin::canvas::gpu
             return nullptr;
         }
 
-        // timestampPeriod being non-zero is not enough — the QUEUE FAMILY has to
-        // support timestamps, reported as a bit count rather than a bool.
+        // The queue family must report timestamp bits; a non-zero period is not enough.
         uint32_t familyCount = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &familyCount, nullptr);
         std::vector<VkQueueFamilyProperties> families(familyCount);
@@ -91,17 +90,13 @@ namespace visutwin::canvas::gpu
         _currentSlot = static_cast<int>(_frameIndex % NUM_SLOTS);
         ++_frameIndex;
 
-        // Resolve the slot recorded NUM_SLOTS-1 frames ago. By now its submission
-        // has completed, so reading it never blocks — the same 2-frame lag the
-        // Metal profiler has.
+        // The slot recorded NUM_SLOTS-1 frames ago has completed, so this never blocks.
         if (_frameIndex > static_cast<uint64_t>(NUM_SLOTS)) {
             resolveSlot(static_cast<int>(_frameIndex % NUM_SLOTS));
         }
 
         auto& slot = _slots[_currentSlot];
-        // The whole pool is reset even though only passCount*2 queries were used
-        // last time: unwritten queries stay in an undefined state otherwise, and
-        // vkGetQueryPoolResults on them would report garbage availability.
+        // The whole pool: an unreset query reports garbage availability.
         vkCmdResetQueryPool(cmd, slot.queryPool, 0, MAX_PASSES * SAMPLES_PER_PASS);
         slot.passCount = 0;
         slot.passNames.clear();
@@ -118,10 +113,8 @@ namespace visutwin::canvas::gpu
         }
         auto& slot = _slots[_currentSlot];
         if (!slot.submitted || slot.passCount >= MAX_PASSES) {
-            // Either beginFrame() was never called for this frame (profiling
-            // switched on mid-frame) or the frame has more passes than the pool
-            // holds. Dropping the pass is better than writing a query index the
-            // reset never covered.
+            // No beginFrame() this frame, or more passes than the pool holds: drop the pass
+            // rather than write a query the reset did not cover.
             _openPass = -1;
             return;
         }
@@ -155,9 +148,7 @@ namespace visutwin::canvas::gpu
 
         const auto queryCount =
             static_cast<uint32_t>(slot.passCount * SAMPLES_PER_PASS);
-        // Two uint64s per query: the tick, then its availability. Asking for
-        // availability instead of WAIT keeps this non-blocking — a pass whose
-        // result is not ready yet is reported as 0 ms rather than stalling.
+        // The tick and its availability: a result not ready reads 0 ms instead of stalling.
         std::vector<uint64_t> results(queryCount * 2, 0);
         const VkResult status = vkGetQueryPoolResults(_device, slot.queryPool, 0,
             queryCount, results.size() * sizeof(uint64_t), results.data(),

@@ -89,7 +89,6 @@ namespace visutwin::canvas
         if (value != _envAtlas) {
             _envAtlas = value;
 
-            // Make sure required options are set up on the texture
             if (value) {
                 value->setAddressU(ADDRESS_CLAMP_TO_EDGE);
                 value->setAddressV(ADDRESS_CLAMP_TO_EDGE);
@@ -148,8 +147,7 @@ namespace visutwin::canvas
         }
         _prefilteredCubemaps = cubemaps;
 
-        // Six complete cubemaps build the env atlas the
-        // scene then lights with; anything less clears it.
+        // Six complete cubemaps build the env atlas; anything less clears it.
         const bool complete = cubemaps.size() == 6 &&
             std::all_of(cubemaps.begin(), cubemaps.end(), [](const Texture* t) { return t != nullptr; });
         _internalEnvAtlas.reset(complete

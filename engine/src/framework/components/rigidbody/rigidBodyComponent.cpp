@@ -70,8 +70,7 @@ namespace visutwin::canvas
             return;
         }
         _mass = mass;
-        // Only a dynamic body reads its mass; any other type picks the new value up
-        // when a type change rebuilds it.
+        // Only a dynamic body reads its mass; others pick it up when a type change rebuilds them.
         PhysicsBody* body = liveBody();
         if (body != nullptr && _type == RigidBodyType::Dynamic && !body->setMass(mass)) {
             markBodyStale();
@@ -257,16 +256,14 @@ namespace visutwin::canvas
             entity()->setPosition(position);
         }
         if (PhysicsBody* body = liveBody()) {
-            // setTransform deliberately does not wake the body, so a teleported
-            // body would otherwise sit frozen in mid-air until something hit it.
+            // setTransform does not wake the body, which would hang frozen in mid-air.
             body->setTransform(position, entity() ? entity()->rotation() : Quaternion());
             body->setLinearVelocity(Vector3(0.0f, 0.0f, 0.0f));
             body->setAngularVelocity(Vector3(0.0f, 0.0f, 0.0f));
             body->activate();
             return;
         }
-        // The body yet to be created starts at the entity's new position; stopped means
-        // no velocity and no impulse waiting to give it one.
+        // A body yet to be created starts here, with no velocity or impulse waiting.
         setLinearVelocity(Vector3(0.0f, 0.0f, 0.0f));
         setAngularVelocity(Vector3(0.0f, 0.0f, 0.0f));
     }
@@ -309,8 +306,7 @@ namespace visutwin::canvas
         }
         _body = nullptr;
         _bodyStale = false;
-        // Comes back at rest: neither the old body's motion nor anything asked of it
-        // before it left carries over.
+        // Comes back at rest: nothing of the old body, or asked of it, carries over.
         clearPending();
     }
 
@@ -322,8 +318,7 @@ namespace visutwin::canvas
         }
 
         if (!simulated()) {
-            // Normally already done by onDisable; this also covers a state change that
-            // reached no hook.
+            // Usually done by onDisable; this covers a state change that reached no hook.
             if (_body != nullptr) {
                 removeFromSimulation();
             }
@@ -331,8 +326,7 @@ namespace visutwin::canvas
         }
 
         if (_bodyStale && _body != nullptr) {
-            // A rebuilt dynamic body keeps moving as the old one did, unless a velocity
-            // was set since the rebuild was asked for.
+            // Keeps moving as the old body did, unless a velocity was set since.
             if (_type == RigidBodyType::Dynamic) {
                 if (!_hasPendingLinearVelocity) {
                     _pendingLinearVelocity = _body->linearVelocity();
@@ -343,8 +337,7 @@ namespace visutwin::canvas
                     _hasPendingAngularVelocity = true;
                 }
             }
-            // A joint on this body is freed with it; let it go first (see
-            // JointComponent::bodyWillBeDestroyed).
+            // A joint on this body is freed with it; let it go first (JointComponent::bodyWillBeDestroyed).
             JointComponent::bodyWillBeDestroyed(registry(), owner);
             world.destroyBody(_body);
             _body = nullptr;
@@ -375,20 +368,17 @@ namespace visutwin::canvas
                 spdlog::warn("RigidBodyComponent: the physics world refused a body");
                 return;
             }
-            // What was asked of the body before it existed; this runs before the step,
-            // so a held force acts on the body's first step.
+            // Held requests; before the step, so a held force acts on the first step.
             applyPendingTo(*_body);
         }
 
         if (_type == RigidBodyType::Static) {
-            // A static body never moves, so writing its transform back every frame
-            // would only fight whatever else owns that entity.
+            // Static bodies are not written back: that would fight whatever placed them.
             return;
         }
 
         if (_type == RigidBodyType::Kinematic) {
-            // The application drives a kinematic body; push the entity's transform
-            // INTO the simulation rather than the other way round.
+            // Kinematic: the entity's transform goes INTO the simulation.
             _body->setTransform(owner->position(), owner->rotation());
             return;
         }
@@ -403,26 +393,20 @@ namespace visutwin::canvas
         owner->setRotation(_body->rotation());
     }
 
-    // The rotation read from a mirrored world transform is NOT the entity's rotation:
-    // Quaternion::fromMatrix4 negates the X axis of a mirrored basis to make it a
-    // rotation, and a pair of negative scale factors reads as a 180-degree turn. The body
-    // was created with that rotation, so writing it back as the WORLD rotation baked the
-    // correction into the local rotation and the entity turned on its first step. Apply
-    // instead the rotation the body turned through since the entity was last synced, to
-    // the LOCAL rotation. tests/mirroredBodyTests.cpp holds it.
+    // The rotation read from a mirrored world transform is not the entity's (fromMatrix4 negates a
+    // mirrored basis's X axis; two negative scales read as a 180-degree turn), so apply the turn the
+    // body made since the last sync to the LOCAL rotation (AGENTS.md, Physics).
     void RigidBodyComponent::setMirroredTransform(const Vector3& position, const Quaternion& bodyRotation)
     {
         Entity* owner = entity();
-        // World-space rotation from the entity's current (read) rotation to the body's.
+        // From the entity's current world rotation to the body's.
         Quaternion delta = bodyRotation * owner->rotation().invert();
 
         if (GraphNode* parent = owner->parent()) {
             // Expressed in the parent's space.
             const Quaternion parentRotation = parent->rotation();
             delta = parentRotation.invert() * delta * parentRotation;
-            // A mirrored parent's rotation is read with its X axis negated, so the
-            // parent's space is the mirror image of that rotation's: reflect the delta
-            // through YZ.
+            // A mirrored parent's rotation is read with X negated: reflect the delta through YZ.
             if (parent->worldScaleSign() < 0.0f) {
                 delta = Quaternion(delta.getX(), -delta.getY(), -delta.getZ(), delta.getW());
             }
@@ -450,8 +434,7 @@ namespace visutwin::canvas
         if (!src) {
             return;
         }
-        // Settings only. The clone's body is created from
-        // them lazily, at the clone's own transform; velocities are simulation state.
+        // Settings only: the clone's body is created lazily at its own transform.
         _type = src->_type;
         _mass = src->_mass;
         _friction = src->_friction;

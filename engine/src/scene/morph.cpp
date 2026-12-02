@@ -35,8 +35,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Pack all targets into one buffer: per target, per vertex, a float4 position
-        // delta followed by a float4 normal delta (w unused, kept for alignment).
+        // Per target, per vertex: a float4 position delta, then a float4 normal delta.
         constexpr int floatsPerVertex = 8;
         const size_t totalFloats = _targets.size() * static_cast<size_t>(_vertexCount) * floatsPerVertex;
         std::vector<uint8_t> bytes(totalFloats * sizeof(float), 0);
@@ -65,8 +64,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Storage buffer for the vertex shader (not part of the vertex descriptor);
-        // element size is one float4 so the shader can index it as `constant float4*`.
+        // A storage buffer indexed per float4 by the vertex shader, not a vertex stream.
         auto format = std::make_shared<VertexFormat>(4 * static_cast<int>(sizeof(float)), true, false);
         VertexBufferOptions options;
         options.data = std::move(bytes);

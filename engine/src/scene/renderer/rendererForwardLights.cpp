@@ -17,8 +17,7 @@ namespace visutwin::canvas
 
     namespace
     {
-        // Light cookie slot pools: two 2D (spot) and two cubemap (omni) slots,
-        // matching the local-shadow slot count.
+        // Cookie slots: two 2D (spot) and two cube (omni), as many as the local shadow slots.
         constexpr int kMaxCookies = 2;
 
         float toRadians(const float degrees)
@@ -58,10 +57,7 @@ namespace visutwin::canvas
             lightData.color = lightComponent.color();
             lightData.intensity = std::max(lightComponent.renderIntensity(physicalUnits), 0.0f);
             lightData.range = std::max(lightComponent.range(), 1e-4f);
-            // inner/outerConeAngle are HALF-angles in degrees (the spot shadow/cookie
-            // cameras use `fov = outerConeAngle * 2`). Halving them here made every spot
-            // cone half as wide as the shadow and cookie frustum fitted to the same
-            // light — visible as a beam covering only the middle of its cookie.
+            // Cone angles are HALF-angles in degrees; do not halve them again.
             lightData.innerConeCos = std::cos(toRadians(std::max(lightComponent.innerConeAngle(), 0.0f)));
             lightData.outerConeCos = std::cos(toRadians(std::max(lightComponent.outerConeAngle(), 0.0f)));
             if (lightData.innerConeCos < lightData.outerConeCos) {
@@ -70,9 +66,7 @@ namespace visutwin::canvas
             lightData.falloffModeLinear = lightComponent.falloffMode() == LightFalloff::LIGHTFALLOFF_LINEAR;
             lightData.castShadows = lightComponent.castShadows();
 
-            // An area source: the world matrix's X and Z
-            // axes, halved — its COLUMNS (row 0 would be the X component of all three
-            // axes, a vector outside the light's own plane once it is rotated).
+            // An area source: the world matrix's X and Z COLUMNS, halved (not getElement rows).
             lightData.shape = static_cast<uint32_t>(lightComponent.shape());
             if (lightData.shape != 0u && lightComponent.entity()) {
                 const auto& wt = lightComponent.entity()->worldTransform();
@@ -82,17 +76,10 @@ namespace visutwin::canvas
             return lightData;
         }
 
-        // DEVIATION: up to kMaxDirectionalShadows directional shadows per layer,
-        // where upstream samples every directional caster's map. Each shadowed
-        // light takes a slot (its uniform block and texture) and carries the slot
-        // index as its shadowMapIndex; the shaders gate the cascade lookup on the
-        // light's own flag and index, so a light without a slot must be told it
-        // casts nothing or it would be darkened by ANOTHER light's shadow — a
-        // shadowless fill light carrying the key light's shadows. The filter (PCF, PCSS, VSM) is chosen per
-        // shader variant, so every slot must share the first slot's shadow type.
-        //
-        // `camera` is the camera drawing; the cascades it samples are its own fit, or the
-        // light's latest one (Light::directionalFitCamera).
+        // DEVIATION: at most kMaxDirectionalShadows shadowed directional lights per layer, each
+        // through its own slot (shadowMapIndex); a light without a slot must be told it casts
+        // nothing, or it samples another light's shadow. Every slot shares slot 0's shadow type,
+        // since the filter is per variant. `camera` is the drawing camera, whose fit it samples.
         void assignDirectionalShadowSlot(const LightComponent& lightComponent, Camera* camera,
             GpuLightData& lightData, ShadowParams& shadowParams)
         {
@@ -137,8 +124,7 @@ namespace visutwin::canvas
                 shadowParams.pcssBlockerSamples = sceneLight->shadowBlockerSamples();
             }
 
-            // CSM: copy the full matrix palette and cascade distances.
-            // A shadow with shadow bounds is one map with no cascades, blend or distance.
+            // CSM: the matrix palette and cascade distances (shadow bounds: one map, no cascades).
             dir.numCascades = sceneLight->shadowCascadeCount();
             dir.cascadeBlend = sceneLight->usesCascadeBlend() ? sceneLight->cascadeBlend() : 0.0f;
             std::memcpy(dir.shadowMatrixPalette, sceneLight->shadowMatrixPalette(fitCamera).data(),
@@ -146,19 +132,9 @@ namespace visutwin::canvas
             std::memcpy(dir.shadowCascadeDistances, sceneLight->shadowCascadeDistances(fitCamera).data(),
                         sizeof(dir.shadowCascadeDistances));
 
-            // For PCF: a fixed small shader-side depth bias; the real bias work
-            // is hardware polygon offset (depthBias) in the shadow pass, which is
-            // slope-aware. For VSM_16F the slot carries the vsmBias instead: it
-            // sets the minVariance floor in chebyshevUpperBound, which decides how
-            // aggressively low-variance (noisy) samples are clamped to lit. Too
-            // small flickers; too large detaches contact shadows. The
-            // default is 0.0025.
-            //
-            // The stored depth is normalised over the shadow camera's depth range,
-            // which the fit sets to the casters' extent along the light every frame,
-            // so a bias authored in world-ish units is divided by that range (over 7),
-            // as a VSM spot's is by its range. The FIRST cascade's fitted far clip
-            // stands for every cascade.
+            // PCF takes a small fixed depth bias (the real bias is the pass's polygon offset);
+            // VSM takes vsmBias, the variance floor. Depth is normalised over the fitted caster
+            // range, so the bias is divided by cascade 0's fitted far / 7.
             LightRenderData* rd = sceneLight->getRenderData(fitCamera, 0);
             if (vsm) {
                 const float farClip = rd && rd->shadowCamera ? rd->shadowCamera->farClip() : 0.0f;
@@ -177,8 +153,7 @@ namespace visutwin::canvas
                 for (int cascade = 0; cascade < dir.numCascades && cascade < 4; ++cascade) {
                     LightRenderData* cascadeData = sceneLight->getRenderData(fitCamera, cascade);
                     if (cascadeData && cascadeData->shadowCamera) {
-                        // Under shadow bounds the map is wider than the camera's view by its
-                        // border: the world half size of the whole map.
+                        // Under shadow bounds: the world half size of the whole map.
                         const float radius = cascadeData->projectionCompensation > 0.0f
                             ? cascadeData->projectionCompensation : cascadeData->shadowCamera->orthoHeight();
                         dir.pcssCascadeRadii[cascade] = std::max(radius, 1e-4f);
@@ -189,22 +164,15 @@ namespace visutwin::canvas
             }
         }
 
-        // Wire local light shadow data (spot/point) for the NON-clustered path.
-        // Omni lights use cubemap depth textures; spot lights use 2D textures.
-        // Under clustered lighting every local light takes its shadow from the
-        // LightTextureAtlas through the cluster grid, so none may consume one of
-        // the two main-array slots nor be stripped of castShadows when they run
-        // out — leaving spots in this branch once capped the whole feature at
-        // kMaxLocalShadows, and leaving omnis in it capped them at two while
-        // the clustered-lighting default put every scene on this path.
+        // Local shadow slots for the NON-clustered path (cube maps for omni, 2D for spot). Under
+        // clustered lighting no local light takes a main-array slot (AGENTS.md).
         void assignLocalShadowSlot(const LightComponent& lightComponent, GpuLightData& lightData,
             ShadowParams& shadowParams)
         {
             Light* sceneLight = lightComponent.light();
             if (!sceneLight || !sceneLight->shadowMap() ||
                 shadowParams.localShadowCount >= ShadowParams::kMaxLocalShadows) {
-                // No shadow slot available — clear castShadows so the shader
-                // doesn't attempt to sample a non-existent shadow map.
+                // No slot left: clear castShadows so the shader samples no map.
                 lightData.castShadows = false;
                 return;
             }
@@ -217,24 +185,18 @@ namespace visutwin::canvas
             ls.shadowMap = sceneLight->shadowMap()->shadowTexture();
             ls.isOmni = isOmni;
 
-            // An omni light's cube faces take their near and far from ls.nearClip /
-            // ls.farClip below; only a spot projects through a matrix.
+            // Omni faces take near and far from ls below; only a spot projects through a matrix.
             if (!isOmni) {
                 ls.viewProjection = sceneLight->shadowViewProjection();
             }
-            // Our local-shadow shader subtracts this from the receiver depth,
-            // so it needs a POSITIVE value while Light::shadowBias() is a
-            // negative internal one — hence the negation. The per-type scaling
-            // is spot x20, omni raw. A PCF spot takes NONE: its bias is the shadow
-            // pass's polygon offset (drawLocalShadowFace), and its perspective depth
-            // is crushed against 1 (near is range / 1000), where the x20 value is
-            // larger than the depth span of the whole scene and lit every receiver.
+            // Positive here (Light::shadowBias() is negative); spot x20, omni raw. A PCF spot takes
+            // none: its bias is the pass's polygon offset, its depth being crushed against 1.
             const bool pcfSpot = !isOmni && sceneLight->shadowType() != SHADOW_PCSS_32F;
             ls.bias = isOmni ? -sceneLight->shadowBias()
                              : (pcfSpot ? 0.0f : -sceneLight->shadowBias() * 20.0f);
             ls.normalBias = sceneLight->normalBias();
-            // A VSM spot: a fixed 0.0002 off the
-            // distance ratio and the variance bias in place of the normal offset.
+            // A VSM spot: a fixed 0.0002 off the distance ratio and the variance bias, no normal
+            // offset.
             ls.vsm = !isOmni && sceneLight->shadowType() == SHADOW_VSM_16F;
             if (ls.vsm) {
                 ls.bias = 0.00001f * 20.0f;
@@ -244,9 +206,7 @@ namespace visutwin::canvas
             ls.nearClip = sceneLight->localShadowNearClip();
             ls.farClip = std::max(sceneLight->range(), 0.1f);
 
-            // PCSS local shadows: blocker-search
-            // area in shadow-map UV. Spot scales by the shadow camera's
-            // FOV ratio; omni uses the raw penumbra/resolution ratio.
+            // PCSS blocker-search area in shadow-map UV: a spot scales by the shadow FOV ratio.
             if (sceneLight->shadowType() == SHADOW_PCSS_32F) {
                 const float res = std::max(static_cast<float>(sceneLight->shadowResolution()), 1.0f);
                 if (isOmni) {
@@ -267,12 +227,9 @@ namespace visutwin::canvas
             int usedCube = 0;
         };
 
-        // Light cookies: the projected texture masking
-        // the light's color. Spot cookies need a world → cookie-UV matrix —
-        // identical to the spot shadow VP, so shadow casters reuse theirs and
-        // cookie-only lights evaluate it here. Omni cookies are sampled by
-        // direction and carry the light's world transform instead.
-        // DEVIATION: two slots per kind (like local shadows), not one per light.
+        // Cookies. A spot cookie needs the world-to-cookie matrix (a shadow caster's VP, else
+        // evaluated here); an omni cookie is sampled by direction through the light's world
+        // transform. DEVIATION: two slots per kind, as local shadows, not one per light.
         void assignCookieSlot(const LightComponent& lightComponent, GpuLightData& lightData, CookieSlots& slots)
         {
             Light* sceneLight = lightComponent.light();
@@ -298,9 +255,8 @@ namespace visutwin::canvas
                 ? lightComponent.entity()->worldTransform()
                 : LightCamera::evalSpotCookieTextureMatrix(*sceneLight);
             if (!isOmniCookie) {
-                // The cookie offset is added to the projected xy before the
-                // clip test; a translation by offset * w in front of the projection is
-                // exactly that, so the offset needs no uniform of its own.
+                // A translation by offset * w ahead of the projection adds the cookie offset to
+                // the projected xy, so it needs no uniform.
                 const Vector2& offset = sceneLight->cookieOffset();
                 if (offset.x != 0.0f || offset.y != 0.0f) {
                     lightData.cookieMatrix = Matrix4::translation(offset.x, offset.y, 0.0f) * lightData.cookieMatrix;
@@ -312,9 +268,8 @@ namespace visutwin::canvas
 
     namespace renderer_internal
     {
-        // Whether a layer may have clustered lights: an active spot or omni light rendering it.
-        // The shader preparation's guess at what renderForwardLayer decides from the layer's
-        // gathered cluster list, so it compiles the variants the layer will draw with.
+        // The shader preparation's guess at whether a layer has clustered lights (an active spot
+        // or omni rendering it); renderForwardLayer decides from the gathered list.
         bool layerMayHaveClusteredLights(const Layer& layer, const Scene* scene)
         {
             for (const auto* lightComponent : instancesOf<LightComponent>(scene ? scene->componentRegistry() : nullptr)) {
@@ -358,7 +313,7 @@ namespace visutwin::canvas
                 }
                 found.push_back(decal);
             }
-            // The list is in creation order; a stable sort keeps it where the orders tie.
+            // Stable: ties keep creation order.
             std::stable_sort(found.begin(), found.end(),
                 [](const DecalComponent* a, const DecalComponent* b) { return a->priority() < b->priority(); });
 
@@ -404,20 +359,16 @@ namespace visutwin::canvas
                 }
 
                 GpuLightData lightData = makeGpuLight(*lightComponent, physicalUnits);
-                // A shaped DIRECTIONAL light's LTC source sits at this camera's far clip,
-                // back along its direction, with its extents scaled by the same distance:
-                // it subtends the angle its entity's size gives, wherever the entity is.
-                // Taken at the entity, a 0.2-unit disk held 5000 units out (lights-and-shadows/area-lights'
-                // sky disk) gives a reflection a hundred times too faint.
+                // A shaped directional light's LTC source sits at the camera's far clip, its
+                // extents scaled by that distance, so it subtends the angle its entity gives.
                 if (lightData.type == GpuLightType::Directional && lightData.shape != 0u && camera) {
                     const float far = camera->farClip();
                     lightData.position = view.position - lightData.direction * far;
                     lightData.areaHalfWidth = lightData.areaHalfWidth * far;
                     lightData.areaHalfHeight = lightData.areaHalfHeight * far;
                 }
-                // A light of zero intensity lights nothing, but one that casts a shadow
-                // stays: its shadow still reaches a shadow catcher, the documented way to
-                // catch a shadow without lighting the scene. The cluster grid drops it.
+                // Zero intensity lights nothing, but a shadow caster stays for shadow catchers;
+                // the cluster grid drops it.
                 if (lightData.intensity <= 0.0f && !(lightData.castShadows &&
                         (lightData.type == GpuLightType::Directional || !clusteredEnabled))) {
                     continue;
@@ -446,14 +397,9 @@ namespace visutwin::canvas
                     continue;
                 }
 
-                // Cull the light against THIS camera. Light::visibleThisFrame is a
-                // union over cameras and answers a different question — whether the
-                // light's shadow map and cookie are worth rendering at all — so it
-                // cannot stand in for this test: a light visible only to a reflection
-                // camera would otherwise light the main view from off screen.
-                //
-                // Both the main array and the cluster grid are fed from this list, so
-                // one test covers the two of them.
+                // Cull against THIS camera, not Light::visibleThisFrame (a union over cameras):
+                // a light only a reflection camera sees must not light the main view. Feeds
+                // both the main array and the cluster grid.
                 if (view.hasFrustum && dispatchEntry.sceneLight) {
                     const BoundingSphere bounds = dispatchEntry.sceneLight->boundingSphere();
                     if (!view.frustum.checkSphere(bounds.center(), bounds.radius())) {
@@ -464,20 +410,15 @@ namespace visutwin::canvas
                 out.local.push_back(dispatchEntry);
             }
 
-            // The main light array holds eight. Rank by apparent size so that when a
-            // scene has more visible local lights than slots, the ones covering most of
-            // the picture get them — authoring order decides nothing about that.
-            // Stable, so an exact tie keeps authoring order and the choice stays
-            // reproducible frame to frame.
+            // Rank by apparent size so the eight main slots go to the lights covering most of
+            // the picture; stable for reproducible ties.
             std::stable_sort(out.local.begin(), out.local.end(),
                 [](const LightDispatchEntry& a, const LightDispatchEntry& b) {
                     return a.screenSize > b.screenSize;
                 });
         }
 
-        // Environment uniforms are constant across the entire layer (depend only on
-        // the scene, not on per-draw state), so they are set once per layer rather
-        // than per draw.
+        // Set once per layer: these depend only on the scene.
         void bindLayerEnvironment(GraphicsDevice& device, const Scene* scene, const ForwardView& view)
         {
             const bool isDome = skyIsDome(scene);
@@ -490,29 +431,20 @@ namespace visutwin::canvas
             device.setSkyboxRotation(scene ? scene->skyboxRotation() : Quaternion(0.0f, 0.0f, 0.0f, 1.0f));
             device.setUserShaderData(scene ? scene->userShaderData() : UserShaderData{});
 
-            // A dynamic probe captures the scene into the very cubemap the scene
-            // samples for reflections, so during its own face passes the probe
-            // texture is simultaneously the render target and a bound sampler —
-            // feedback. Skip the binding for those passes: the cube's other faces
-            // hold last frame's capture, which is not worth a read-write hazard.
-            // Vulkan reports this as a layout conflict (the face is in
-            // COLOR_ATTACHMENT_OPTIMAL while the descriptor wants SHADER_READ_ONLY);
-            // Metal reads it silently, which is undefined rather than correct.
+            // A dynamic probe renders into the cube the scene samples: unbind it during its
+            // own face passes (feedback; a layout conflict on Vulkan).
             if (scene && scene->reflectionProbe()) {
                 Texture* probe = scene->reflectionProbe();
                 const bool probeIsRenderTarget =
                     view.activeTarget && view.activeTarget->colorBuffer() == probe;
-                // Unbind rather than skip: the binding is device state that would
-                // otherwise persist from the previous pass, which is exactly the
-                // texture we must not sample here. Zero intensity also neutralizes
-                // the shader term, since VT_FEATURE_REFLECTION_PROBE stays enabled
-                // for the frame.
+                // Unbind rather than skip, since the binding persists; zero intensity also
+                // neutralises the shader term, the feature staying on for the frame.
                 if (probeIsRenderTarget) {
                     device.setReflectionProbeUniforms(nullptr,
                         scene->reflectionProbeBoxMin(), scene->reflectionProbeBoxMax(),
                         scene->reflectionProbeBoxProjection(), 0.0f, 0.0f);
                 } else {
-                    // maxLod = highest mip index (roughness → LOD in the shader).
+                    // maxLod = highest mip index.
                     const int levels = std::max(1, static_cast<int>(probe->getNumLevels()));
                     device.setReflectionProbeUniforms(probe,
                         scene->reflectionProbeBoxMin(), scene->reflectionProbeBoxMax(),
@@ -522,14 +454,13 @@ namespace visutwin::canvas
                 }
             }
 
-            // Camera clip planes for SSR depth-grab linearization.
+            // For SSR depth-grab linearization.
             device.setCameraClipPlanes(view.camera->nearClip(), view.camera->farClip());
             device.setDebugShaderPass(static_cast<uint32_t>(view.camera->debugShaderPass()));
         }
 
-        /// The local lights in WorldClusters' input format, plus the identity of the
-        /// set, order-independent: the dispatch list is sorted by apparent size, which
-        /// differs per camera, and two layers seeing the same lights must still hash alike.
+        /// The local lights in WorldClusters' input format, plus an order-independent hash of
+        /// the set (the dispatch order differs per camera).
         void buildClusterLightInput(const std::vector<LightDispatchEntry>& localLights,
             const bool clusteredShadowsEnabled, const bool clusteredCookiesEnabled, const uint32_t clusteredAreaShapes,
             std::vector<ClusterLightData>& lights, std::vector<const void*>& members)
@@ -540,22 +471,15 @@ namespace visutwin::canvas
 
             for (const auto& dispatchEntry : localLights) {
                 const auto& ld = dispatchEntry.light;
-                // Every spot and omni light lit at runtime is in the grid, shadowed from
-                // the atlas when it holds a slot for it and unshadowed otherwise. A
-                // bake-only light (neither MASK_AFFECT_DYNAMIC nor _LIGHTMAPPED) lights
-                // nothing at runtime, so it stays out of the grid and out of the set's key.
+                // A bake-only light lights nothing at runtime: out of the grid and the key.
                 if (!clusterAdmitsLight(dispatchEntry.mask)) {
                     continue;
                 }
                 ClusterLightData lcd;
-                // The shader accepts the light per draw by these bits against the draw's
-                // mesh-instance mask (dynamic or lightmapped).
+                // The shader accepts the light per draw against the mesh mask.
                 lcd.lightMask = dispatchEntry.mask;
-                // A shaped light is an area light in the grid only with clustered area
-                // lights enabled and its shape among the enabled ones (LightingParams::
-                // areaLightShapes); otherwise it shades as punctual. The forward variants
-                // leave the code of a disabled shape out of the cluster loop, so a light of
-                // that shape must never reach it as one.
+                // An area light only when its shape is enabled for clustered lighting, otherwise
+                // punctual: the variants leave a disabled shape's code out of the cluster loop.
                 if (ld.shape != 0u && ld.shape < 32u && (clusteredAreaShapes & (1u << ld.shape)) != 0u) {
                     lcd.shape = ld.shape;
                     lcd.areaHalfWidth = ld.areaHalfWidth;
@@ -572,34 +496,25 @@ namespace visutwin::canvas
                 lcd.isSpot = (ld.type == GpuLightType::Spot);
                 lcd.falloffModeLinear = ld.falloffModeLinear;
 
-                // Clustered shadow: the atlas rect assigned by LightTextureAtlas::update
-                // this frame, and for a spot the VP into it computed by cullLocalLights.
-                // Shadows switched off for the scene stop the atlas being rendered, so the
-                // lights must stop sampling it too, or they keep the last shadows drawn.
+                // The atlas rect and, for a spot, cullLocalLights' VP into it. With scene shadows
+                // off the lights stop sampling too, or they keep the last shadows drawn.
                 if (clusteredShadowsEnabled && ld.castShadows && dispatchEntry.sceneLight &&
                     dispatchEntry.sceneLight->atlasViewportAllocated()) {
                     Light* atlasLight = dispatchEntry.sceneLight;
                     lcd.castShadows = true;
                     lcd.atlasViewport = atlasLight->atlasViewport();
                     lcd.shadowMatrix = atlasLight->shadowViewProjection();
-                    // An omni face stores perspective depth over the light's range; the
-                    // receiver is pulled toward the light by the bias, a fraction of the
-                    // range (getShadowOmniClusteredPCF3).
+                    // Omni: perspective depth over the range, the bias a fraction of the range.
                     lcd.shadowNear = atlasLight->localShadowNearClip();
                     lcd.shadowFar = std::max(atlasLight->range(), 0.1f);
                     lcd.shadowRangeBias = -atlasLight->shadowBias();
-                    // NOT the non-clustered path's depth bias. A clustered spot's
-                    // perspective depth is crushed against 1.0 (near a thousandth of
-                    // the range), so the whole scene spans a few thousandths of depth
-                    // while that bias is 0.08 — it lit every fragment and erased the
-                    // feature. These are biased on render instead (hardware polygon
-                    // offset, which the atlas pass already applies), and the receiver
-                    // is offset along its normal in the shader.
+                    // Not the non-clustered depth bias: a spot's depth is crushed against 1. The
+                    // atlas pass applies polygon offset; the receiver takes a normal offset.
                     lcd.shadowNormalBias = atlasLight->normalBias();
                     lcd.shadowIntensity = atlasLight->shadowIntensity();
                 }
-                // Clustered cookie: the same rect of the cookie atlas. A spot that casts
-                // no shadow has no shadow camera, so its projection is evaluated here.
+                // Cookie: the same rect of the cookie atlas; a shadowless spot's projection is
+                // evaluated here.
                 if (Light* cookieLight = dispatchEntry.sceneLight;
                     cookieLight && cookieLight->cookie() && cookieLight->atlasViewportAllocated() &&
                     cookieLight->cookie()->isCubemap() == !lcd.isSpot && clusteredCookiesEnabled) {
@@ -618,11 +533,8 @@ namespace visutwin::canvas
             }
         }
 
-        // The main light array for one light mask: directional lights first, then —
-        // outside clustered lighting only — the local lights, up to kMaxMainLights in
-        // all. Under clustered lighting every spot and omni light, shaped or not, is in
-        // the cluster grid, shadowed from the atlas, so none of them enters the main
-        // array; it holds only the directional lights then.
+        // The main light array for one mask: directional lights, then local lights only
+        // outside clustered lighting, up to kMaxMainLights.
         void filterLightsForMask(const ForwardLights& lights, const uint32_t mask, const bool clusteredEnabled,
             std::vector<GpuLightData>& out)
         {

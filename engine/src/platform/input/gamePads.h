@@ -16,9 +16,7 @@
 
 namespace visutwin::canvas
 {
-    /// Buttons in SDL's canonical layout. A pad is described in terms of where a
-    /// button SITS, not what its face says, so the same binding works across pads
-    /// whose faces are lettered differently.
+    /// Buttons in SDL's canonical layout, by POSITION rather than face lettering.
     enum class PadButton : int
     {
         South = SDL_GAMEPAD_BUTTON_SOUTH,
@@ -49,24 +47,18 @@ namespace visutwin::canvas
     };
 
     /**
-     * Connected game pads, addressed by index in connection order.
+     * Connected game pads by index in connection order; fires `gamepadconnected` /
+     * `gamepaddisconnected` with the index. Indices above a disconnected pad shift down.
      *
-     * Fires `gamepadconnected` and `gamepaddisconnected` with the pad's index.
-     * Button state follows the same now/edge split as Keyboard and Mouse.
-     *
-     * DEVIATION: upstream carries mapping tables for a long list of pads because a
-     * browser gamepad reports raw button indices. SDL already normalises every pad
-     * it knows to one layout, so the tables have no counterpart here — PadButton IS
-     * that layout. A pad SDL does not recognise is not reported, exactly as an
-     * unmapped pad is unusable upstream.
+     * DEVIATION: no per-pad mapping tables; SDL normalises known pads to one layout
+     * (PadButton), and a pad it does not recognise is not reported.
      */
     class GamePads : public EventHandler
     {
     public:
         ~GamePads() override;
 
-        /// Feed one SDL event. Connection and disconnection arrive this way; axis
-        /// and button state is polled in update(), which is what SDL is built for.
+        /// Feed one SDL event (connection changes); axes and buttons are polled in update().
         void handleEvent(const SDL_Event& event);
 
         /// Polls every connected pad and ends the frame for the edge queries.
@@ -79,10 +71,8 @@ namespace visutwin::canvas
         [[nodiscard]] bool wasPressed(size_t index, PadButton button) const;
         [[nodiscard]] bool wasReleased(size_t index, PadButton button) const;
 
-        /// Sticks are -1..1 with Y positive DOWN, as SDL reports them; triggers are
-        /// 0..1. Values inside `deadZone` of centre read as exactly zero, because a
-        /// stick at rest reports small nonzero values that would otherwise drift a
-        /// camera forever.
+        /// Sticks -1..1 with Y positive DOWN; triggers 0..1. Values inside `deadZone` read
+        /// as exactly zero, since a stick at rest is never quite centred.
         [[nodiscard]] float axis(size_t index, PadAxis axis) const;
 
         void setDeadZone(const float value) { _deadZone = value; }

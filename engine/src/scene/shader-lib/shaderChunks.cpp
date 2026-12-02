@@ -51,11 +51,7 @@ namespace visutwin::canvas
 
     std::vector<std::filesystem::path> shaderSourceRoots()
     {
-        // Candidate roots, in order: an explicit override, this file's own source tree
-        // (set when the engine is compiled from source), the working directory and its
-        // parents, and finally the directory the shader trees were INSTALLED into. The
-        // installed path is last so a build tree always wins, and it is what lets a
-        // consumer that links an installed libvisutwin-engine find shaders at all.
+        // The installed data directory comes last, so a build tree always wins.
         const auto sourceRoot = projectRootFromThisSource();
         const auto cwd = std::filesystem::current_path();
         std::vector<std::filesystem::path> roots;
@@ -77,8 +73,6 @@ namespace visutwin::canvas
 
         std::optional<DefaultChunkStore> loadDefaultChunks()
         {
-            // The forward program's chunks: one file per chunk, keyed by file stem, the
-            // same files programs/forward.slang and programs/shadow.slang #include.
             for (const auto& root : shaderSourceRoots()) {
                 const auto chunkRoot = root / "engine/shaders/slang/forward";
                 if (!std::filesystem::exists(chunkRoot) || !std::filesystem::is_directory(chunkRoot)) {
@@ -144,8 +138,6 @@ namespace visutwin::canvas
     void ShaderChunks::set(const std::string& name, std::string source)
     {
         if (_defaults && _defaults->find(name) == _defaults->end()) {
-            // An override replaces a file the programs #include; a name no program
-            // includes changes nothing, which would otherwise go unnoticed.
             spdlog::warn("ShaderChunks: '{}' is not a forward chunk; the override has no effect", name);
         }
         _overrides[name] = std::move(source);
@@ -187,8 +179,7 @@ namespace visutwin::canvas
         if (chunks.empty()) {
             return 0;
         }
-        // Order-independent: combine per-entry FNV-1a hashes with XOR so the
-        // unordered_map iteration order cannot change the fingerprint.
+        // XOR of per-entry hashes, so map iteration order cannot change the fingerprint.
         uint64_t combined = 0;
         for (const auto& [name, source] : chunks) {
             uint64_t hash = fnv1a64(name);
@@ -196,7 +187,7 @@ namespace visutwin::canvas
             hash = fnv1a64(source, hash);
             combined ^= hash;
         }
-        // never collide with the "no overrides" sentinel
+        // Never collide with the "no overrides" 0.
         return combined ? combined : 1;
     }
 }

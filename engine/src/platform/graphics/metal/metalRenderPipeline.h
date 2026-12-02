@@ -23,16 +23,13 @@
 
 namespace visutwin::canvas
 {
-    /**
-     * Cache entry for storing render pipelines
-     */
     struct CacheEntry {
-        // Render pipeline. Written once: by the lookup that builds it, or by a compile thread
-        // for an entry a precompile requested, which sets `ready` after it.
+        // Written once: by the lookup that builds it, or by a compile thread, which sets
+        // `ready` after it.
         std::atomic<MTL::RenderPipelineState*> pipeline{nullptr};
         std::atomic<bool> ready{false};
 
-        /** The full array of hashes used to look up the pipeline, used in case of hash collision */
+        // The full key, compared on a hash collision.
         std::vector<uint32_t> hashes;
     };
 
@@ -62,7 +59,6 @@ namespace visutwin::canvas
 
         [[nodiscard]] MTL::RenderPipelineState* raw() const { return _pipeline; }
 
-        /// The pipelines this cache holds.
         [[nodiscard]] int count() const
         {
             size_t total = 0;
@@ -72,7 +68,6 @@ namespace visutwin::canvas
             return static_cast<int>(total);
         }
 
-        // Get or create a render pipeline with the specified parameters
         MTL::RenderPipelineState* get(const Primitive& primitive, const std::shared_ptr<VertexFormat>& vertexFormat0,
             const std::shared_ptr<VertexFormat>& vertexFormat1, int ibFormat, const std::shared_ptr<Shader>& shader,
             const std::shared_ptr<RenderTarget>& renderTarget,
@@ -81,9 +76,8 @@ namespace visutwin::canvas
             CullMode cullMode, bool stencilEnabled,
             const std::shared_ptr<StencilParameters>& stencilFront, const std::shared_ptr<StencilParameters>& stencilBack,
             const std::shared_ptr<VertexFormat>& instancingFormat = nullptr,
-            // Attachment-format fingerprint of renderTarget (0 for the back buffer).
-            // Supplied by the caller because it only changes when the bound target
-            // does, while this runs per draw call — see MetalRenderTarget::formatKey.
+            // MetalRenderTarget::formatKey of renderTarget (0 for the back buffer), computed by
+            // the caller once per bound target rather than per draw.
             uint32_t renderTargetFormatKey = 0);
 
         /// As get(), for a precompile pass: a pipeline the cache does not hold is built on a
@@ -95,9 +89,7 @@ namespace visutwin::canvas
             const std::shared_ptr<BlendState>& blendState,
             const std::shared_ptr<VertexFormat>& instancingFormat, uint32_t renderTargetFormatKey);
 
-        /// Pipelines requested and still building.
         [[nodiscard]] int pendingCount() const { return _compileQueue ? _compileQueue->pending() : 0; }
-        /// Pipelines requested to build on a compile thread so far.
         [[nodiscard]] int requestCount() const { return _requestCount; }
         void waitIdle()
         {
@@ -116,8 +108,7 @@ namespace visutwin::canvas
 
         MetalPipelineTargetFormats targetFormatsOf(const std::shared_ptr<RenderTarget>& renderTarget) const;
 
-        // Builds a render pipeline; safe on a compile thread (it reads only its arguments,
-        // the shader's library and the device).
+        // Safe on a compile thread: reads only its arguments, the shader's library and the device.
         MTL::RenderPipelineState* create(
             const std::shared_ptr<Shader>& shader,
             const MetalPipelineTargetFormats& targetFormats,
@@ -126,20 +117,16 @@ namespace visutwin::canvas
             int instancingStride = 0
         );
 
-        // Set the blend state configuration
         static MTL::ColorWriteMask writeMaskOf(const BlendState& blendState);
         void setBlend(MTL::RenderPipelineColorAttachmentDescriptor* colorAttachment, const BlendState& blendState);
 
         MTL::RenderPipelineState* _pipeline;
 
-        // Temporary array for hash lookups
+        // The key being looked up.
         std::vector<uint32_t> _lookupHashes;
 
-        // The last few lookups and their answers. Consecutive draws nearly always ask for
-        // the same pipeline, or alternate between two or three (a UI draws image, text,
-        // image, text), and comparing fifteen words against a recent key is cheaper than
-        // hashing them and walking the cache. The cache never evicts, so an answer stays
-        // valid for as long as this object lives.
+        // The last few lookups: draws alternate between a few pipelines (a UI: image, text, image).
+        // The cache never evicts, so an answer stays valid for this object's life.
         static constexpr size_t kLookupKeyWords = 15;
         static constexpr size_t kRecentLookups = 4;
         struct RecentLookup
@@ -149,21 +136,18 @@ namespace visutwin::canvas
         };
         void rememberLookup(MTL::RenderPipelineState* pipeline);
         std::array<RecentLookup, kRecentLookups> _recentLookups;
-        // The most recent entry, tried first; the next write goes to the one after it.
+        // The most recent entry, tried first.
         size_t _recentLookup = 0;
 
-        // The cache of render pipelines
         std::unordered_map<uint32_t, std::vector<std::shared_ptr<CacheEntry>>> _cache;
 
-        // The compile threads of request(), made on the first, and how a get() waits for an
+        // request()'s compile threads, made on the first request, and how a get() waits for an
         // entry still building.
         std::unique_ptr<PipelineCompileQueue> _compileQueue;
         std::mutex _readyMutex;
         std::condition_variable _readyCondition;
         int _requestCount = 0;
         std::atomic<int> _labelId{0};
-
-        // The cache of vertex buffer layouts
 
         // Mapping tables
         static const MTL::PrimitiveType primitiveTopology[5];

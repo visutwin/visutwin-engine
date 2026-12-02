@@ -17,10 +17,7 @@ namespace visutwin::canvas
     class GraphicsDevice;
     class VertexBuffer;
 
-    /**
-     * A morph target (a.k.a. blend shape): per-vertex position (and optional normal)
-     * deltas relative to the base mesh, blended in by weight.
-     */
+    /** A blend shape: per-vertex position (and optional normal) deltas, blended by weight. */
     class MorphTarget
     {
     public:
@@ -34,13 +31,10 @@ namespace visutwin::canvas
     };
 
     /**
-     * Set of morph targets for a mesh, shared by all MorphInstance objects created from it.
+     * Morph targets of a mesh, shared by its MorphInstances.
      *
-     * DEVIATION: upstream accumulates active targets into RGBA textures via a render pass
-     * each frame. This port packs all target deltas into one static GPU buffer
-     * (per target, per vertex: float4 posDelta + float4 nrmDelta) bound at vertex buffer
-     * slot 9; the vertex shader sums the active targets directly, driven by a small
-     * per-draw MorphParams uniform (slot 10). No per-frame GPU pass is needed.
+     * DEVIATION: all deltas are packed into one static buffer (slot 9) that the vertex shader
+     * sums by the per-draw MorphParams (slot 10), instead of upstream's per-frame texture pass.
      */
     class Morph
     {
@@ -55,12 +49,8 @@ namespace visutwin::canvas
         const std::shared_ptr<VertexBuffer>& deltaBuffer() const { return _deltaBuffer; }
 
         /**
-         * How far the targets can move the mesh, as a box of position DELTAS:
-         * the union of every target's delta bounds, and of the origin, so
-         * its min is <= 0 and its max >= 0 on every axis. A mesh instance adds its min to
-         * its rest-pose min and its max to its max. It is the typical
-         * case, one target at a time, not the stacked worst case of every target at full
-         * weight; a scene that stacks them needs a custom AABB.
+         * Union of every target's delta bounds and the origin; a mesh instance grows its rest
+         * bounds by it. One target at a time, not every target stacked at full weight.
          */
         const BoundingBox& aabb() const { return _aabb; }
 

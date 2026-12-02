@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// A pool of gizmo shapes, placed in order each frame and hidden when unused. Each shape draws
-// in colours its record owns and the placing code updates in place.
+// A pool of gizmo shapes, placed in order each frame and hidden when unused.
 //
 #pragma once
 
@@ -25,7 +24,7 @@ namespace visutwin::canvas
     {
         Entity* entity = nullptr;
         std::unique_ptr<Shape> shape;
-        /// The colours the shape draws in, updated in place.
+        /// Updated in place by the placing code.
         Color base;
         Color occluded;
         /// The shape's mesh instances, in draw order, as of the shape's `meshVersion`.
@@ -50,7 +49,6 @@ namespace visutwin::canvas
     class ShapePool : public Pool<ShapePoolItem>
     {
     public:
-        /// Creates a shape drawing in the colours pointed at.
         using Create = std::function<std::unique_ptr<Shape>(const Color* base, const Color* occluded)>;
 
         ShapePool(const Create& create, Entity* parent, const uint32_t drawOrder)
@@ -71,7 +69,6 @@ namespace visutwin::canvas
         /// The draw order the shapes are placed from in a manually sorted layer.
         uint32_t drawOrder = 0;
 
-        /// The next shape, enabled.
         ShapePoolItem& nextShape()
         {
             ShapePoolItem& item = next();
@@ -79,8 +76,8 @@ namespace visutwin::canvas
             return item;
         }
 
-        /// Gives the shapes placed this frame their draw orders (their mesh instances collected
-        /// again where a shape rebuilt them while it was placed), and hides the rest.
+        /// Gives the placed shapes their draw orders, re-collecting rebuilt mesh instances, and
+        /// hides the rest.
         void finish()
         {
             for (size_t i = 0; i < count; ++i) {

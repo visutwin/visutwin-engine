@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 25.09.2026
 //
-// What one frame's rendering did, for ApplicationStats. Written by
-// whoever does the work — the forward renderer, the shadow passes, the depth-only draws
-// — and read and reset by Engine::fillFrameStats. It lives on the GraphicsDevice because
-// every one of those writers already holds the device and most hold nothing else in
-// common; the device's own draw, primitive and shader-switch counts sit beside it.
+// What one frame's rendering did, written by whoever does the work and read and reset by
+// Engine::fillFrameStats. On the device, which every writer already holds.
 //
 #pragma once
 
@@ -27,9 +24,7 @@ namespace visutwin::canvas
         int gsplats = 0;            ///< splats drawn (visible after culling)
         int multiDrawIndirectCalls = 0; ///< sub-draw lists issued as ONE indirect draw call (multiDraw)
 
-        /// Compute work, counted by the backends' computeDispatch. Unlike everything above,
-        /// these are zeroed when the engine UPDATE begins, not the render: the particle
-        /// simulation dispatches from the update, before the frame renders.
+        /// Zeroed when the UPDATE begins, not the render: particles dispatch from the update.
         struct Compute
         {
             int dispatches = 0;     ///< dispatches encoded

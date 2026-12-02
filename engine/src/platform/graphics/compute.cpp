@@ -115,8 +115,7 @@ namespace visutwin::canvas
         const uint32_t countZ = groups(z, sizeZ);
         uint32_t rowThreads = x;
 
-        // A dispatch in one dimension that needs more workgroups than one dimension holds
-        // is spread over rows of them.
+        // A one-dimensional dispatch past the dimension limit is spread over rows.
         const uint32_t maxDimension = _graphicsDevice ? _graphicsDevice->maxComputeWorkgroupsPerDimension() : 65535u;
         if (countX > maxDimension && y == 1u && z == 1u && sizeY == 1u && sizeZ == 1u) {
             const auto spread = calcDispatchSize(countX, maxDimension);
@@ -174,7 +173,7 @@ namespace visutwin::canvas
 
     namespace
     {
-        /// A 1x1 texture holding one texel, the stand-in bound for a scene map that is not there.
+        /// A 1x1 stand-in for a scene map that is not there.
         std::shared_ptr<Texture> createSubstitute(GraphicsDevice* device, const PixelFormat format,
             const char* name, const void* texel, const size_t texelBytes)
         {
@@ -190,8 +189,7 @@ namespace visutwin::canvas
             return texture;
         }
 
-        /// True for a handle's texture that was never published, as opposed to one published
-        /// and since freed (a weak pointer that never owned anything has no owner block).
+        /// Never published, as opposed to published and since freed (no owner block).
         bool neverPublished(const std::weak_ptr<Texture>& texture)
         {
             const std::weak_ptr<Texture> empty;
@@ -201,17 +199,14 @@ namespace visutwin::canvas
 
     void Compute::prepareDispatch()
     {
-        // What the last dispatch held is let go first, so a texture its producer has freed
-        // since reads as freed rather than being kept alive here.
+        // Let go first, so a texture its producer freed reads as freed.
         _boundSceneDepth.reset();
         _boundSceneColor.reset();
         _boundHiZ.reset();
         if (const auto& handle = _sceneDepthMap) {
             _boundSceneDepth = handle->texture.lock();
             if (!_boundSceneDepth) {
-                // Not rendered, a texture its producer has since freed (an option change that
-                // rebuilt the camera's targets, expected until the next publication), or a
-                // destroyed camera: the far plane everywhere.
+                // Not rendered, freed by its producer, or a destroyed camera: the far plane.
                 if (!handle->destroyed && neverPublished(handle->texture) && !_reportedMissingDepth) {
                     _reportedMissingDepth = true;
                     spdlog::warn("Compute {}: the camera of the attached scene depth map has not rendered it. A "
@@ -269,8 +264,7 @@ namespace visutwin::canvas
                 block.hiZInfo[2] = handle->depthHeight;
                 std::copy_n(handle->viewport.begin(), 4, block.hiZViewport);
             } else {
-                // Not built yet, freed, or a destroyed camera: no pyramid, and a texel whose
-                // range (nearest 0, farthest 1) hides nothing from a kernel that tests it anyway.
+                // Not built, freed, or a destroyed camera: a texel whose range hides nothing.
                 if (!_hiZSubstitute) {
                     constexpr float range[2] = {0.0f, 1.0f};
                     _hiZSubstitute = createSubstitute(_graphicsDevice, PixelFormat::PIXELFORMAT_RG32F,

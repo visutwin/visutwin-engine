@@ -3,15 +3,9 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The cookie blit's uniform block (the program is engine/shaders/slang/programs/
-// cookie-blit.slang): copy a light cookie into its rect of the clustered cookie atlas. A 2D cookie is copied
-// as is; a cube cookie is drawn one face at a time, each texel reading the cube along the
-// ray of the face camera through it (`invViewProj`), x flipped as every cube read in this
-// engine is (the cube convention of the skybox, probes and non-clustered cookies).
-//
-// Layout, shared with every quad effect: the source is fragment slot 0 (MSL texture(0) /
-// GLSL set 1 binding 0) and the uniforms ride the material slot (MSL buffer(3) / GLSL set
-// 0 binding 0). The quad's uv has v = 0 at the TOP, so NDC y = 1 - 2v.
+// The uniform block of the cookie blit (programs/cookie-blit.slang), copying a light cookie into
+// its clustered cookie atlas rect: a 2D cookie as is, a cube one face at a time along the face
+// camera's rays (`invViewProj`), x flipped as every cube read here.
 //
 #pragma once
 

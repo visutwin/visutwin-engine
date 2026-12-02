@@ -38,15 +38,13 @@ namespace visutwin::canvas
     }
 
     MakeTickCallback makeTick(const std::shared_ptr<Engine>& engine) {
-        // Weak capture: the tick closure is stored in Engine::_tick, so a strong
-        // capture would be a shared_ptr self-cycle keeping the Engine alive forever.
+        // Weak: the closure lives in Engine::_tick, so a strong capture would be a self-cycle.
         return [weakApp = std::weak_ptr<Engine>(engine)](double timestamp, void* xrFrame) {
             auto app = weakApp.lock();
             if (!app || !app->_graphicsDevice) {
                 return;
             }
 
-            // Cancel any hanging request
             if (app->_frameRequestId) {
                 app->_frameRequestId = nullptr;
             }
@@ -60,14 +58,12 @@ namespace visutwin::canvas
             }
 
             double ms = currentTime - (app->_time > 0 ? app->_time : currentTime);
-            // The raw step goes to update(), which clamps and scales it; the stats record
-            // the step the frame actually advanced by.
+            // update() clamps and scales the raw step; the stats record the step actually taken.
             const float rawDt = static_cast<float>(ms / 1000.0);
             const float dt = app->effectiveDeltaTime(rawDt);
 
             app->_time = currentTime;
 
-            // Submit a request to queue up a new animation frame
             app->_frameRequestId = reinterpret_cast<void*>(1); // Placeholder
 
             if (app->_graphicsDevice->contextLost()) {
@@ -82,8 +78,7 @@ namespace visutwin::canvas
 
             bool skipUpdate = false;
 
-            // An XR session is driven from update() and render() themselves, so an application
-            // with its own loop gets it too.
+            // An XR session is driven from update() and render() themselves.
             (void)xrFrame;
 
             if (!skipUpdate) {
@@ -126,7 +121,6 @@ namespace visutwin::canvas
             finishPrecompile();
         }
 
-        // Cleanup input devices
         if (_mouse) {
             _mouse->detach();
             _mouse.reset();
@@ -151,24 +145,20 @@ namespace visutwin::canvas
             _gamepads.reset();
         }
 
-        // The root owns the complete entity hierarchy. Destroy it only after
-        // subsystems with borrowed entity pointers have detached, and while
-        // component systems are still alive for component teardown.
+        // The root owns the hierarchy: destroyed after subsystems with borrowed entity pointers have
+        // detached, while the component systems still exist for teardown.
         if (_root) {
             _root.reset();
         }
 
-        // Cleanup systems
         if (_systems) {
             _systems.reset();
         }
 
-        // Cleanup assets
         if (_assets) {
             _assets.reset();
         }
 
-        // Cleanup other components
         if (_bundles) {
             _bundles.reset();
         }
@@ -217,10 +207,8 @@ namespace visutwin::canvas
         }
 
         if (_graphicsDevice) {
-            // The program library this engine installed holds the device, and the static
-            // caches hold the library: forgotten here, the device goes when its owner lets go
-            // of it, instead of at process exit (where its shaders would be freed after the
-            // device's driver had already been torn down).
+            // The library holds the device and the static caches hold the library: released here so the
+            // device is not kept to process exit (Engine::destroy() in AGENTS.md).
             releaseProgramLibrary(_graphicsDevice.get());
             releaseDefaultMaterial(_graphicsDevice.get());
             _graphicsDevice.reset();
@@ -228,8 +216,7 @@ namespace visutwin::canvas
 
         _tick = nullptr;
 
-        // Remove only this engine from the applications registry — clearing the
-        // whole map would drop every other engine's owning reference too.
+        // Remove only this engine: clearing the map would drop every other engine's reference too.
         std::erase_if(_engines, [this](const auto& entry) {
             return entry.second.get() == this;
         });
@@ -245,8 +232,7 @@ namespace visutwin::canvas
         _components = std::make_unique<ComponentRegistry>();
         _root = std::make_unique<Entity>();
         _root->setEngine(this);
-        // The root entity has no parent, so _enabledInHierarchy must be set
-        // explicitly — onInsertChild never runs for it.
+        // The root has no parent, so onInsertChild never sets this.
         _root->setEnabledInHierarchy(true);
 
         Asset::setDefaultGraphicsDevice(_graphicsDevice);
@@ -259,9 +245,7 @@ namespace visutwin::canvas
         _scene->setComponentRegistry(_components.get());
 
         _loader = std::make_shared<ResourceLoader>(shared_from_this());
-        // One query, reused by every KTX2/Basis path. Logged because it is hardware
-        // dependent and silent otherwise: ASTC on Apple GPUs, BC on desktop, and
-        // uncompressed RGBA8 if a device somehow offers neither.
+        // One query for every KTX2/Basis path, logged because it is hardware dependent.
         const PixelFormat ktx2Target = _graphicsDevice->preferredCompressedRgbaFormat();
         spdlog::info("Engine: KTX2/Basis transcode target for this device: pixel format {}",
             static_cast<uint32_t>(ktx2Target));
@@ -276,8 +260,7 @@ namespace visutwin::canvas
         _scenes = std::make_shared<SceneRegistry>(shared_from_this());
         _scripts = std::make_shared<ScriptRegistry>(shared_from_this());
 
-        // Before the component systems, because RigidBodyComponentSystem reads it
-        // in its constructor.
+        // Before the component systems: RigidBodyComponentSystem reads it in its constructor.
         _physicsWorld = appOptions.physicsWorld;
 
         _systems = std::make_shared<ComponentSystemRegistry>();
@@ -290,17 +273,14 @@ namespace visutwin::canvas
 
         _scriptsOrder = appOptions.scriptsOrder;
 
-        // Create default layers
         _defaultLayerWorld = std::make_shared<Layer>("World", 1);
         _defaultLayerDepth = std::make_shared<Layer>("Depth", 2);
         _defaultLayerSkybox = std::make_shared<Layer>("Skybox", 3);
         _defaultLayerUi = std::make_shared<Layer>("UI", 4);
-        // UI draws in the order its screens assign (ElementComponent::drawOrder),
-        // not by distance, which means nothing for a clip-space element.
+        // UI draws in its screens' draw order; distance means nothing for a clip-space element.
         _defaultLayerUi->setTransparentSortMode(SortMode::SORTMODE_MANUAL);
         _defaultLayerImmediate = std::make_shared<Layer>("Immediate", 5);
 
-        // Create default layer composition
         auto defaultLayerComposition = std::make_shared<LayerComposition>("default");
         defaultLayerComposition->pushOpaque(_defaultLayerWorld);
         defaultLayerComposition->pushOpaque(_defaultLayerDepth);
@@ -327,9 +307,7 @@ namespace visutwin::canvas
         _mouse = appOptions.mouse;
         _touch = appOptions.touch;
         if (_touch) {
-            // SDL reports touches in normalized window coordinates; the device converts to
-            // window points, the space the mouse and the UI report in, which needs the
-            // canvas size. Refreshed on resize below.
+            // Touch positions need the canvas size in points (refreshed on resize).
             const auto [width, height] = canvasSize();
             _touch->setWindowSize(width, height);
         }
@@ -345,7 +323,6 @@ namespace visutwin::canvas
         }
         _scriptPrefix = appOptions.scriptPrefix;
 
-        // Create a tick function
         _tick = makeTick(shared_from_this());
     }
 
@@ -366,14 +343,7 @@ namespace visutwin::canvas
     {
         _frame = 0;
 
-        // The initialize phase, fired before the first tick. Without it
-        // `Script::initialize` was reachable only
-        // through ScriptComponent at creation time, so a component system had no
-        // point at which to do deferred setup, and a script created before start()
-        // never saw an application-wide phase at all.
-        //
-        // Two phases, not one: every script initializes before any script
-        // post-initializes, which is exactly what Script::postInitialize promises.
+        // The initialize phase, in two passes: every script initializes before any post-initializes.
         fire("start");
         _systems->fire("initialize");
         if (auto* scriptSystemBase = _systems->getByComponentType<ScriptComponent>()) {
@@ -396,8 +366,7 @@ namespace visutwin::canvas
 
     void Engine::waitForNextFrame()
     {
-        // An XR session paces the frame: its runtime says when the next one is due, and the
-        // poses the update reads are predicted for the moment that frame is shown.
+        // An XR runtime paces the frame, and the poses the update reads are predicted for it.
         if (_xr && _xr->active()) {
             _xr->waitFrame();
         }
@@ -438,13 +407,9 @@ namespace visutwin::canvas
         assert(_graphicsDevice && "Engine::render requires a valid graphics device");
         const auto renderStart = std::chrono::high_resolution_clock::now();
         _graphicsDevice->resetDisplayWaitMilliseconds();
-        // Each render counts only itself. The tick path fills the stats BEFORE its
-        // render (reading the previous frame) and the manual
-        // update()/render() path the examples use fills them AFTER; resetting in the
-        // fill left a tick followed by a manual frame — start() then the examples' loop
-        // — counting two renders into one frame. Zeroed here, both paths read one.
+        // Zeroed here, so the tick path and the manual update()/render() path each count one render.
         _graphicsDevice->resetDrawCallsPerFrame();
-        // The compute counters span the update too (frameCounters.h) and are kept.
+        // The compute counters span the update too and are kept.
         _graphicsDevice->frameCounters() = FrameCounters{.compute = _graphicsDevice->frameCounters().compute};
         _graphicsDevice->_primsPerFrame.fill(0);
         _graphicsDevice->_shaderSwitchesPerFrame = 0;
@@ -452,12 +417,10 @@ namespace visutwin::canvas
         _renderCompositionCalled = false;
         _frameEndCalled = false;
 
-        // A shader source changed under the watcher: recompile what it touched before anything
-        // of this frame resolves a shader.
+        // Recompile what a changed shader source touched before this frame resolves a shader.
         pollShaderSources();
 
-        // `prerender` fires first: the last chance to move what
-        // this frame draws, after every update (the camera's included).
+        // The last chance to move what this frame draws, after every update.
         fire("prerender");
 
         // UI element visuals follow what this frame's update did to their elements.
@@ -488,11 +451,8 @@ namespace visutwin::canvas
         renderComposition();
         _renderCompositionCalled = true;
 
-        // Stats: _tick fills them before update/render, but apps that drive update()/render()
-        // themselves (all the examples) never reach that path, which would leave every counter at
-        // zero and let the renderer's per-frame counters accumulate instead of being reset. This
-        // has to run AFTER renderComposition (the counters are only populated by it) and BEFORE
-        // "postrender" (the MiniStats HUD reads them from that hook).
+        // Apps driving update()/render() themselves never reach the tick's fill. After
+        // renderComposition (which populates the counters), before "postrender" (the HUD reads them).
         if (!_statsFilledThisFrame && _stats) {
             const double now = static_cast<double>(SDL_GetTicks());
             const double elapsed = _lastRenderTime > 0.0 ? now - _lastRenderTime : 0.0;
@@ -527,10 +487,8 @@ namespace visutwin::canvas
             _xr->endRender();
         }
 
-        // CPU time spent rendering: the wall time of this call less what the device spent
-        // blocked on the display (see GraphicsDevice::displayWaitMilliseconds), which under
-        // vsync is the pacing wait and not work. Written AFTER "postrender", so the HUD reads
-        // the previous frame's figure — one frame of lag.
+        // Render CPU time: wall time less the display wait. Written after "postrender", so the HUD
+        // shows the previous frame's figure.
         if (_stats) {
             const double wallMs = std::chrono::duration<double, std::milli>(
                 std::chrono::high_resolution_clock::now() - renderStart).count();
@@ -574,8 +532,7 @@ namespace visutwin::canvas
         if (!library || !_scene) {
             return 0;
         }
-        // VISUTWIN_PRECOMPILE_PROGRAMS=0 leaves the programs to the frame-graph phase, which
-        // compiles them one by one on this thread (the A/B control).
+        // VISUTWIN_PRECOMPILE_PROGRAMS=0 leaves the programs to the frame-graph phase (A/B control).
         static const bool programsOff = [] {
             const char* value = std::getenv("VISUTWIN_PRECOMPILE_PROGRAMS");
             return value && value[0] == '0';
@@ -616,8 +573,7 @@ namespace visutwin::canvas
         const auto library = getProgramLibrary(_graphicsDevice);
 
         if (!state.started) {
-            // The first phase: the Slang programs the scene compiles from source (materials
-            // with chunk overrides), on compile threads, side by side.
+            // First phase: the Slang programs the scene compiles from source, on compile threads.
             state.started = true;
             state.stats.programs = requestScenePrograms();
             fire("precompile:start");
@@ -625,10 +581,8 @@ namespace visutwin::canvas
 
         const int programsPending = library ? library->pendingSlangPrograms() : 0;
         if (!state.sceneStarted) {
-            // The frame graph at once, while the programs compile: the passes resolve their
-            // variants and start building their pipelines. A variant of a program still
-            // compiling is skipped (its draws request nothing) rather than waited for, and a
-            // second pass once the programs are built requests those.
+            // The frame graph while the programs compile: a variant of a program still compiling is
+            // skipped, and a second pass requests it once the programs are built.
             state.sceneStarted = true;
             if (library) {
                 library->setSkipCompilingPrograms(programsPending > 0);
@@ -643,8 +597,7 @@ namespace visutwin::canvas
             precompileScenePass(state);
         }
 
-        // The progress over both phases: the pipelines join the total once they are known, so
-        // it is kept from going back.
+        // Kept from going back as pipelines join the total.
         const int pending = (library ? library->pendingSlangPrograms() : 0) + device.precompilePendingCount();
         const int requested = state.stats.programs + state.stats.pipelines;
         state.total = std::max({state.total, requested, pending});
@@ -661,9 +614,7 @@ namespace visutwin::canvas
             return false;   // this frame renders, with everything built
         }
 
-        // Nothing renders while the programs and pipelines build. Rather than spin through empty
-        // frames, give the compile threads a few milliseconds, with the main run loop serviced
-        // (a blocked main thread on macOS holds a pointer press: runLoopWait.h).
+        // Give the compile threads time without spinning, servicing the main run loop (runLoopWait.h).
         waitServicingRunLoop([] { std::this_thread::sleep_for(std::chrono::milliseconds(4)); });
         return true;
     }
@@ -690,8 +641,7 @@ namespace visutwin::canvas
         if (!layerComposition) {
             return;
         }
-        // The frame as render() builds it, culled for the precompile, its passes precompiled
-        // instead of rendered. No device frame is begun: that would present an empty frame.
+        // Culled for the precompile, passes precompiled instead of rendered; no device frame is begun.
         _renderer->setPrecompileFrame(true, options.frustumCulling);
         FrameGraph frameGraph;
         _renderer->buildFrameGraph(&frameGraph, layerComposition.get());
@@ -780,7 +730,6 @@ namespace visutwin::canvas
         }
 
 
-        // Get window dimensions (simplified)
         auto windowSize = _graphicsDevice->size();   // Would get from an actual window
 
         if (_fillMode == FillMode::FILLMODE_KEEP_ASPECT) {
@@ -799,7 +748,6 @@ namespace visutwin::canvas
             height = windowSize.second;
         }
 
-        // Set canvas style (would interact with actual canvas)
         updateCanvasSize();
 
         return {width, height};
@@ -809,8 +757,7 @@ namespace visutwin::canvas
     {
         _resolutionMode = mode;
 
-        // In AUTO mode the resolution is the canvas's, unless specified. resizeCanvas takes
-        // POINTS and applies the device's pixel ratio.
+        // AUTO: the canvas's resolution unless specified; resizeCanvas takes points.
         if (mode == ResolutionMode::RESOLUTION_AUTO && (width == 0)) {
             const auto points = _graphicsDevice->windowSizeInPoints();
             if (points.first <= 0 || points.second <= 0) {
@@ -827,8 +774,7 @@ namespace visutwin::canvas
     {
         auto& stats = _stats->frame();
 
-        // Render stats: what the last render() counted into the device (see
-        // frameCounters.h for who writes each; render() zeroes them as it starts).
+        // What the last render() counted (frameCounters.h; render() zeroes them).
         FrameCounters& counters = _graphicsDevice->frameCounters();
         stats.cameras = counters.camerasRendered;
         stats.cullSetsReused = counters.cullSetsReused;
@@ -856,7 +802,6 @@ namespace visutwin::canvas
             stats.otherPrimitives += prims[i];
         }
 
-        // Draw call stats
         auto& drawCallstats = _stats->drawCalls();
         drawCallstats.forward = counters.forwardDrawCalls;
         drawCallstats.depth = 0;
@@ -879,15 +824,12 @@ namespace visutwin::canvas
     void Engine::handleInputEvent(const SDL_Event& event)
     {
         if (_touch && (event.type == SDL_EVENT_WINDOW_RESIZED || event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)) {
-            // In points, whichever of the two arrives: a density change alone resizes the
-            // drawable and not the window.
+            // In points, whichever event arrives: a density change resizes the drawable, not the window.
             const auto [width, height] = canvasSize();
             _touch->setWindowSize(width, height);
         }
-        // UI elements first, before the devices: a
-        // press an element handler stops (`stopPropagation`) does not reach the mouse or
-        // touch devices, so game code reading them does not act on a click that landed on
-        // the UI. Keys and gamepads never go through elements and always get everything.
+        // UI elements first: a press an element handler stops is withheld from the mouse and touch
+        // devices. Keys and gamepads always get everything.
         const bool stopped = _elementInput && _elementInput->handleEvent(event);
         if (_keyboard) {
             _keyboard->handleEvent(event);
@@ -921,8 +863,7 @@ namespace visutwin::canvas
 
     float Engine::effectiveDeltaTime(const float rawDt) const
     {
-        // Clamp the measured time first, then scale it: a stalled frame at half speed
-        // advances by half the clamp, not by the clamp.
+        // Clamp, then scale: a stalled frame at half speed advances by half the clamp.
         return std::max(std::min(rawDt, _maxDeltaTime), 0.0f) * _timeScale;
     }
 
@@ -934,30 +875,26 @@ namespace visutwin::canvas
 
         if (_stats) {
             _stats->frame().fixedUpdateTime = 0.0;
-            // Accumulated by RigidBodyComponentSystem::step across this frame's substeps.
+            // Accumulated by RigidBodyComponentSystem::step over the substeps.
             _stats->frame().physicsTime = 0.0;
         }
 
-        // The frame's compute work starts here, not at the render: the particle systems
-        // simulate during the update. The tick reads the previous frame's before this.
+        // The particle systems dispatch during the update, so compute counting starts here.
         _graphicsDevice->frameCounters().compute = {};
 
         _graphicsDevice->update();
 
-        // The XR session's views, camera pose and input, before anything this update reads them.
+        // The XR views, camera pose and input, before anything in this update reads them.
         if (_xr && _xr->active()) {
             _xr->update(dt);
         }
 
-        // A camera rendering through a camera frame has its frame and effects before anything
-        // this update reads them.
+        // Camera frames and their effects exist before this update reads them.
         if (_renderer && _scene && _scene->layers()) {
             _renderer->createMissingCameraFrames(*_scene->layers());
         }
 
-        // Dispatch completed async resource load callbacks on the main thread.
-        // Limit to 1 per frame so heavy callbacks (e.g. 70 MB GLB parsing)
-        // don't stall the event loop and cause a spinning-wait cursor.
+        // One completed load callback per frame, so a heavy one does not stall the event loop.
         if (_loader) {
             _loader->processCompletions(1);
         }
@@ -969,9 +906,8 @@ namespace visutwin::canvas
 
         _systems->fire(_inTools ? "toolsUpdate" : "update", dt);
 
-        // Scripts update with the other systems and BEFORE animation, so an animation
-        // parameter or a node a script sets in update() is what this frame's animation
-        // evaluates; postUpdate scripts run after it, where they see the animated pose.
+        // Scripts update before animation, so what they set is what this frame evaluates;
+        // postUpdate scripts see the animated pose.
         if (auto* scriptSystemBase = _systems->getByComponentType<ScriptComponent>()) {
             if (auto* scriptSystem = dynamic_cast<ScriptComponentSystem*>(scriptSystemBase)) {
                 hasScriptSystem = true;
@@ -1000,16 +936,13 @@ namespace visutwin::canvas
             assert(false && "Incomplete script lifecycle in frame update");
         }
 
-        // Update dynamic batch matrix palettes and AABBs.
-        // called per frame after
-        // scripts have updated transforms (FK, animation, etc.).
+        // Dynamic batch palettes and bounds, after scripts and animation moved the nodes.
         if (_batcher) {
             _batcher->updateAll();
         }
 
         fire("update", dt);
 
-        // Fixed timestep accumulator — run simulation substeps at constant rate
         _fixedTimeAccumulator += dt;
         int substeps = 0;
         while (_fixedTimeAccumulator >= _fixedDeltaTime
@@ -1018,7 +951,7 @@ namespace visutwin::canvas
             _fixedTimeAccumulator -= _fixedDeltaTime;
             substeps++;
         }
-        // Clamp accumulator to prevent unbounded growth if substep cap was hit
+        // Clamp the accumulator if the substep cap was hit.
         if (_fixedTimeAccumulator > _fixedDeltaTime) {
             _fixedTimeAccumulator = _fixedDeltaTime;
         }
@@ -1059,12 +992,10 @@ namespace visutwin::canvas
 
     void Engine::updateCanvasSize()
     {
-        // An XR session draws into its runtime's images; the window beside it resizes as ever.
         if (!_allowResize) {
             return;
         }
 
-        // In AUTO mode the resolution is changed to match the canvas size
         if (_resolutionMode == ResolutionMode::RESOLUTION_AUTO) {
             // resizeCanvas takes points and applies the device's pixel ratio (maxPixelRatio).
             const auto [w, h] = _graphicsDevice->windowSizeInPoints();

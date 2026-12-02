@@ -3,12 +3,10 @@
 //
 // Created by Arnis Lektauers on 02.01.2026
 //
-// Input framework: deltas that accumulate between
-// reads, frames that group them by name, sources that fill a frame from a device, and
-// controllers that turn a frame of `move` and `rotate` deltas into a Pose.
+// Input framework: deltas accumulated between reads, frames grouping them by name, sources filling
+// a frame from a device, and controllers turning `move` and `rotate` deltas into a Pose.
 //
-// DEVIATION: a source attaches to the Engine (whose input devices it listens to) rather
-// than to a DOM element; the devices are fed by the application's event loop.
+// DEVIATION: a source attaches to the Engine's input devices rather than a DOM element.
 //
 #pragma once
 
@@ -111,8 +109,7 @@ namespace visutwin::canvas
         std::map<std::string, InputDelta> deltas;
     };
 
-    /// An InputFrame a device fills. attach() starts listening and
-    /// detach() stops (flushing what was accumulated).
+    /// An InputFrame a device fills between attach() and detach() (which flushes).
     class InputSource : public InputFrame, public EventHandler
     {
     public:
@@ -155,8 +152,7 @@ namespace visutwin::canvas
         virtual void update(InputFrame& frame, float /*dt*/) { frame.read(); }
     };
 
-    /// Consumes a frame of `move` and `rotate` deltas and produces a Pose.
-    /// attach() sets where it starts, detach() releases it.
+    /// Turns a frame of `move` and `rotate` deltas into a Pose; attach() sets where it starts.
     class InputController : public InputConsumer
     {
     public:

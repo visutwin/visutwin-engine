@@ -14,9 +14,8 @@ namespace visutwin::canvas
     inline constexpr int GSPLAT_SORT_BINS = 32;
 
     /**
-     * The per-splat half of the gaussian splat depth sort: project each centre onto
-     * the sort direction and map that depth to a counting-sort key, using the
-     * density-shaped bins GSplatSorter derives from its chunk histogram.
+     * The per-splat half of the splat depth sort: projects each centre on the sort direction
+     * and maps the depth to a counting-sort key through GSplatSorter's density-shaped bins.
      */
     struct GSplatSortKeyParams
     {
@@ -31,12 +30,8 @@ namespace visutwin::canvas
     /**
      * Writes one key per splat. `centers` is xyz per splat.
      *
-     * Uses 4-lane SIMD where the target has it (SSE2 on x86, NEON on AArch64) and
-     * the scalar reference otherwise. The two are REQUIRED to agree bit for bit,
-     * which is why the file implementing them is compiled with -ffp-contract=off:
-     * GCC and clang both fuse `a * b + c` into FMA by default — GCC even in strict
-     * C++ mode once -mfma is on, which Jolt's exported flags turn on — and a fused
-     * scalar path rounds differently from the SIMD one.
+     * SIMD where available (SSE2, NEON), else the scalar reference; the two must agree bit for
+     * bit, which is why the implementation is compiled with -ffp-contract=off.
      */
     void computeGSplatSortKeys(const float* centers, size_t count,
         const GSplatSortKeyParams& params, uint32_t* outKeys);

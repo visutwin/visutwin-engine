@@ -4,13 +4,10 @@
 // Created by Arnis Lektauers on 07.10.2026
 //
 
-    // The layers stack from the inside out: the sheen sits on the base, the
-    // clearcoat on top of both, so the coat's Fresnel also dims the sheen. The
-    // planar reflection is blended after them.
+    // Layers stack inside out: sheen on the base, the coat over both (its Fresnel dims the
+    // sheen); the planar reflection after them.
 
-    // Sheen energy conservation: the sheen layer takes energy from the base layer
-    // rather than adding on top of it. 0.157 is the average directional albedo of
-    // the Charlie BRDF, from fitting its DFG integral.
+    // The sheen takes energy from the base; 0.157 is the Charlie BRDF's average albedo.
     if (vtFeatureEnabled(VT_FEATURE_SHEEN_BIT)) {
         float sheenScaling = 1.0 -
             max(sheenTint.r, max(sheenTint.g, sheenTint.b)) * 0.157;
@@ -18,23 +15,18 @@
     }
 
     if (vtFeatureEnabled(VT_FEATURE_CLEARCOAT_BIT)) {
-        // Energy-conserving clearcoat composition:
+        // Energy-conserving clearcoat:
         //   f = base * (1 - Fc * ccSpecularity) + (ccSpecularLight + ccReflection) * ccSpecularity
-        // Light the coat reflects cannot also reach the base, so the base is dimmed
-        // by the coat's Fresnel; the coat's own direct and environment specular are
-        // added scaled by the coat factor.
         float ccNdotV = max(dot(ccNormalW, V), 0.0);
         float ccScaling = 1.0 - getFresnelCC(ccNdotV) * ccSpecularity;
         color = color * ccScaling + (ccSpecularLight + ccReflection) * ccSpecularity;
     }
 
-    // Emission is added after the layers are combined: an emissive surface under a
-    // coat or sheen keeps its full emission.
+    // Emission after the layers, so a coat or sheen does not dim it.
     color += emissive;
 
-    // A specular that does not fade with the opacity (opacityFadesSpecular off) keeps a
-    // blended surface's highlights at any opacity: its luminance, decoded as upstream does,
-    // is added to the opacity. alphaFade (1 unless set) then fades the whole surface.
+    // opacityFadesSpecular off: the specular's luminance (decoded as upstream) is added to the
+    // opacity; alphaFade then fades the whole surface.
     if (vtFeatureEnabled(VT_FEATURE_OPACITY_KEEPS_SPECULAR_BIT)) {
         const float3 luminance = float3(0.2126, 0.7152, 0.0722);
         float specLum = dot(directSpecular + indirectSpecular, luminance);
@@ -46,22 +38,13 @@
     albedo.a *= material.ambientTint.w;
 
     // ── Blurred planar reflection ──
-    // DEVIATION: upstream implements planar reflection as a ShaderMaterial script that
-    // REPLACES the surface's material; here it is a shader feature fed by LightingData,
-    // and it replaces the surface's colour the same way. The reflection camera renders
-    // the mirrored scene into binding 15; the depth camera writes each pixel's distance
-    // from the plane (over the height range) into binding 16, which widens the blur and
-    // fades toward the fade colour, so contact points reflect sharply and raised parts
-    // smear and fade. Reproduced quirk: the reflection map already holds display-encoded
-    // colour and the result is gamma-encoded again without tone mapping, as upstream's
-    // material does, so a white fade colour stays exactly white.
+    // DEVIATION: upstream replaces the material with a script's ShaderMaterial; here it is a
+    // feature that replaces the colour. Binding 15 holds the mirrored scene, binding 16 each
+    // pixel's distance from the plane, which widens the blur and fades it. Reproduced quirk: the
+    // display-encoded map is gamma-encoded again without tone mapping, so white stays white.
     if (vtFeatureEnabled(VT_FEATURE_PLANAR_REFLECTION_BIT) &&
         lighting.reflectionDepthParams.z > 0.5) {
-        // Screen-space UV. vtFragCoord and the sampler UV are both top-left
-        // origin here, and the reflection target was rendered through the same
-        // negative-height viewport as the main pass, so both backends read the
-        // same texel. The Y flip mirrors the image rather than correcting any
-        // coordinate convention.
+        // Screen-space UV; both are top-left origin on both backends. The Y flip mirrors the image.
         float2 reflUV = vtFragCoord.xy * lighting.screenInvResolution.xy;
         reflUV.y = 1.0 - reflUV.y;
 
@@ -71,14 +54,12 @@
         float angleFade          = lighting.reflectionParams.w;
         float3  fadeColor          = lighting.reflectionFadeColor.xyz;
 
-        // An unbound separate image can sample as white, so whether the depth
-        // map is bound comes from the uniform flag, not from the texture.
+        // An unbound image can sample white, so the depth map's presence comes from the flag.
         bool hasDepthMap = lighting.reflectionDepthParams.w > 0.5;
         float distFromPlane = hasDepthMap
             ? planarReflectionDepth.SampleLevel(linearClampSampler, reflUV, 0.0).r : 0.0;
 
-        // 32-tap Poisson disk, offsets distributed in a unit circle, spread and mip
-        // level growing with the distance from the plane.
+        // 32-tap Poisson disk; spread and mip grow with the distance from the plane.
         const int NUM_TAPS = 32;
         const float2 poissonTaps[NUM_TAPS] = float2[NUM_TAPS](
             float2(-0.220147, 0.976896), float2(-0.735514, 0.693436),
@@ -111,8 +92,7 @@
         // Intensity fades toward the fade colour.
         reflColor = lerp(fadeColor, reflColor, reflIntensityParam);
 
-        // Either fade pulls the result toward the fade colour: the distance from the
-        // plane (exponential), or looking straight down at the plane (Fresnel-like).
+        // Fade toward the fade colour by distance from the plane and by looking straight down.
         float distanceFade = 1.0 - exp(-distFromPlane * fadeStrength * 3.0);
         float NdotVAbs = abs(dot(normalize(fragWorldNormal), V));
         float fresnelFade = pow(NdotVAbs, angleFade);
@@ -123,16 +103,9 @@
         return outColor;
     }
 
-    // Debug surface-quantity output. Replaces the
-    // shaded result with one input to the lighting equation. DEBUGPASS_LIGHTING
-    // is deliberately absent here — it is handled above by neutralizing albedo,
-    // then falls through so it still gets fog and tonemapping.
-    //
-    // Colour quantities (albedo, emission) are gamma encoded to match how they
-    // would be displayed; the rest are written raw, as they are already display
-    // values. NOTE: when the camera runs a CameraFrame pass, compose applies
-    // tonemapping and gamma on top of whatever is returned here, so debug values
-    // only read back exactly with postprocessing off.
+    // Debug surface quantities replace the result; DEBUGPASS_LIGHTING is handled above. Colours
+    // (albedo, emission) are gamma encoded, the rest raw. Under a camera frame compose still tone
+    // maps and encodes these.
     if (vtFeatureEnabled(VT_FEATURE_DEBUG_PASS_BIT)) {
         uint debugPass = lighting.flagsAndPad[1];
         if (debugPass != VT_DEBUGPASS_NONE && debugPass != VT_DEBUGPASS_LIGHTING) {
@@ -170,24 +143,15 @@
     // The lit colour as an override chunk may replace it, before fog and tone mapping.
     color = forwardUserLitColor(color, albedo.rgb, N, fragWorldPos);
 
-    // Fog. The three curves: LINEAR over [start, end], EXP
-    // on density, EXP2 on density squared, chosen by the type uploaded in
-    // fogStartEndType.z (0 is off).
-    //
-    // DEVIATION: depth is the LINEAR view-space depth (clip.w), where upstream uses
-    // vtFragCoord.z / vtFragCoord.w. That quantity is an old GL convenience: it
-    // reaches 0 at the near plane rather than the near distance. Both backends here
-    // take clip.w so they agree exactly and the falloff is metric. It is NOT the
-    // radial distance to the camera: at a wide field of view that would fog the edges
-    // of the frame harder than the centre, by 1/cos(fov/2).
-    //
-    // fragViewDepth is clip.w from the vertex stage (forwardFinish).
+    // Fog by fogStartEndType.z (0 off): LINEAR, EXP or EXP2.
+    // DEVIATION: depth is the linear view depth (clip.w, fragViewDepth), not upstream's
+    // fragCoord.z / w, so the falloff is metric; not the radial distance, which fogs the frame's
+    // edges harder.
     uint fogType = vtFeatureEnabled(VT_FEATURE_FOG_BIT)
         ? uint(lighting.fogStartEndType.z + 0.5) : 0u;
     if (vtFeatureEnabled(VT_FEATURE_SKY_HAZE_BIT)) {
-        // A dynamic sky's haze in place of the fog: the surface fades into the sky behind it
-        // with the RADIAL distance and the height the haze thins with (dynamicSkyHazeAmount).
-        // A variant of the cameras whose fog it is, so no other forward tail carries the sky.
+        // A dynamic sky's haze replaces the fog: RADIAL distance and height
+        // (dynamicSkyHazeAmount). Only the haze camera's variant carries it.
         DynamicSkyAtmosphere atmo;
         atmo.sunDir = lighting.hazeSunDir;
         atmo.betaR = lighting.hazeBetaR;
@@ -222,26 +186,21 @@
     vtOutputGloss = 1.0 - roughness;
 
     if (vtFeatureEnabled(VT_FEATURE_LIGHTMAP_BAKE_BIT)) {
-        // Bake output: light only, linear, so the accumulating virtual-light passes sum
-        // correctly. No exposure or tonemap — the lightmap feeds the lit path, which
-        // applies both later.
-        // Accumulating passes add only their own light — the first pass wrote the ambient.
+        // Bake output: linear light only, no exposure or tone mapping. Accumulating passes add
+        // only their own light; the first wrote the ambient.
         float3 baked = vtFeatureEnabled(VT_FEATURE_LIGHTMAP_BAKE_ACCUM_BIT)
             ? bakeDirectLight : bakeDiffuseLight;
         outColor = float4(max(baked, float3(0.0)), 1.0);
         return outColor;
     }
 
-    // When CameraFrame is active (bit 5 of flagsAndPad[0]) the forward pass
-    // outputs linear HDR and the compose pass applies exposure, tonemapping and
-    // gamma. Runtime check, not a shader variant.
+        // Under a camera frame (bit 5) output linear HDR for compose.
     if ((lighting.flagsAndPad[0] & (1u << 5)) != 0u) {
         outColor = float4(forwardUserFragmentEnd(max(color, float3(0.0)), fragWorldPos, N), albedo.a);
         return outColor;
     }
 
-    // Exposure, tonemap, then display-gamma encode (swapchain is a linear
-    // UNORM target, matching the Metal BGRA8Unorm drawable).
+    // Exposure and tone mapping, then the gamma encode (the swapchain is UNORM).
     color = applyToneMap(color);   // exposure + tonemap
     color = linearToSrgb(color);
 

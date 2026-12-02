@@ -7,8 +7,7 @@
 
 namespace visutwin::canvas
 {
-    // Runs a one-time lighting math regression validation for forward shading parity.
-    // Returns true when all checks pass.
+    // A one-time check of the lighting falloff maths; true when every check passes.
     bool runLightingValidationSelfTest();
 }
 

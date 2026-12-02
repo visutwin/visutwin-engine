@@ -73,8 +73,7 @@ namespace visutwin::canvas
     MTL::SamplerState* MetalSamplerCache::newSamplerState(MTL::Device* device,
         const TextureSamplerState& state, const bool supportArgumentBuffers)
     {
-        // Every descriptor field the state does not name is Metal's default — normalized
-        // coordinates, LOD range [0, FLT_MAX], no compare function.
+        // Fields the state does not name keep Metal's defaults.
         auto* descriptor = MTL::SamplerDescriptor::alloc()->init();
         descriptor->setMinFilter(toMetalMinMagFilter(state.minFilter));
         descriptor->setMagFilter(toMetalMinMagFilter(state.magFilter));

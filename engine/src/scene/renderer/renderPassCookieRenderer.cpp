@@ -62,18 +62,15 @@ namespace visutwin::canvas
     void RenderPassCookieRenderer::filter(const std::vector<Light*>& lights, std::vector<Light*>& filteredLights)
     {
         for (auto* light : lights) {
-            // Skip directional lights
             if (!light || light->type() == LightType::LIGHTTYPE_DIRECTIONAL) {
                 continue;
             }
 
-            // Skip clustered cookies with no assigned atlas slot
             if (!light->atlasViewportAllocated()) {
                 continue;
             }
 
-            // Copy the cookie when the light's slot is reassigned or the cookie's content
-            // changed since the last copy (a procedural or video cookie updates every frame).
+            // Copy when the slot is reassigned or the cookie's content changed since the last copy.
             const bool cookieUpdated = light->cookie() &&
                 light->cookie()->uploadVersion() != light->cookieRenderVersion();
             if (!light->atlasSlotUpdated() && !cookieUpdated && !_forceCopy) {
@@ -127,9 +124,8 @@ namespace visutwin::canvas
                 }
                 QuadRender quad(shader);
                 quad.setTexture(0, cookie);
-                // The face cameras the clustered omni shadow renders with: 90 degrees
-                // widened by the edge pixels of a tile of this slot, so the shader's
-                // inset face UV reads cookie and shadow at the same texel.
+                // The clustered omni shadow's face cameras (widened by the tile's edge pixels),
+                // so cookie and shadow are read at the same texel.
                 const float tileSize = std::max(static_cast<float>(shadowResolution) * slot.getZ() / 3.0f, 1.0f);
                 const float filterSize = (2.0f / tileSize) * static_cast<float>(LightTextureAtlas::kShadowEdgePixels);
                 const float fov = std::atan(1.0f + filterSize) * (180.0f / std::numbers::pi_v<float>) * 2.0f;

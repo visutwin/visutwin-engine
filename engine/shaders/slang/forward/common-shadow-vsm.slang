@@ -4,9 +4,8 @@
 // Created by Arnis Lektauers on 07.10.2026
 //
 // ── EVSM_16F sampling ──
-// One-tailed Chebyshev upper bound with reduceLightBleeding(0.1), fed by
-// exponentially-warped moments (kVsmExponent16F). Cleared pixels (moments.z == 0)
-// synthesize fully-lit moments.
+// One-tailed Chebyshev with reduceLightBleeding(0.1) over warped moments; cleared pixels
+// (moments.z == 0) synthesize lit moments.
 
 import vtshadowevsm;
 
@@ -27,13 +26,8 @@ float sampleShadowVSM16(int slot, float2 uv, float receiverZ, float vsmBias) {
     return chebyshevUpperBound(stored, warped, depthScale * depthScale);
 }
 
-// Directional cascaded-shadow visibility (1 = lit, 0 = shadowed) for a world
-// position, using view-space depth to pick the cascade.  Returns 1.0 when
-// shadows are disabled or the point falls outside every cascade.
-// shadowParams.x encodes the mode: 0 = off, 1 = PCF depth, 2 = EVSM moments.
-// One cascade's visibility tap. Factored out of sampleDirectionalShadow so the
-// cross-cascade blend below samples the neighbouring cascade through exactly the
-// same filter — VSM, PCSS or PCF — rather than a second spelling of it.
+// One cascade's visibility tap (VSM, PCSS or PCF), shared so the cross-cascade blend samples
+// the neighbour through the same filter.
 float sampleCascadeVisibility(int slot, float3 coord, int cascade) {
     float4 params = directionalShadowParams(slot);
     if (params.x > 1.5) {
@@ -54,10 +48,8 @@ float sampleCascadeVisibility(int slot, float3 coord, int cascade) {
     return pcf3x3Directional(slot, coord.xy, coord.z - params.z);
 }
 
-// Over the stretch of a
-// cascade from blendFactor x its end distance to its end, move a growing,
-// pseudo-randomly dithered share of the fragments to the NEXT cascade, so the
-// seam between two shadow resolutions dissolves instead of drawing a line.
+// From blendFactor x a cascade's end distance to its end, dither a growing share of fragments
+// into the NEXT cascade so the resolution seam dissolves.
 int ditherShadowCascadeIndex(float4 distances, int cascadeIndex, int cascadeCount, float blendFactor, float depth) {
     if (cascadeIndex < cascadeCount - 1) {
         float currentRangeEnd = distances[cascadeIndex];
@@ -73,7 +65,7 @@ int ditherShadowCascadeIndex(float4 distances, int cascadeIndex, int cascadeCoun
     return cascadeIndex;
 }
 
-// `slot` is the light's directional shadow slot (coneParams.w).
+// Directional shadow visibility (1 lit), `slot` from coneParams.w; 1 beyond the shadow distance.
 float sampleDirectionalShadow(int slot, float3 worldPos, float viewDepth, float3 N, float3 L) {
     float4 params = directionalShadowParams(slot);
     if (params.x < 0.5) {
@@ -96,59 +88,40 @@ float sampleDirectionalShadow(int slot, float3 worldPos, float viewDepth, float3
             cascade = i + 1;
         }
     }
-    // cascadeBlend is a FRACTION: it dithers the cascade pick across
-    // the end of each cascade and fades the shadow out toward the shadow
-    // distance, and 0 turns both off.
+    // cascadeBlend is a FRACTION; 0 turns off both the dither and the fade.
     float cascadeBlend = params2.y;
     if (cascadeBlend > 0.0) {
         cascade = ditherShadowCascadeIndex(distances, cascade, cascadeCount, cascadeBlend, viewDepth);
     }
 
-    // The receiver moves along its normal by the whole normal bias, in world units, whatever
-    // its angle to the light. Scaled by the sine of that angle, a surface facing the light kept
-    // a fraction of it, and a PCSS kernel spread over a bumpy receiver (procedural-sky's dunes)
-    // shadowed it with itself.
+    // The whole normal bias in world units, whatever the angle; scaled by the sine, PCSS shadowed
+    // bumpy receivers with themselves.
     float3 biased = worldPos + N * params2.x;
 
-    // Project into the cascade's atlas: the matrix bakes projection, view,
-    // NDC→UV, and Z[0,1]; a perspective divide yields UV + depth directly.
+    // The cascade matrix yields atlas UV and [0, 1] depth after the divide.
     float4 sc = mul(float4(biased, 1.0), directionalShadowMatrix(slot, cascade));
     if (sc.w <= 0.0) {
         return 1.0;
     }
     float3 coord = sc.xyz / sc.w;
-    // The receiver's depth is SATURATED, not range-tested. The shadow camera's
-    // near and far are fitted to the CASTERS each frame, so a receiver that is
-    // not itself a caster — a ground plane, or anything further along the light
-    // than the last caster — projects to z > 1. Rejecting it left such receivers
-    // unshadowed, and cut a shadow off along a straight line wherever the fit
-    // ended inside it, a line that moved with the casters' bounds every frame.
-    // Clamped to 1 it reads the cleared map (1.0) as lit and any caster in
-    // front as shadowed. The UV test stays: outside the footprint there is no
-    // map to read. PCSS is the exception: it needs the depth of a receiver beyond the far
-    // plane for its distance to the blockers, and clamps where it samples the map itself.
+    // The receiver depth is SATURATED, not range-tested: the fit's far plane follows the
+    // casters, and rejecting z > 1 cuts shadows off along a moving line. The UV test stays.
+    // PCSS clamps where it samples, needing the true depth for its blocker distance.
     if (!vtFeatureEnabled(VT_FEATURE_PCSS_SHADOWS_BIT)) {
         coord.z = clamp(coord.z, 0.0, 1.0);
     }
-    // No V flip: the cascade matrix bakes the Metal top-left atlas convention,
-    // and the negative-height viewport used for every Vulkan pass (including
-    // shadow renders) stores the map in exactly that orientation. A whole-atlas
-    // 1-V flip here would sample the wrong cascade quadrant for any multi-
-    // cascade layout.
+    // No V flip: the matrix bakes the top-left atlas convention, which Vulkan's negative-height
+    // viewport reproduces.
     if (coord.x < 0.0 || coord.x > 1.0 || coord.y < 0.0 || coord.y > 1.0) {
         return 1.0;
     }
 
-    // PCF (mode 1) or EVSM Chebyshev (mode 2), scaled by shadow strength.
-    // PCSS replaces the PCF tap when the shader is specialized for it — a light
-    // has exactly one shadow type, so VSM and PCSS are mutually exclusive.
+    // PCF or EVSM, or PCSS when specialised (a light has exactly one shadow type).
     float visible = sampleCascadeVisibility(slot, coord, cascade);
     float shadowFactor = lerp(1.0, visible, params.w);
 
-    // Fade to fully lit at the shadow distance without sampling another cascade;
-    // the intensity mix above commutes with it. NOTE: this starts the fade at
-    // cascadeBlend x the distance, so 0.1 fades over the last 90%, as upstream's
-    // shader does although its JSDoc says "the last 10%".
+    // Fade to lit at the shadow distance, starting at cascadeBlend x the distance (upstream's
+    // shader; its doc comment says otherwise).
     if (cascadeBlend > 0.0) {
         shadowFactor = lerp(shadowFactor, 1.0,
             smoothstep(cascadeBlend * shadowDistance, shadowDistance, viewDepth));
@@ -156,8 +129,7 @@ float sampleDirectionalShadow(int slot, float3 worldPos, float viewDepth, float3
     return shadowFactor;
 }
 
-// EVSM visibility from a VSM spot light's moments: the
-// receiver is its distance over the range, the map's own sampler filters linearly.
+// EVSM visibility of a VSM spot: the receiver is distance over range.
 float sampleSpotShadowVSM16(int slot, float2 uv, float receiverZ, float vsmBias) {
     const float VSM_EXPONENT = kVsmExponent16F;
     float3 m = localShadowMoments(slot, uv).xyz;
@@ -167,9 +139,7 @@ float sampleSpotShadowVSM16(int slot, float2 uv, float receiverZ, float vsmBias)
     return chebyshevUpperBound(stored, warped, depthScale * depthScale);
 }
 
-// Spot-light 2D shadow visibility (1 = lit, 0 = shadowed).  Mirrors the
-// directional path but with a single per-light matrix, bias, and intensity.
-// `lightDistance` is the receiver's distance to the light, which a VSM slot compares.
+// Spot shadow visibility (1 lit); `lightDistance` is compared by a VSM slot.
 float sampleSpotShadow(int slot, float3 worldPos, float3 N, float3 L, float lightDistance) {
     float4x4 m  = (slot == 0) ? lighting.localShadowMatrix0 : lighting.localShadowMatrix1;
     float4 sp = (slot == 0) ? lighting.localShadowParams0 : lighting.localShadowParams1;
@@ -177,7 +147,7 @@ float sampleSpotShadow(int slot, float3 worldPos, float3 N, float3 L, float ligh
     // A VSM spot (pcss.w): no normal offset.
     bool vsm = pc.w > 0.5;
 
-    // The whole normal bias in world units, as the directional path (sampleDirectionalShadow).
+    // The whole normal bias in world units, as the directional path.
     float3 biased = vsm ? worldPos : worldPos + N * sp.y;
 
     float4 sc = mul(float4(biased, 1.0), m);
@@ -185,16 +155,14 @@ float sampleSpotShadow(int slot, float3 worldPos, float3 N, float3 L, float ligh
         return 1.0;
     }
     float3 coord = sc.xyz / sc.w;
-    // No V flip — same reasoning as the CSM path: the spot matrix bakes the
-    // Metal orientation and the negative-height viewport reproduces it.
+    // No V flip, as the cascade path.
     if (coord.x < 0.0 || coord.x > 1.0 || coord.y < 0.0 || coord.y > 1.0 ||
         coord.z < 0.0 || coord.z > 1.0) {
         return 1.0;
     }
 
     float receiver = coord.z - sp.x;
-    // PCSS is a runtime branch here (no extra specialization): a non-zero
-    // search area means this slot's light uses SHADOW_PCSS_32F.
+    // PCSS is a runtime branch: a non-zero search area marks a PCSS slot.
     float visible;
     if (vsm) {
         float receiverRatio = lightDistance / pc.z - sp.x;
@@ -214,18 +182,15 @@ float sampleSpotShadow(int slot, float3 worldPos, float3 N, float3 L, float ligh
     return lerp(1.0 - clamp(sp.z, 0.0, 1.0), 1.0, visible);
 }
 
-// Omni (point) light cubemap shadow visibility.  The light→fragment direction
-// selects the cubemap face; the stored depth is the perspective-projected
-// distance along the dominant axis, reconstructed here from the linear
-// distance to match the shadow render's projection.
+// Omni cube shadow visibility: the stored depth is the perspective depth along the dominant
+// axis, reconstructed here from the linear distance.
 float sampleOmniShadow(int slot, float3 worldPos, float3 lightPos) {
     float4 op = (slot == 0) ? lighting.omniShadowParams0 : lighting.omniShadowParams1;
     float nearV = op.x, farV = op.y, bias = op.z, intensity = op.w;
 
     float3 dir = worldPos - lightPos;
 
-    // PCSS is a runtime branch here (no extra specialization): a non-zero
-    // search area means this slot's light uses SHADOW_PCSS_32F.
+    // PCSS is a runtime branch: a non-zero search area marks a PCSS slot.
     float4 pc = (slot == 0) ? lighting.localShadowPcss0 : lighting.localShadowPcss1;
     float visible;
     if (pc.x > 0.0) {
@@ -234,16 +199,13 @@ float sampleOmniShadow(int slot, float3 worldPos, float3 lightPos) {
             : getShadowPCSSOmni(omniShadowCube1, dir, pc.x, pc.y, pc.z, bias);
     } else {
         float d = max(abs(dir.x), max(abs(dir.y), abs(dir.z)));
-        // Relative bias applied before the projection: perspective depth is crushed
-        // against 1.0 at these ranges, so a fixed post-projection offset swallows real
-        // shadows.
+        // Relative bias before the projection: perspective depth is crushed against 1, so a
+        // post-projection offset swallows real shadows.
         float dBiased = d * (1.0 - bias);
         float denom = (farV - nearV) * dBiased;
         float compareValue = farV * (dBiased - nearV) / max(denom, 1e-6);
 
-        // Four diagonal taps around the sample direction. A point fetch of the map
-        // gets no bilinear filtering, so a single tap left point-light shadows
-        // visibly stair-stepped.
+        // Four diagonal taps: a single point fetch stair-steps.
         float3 t0 = normalize(dir);
         float3 up = abs(t0.y) < 0.999 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
         float3 tx = normalize(cross(up, t0));

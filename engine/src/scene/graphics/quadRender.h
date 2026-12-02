@@ -24,11 +24,8 @@ namespace visutwin::canvas
      * uniform block.
      * @ingroup group_scene_graphics
      *
-     * This is the backend-agnostic vehicle for fullscreen effects: an effect is
-     * a shader (authored per language), up to 8 input textures and a uniform
-     * struct, and needs no per-backend pass class. Textures land on fragment
-     * slots 0..7 on both backends; the uniform block rides the per-draw material
-     * slot (see `GraphicsDevice::setQuadUniformData`).
+     * Up to kQuadTextureInputs input textures; the uniform block rides the per-draw material slot
+     * (GraphicsDevice::setQuadUniformData).
      */
     class QuadRender
     {
@@ -39,7 +36,7 @@ namespace visutwin::canvas
         /// Input texture `slot` (0 .. kQuadTextureInputs - 1).
         void setTexture(size_t slot, Texture* texture);
 
-        /// Uniform block for the draw. Bytes are copied.
+        /// Bytes are copied.
         void setUniformData(const void* data, size_t size);
         template <typename T>
         void setUniforms(const T& block)
@@ -49,9 +46,8 @@ namespace visutwin::canvas
             setUniformData(&block, sizeof(T));
         }
 
-        /// Draws `vertexCount` vertices of `vertexBuffer` as a triangle list in place of the
-        /// fullscreen triangle: a pass drawing geometry of its own (sprites) with the quad's
-        /// shader, inputs and uniform block. Null goes back to the fullscreen triangle.
+        /// Draws `vertexCount` vertices as a triangle list in place of the fullscreen triangle; null goes
+        /// back to it.
         void setGeometry(const std::shared_ptr<VertexBuffer>& vertexBuffer, int vertexCount)
         {
             _vertexBuffer = vertexBuffer;

@@ -3,9 +3,8 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// The shape gizmos: a box, sphere, capsule, cone or cylinder at a world `position` and
-// `rotation`, its size edited by dragging its handles. They draw without attached nodes, so they
-// are enabled from construction; read the edited values back from the gizmo.
+// Box, sphere, capsule, cone and cylinder gizmos at a world `position` and `rotation`, sized by
+// their handles. They need no attached nodes; read the edited values back from the gizmo.
 //
 #pragma once
 
@@ -18,9 +17,7 @@ namespace visutwin::canvas
     public:
         ShapeGizmo(CameraComponent* camera, std::shared_ptr<Layer> layer, const std::string& name = "gizmo:shape");
 
-        /// The world position of the shape's centre.
         Vector3 position = Vector3(0.0f);
-        /// The world rotation of the shape.
         Quaternion rotation;
 
     protected:

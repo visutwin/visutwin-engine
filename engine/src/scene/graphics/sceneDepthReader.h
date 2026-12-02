@@ -22,18 +22,10 @@ namespace visutwin::canvas
     class Texture;
 
     /**
-     * Reads a camera's scene depth back to the CPU over a grid of samples, without stalling. A read
-     * names a region of the camera's viewport (normalized, from its bottom-left corner) and a
-     * number of samples across and up; each sample is the linear camera depth in world units at
-     * the centre of its cell, decoded from whatever its producer stored (the depth grab, a camera
-     * frame's scene pass or its prepass: SceneDepthMapHandle), or infinity where nothing was
-     * rendered. The reads are serviced after the camera renders (a compute pass among its after
-     * passes, the Slang program `scene-depth-read`) and delivered at a later frame start
-     * (Texture::readAsync), rows from the bottom of the region up.
-     *
-     * The camera must render a scene depth (requestSceneDepthMap, or a camera frame with a depth
-     * consumer); a frame in which it rendered none delivers every sample as infinity, and after
-     * it read() refuses until a depth is rendered again.
+     * Reads a camera's scene depth back without stalling over a grid of samples of a normalized
+     * viewport region (from the bottom-left): the linear depth in world units at each cell's centre,
+     * infinity where nothing rendered, delivered at a later frame, rows bottom-up.
+     * The camera must render a scene depth (requestSceneDepthMap or a camera frame consumer).
      */
     class SceneDepthReader
     {
@@ -46,8 +38,8 @@ namespace visutwin::canvas
         SceneDepthReader(const SceneDepthReader&) = delete;
         SceneDepthReader& operator=(const SceneDepthReader&) = delete;
 
-        /// Queues a read of `width` x `height` samples over `rect`; false, queuing nothing, when
-        /// the camera rendered no depth in the frame it last rendered, or the device has no compute.
+        /// False, queuing nothing, when the camera rendered no depth in its last frame or the device has
+        /// no compute.
         bool read(const Vector4& rect, uint32_t width, uint32_t height, Callback callback);
 
         /// Reads still to be dispatched or delivered.

@@ -14,7 +14,7 @@ namespace visutwin::canvas
 {
     class Shader;
 
-    // Metal compute pipeline cache and creation
+    // Compute pipelines cached by shader id.
     class MetalComputePipeline : public MetalPipeline, public ComputePipelineBase
     {
     public:
@@ -23,7 +23,6 @@ namespace visutwin::canvas
 
         MTL::ComputePipelineState* get(const std::shared_ptr<Shader>& shader);
 
-        /// The pipelines this cache holds.
         [[nodiscard]] int count() const { return static_cast<int>(_cache.size()); }
 
     private:

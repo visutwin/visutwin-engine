@@ -53,10 +53,8 @@ namespace visutwin::canvas
         if (!buffer || !out || offset + size > buffer->length()) {
             return false;
         }
-        // Shared storage, so the bytes are readable in place once the GPU is done with
-        // them. Whatever the frame has encoded is committed first (it is in the open
-        // command buffer otherwise, behind the read), and an empty buffer committed after
-        // it on the same queue completes only once everything before it has.
+        // Commit what the frame has encoded, then wait for an empty buffer behind it on the
+        // queue; the shared bytes are then readable in place.
         auto* device = static_cast<MetalGraphicsDevice*>(_device);
         device->flushCommands();
         if (MTL::CommandBuffer* fence = device->commandQueue()->commandBuffer()) {

@@ -70,8 +70,7 @@ namespace visutwin::canvas
                 spdlog::warn("GLB skin attributes present but malformed — skinning skipped");
                 return out;
             }
-            // Joints are integers and weights unit fractions whatever the accessor's
-            // normalized flag says; the spec allows only these component types.
+            // Joints are integers and weights unit fractions whatever the normalized flag says.
             const int jointsType = jointsAccessor->componentType;
             const int weightsType = weightsAccessor->componentType;
             if ((jointsType != TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE &&
@@ -93,9 +92,7 @@ namespace visutwin::canvas
                 joints.read(i, out.joints.data() + i * 4, 4);
                 float w[4] = {0, 0, 0, 0};
                 weights.read(i, w, 4);
-                // Renormalize (quantized weights rarely sum to exactly 1); a degenerate
-                // all-zero vertex binds fully to its first joint instead of collapsing
-                // to the origin.
+                // Renormalized; an all-zero vertex binds fully to its first joint rather than collapsing.
                 const float sum = w[0] + w[1] + w[2] + w[3];
                 if (sum > 1e-6f) {
                     const float inv = 1.0f / sum;
@@ -174,7 +171,7 @@ namespace visutwin::canvas
                 }
                 for (size_t j = 0; j < skin.joints.size(); ++j) {
                     if (ibmData.size() >= (j + 1) * 16) {
-                        // glTF matrices are column-major — same as Matrix4.
+                        // Column-major, as Matrix4.
                         const float* m = ibmData.data() + j * 16;
                         inverseBindPose.emplace_back(
                             Vector4(m[0], m[1], m[2], m[3]),
@@ -196,10 +193,8 @@ namespace visutwin::canvas
 
                 payload.skin = std::make_shared<Skin>(std::move(inverseBindPose), std::move(boneNames));
 
-                // Per-bone AABBs over the bind-space vertices each joint influences.
-                // Enables frustum culling of skinned meshes: at runtime the world
-                // bound is the union of bone AABBs transformed by
-                // bone.worldTransform * inverseBind (see MeshInstance::aabb()).
+                // Per-bone bounds over the vertices each joint influences, for culling skinned meshes
+                // (MeshInstance::aabb()).
                 {
                     const size_t jointCount = skin.joints.size();
                     std::vector<Vector3> mins(jointCount, Vector3(std::numeric_limits<float>::max()));
@@ -231,11 +226,8 @@ namespace visutwin::canvas
                                 attributes.weights.size() < vertexCount * 4) {
                                 continue;
                             }
-                            // A morphed skin: each vertex can also move by its morph deltas, so
-                            // the bone boxes take the vertex's reach under every target at once
-                            // — the negative deltas summed toward the min, the positive toward
-                            // the max, per axis. Without it
-                            // a skinned mesh whose targets push it outward could be culled on screen.
+                            // A morphed skin: each bone box takes the vertex's reach under every target at once (negative
+                            // deltas toward the min, positive toward the max).
                             const auto morphTargets = readMorphTargets(model, primitive, vertexCount);
                             for (size_t v = 0; v < vertexCount; ++v) {
                                 const Vector3 rest = Vector3::load(&positions[v * 3]);
@@ -285,9 +277,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Parse glTF animations into AnimTrack objects stored on the container.
-        //
-        // Overload: output animation tracks to a map (thread-safe — no container needed).
+        // Into a map, no container needed: safe on a worker.
         void parseAnimations(const tinygltf::Model& model,
             AnimTrackList& outTracks)
         {
@@ -325,7 +315,6 @@ namespace visutwin::canvas
                         continue;
                     }
 
-                    // Map glTF target path to the animation property path.
                     std::string propertyPath;
                     int outputComponents = 0;
                     if (channel.target_path == "translation") {
@@ -338,8 +327,7 @@ namespace visutwin::canvas
                         propertyPath = "localScale";
                         outputComponents = 3;
                     } else if (channel.target_path == "weights") {
-                        // Morph target weights: one output component per target of the
-                        // node's mesh (glTF: output count = keyCount * targetCount).
+                        // Morph weights: one output component per target of the node's mesh.
                         propertyPath = "weights";
                         const auto& targetNode = model.nodes[static_cast<size_t>(channel.target_node)];
                         if (targetNode.mesh < 0 ||
@@ -355,7 +343,6 @@ namespace visutwin::canvas
                         continue;
                     }
 
-                    // Map interpolation mode.
                     AnimInterpolation interpMode = AnimInterpolation::LINEAR;
                     if (sampler.interpolation == "STEP") {
                         interpMode = AnimInterpolation::STEP;
@@ -363,24 +350,19 @@ namespace visutwin::canvas
                         interpMode = AnimInterpolation::CUBIC;
                     }
 
-                    // Read input (keyframe times).
                     AnimData inputData;
                     inputData.components = 1;
                     if (!readFloatArray(model, *inputAccessor, inputData.data)) {
                         continue;
                     }
 
-                    // Track max time for duration.
                     if (!inputData.data.empty()) {
                         duration = std::max(duration, inputData.data.back());
                     }
 
-                    // Read output (values).
                     AnimData outputData;
                     if (interpMode == AnimInterpolation::CUBIC) {
-                        // CUBICSPLINE stores 3 values per keyframe: [inTangent, value, outTangent].
-                        // The accessor has count == keyframe_count, but each element has
-                        // 3 * outputComponents floats.
+                        // CUBICSPLINE: [inTangent, value, outTangent] per keyframe, so 3x the components.
                         outputData.components = outputComponents;
                         if (!readFloatArray(model, *outputAccessor, outputData.data)) {
                             continue;
@@ -392,8 +374,7 @@ namespace visutwin::canvas
                         }
                     }
 
-                    // Quaternion winding normalization for rotation channels.
-                    // Ensures shortest-path slerp: if dot(q[i], q[i+1]) < 0, negate q[i+1].
+                    // Shortest-path slerp: negate a quaternion whose dot with the previous is negative.
                     if (propertyPath == "localRotation" && interpMode != AnimInterpolation::CUBIC) {
                         const size_t quatCount = outputData.count();
                         for (size_t i = 1; i < quatCount; ++i) {
@@ -412,11 +393,9 @@ namespace visutwin::canvas
                         }
                     }
 
-                    // Target node as a name path (see glbNodePath); an unnamed node
-                    // takes the same fallback name its entity is instantiated under.
+                    // A name path (glbNodePath), spelled as the entity is named.
                     const std::string nodeName = glbNodePath(nodeNames, nodeParents, channel.target_node);
 
-                    // Create curve referencing the input/output by index.
                     const size_t inputIndex = track->inputs().size();
                     const size_t outputIndex = track->outputs().size();
 
@@ -432,9 +411,7 @@ namespace visutwin::canvas
                     track->addCurve(curve);
                 }
 
-                // Two animations may share a name (nothing in glTF forbids it), and the
-                // tracks are keyed by name, so the later one would overwrite the earlier
-                // in silence. Keep both, the later under a suffixed name, and say so.
+                // Two animations may share a name; the later is kept under a suffixed name, with a warning.
                 if (outTracks.contains(trackName)) {
                     std::string unique;
                     for (int n = 1; unique.empty() || outTracks.contains(unique); ++n) {

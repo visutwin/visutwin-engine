@@ -16,9 +16,8 @@
 namespace visutwin::canvas
 {
     /**
-     * How a layer's pose combines with the layers beneath it.
-     * OVERWRITE blends the accumulated value toward this layer's by the layer weight;
-     * ADDITIVE adds this layer's offset from the node's rest pose, scaled by the weight.
+     * OVERWRITE blends toward this layer by its weight; ADDITIVE adds its offset from the rest pose
+     * scaled by the weight.
      */
     enum class AnimLayerBlendType : uint8_t
     {
@@ -26,11 +25,7 @@ namespace visutwin::canvas
         ADDITIVE = 1
     };
 
-    /**
-     * How an anim component updates while it is NOT VISIBLE: none of the skinned or morphed
-     * mesh instances under its root was drawn in the previous frame, by any camera or shadow
-     * pass (GraphNode::deformedRenderVersion).
-     */
+    /** Update while NOT VISIBLE: no skinned or morphed instance under the root drawn last frame. */
     enum class AnimOffscreenUpdate : uint8_t
     {
         FULL = 0,   ///< update fully, as when visible (the default)
@@ -46,24 +41,21 @@ namespace visutwin::canvas
         std::vector<AnimTransitionDesc> transitions;
         float weight = 1.0f;
         AnimLayerBlendType blendType = AnimLayerBlendType::OVERWRITE;
-        /// Node paths this layer may drive (the curves' nodeName). Empty = every node.
+        /// Node paths this layer may drive; empty = every node.
         std::unordered_set<std::string> mask;
-        /// Node paths the layer may drive together with everything beneath them (upstream's
-        /// mask entry `{children: true}`).
+        /// Node paths driven with everything beneath them.
         std::vector<std::string> maskSubtrees;
     };
 
     /**
-     * The data model describing an anim component's state graph: layers of states and
-     * transitions plus the parameters that drive them.
+     * An anim component's state graph: layers of states and transitions, and their parameters.
      *
-     * DEVIATION: built through a typed builder API instead of upstream's untyped JSON
-     * object (AnimStateGraph data with layers/parameters keys).
+     * DEVIATION: a typed builder API instead of upstream's untyped JSON.
      */
     class AnimStateGraph
     {
     public:
-        /** Add a layer and return it for population. The first layer added is the base layer. */
+        /** The first layer added is the base layer. */
         AnimLayerDesc& addLayer(const std::string& name, const float weight = 1.0f,
             const AnimLayerBlendType blendType = AnimLayerBlendType::OVERWRITE)
         {

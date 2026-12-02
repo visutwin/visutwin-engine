@@ -25,8 +25,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // File layout: magic, format version, key length, payload length (all
-        // little-endian uint64), the key, the payload.
+        // Layout: magic, version, key length, payload length (little-endian uint64), key, payload.
         constexpr uint64_t kMagic = 0x3145484341435456ull;   // "VTCACHE1"
         constexpr uint64_t kFormatVersion = 1;
         constexpr size_t kHeaderSize = 4 * sizeof(uint64_t);
@@ -173,8 +172,8 @@ namespace visutwin::canvas
             return std::nullopt;
         }
         file.close();
-        // A hit keeps the entry alive for prune(), which goes by modification time (the
-        // access time is not reliably kept). Once a day is enough, and costs one stat.
+        // A hit refreshes the modification time prune() goes by (access times are unreliable),
+        // at most once a day.
         std::error_code error;
         const auto path = pathFor(kind, key);
         const auto modified = std::filesystem::last_write_time(path, error);
@@ -313,8 +312,7 @@ namespace visutwin::canvas
         }
 
         const std::filesystem::path target = pathFor(kind, key);
-        // Unique per writer, so two processes storing the same entry do not share a
-        // half-written file; whichever renames last wins, with identical contents.
+        // Unique per writer, so two processes never share a half-written file.
         static std::atomic<uint64_t> counter{0};
         const auto now = static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
         std::filesystem::path temporary = target;

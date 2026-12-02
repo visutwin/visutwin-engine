@@ -23,32 +23,26 @@ namespace visutwin::canvas
 
         bool depth = false;
 
-        /// The cubemap face (0-5), the array texture LAYER or the volume DEPTH SLICE the colour
-        /// (and a layered depth) buffer is rendered into. A volume slice is never multisampled.
+        /// The cubemap face, array LAYER or volume DEPTH SLICE rendered into (a volume slice is
+        /// never multisampled).
         int face = 0;
 
         int samples = 1;
 
         bool stencil = false;
 
-        /// A multisampled target resolves into its colour (and depth) buffers at the end of each
-        /// pass. On by default: off, the buffers hold nothing a pass rendered (an MSAA bake into a
-        /// texture array came out as uninitialised memory). Meaningless at one sample.
+        /// Resolve a multisampled target at the end of each pass; off, the buffers hold nothing a
+        /// pass rendered.
         bool autoResolve = true;
-        /// The multisampled twins are TRANSIENT: rendered and resolved within one
-        /// pass, never stored for a later pass to load. Metal then keeps them in
-        /// tile memory (StorageModeMemoryless); a pass that nevertheless asks to
-        /// store one is downgraded to a resolve with a warning. Leave false for a
-        /// target a later pass renders into without clearing.
+        /// The multisampled twins live within one pass (Metal: memoryless); a pass asking to store
+        /// one is downgraded to a resolve with a warning.
         bool transientMultisample = false;
 
-        /// Over MULTISAMPLED textures (TextureOptions::samples): the single-sampled texture the
-        /// colour resolves into at the end of each pass, by the hardware (an average). Without one
-        /// the samples are only stored, for a shader to read. Ignored over single-sampled colour.
+        /// Over MULTISAMPLED textures: the texture the colour hardware-resolves into after each
+        /// pass. Without one the samples are only stored. Ignored over single-sampled colour.
         Texture* resolveBuffer = nullptr;
-        /// Over a MULTISAMPLED depth texture: a single-sampled R32F texture the depth is resolved
-        /// into after each pass that renders the target, by depthResolveMode, by a shader pass the
-        /// renderer adds (ForwardRenderer).
+        /// Over a MULTISAMPLED depth texture: an R32F texture the renderer's resolve pass fills
+        /// after each pass, by depthResolveMode.
         Texture* depthResolveBuffer = nullptr;
         DepthResolveMode depthResolveMode = DepthResolveMode::DEPTHRESOLVE_SAMPLE0;
 
@@ -56,15 +50,10 @@ namespace visutwin::canvas
 
         int mipLevel = 0;
 
-        // DEVIATION: no `origin` / `flipY`. Upstream needs them because WebGL stores
-        // a render target bottom-up; here row 0 is the TOP row on both backends (Metal
-        // natively, Vulkan through its negated-height viewport), the same as a loaded
-        // image, and the only origin.
+        // DEVIATION: no `origin` / `flipY`: row 0 is the TOP row on both backends, the only origin.
     };
 
-    /*
-     * A render target is a rectangular rendering surface
-     */
+    /// A rectangular rendering surface.
     class RenderTarget
     {
     public:
@@ -72,16 +61,14 @@ namespace visutwin::canvas
 
         virtual ~RenderTarget();
 
-        // Width of the render target in pixels
         int width() const;
 
         int height() const;
 
         void resize(int width, int height);
 
-        /// Rebuilds the GPU-side attachments over the current textures: for a target that
-        /// shares a texture another target resized, whose own size already reads the new one
-        /// so resize() would do nothing.
+        /// Rebuilds the attachments over the current textures, for a target sharing a texture
+        /// another target resized (resize() would see no change).
         void refreshAttachments();
 
         Texture* colorBuffer() const { return _colorBuffer; }
@@ -104,18 +91,17 @@ namespace visutwin::canvas
         const std::string& name() const { return _name; }
 
         Texture* depthBuffer() const { return _depthBuffer; }
-        /// True when the colour (or depth) buffers ARE multisampled textures, rendered into
-        /// directly: the pass stores them, and resolves the colour only into resolveBuffer.
+        /// The colour (or depth) buffers ARE multisampled textures: stored, the colour resolved
+        /// only into resolveBuffer.
         bool multisampledTextures() const { return _multisampledTextures; }
         Texture* resolveBuffer() const { return _resolveBuffer; }
         Texture* depthResolveBuffer() const { return _depthResolveBuffer; }
         DepthResolveMode depthResolveMode() const { return _depthResolveMode; }
-        /// The depth resolve mode may change at any time; the next resolve takes it.
+        /// The next resolve takes the new mode.
         void setDepthResolveMode(const DepthResolveMode mode) { _depthResolveMode = mode; }
         bool autoResolve() const { return _autoResolve; }
         bool transientMultisample() const { return _transientMultisample; }
 
-        // The cubemap face (0-5), array layer or volume depth slice the target renders into.
         int face() const { return _face; }
 
         int key() const { return _id; }
@@ -124,28 +110,20 @@ namespace visutwin::canvas
         /// Null once the device has been torn down (detachFromDevice).
         GraphicsDevice* device() const { return _device; }
 
-        // Lower the sample count after construction. A backend calls this when
-        // the multisampled surfaces could not be created (an attachment format
-        // with no MSAA support, say); everything downstream — the pass's cached
-        // sample count and the pipeline it is keyed on — reads samples(), so the
-        // fallback has to be visible there rather than kept in the backend.
+        // Lowers the sample count when a backend could not create the multisampled surfaces;
+        // everything downstream reads samples().
         void setSamples(const int value) { _samples = value > 1 ? value : 1; }
 
-        // Validates that all MRT color buffers have the same dimensions and settings
         void validateMrt();
 
         virtual void destroyFrameBuffers() = 0;
         virtual void createFrameBuffers() = 0;
 
     private:
-        // The device detaches every render target still alive when it is torn down.
         friend class GraphicsDevice;
 
-        /// Called by the device while it is torn down: releases the backend's attachments
-        /// while the device can still free them and forgets the device. The target keeps its
-        /// options and attachment pointers, so it can be destroyed at any time later; with
-        /// no device it no longer resizes, and its size falls back to 0 where it would ask
-        /// the device.
+        /// Called by the device during teardown: releases the attachments and forgets the device.
+        /// The target stays destroyable; it then no longer resizes and reports size 0.
         void detachFromDevice();
 
         GraphicsDevice* _device;

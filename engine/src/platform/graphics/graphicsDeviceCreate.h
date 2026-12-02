@@ -30,10 +30,8 @@ namespace visutwin::canvas
 
         SDL_Window* window{nullptr};
 
-        /// Sync presentation to the display refresh (Metal: CAMetalLayer
-        /// displaySyncEnabled + a 2-deep drawable queue). Keeps the frame
-        /// loop's measured dt even, which animations need to look smooth.
-        /// Disable only for uncapped-fps benchmarking.
+        /// Sync presentation to the display refresh, for an even dt. Off only for uncapped
+        /// benchmarking.
         bool vsync{true};
 
 #ifdef VISUTWIN_DEBUG_GPU_VALIDATION
@@ -42,62 +40,36 @@ namespace visutwin::canvas
         bool enableValidation{false};
 #endif
 
-        /// Keep compiled shaders on disk between runs where the backend has to do that
-        /// itself (Vulkan: the SPIR-V it compiles from GLSL at run time, and its
-        /// pipeline cache; Metal's system cache needs no help). `shaderCacheDirectory`
-        /// empty means a per-user cache directory — see ShaderDiskCache::resolveDirectory,
-        /// which also lists the environment overrides.
+        /// Keep compiled shaders on disk where the backend must (Vulkan); an empty directory is
+        /// the per-user default (ShaderDiskCache::resolveDirectory).
         bool persistentShaderCache{true};
         std::string shaderCacheDirectory;
-        /// The name Vulkan's pipeline cache is kept under: one cache file per name, so
-        /// applications sharing the cache directory do not load each other's pipelines.
-        /// Empty means the executable's file name.
+        /// Vulkan's pipeline cache file name, one per application; empty: the executable's name.
         std::string pipelineCacheName;
 
-        /// Multisample the back buffer: every pass that renders to it draws into a
-        /// multisampled colour and depth-stencil pair, resolved into the drawable at the
-        /// end of the pass. On by default, as upstream's device; the sample count is
-        /// GraphicsDevice::kBackBufferSamples (or the device's maximum, if lower), fixed for
-        /// the device's lifetime. A scene that antialiases an offscreen target of its own (a
-        /// camera frame) or draws gaussian splats turns it off, as upstream's examples do.
+        /// Multisample the back buffer (kBackBufferSamples or the device maximum, fixed for the
+        /// device's life). A scene with an antialiased target of its own or splats turns it off.
         bool antialias{true};
 
-        /// Vulkan: instance and device extensions to enable beside the engine's own, where
-        /// the driver has them, for an API that shares the device (an OpenXR runtime names
-        /// the ones its compositor needs). OpenXR fills these through
-        /// XrBackend::configureGraphicsDevice.
+        /// Vulkan: extensions enabled beside the engine's where the driver has them, for an API
+        /// sharing the device (XrBackend::configureGraphicsDevice fills them).
         std::vector<std::string> vulkanInstanceExtensions;
         std::vector<std::string> vulkanDeviceExtensions;
 
-        /// Vulkan: asked once the instance exists (a VkInstance) for the physical device
-        /// (a VkPhysicalDevice) the device must be created on: the GPU a headset is wired
-        /// to. Null, or a null answer, leaves the choice to the engine.
+        /// Vulkan: asked once the instance exists for the physical device to use (a headset's
+        /// GPU); null, or a null answer, leaves the choice to the engine.
         std::function<void*(void* vulkanInstance)> vulkanPhysicalDevice;
     };
 
-    /// Human-readable backend name ("Metal", "Vulkan", "WebGPU").
     const char* backendName(Backend backend);
 
-    /// The backend an application should use when it expresses no preference:
-    /// the VISUTWIN_BACKEND override when it names a backend compiled into this
-    /// build, otherwise Vulkan when available, otherwise Metal.
-    ///
-    /// createGraphicsDevice applies the same override internally, but a host
-    /// needs the answer EARLIER than that: SDL_WINDOW_VULKAN has to be passed to
-    /// SDL_CreateWindow, and the Metal path needs a CAMetalLayer from an SDL
-    /// renderer, so the window cannot be created until the backend is known.
+    /// The backend for an application with no preference: VISUTWIN_BACKEND when it names a
+    /// compiled backend, else Vulkan when available, else Metal. Needed before the window is made.
     Backend defaultBackend();
 
-    /// Appends " [Metal]" / " [Vulkan]" to the window title. Idempotent: a tag
-    /// left by a previous backend is replaced rather than stacked, and only a
-    /// suffix naming a known backend is stripped, so "Example [WIP]" survives.
-    /// createGraphicsDevice calls this; exposed so it can be tested and so an
-    /// app can re-apply it after changing its own title.
+    /// Appends " [Metal]" / " [Vulkan]" to the window title, replacing a previous backend's tag.
     void applyBackendWindowTitle(SDL_Window* window, Backend backend);
 
-    /// Creates the device and, when options.window is set, tags the window
-    /// title with the backend actually used — e.g. "My Example [Vulkan]".
-    /// The backend can differ from the one requested (VISUTWIN_BACKEND), so
-    /// the title is the quickest way to tell which one a window is running.
+    /// Creates the device and tags options.window's title with the backend actually used.
     std::unique_ptr<GraphicsDevice> createGraphicsDevice(const GraphicsDeviceOptions& options);
 }

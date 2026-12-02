@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The separable Gaussian (or box) blur of a VSM shadow map's moments. Taps are clamped to the
-// fragment's cascade tile so the kernel cannot mix moments across the seams of a
-// multi-cascade (quadrant) atlas. Alpha is written 1, the "rendered" flag, so a blurred
-// texel is not mistaken for a cleared, synthetically lit one.
+// Separable Gaussian (or box) blur of VSM moments, taps clamped to the fragment's cascade tile.
+// Alpha is written 1 ("rendered"), so a blurred texel is not read as cleared.
 import vtquad;
 #include "bindings.slang"
 
@@ -33,7 +31,7 @@ float4 vsmBlurFragment(QuadVarying input) : SV_Target0
     const float2 direction = uniforms.invResolutionAndDirection.zw;
     const int filterSize = clamp(int(uniforms.params.x), 1, MAX_TAPS / 2);
     const float sigma = max(float(filterSize) / 3.0, 1.0);
-    // A box blur weighs every tap the same: a zero exponent.
+    // A box blur: zero exponent.
     const float invSigma2 = uniforms.params.z > 0.5 ? 0.0 : 1.0 / (2.0 * sigma * sigma);
 
     const float tile = clamp(uniforms.params.y <= 0.0 ? 1.0 : uniforms.params.y, 0.0, 1.0);

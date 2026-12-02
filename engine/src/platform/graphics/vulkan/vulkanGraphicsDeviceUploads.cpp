@@ -150,10 +150,7 @@ namespace visutwin::canvas
     {
         while (!_deferredDestroys.empty()) {
             const auto& front = _deferredDestroys.front();
-            // A resource queued during frame N may be referenced by frame N's
-            // own command buffer and the kMaxFramesInFlight-1 earlier ones;
-            // frame N's fence has provably signaled once _frameNumber reaches
-            // N + kMaxFramesInFlight (single queue, in-order completion).
+            // Frame N's fence has signalled once _frameNumber reaches N + kMaxFramesInFlight.
             if (!force && front.frame + kMaxFramesInFlight > _frameNumber) {
                 break;
             }
@@ -163,16 +160,8 @@ namespace visutwin::canvas
         }
     }
 
-    // Offline work: GPU commands recorded outside the frame loop, for the
-    // environment bakes. Unlike an upload these need the full render path
-    // (pipelines, descriptors, a render pass), so rather than deferring a lambda
-    // this opens a one-shot command buffer that startRenderPass and draw record
-    // into via currentCommandBuffer(), then submits and WAITS.
-    //
-    // Waiting is what makes reusing the frame-scoped uniform ring and descriptor
-    // pools safe here: the work is finished before any frame can touch those
-    // regions again. The bakes happen at load time and between frames, so the
-    // stall costs nothing that matters.
+    // Offline work: a one-shot command buffer the ordinary render path records into, submitted
+    // and WAITED for, which is what makes reusing the frame-scoped ring and pools safe.
     void VulkanGraphicsDevice::beginOfflineWork()
     {
         if (_offlineDepth++ > 0) {
@@ -182,13 +171,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // Pending uploads first. A texture created without host data records its
-        // transition to SHADER_READ_ONLY through the upload queue and marks its
-        // tracker immediately, so a freshly created image is DECLARED sampleable
-        // long before it actually is. Submitting offline work ahead of that flush
-        // put descriptors in flight against images still in UNDEFINED. Queue
-        // submission order does the rest: the flush lands first, so by the time
-        // this buffer executes every tracker matches reality.
+        // Pending uploads first: an empty texture's tracker says SHADER_READ_ONLY while its
+        // transition still waits in the upload queue.
         flushUploads();
         // An offline draw reads the current slot's table; the scope waits for its work, so
         // the slot is free to be written.
@@ -221,10 +205,7 @@ namespace visutwin::canvas
             return false;
         }
 
-        // Same reason beginOfflineWork flushes: a texture created without host
-        // data is marked SHADER_READ_ONLY while its real transition is still
-        // queued, so anything that reads or transitions an image has to land
-        // behind that flush.
+        // Flushed first, as beginOfflineWork does.
         flushUploads();
 
         VkCommandBufferAllocateInfo allocInfo{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
@@ -287,15 +268,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // Uploads queued DURING the scope go first too, as the frame path does
-        // before its own submit. The case that needs it: a render-target texture
-        // created without host data is recreated when its first RenderTarget is
-        // built (Texture::setRenderTargetUse), which for a bake is inside this
-        // scope — the fresh image queues its UNDEFINED -> SHADER_READ_ONLY
-        // transition here and its tracker already says SHADER_READ_ONLY, so every
-        // barrier this buffer recorded for it assumed a layout that only this flush
-        // establishes. Submitted after the buffer, the env-bake cube was rendered,
-        // mip-mapped and sampled while the GPU still had it UNDEFINED.
+        // Uploads queued during the scope go first too: a texture recreated by its first
+        // render target queued its initial transition here, which this buffer's barriers assume.
         flushUploads();
         submitAndWait(commandBuffer);
     }

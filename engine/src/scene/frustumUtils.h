@@ -13,16 +13,13 @@ namespace visutwin::canvas
     class Camera;
     class GraphNode;
 
-    // Builds the camera's world-space frustum (view inverse + projection +
-    // plane extraction). This is the expensive part of a visibility test —
-    // build it ONCE per camera/cascade and test many bounds against it with
-    // isVisibleInFrustum(); do not rebuild per mesh instance.
+    // Builds the camera's world-space frustum. Expensive: build once per camera or cascade and
+    // test many bounds with isVisibleInFrustum().
     Frustum buildCameraFrustum(Camera* camera, GraphNode* cameraNode);
 
-    // AABB-vs-frustum test with conservative slop near plane boundaries.
+    // Conservative near plane boundaries.
     bool isVisibleInFrustum(const Frustum& frustum, const BoundingBox& bounds);
 
-    // Convenience wrapper: builds the frustum and tests one AABB. Prefer the
-    // build-once + isVisibleInFrustum pair inside loops.
+    // Builds the frustum for one AABB; avoid in loops.
     bool isVisibleInCameraFrustum(Camera* camera, GraphNode* cameraNode, const BoundingBox& bounds);
 }

@@ -3,11 +3,7 @@
 //
 // Created by Arnis Lektauers on 02.09.2026
 //
-// The uniform block of the TAA resolve, engine/shaders/slang/programs/taa.slang: depth
-// reprojection into the previous frame, Catmull-Rom or bilinear history fetch,
-// neighbourhood colour clamping, 5% history blend rising with the reprojection distance
-// (100% when it lands offscreen), mixed under a reversible tone mapping at the display
-// exposure. Textures: 0 source, 1 history, 2 scene depth.
+// The uniform block of the TAA resolve (taa.slang). Textures: 0 source, 1 history, 2 scene depth.
 //
 #pragma once
 
@@ -16,10 +12,8 @@
 namespace visutwin::canvas::taa_shaders
 {
     /**
-     * Matches the TaaParams block in both shaders. Everything is a mat4 or a
-     * vec4, so MSL and std140 agree with no padding to get wrong — the size and
-     * the two flags share one vec4 rather than a float2 plus two uints, which is
-     * how the Vulkan shader already packed them.
+     * Matches TaaParams in taa.slang. Only mat4 and vec4 members, so MSL and std140 agree with no
+     * padding.
      */
     struct alignas(16) TaaUniforms
     {

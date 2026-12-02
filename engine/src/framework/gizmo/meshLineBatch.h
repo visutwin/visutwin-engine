@@ -3,19 +3,13 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// Lines drawn as instanced unit cylinders (programs/gizmo-line.slang), filled each frame between
-// begin() and end(). Each line has a visible colour and an occluded colour, drawn first without
-// depth test where the scene hides it. Consecutive lines form a run, one instanced draw per pass
-// in one draw order; split() starts a new run, so a shape placed between two runs draws between
-// them in a manually sorted layer.
+// Lines drawn as instanced unit cylinders, filled each frame between begin() and end().
+// Consecutive lines form a run, one instanced draw per pass; split() starts a new one, so a shape
+// placed between two runs draws between them. Instance buffers follow the frames-in-flight rule.
 //
-// A run's instance buffer is written once a frame into one of `maxFramesInFlight()` buffers, so
-// no frame still drawing it is overwritten (the frames-in-flight rule).
-//
-// DEVIATION: upstream pulls each line toward the camera in its vertex stage (0.4% of its view
-// distance, so a line on a surface wins its depth test). A mesh draw's vertex stage here gets
-// only the view-projection, so the pull is baked into each line's transform for the camera
-// `setView` names; it changes depth only, and the occluded pass draws the same pixels.
+// DEVIATION: the pull of each line toward the camera (so a line on a surface wins its depth test)
+// is baked into its transform for the `setView` camera, the vertex stage having only the
+// view-projection.
 //
 #pragma once
 
@@ -67,7 +61,7 @@ namespace visutwin::canvas
         /// Safe to call again.
         void destroy();
 
-        /// The number of lines and runs of the last frame; for tests.
+        /// The last frame's lines and runs; for tests.
         size_t lineCount() const;
         size_t runCount() const { return _runCount; }
 

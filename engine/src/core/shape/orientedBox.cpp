@@ -43,9 +43,8 @@ namespace visutwin::canvas
         const Vector3 tMinDist = -_halfExtents - origin;
         const Vector3 tMaxDist = _halfExtents - origin;
 
-        // Per axis, because a zero direction component selects instead of dividing: a ray
-        // parallel to a slab is inside it when min <= origin <= max, so a ray lying in either
-        // face plane of the slab is inside it.
+        // Per axis, selecting instead of dividing by a zero direction component: a ray parallel to
+        // a slab, even lying in a face plane, is inside it when min <= origin <= max.
         float txMin = tMinDist.getX();
         float txMax = tMaxDist.getX();
         float tyMin = tMinDist.getY();

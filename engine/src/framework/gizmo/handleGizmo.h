@@ -3,21 +3,10 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// The base of the gizmos that draw world-sized overlay shapes, such as a camera frustum or a
-// light shape, with handles that drag to edit them once large enough on screen.
-//
-// Use a layer that keeps the scene depth, so occluded parts take the `occluded` colour, and sorts
-// transparent mesh instances manually, as Gizmo::createLayer makes with `depth` set:
-//
-//     auto layer = Gizmo::createLayer(engine, "Overlays", INT_MAX, true);
-//
-// Events: `handle:start`, `handle:move`, `handle:end` (GraphNode* — null for a shape gizmo —
-// and const std::string& naming the value the handle edits) and `icon:select` (GraphNode*),
-// fired when a node's icon is clicked.
-//
-// The shapes are lines and rings of a constant screen thickness, handles of a constant screen
-// size and icons (OverlayRenderer), placed again every frame; a hovered or dragged handle shows
-// its value below it in `labels()`, for the application to draw (see gizmoReadout.h).
+// The base of the overlay gizmos: world-sized shapes (a camera frustum, a light shape) with handles
+// that edit them once large enough on screen. Needs a layer that keeps the scene depth
+// (Gizmo::createLayer with `depth`). Events: `handle:start` / `handle:move` / `handle:end`
+// (GraphNode*, null for a shape gizmo, and the edited value's name) and `icon:select` (GraphNode*).
 //
 #pragma once
 
@@ -120,9 +109,7 @@ namespace visutwin::canvas
         /// The handle size in points (7).
         float handleSize() const;
         void setHandleSize(float value);
-        /// The depth bias of filled volumes (2), so they don't fight a surface they match.
-        /// Positive values push them away from the camera, behind the surface; negative
-        /// values pull them in front of it.
+        /// The depth bias of filled volumes (2) against a surface they match; positive is behind it.
         float fillDepthBias() const;
         void setFillDepthBias(float value);
         /// The icon size in points (24).
@@ -149,14 +136,11 @@ namespace visutwin::canvas
         void updateRotation() override {}
         void updateScale() override {}
 
-        /// Whether a shape is large enough on screen to show its handles, which fade in over a
-        /// range of sizes rather than pop in.
+        /// Whether a shape is large enough on screen to show its handles (they fade in).
         bool detailed(const Vector3& center, float radius);
 
-        /// Places a handle that drags along a line or in a plane, with a dashed guide from the
-        /// origin while hovered or dragged (on a line, unless `guide` says otherwise). `color` is
-        /// the handle's and its guide's while hovered or dragged. True when it is hovered or
-        /// dragged.
+        /// Places a handle dragging along a line or in a plane, with a dashed guide while active.
+        /// True when it is hovered or dragged.
         bool handle(const Vector3& position, const Color& color, GraphNode* node, const std::string& name,
             int index, const Vector3& origin, const Vector3& dir, bool inPlane = false,
             std::optional<bool> guide = std::nullopt);
@@ -174,8 +158,7 @@ namespace visutwin::canvas
         /// Three great circles of a sphere.
         void sphereRings(const Vector3& center, const Quaternion& rotation, float radius, float weight = 1.0f,
             float alpha = 1.0f);
-        /// The outline of a sphere, over faint great circles once large enough on screen, or solid
-        /// rings when the camera is inside it.
+        /// The outline of a sphere, or solid rings when the camera is inside it.
         void sphereOutline(const Vector3& center, const Quaternion& rotation, float radius);
         /// The outline of a sphere as the camera sees it: its centre into `out`, its radius.
         float sphereSilhouette(const Vector3& center, float radius, Vector3& out) const;
@@ -186,12 +169,10 @@ namespace visutwin::canvas
         /// The corners of a box, indexed by their x, y and z bits; valid until the next call.
         const std::array<Vector3, 8>& boxCorners(const Vector3& center, const Quaternion& rotation,
             const Vector3& halfExtents);
-        /// The face and corner handles of the box last passed to boxCorners, once large enough on
-        /// screen; `pad` on each side is left out of the readout extents.
+        /// The handles of the box last passed to boxCorners; `pad` is left out of the readout.
         void boxHandles(const Vector3& center, const Vector3& halfExtents, const BoxHandleOptions& options,
             float pad = 0.0f);
-        /// Resizes a box to a dragged boxHandles handle, keeping the opposite face or corner in
-        /// place, or the centre for a centred box.
+        /// Resizes a box to a dragged handle, keeping the opposite side (or the centre) in place.
         void resizeBox(const GizmoHandle& handle, const Vector3& point, const Quaternion& rotation,
             const Vector3& startPosition, const Vector3& startHalfExtents, const BoxHandleOptions& options,
             float pad, Vector3& position, Vector3& halfExtents) const;

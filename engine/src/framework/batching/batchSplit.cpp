@@ -28,8 +28,6 @@ namespace visutwin::canvas
             return half.getX() <= halfMax && half.getY() <= halfMax && half.getZ() <= halfMax;
         }
 
-        // Everything one batch carries exactly once, so two candidates that differ in
-        // any of it cannot share a draw.
         bool sharesBatchState(const BatchCandidate& a, const BatchCandidate& b)
         {
             return a.formatBatchingHash == b.formatBatchingHash &&
@@ -43,7 +41,6 @@ namespace visutwin::canvas
                 a.drawBucket == b.drawBucket;
         }
 
-        // Touching counts as overlapping, as a closed-interval AABB test does.
         bool boxesOverlap(const BoundingBox& a, const BoundingBox& b)
         {
             const Vector3 gap = (a.center() - b.center()).abs() - (a.halfExtents() + b.halfExtents());
@@ -74,8 +71,8 @@ namespace visutwin::canvas
             std::vector<size_t> list{remaining[0]};
             std::vector<size_t> leftovers;
             BoundingBox aabb = first.aabb;
-            // Translucent only: the union of the candidates skipped so far in this
-            // sweep, which a later candidate may not be merged past if it overlaps it.
+            // Translucent only: the union of the candidates skipped so far, which a later one may not be
+            // merged past if it overlaps.
             bool anySkipped = false;
             BoundingBox skippedAabb;
             const auto skip = [&](const size_t index) {
@@ -94,8 +91,7 @@ namespace visutwin::canvas
                 const size_t index = remaining[i];
                 const BatchCandidate& candidate = candidates[index];
 
-                // A full dynamic batch takes no more instances; everything after it
-                // goes to the next list untested.
+                // A full dynamic batch: everything after goes to the next list untested.
                 if (dynamic && list.size() >= kMaxDynamicBatchInstances) {
                     leftovers.insert(leftovers.end(), remaining.begin() + static_cast<long>(i),
                         remaining.end());
@@ -159,8 +155,7 @@ namespace visutwin::canvas
             }
         }
         if (reverseWinding) {
-            // Corners 1 and 2 of every whole triangle; a trailing partial triangle
-            // (a malformed source) is left as it came.
+            // A trailing partial triangle (malformed source) is left as it came.
             for (size_t i = start; i + 2 < merged.size(); i += 3) {
                 std::swap(merged[i + 1], merged[i + 2]);
             }
@@ -174,11 +169,8 @@ namespace visutwin::canvas
 
     bool formatIsPackedVertexLayout(const VertexFormat& format)
     {
-        // The rendering hash pins every field the cast depends on — stride,
-        // interleaving, and each element's semantic, type, component count and
-        // OFFSET — so one comparison covers the whole layout. The batching hash
-        // deliberately would not: it ignores offsets, which is what makes it the
-        // right key for grouping and the wrong one for a reinterpret_cast.
+        // The rendering hash pins stride, offsets and every element: the batching hash ignores offsets,
+        // right for grouping, wrong for a reinterpret_cast.
         static const VertexFormat packed(kPackedVertexStride,
             VertexFormat::standardElements(), true, false);
         return format.renderingHash() == packed.renderingHash();

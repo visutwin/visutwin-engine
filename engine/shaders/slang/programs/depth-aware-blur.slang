@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// A bilateral blur of the SSAO term that respects depth discontinuities, so ambient
-// occlusion does not halo across silhouettes. Separable: the direction is a uniform, and
-// the pass runs once horizontally and once vertically: a 9-tap box (filterSize 4) whose
-// centre is pre-seeded outside the bilateral weight and taken again by the loop. Depth is
-// POINT sampled: these passes reconstruct view distances, and a bilinear tap straddling a
-// silhouette returns a depth belonging to neither surface.
+// A separable bilateral blur of the SSAO term that respects depth edges: a 9-tap box (filterSize
+// 4) per direction. Depth is POINT sampled: a bilinear tap across a silhouette belongs to neither
+// surface.
 import vtquad;
 #include "bindings.slang"
 
@@ -54,8 +51,7 @@ float4 blurFragment(QuadVarying input) : SV_Target0
     const float color = sourceTexture.Sample(uv).r;
     float sum = color * totalWeight;
 
-    // Uniform weights over 2 x filterSize + 1 taps, the centre taken again inside the loop
-    // (its bilateral weight is 1), so it counts twice.
+    // The centre is pre-seeded and taken again by the loop (weight 1), so it counts twice.
     for (int i = -filterSize; i <= filterSize; i++) {
         const float2 position = uv + direction * float(i) * sourceInvResolution;
         const float tapColor = sourceTexture.Sample(position).r;

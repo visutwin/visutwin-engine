@@ -14,14 +14,7 @@ namespace visutwin::canvas
     void InstanceCuller::extractFrustumPlanes(
         const float* m, float outPlanes[6][4])
     {
-        // Input: 4x4 view-projection matrix in column-major order.
-        // m[col*4 + row] — standard Metal/OpenGL layout.
-        //
-        // Row access helper: row i of column j = m[j*4 + i]
-        // Row 0: m[0], m[4], m[8],  m[12]
-        // Row 1: m[1], m[5], m[9],  m[13]
-        // Row 2: m[2], m[6], m[10], m[14]
-        // Row 3: m[3], m[7], m[11], m[15]
+        // Column-major input: row i is m[i], m[4 + i], m[8 + i], m[12 + i].
 
         // Left:   row3 + row0
         outPlanes[0][0] = m[3]  + m[0];
@@ -59,7 +52,6 @@ namespace visutwin::canvas
         outPlanes[5][2] = m[11] - m[10];
         outPlanes[5][3] = m[15] - m[14];
 
-        // Normalize each plane
         for (int i = 0; i < 6; ++i) {
             const float len = std::sqrt(
                 outPlanes[i][0] * outPlanes[i][0] +

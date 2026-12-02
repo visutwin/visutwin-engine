@@ -29,8 +29,7 @@ namespace visutwin::canvas
     ScreenComponent::~ScreenComponent()
     {
         unlistInstance();
-        // Every element bound here loses its screen. On a copy,
-        // because each one unbinds itself from this list.
+        // On a copy: each element unbinds itself from this list.
         const auto elements = _elements;
         for (auto* element : elements) {
             element->onScreenRemove(this);
@@ -40,8 +39,7 @@ namespace visutwin::canvas
 
     void ScreenComponent::initializeComponentData()
     {
-        // Elements added BEFORE their
-        // screen find it now; a nested screen keeps its own subtree.
+        // Elements added before their screen find it now; a nested screen keeps its subtree.
         const std::function<void(GraphNode*)> bindDescendants = [&](GraphNode* node) {
             for (const auto& child : node->children()) {
                 auto* entity = dynamic_cast<Entity*>(child.get());
@@ -174,8 +172,7 @@ namespace visutwin::canvas
 
     void ScreenComponent::updateScale()
     {
-        // Scale in log space, so that an x scale of 2 and a y scale of 0.5
-        // blend to 1. With ScreenScaleMode::None the reference IS the resolution: scale 1.
+        // Blend in log space, so x 2 and y 0.5 blend to 1.
         const Vector2& reference = referenceResolution();
         const float lx = std::log2((_resolution.x != 0.0f ? _resolution.x : 1.0f) / reference.x);
         const float ly = std::log2((_resolution.y != 0.0f ? _resolution.y : 1.0f) / reference.y);

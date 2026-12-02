@@ -44,7 +44,7 @@ namespace visutwin::canvas
     namespace
     {
         /// A colour attachment that stores, and clears or loads as the pass's ops say. An integer
-        /// format's clear colour is its raw values, so it is written as uint32 or int32.
+        /// format's clear colour is its raw values (uint32 or int32).
         VkRenderingAttachmentInfo colorAttachmentInfo(VkImageView view, const ColorAttachmentOps* colorOps,
             const VkFormat format = VK_FORMAT_UNDEFINED)
         {
@@ -78,9 +78,8 @@ namespace visutwin::canvas
             return info;
         }
 
-        // Transitions one offscreen colour attachment from its current layout
-        // (typically SHADER_READ_ONLY from a previous pass, or UNDEFINED on first use)
-        // into COLOR_ATTACHMENT_OPTIMAL, and describes it for the pass.
+        // Transitions one offscreen colour attachment into COLOR_ATTACHMENT_OPTIMAL and describes it
+        // for the pass.
         VkRenderingAttachmentInfo prepareOffscreenColorAttachment(VkCommandBuffer cmd,
             const VulkanRenderTarget& target, const VulkanColorAttachment& att, const ColorAttachmentOps* colorOps)
         {
@@ -90,16 +89,11 @@ namespace visutwin::canvas
                 att.texture->transitionLayout(cmd, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, mip, 1, layer, 1);
             }
 
-            // MSAA: draws go to the multisampled surface and `att.view`
-            // becomes the resolve destination, which is the single-sample
-            // texture every later pass samples.
+            // MSAA: draws go to the multisampled surface, resolving into `att.view`, which is sampled.
             const bool multisampled = att.msaaView != VK_NULL_HANDLE;
             if (multisampled) {
-                // Nothing ever samples this surface, so it simply stays in
-                // attachment layout. Barrier it regardless: the same-layout
-                // barrier is what orders this pass's writes after the
-                // previous pass's, exactly as the round trip through
-                // SHADER_READ_ONLY does for the resolved texture.
+                // Never sampled, so it stays in attachment layout; the same-layout barrier still orders
+                // this pass's writes after the previous pass's.
                 vulkanTransitionImageLayout(cmd, att.msaaImage,
                     att.msaaLayout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
                 att.msaaLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -153,10 +147,8 @@ namespace visutwin::canvas
         renderingInfo.pDepthAttachment = attachments.hasDepth ? &attachments.depth : nullptr;
         renderingInfo.pStencilAttachment = attachments.hasStencil ? &attachments.stencil : nullptr;
 
-        // GPU profiler: bracket the pass. The timestamps sit OUTSIDE
-        // vkCmdBeginRendering/EndRendering, so the measured span includes the
-        // pass's load/store clear work (a documented deviation from Metal's
-        // stage-boundary sampling).
+        // The timestamps sit OUTSIDE begin/end rendering, so the span includes the load/store work
+        // (unlike Metal's stage-boundary sampling).
         if (_vulkanGpuProfiler) {
             _vulkanGpuProfiler->beginPass(cmd,
                 renderPass ? renderPass->name() : std::string("backbuffer"));
@@ -194,8 +186,6 @@ namespace visutwin::canvas
         const VkImageAspectFlags depthAspect = VK_IMAGE_ASPECT_DEPTH_BIT |
             (out.hasStencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
 
-        // Source image + source layout differ between texture-backed
-        // and internally-owned depth.
         VkImage depthImg = da.texture ? da.texture->image() : da.internalImage;
         const uint32_t depthMip = static_cast<uint32_t>(target.mipLevel());
         const uint32_t depthLayer = da.texture && da.texture->arrayLayers() > 1
@@ -204,36 +194,27 @@ namespace visutwin::canvas
             ? da.texture->layout(depthMip, depthLayer)
             : da.currentLayout;
 
-        // A pass that declares depthReadOnly() samples this same depth while
-        // keeping it attached (RenderPassVolumetricFogCombine does exactly
-        // that). Vulkan allows that feedback only with a read-only
-        // attachment, and a COMBINED_IMAGE_SAMPLER may never be updated with
-        // DEPTH_STENCIL_ATTACHMENT_OPTIMAL — binding it so is a validation
-        // error with undefined sampled values. Texture-backed only:
-        // internally-owned depth is never sampled.
+        // A depthReadOnly() pass samples this depth while it is attached, which Vulkan allows only
+        // with a read-only attachment (a combined sampler may never be in DEPTH_STENCIL_ATTACHMENT_OPTIMAL).
+        // Texture-backed only: internal depth is never sampled.
         const bool depthReadOnly = renderPass && renderPass->depthReadOnly() && da.texture != nullptr;
         const VkImageLayout depthAttachLayout = depthReadOnly
             ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
             : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
         if (depthImg != VK_NULL_HANDLE && fromLayout != depthAttachLayout) {
-            // Omni-shadow cubemap depth carves per-face attachment views —
-            // barrier the face being rendered, not just layer 0 (the
-            // default), or faces 1-5 render in the wrong layout.
+            // An omni cube's pass attaches one face: barrier that layer, not layer 0, or faces 1-5
+            // render in the wrong layout.
             if (da.texture) {
                 da.texture->transitionLayout(cmd, depthAttachLayout, depthMip, 1, depthLayer, 1);
             } else {
                 vulkanTransitionImageLayout(cmd, depthImg, fromLayout, depthAttachLayout, depthAspect, 0, 1, 0, 1);
-                // Internal depth — track via the RT itself.
                 da.currentLayout = depthAttachLayout;
             }
         }
 
-        // MSAA depth mirrors the color case, with two differences: the
-        // resolve mode is sample-zero (an averaged depth belongs to no
-        // surface), and a pass that SAMPLES this depth while it is
-        // attached must not also resolve into it — the resolve would be
-        // writing the very texture the pass reads.
+        // As the colour, except the resolve is sample-zero (an averaged depth belongs to no
+        // surface), and a pass that samples this depth while attached must not resolve into it.
         const bool depthMsaa = da.msaaView != VK_NULL_HANDLE;
         if (depthMsaa) {
             vulkanTransitionImageLayout(cmd, da.msaaImage,
@@ -281,10 +262,7 @@ namespace visutwin::canvas
                 _swapchainImageLayout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
             _swapchainImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         }
-        // Transition the shared depth image from its tracked layout — a
-        // blanket UNDEFINED source would discard contents even when a
-        // second swapchain pass in the same frame (overlays/gizmos)
-        // requests LOAD_OP_LOAD on depth.
+        // From the TRACKED layout: UNDEFINED would discard depth a later pass of the frame loads.
         if (_depthImageLayout != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL) {
             vulkanTransitionImageLayout(cmd, _depthImage,
                 _depthImageLayout, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
@@ -292,11 +270,9 @@ namespace visutwin::canvas
             _depthImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         }
 
-        // The antialiased back buffer, as Metal's and upstream's WebGPU one: the pass draws
-        // into the multisampled pair, resolves the colour into the swapchain image, stores
-        // the multisampled colour only when a later pass loads it (the frame graph sets
-        // `store`), and resolves the depth into _depthImage whenever it stores it, so a
-        // copy of the back buffer's depth (a depth grab) reads what the pass drew.
+        // The antialiased back buffer draws into the multisampled pair, resolves the colour into
+        // the swapchain image, stores the samples only when a later pass loads them, and resolves
+        // the depth into _depthImage whenever it stores it, so a depth grab reads what was drawn.
         const bool msaa = _msaaColor.view != VK_NULL_HANDLE;
         if (msaa) {
             out.samples = vulkanSampleCountFlag(samples());
@@ -331,16 +307,13 @@ namespace visutwin::canvas
             ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         out.depth.clearValue.depthStencil = {dsOps ? dsOps->clearDepthValue : 1.0f, 0};
         if (msaa && storeDepth && _depthResolveMode != VK_RESOLVE_MODE_NONE) {
-            // The stencil copies this below, so both aspects resolve with the one mode the
-            // device supports for both (see _depthResolveMode).
+            // The stencil copies this: both aspects resolve with the one mode (see _depthResolveMode).
             out.depth.resolveMode = _depthResolveMode;
             out.depth.resolveImageView = _depthImageView;
             out.depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         }
 
-        // The stencil (UI masks) follows the depth, as on Metal: cleared when either
-        // is, kept when either is, so a mask drawn in a later pass never reads a
-        // stencil the previous pass discarded.
+        // The stencil (UI masks) follows the depth: cleared when either is, kept when either is.
         if (vulkanFormatHasStencil(_depthFormat)) {
             out.hasStencil = true;
             out.stencil = out.depth;
@@ -364,18 +337,13 @@ namespace visutwin::canvas
         _pushConstantsDirty = true;
         resetBoundDrawState();
 
-        // Depth-only offscreen passes are shadow-map renders. They use the SAME
-        // negative-height viewport as every other pass: the shadow sample
-        // matrices (shadowMatrixPalette) bake the Metal top-left atlas
-        // orientation, and the negative-height viewport stores the map in
-        // exactly that orientation — so the sampling shader needs no V flip.
-        // (_depthOnlyPass only drives the white-texture descriptor fallbacks.)
+        // A depth-only offscreen pass is a shadow map: it takes the same negative-height viewport,
+        // which stores the map in the orientation the shadow matrices assume. This flag only drives
+        // the white fallbacks for the shadow maps.
         _depthOnlyPass = offscreen && attachments.colors.empty() && attachments.hasDepth;
 
-        // Every pass starts with a full-target viewport/scissor — same
-        // contract as the Metal backend, which resets both at encoder
-        // creation.  Camera rects / gizmo viewports are applied afterwards
-        // through the setViewport/setScissor overrides.
+        // Every pass starts with a full-target viewport and scissor, as Metal's encoder; camera
+        // rects are applied afterwards through setViewport / setScissor.
         const VkExtent2D extent = attachments.extent;
         GraphicsDevice::setViewport(0.0f, 0.0f,
             static_cast<float>(extent.width), static_cast<float>(extent.height));
@@ -401,10 +369,7 @@ namespace visutwin::canvas
             _vulkanGpuProfiler->endPass(cmd);
         }
 
-        // Offscreen attachments are usually sampled by a later pass — transition
-        // each one back to SHADER_READ_ONLY so the descriptor binding that the
-        // next pass writes is valid.  Layout tracking on the texture (or on the
-        // RT for internal depth) makes future transitions cheap.
+        // Back to SHADER_READ_ONLY, so a later pass may sample the attachments.
         if (_activeOffscreenTarget) {
             const std::vector<std::shared_ptr<ColorAttachmentOps>> emptyColorOps;
             const auto& colorArrayOps = renderPass
@@ -429,9 +394,8 @@ namespace visutwin::canvas
                     att.resolveTexture->transitionLayout(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 1, 0, 1);
                 }
                 if (mip == 0 && colorOps && colorOps->genMipmaps) {
-                    // An array texture's pass regenerates the chain of the layer it rendered; a
-                    // cubemap's last face pass all six (the frame graph drops the others'). A
-                    // Gaussian chain is rendered by the generator's pass after this one.
+                    // An array texture's pass regenerates its layer's chain, a cubemap's last face
+                    // pass all six; a Gaussian chain is left to the generator's pass.
                     const Texture* owner = att.texture->owner();
                     if (owner && owner->gaussianMipmaps()) {
                         // left to the generator
@@ -444,16 +408,10 @@ namespace visutwin::canvas
             }
             if (_activeOffscreenTarget->hasDepthAttachment()) {
                 const auto& da = _activeOffscreenTarget->depthAttachment();
-                // Only texture-backed depth can be sampled later — it was
-                // created with SAMPLED_BIT.  Internal depth lives only inside
-                // the render pass and stays in DEPTH_STENCIL_ATTACHMENT_OPTIMAL
-                // until the next pass that uses it (which will start with that
-                // same layout).  Transitioning internal depth to
-                // SHADER_READ_ONLY is illegal because its image lacks
-                // SAMPLED_BIT (the image-barrier oldLayout usage rule).
+                // Only texture-backed depth may go to SHADER_READ_ONLY: internal depth has no SAMPLED_BIT
+                // and stays in attachment layout.
                 if (da.texture && da.texture->image() != VK_NULL_HANDLE) {
-                    // Mirror the per-face handling in startRenderPass for
-                    // layered (omni cubemap) depth textures.
+                    // Per face for a layered (omni cube) depth, as in startRenderPass.
                     const bool depthLayered = da.texture->arrayLayers() > 1;
                     da.texture->transitionLayout(cmd,
                         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -502,12 +460,8 @@ namespace visutwin::canvas
         const float w = vw() > 0.0f ? vw() : static_cast<float>(_activeExtent.width);
         const float h = vh() > 0.0f ? vh() : static_cast<float>(_activeExtent.height);
 
-        // The engine uses a top-left-origin viewport (Metal convention).
-        // Vulkan's normal viewport maps NDC +Y downwards; placing the origin
-        // on the bottom edge of the rect and negating the height flips it so
-        // projection matrices written for Metal/GL work unchanged. This applies
-        // to shadow (depth-only) passes too: it stores shadow maps in the Metal
-        // orientation the sample matrices bake (see startRenderPass).
+        // Top-left origin with a negative height, so projections written for Metal work unchanged:
+        // NDC +Y is the top row of every target, shadow maps included.
         VkViewport viewport{};
         viewport.x = vx();
         viewport.y = vy() + h;
@@ -571,7 +525,7 @@ namespace visutwin::canvas
         flushPushConstants(cmd);
         syncHdrPassFlag();
 
-        // Descriptor sets 0-6. Any failed allocation skips the draw.
+        // Descriptor sets 0-6; a failed allocation skips the draw.
         if (!bindLightingSet(cmd) ||
             !bindMaterialUniformSet(cmd) ||
             !bindMaterialTextureSet(cmd) ||
@@ -596,15 +550,15 @@ namespace visutwin::canvas
             clearVertexBuffer();
             return;
         }
-        // The state, bound and checked ONCE for the list: every sub-draw shares it.
+        // Bound and checked ONCE for the list: every sub-draw shares it.
         VkCommandBuffer cmd = prepareDraw(primitive, true);
         if (cmd == VK_NULL_HANDLE) {
             return;
         }
         bool issued = false;
         if (_multiDrawIndirectEnabled && commands.size() > 1) {
-            // ONE draw call over the list: the records are the indexed-indirect command as they
-            // stand; a non-indexed draw takes the 16-byte record without the base vertex.
+            // ONE draw call over the list: the records are the indexed-indirect command; a non-indexed
+            // draw takes the 16-byte record without the base vertex.
             const bool indexed = indexBuffer != nullptr;
             const VkDeviceSize stride = indexed ? sizeof(VkDrawIndexedIndirectCommand) : sizeof(VkDrawIndirectCommand);
             VkBuffer buffer = VK_NULL_HANDLE;
@@ -661,9 +615,8 @@ namespace visutwin::canvas
         issueDraw(cmd, primitive, indexBuffer, numInstances, indirectSlot);
         recordDraw(primitive, numInstances);
 
-        // The vertex buffer list is the caller's and is consumed by the draw. What the
-        // COMMAND BUFFER has bound is not forgotten: every caller passes first = last =
-        // true, so forgetting the pipeline here would bind it again for every draw.
+        // The vertex buffer list is consumed by the draw, but the command buffer's bound state is
+        // kept: every caller passes first = last = true.
         if (last) {
             clearVertexBuffer();
         }
@@ -701,9 +654,8 @@ namespace visutwin::canvas
 
     VulkanGraphicsDevice::DrawResources VulkanGraphicsDevice::takePendingDrawResources()
     {
-        // Geometry bindings are deliberately one-shot, matching Metal. Move
-        // them into draw-local state before any fallible pipeline/descriptor
-        // work so an aborted draw cannot leak stale deformation state.
+        // One-shot, as on Metal: moved out before any fallible work, so an aborted draw cannot leak
+        // them into the next.
         DrawResources resources;
         resources.paletteOffset = _pendingPaletteOffset;
         resources.paletteSize = _pendingPaletteSize;
@@ -732,9 +684,7 @@ namespace visutwin::canvas
     VulkanGraphicsDevice::DrawPipelineTarget VulkanGraphicsDevice::drawPipelineTarget() const
     {
         DrawPipelineTarget target;
-        // Hardware instancing: the renderer binds the per-instance buffer
-        // at engine slot 5 with an isInstancing() format (same contract
-        // as the Metal backend).  Scan the upper slots for it.
+        // The per-instance buffer: an isInstancing() format at an upper slot (slot 5), as on Metal.
         for (size_t i = 1; i < _vertexBuffers.size(); ++i) {
             if (_vertexBuffers[i] && _vertexBuffers[i]->format() &&
                 _vertexBuffers[i]->format()->isInstancing()) {
@@ -743,16 +693,13 @@ namespace visutwin::canvas
             }
         }
 
-        // Resolve attachment formats for pipeline creation.  The pipeline
-        // is keyed on these — a mismatch with the actual VkRenderingInfo
-        // attachments at draw-time is rejected by validation as
-        // VUID-vkCmdDrawIndexed-dynamicRenderingUnusedAttachments-08910.
-        // A fixed array, not a vector: this runs per draw.
+        // The pipeline is keyed on the attachment formats, which must match the pass's
+        // (VUID-vkCmdDrawIndexed-dynamicRenderingUnusedAttachments-08910). A fixed array: this runs
+        // per draw.
         target.colorFormats[0] = _swapchainFormat;
         target.colorFormatCount = 1;
         target.depthFormat = _depthFormat;
-        // The pipeline's raster sample count has to match what the pass attached: the
-        // offscreen target's, or the back buffer's (multisampled when antialiased).
+        // The raster sample count must match what the pass attached.
         target.samples = _activeRasterSamples;
         if (_activeOffscreenTarget) {
             const auto& colors = _activeOffscreenTarget->colorAttachments();
@@ -774,8 +721,7 @@ namespace visutwin::canvas
         if (!shader || shader->vertexModule() == VK_NULL_HANDLE || !_renderPipeline) {
             return;
         }
-        // The inputs bindDrawPipeline gives get(), so the precompiled pipeline is the one the
-        // draw will look up.
+        // The same inputs bindDrawPipeline gives get(), so the precompiled pipeline is the one found.
         const DrawPipelineTarget target = drawPipelineTarget();
         VulkanPipelineOwners owners;
         owners.shader = shader;
@@ -798,13 +744,9 @@ namespace visutwin::canvas
         desc.shader = shader;
         desc.blendState = _blendState.get();
         desc.depthState = _depthState.get();
-        // The skybox is an inward-facing shell whose authored winding, combined with our
-        // negative-height (Y-flipped) viewport, makes its CULLFACE_FRONT cull the visible inner
-        // faces. Render it with no culling so the environment shell is always drawn, and select
-        // the depth-pin skybox vertex stage. Derive this from the shader variant, not mutable
-        // material binding state: material-less passes such as shadows can otherwise inherit
-        // the previous frame's skybox material and accidentally render every caster with the
-        // sky vertex stage at the far plane.
+        // The skybox shell's culling under the flipped viewport would cull its visible faces: draw it
+        // with no culling and the depth-pinned sky vertex stage. Decided from the shader variant, never
+        // from the bound material, which a material-less pass (a shadow) may have inherited.
         desc.isSkybox = shader->features().test(ShaderFeature::Skybox);
         desc.cullMode = desc.isSkybox ? CullMode::CULLFACE_NONE : _cullMode;
         desc.stencilEnabled = _stencilEnabled;
@@ -818,8 +760,7 @@ namespace visutwin::canvas
 
     void VulkanGraphicsDevice::onBeginPrecompilePass(RenderPass* renderPass)
     {
-        // The attachment state startRenderPass gives the pass, without beginning it: the
-        // offscreen target, or the swapchain at the back buffer's sample count.
+        // The attachment state startRenderPass would give the pass, without beginning it.
         _activeOffscreenTarget = renderPass
             ? dynamic_cast<VulkanRenderTarget*>(renderPass->renderTarget().get())
             : nullptr;
@@ -855,7 +796,7 @@ namespace visutwin::canvas
     {
         auto vf = !_vertexBuffers.empty() ? _vertexBuffers[0] : nullptr;
         const DrawPipelineTarget target = drawPipelineTarget();
-        // The per-instance buffer drawPipelineTarget() took the format from, to bind below.
+        // The per-instance buffer drawPipelineTarget() took the format from.
         const VulkanVertexBuffer* instancingVB = nullptr;
         for (size_t i = 1; i < _vertexBuffers.size(); ++i) {
             if (_vertexBuffers[i] && _vertexBuffers[i]->format() &&
@@ -886,8 +827,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Bind per-instance buffer at binding 1 (matches the pipeline's
-        // VK_VERTEX_INPUT_RATE_INSTANCE binding).
+        // At binding 1, the pipeline's per-instance binding.
         if (instancingVB && instancingVB->buffer() != VK_NULL_HANDLE &&
             instancingVB->buffer() != _bound.instanceBuffer) {
             VkBuffer instBuf = instancingVB->buffer();
@@ -900,10 +840,8 @@ namespace visutwin::canvas
 
     void VulkanGraphicsDevice::applyStencilReference(VkCommandBuffer cmd)
     {
-        // Pipelines declare the stencil reference as dynamic even when the current
-        // attachment/state does not use stencil, so it is defined (as 0) for a
-        // non-stencil draw too: the first draw of a pass never depends on state left
-        // by an earlier draw or frame. After that it is set only when it changes.
+        // The stencil reference is dynamic in every pipeline, so it is set (0) for a non-stencil
+        // draw too: a pass's first draw never depends on earlier state. After that, only on change.
         uint32_t front = 0;
         uint32_t back = 0;
         if (_stencilEnabled && (_stencilFront || _stencilBack)) {
@@ -939,10 +877,8 @@ namespace visutwin::canvas
 
     void VulkanGraphicsDevice::syncHdrPassFlag()
     {
-        // HDR pass flag (bit 5): under CameraFrame the forward pass outputs linear
-        // HDR and the compose pass owns exposure/tonemap/gamma. Without it the
-        // forward shader would tonemap and gamma-encode and compose would do it
-        // again (a double gamma, a washed-out frame).
+        // Bit 5: under a camera frame the forward pass outputs linear HDR and compose applies
+        // exposure, tone mapping and gamma (AGENTS.md, camera frame).
         const uint32_t hdrBit = 1u << 5;
         const uint32_t flags = hdrPass() ? (_lightingUbo.flagsAndPad[0] | hdrBit)
                                          : (_lightingUbo.flagsAndPad[0] & ~hdrBit);
@@ -950,7 +886,7 @@ namespace visutwin::canvas
             _lightingUbo.flagsAndPad[0] = flags;
             _lightingNeedsUpload = true;
         }
-        // The bindless lane of the contact shadow mask, the device's for the pass being drawn.
+        // The contact shadow mask's bindless lane for the pass being drawn.
         if (contactShadowLane() != _lightingUbo.flagsAndPad[2]) {
             _lightingUbo.flagsAndPad[2] = contactShadowLane();
             _lightingNeedsUpload = true;
@@ -963,9 +899,8 @@ namespace visutwin::canvas
 
     bool VulkanGraphicsDevice::bindLightingSet(VkCommandBuffer cmd)
     {
-        // Set 2: per-pass lighting UBO.  Packed once per frame (or whenever
-        // setLightingUniforms changed it) into the ring; every draw binds the
-        // same descriptor set with the cached dynamic offset.
+        // Set 2: the lighting block, uploaded when it changed; every draw binds the same set at the
+        // cached offset.
         if (_lightingNeedsUpload) {
             const auto lightingOffset =
                 allocateUniform(&_lightingUbo, sizeof(VulkanLightingUBO));
@@ -981,10 +916,8 @@ namespace visutwin::canvas
 
     bool VulkanGraphicsDevice::bindMaterialUniformSet(VkCommandBuffer cmd)
     {
-        // Set 0: per-draw material UBO.  Pack MaterialUniforms (or the
-        // material's custom uniform block) into the ring and bind via the
-        // dynamic offset.  The shader's MaterialData block is statically used,
-        // so it MUST be bound (VUID-vkCmdDrawIndexed-None-08600).
+        // Set 0: the material block. Statically used by the shader, so it MUST be bound
+        // (VUID-vkCmdDrawIndexed-None-08600).
         MaterialUniforms materialUniforms;
         const void* uniformData = &materialUniforms;
         const Material* reusableMaterial = nullptr;
@@ -1001,25 +934,20 @@ namespace visutwin::canvas
                 uniformData = customData;
                 uniformSize = customSize;
             } else if (instanceMaterialUniforms()) {
-                // The mesh instance's overrides over the material's block, keyed on
-                // itself and its own (equally unique) version.
+                // The instance's overrides over the material's block, keyed on itself and its own
+                // version.
                 uniformData = instanceMaterialUniforms();
                 overrideKey = uniformData;
             } else {
-                // The material's cached pack, as Metal uses it: it re-packs only
-                // after a setter dirtied it, instead of once per draw.
+                // The material's cached pack, re-packed only after a setter dirtied it.
                 uniformData = &_material->packedUniforms();
                 reusableMaterial = _material;
             }
         }
-        // Every draw of a material whose pack has not changed this frame shares one
-        // ring slot (Metal's binder reuses the slot for consecutive draws). The version is read
-        // AFTER packedUniforms(), and is unique across materials, so a dirtied or a
-        // different material at a reused address never matches. Quad and custom
-        // blocks are never reused: nothing versions them.
-        // A draw with NO material and no quad block (every opaque shadow and prepass
-        // caster) uploads the default block, which never changes: it takes one slot
-        // a frame too, under a key no material can have.
+        // Every draw of a material whose pack is unchanged this frame shares one ring slot. The
+        // version is read AFTER packedUniforms() and is unique across materials. Quad and custom
+        // blocks are never reused (nothing versions them). A draw with no material and no quad block
+        // uploads the default block once a frame, under a key no material can have.
         static const char kDefaultBlockKey = 0;
         const bool defaultBlock = !_material && uniformData == &materialUniforms;
         const void* reuseKey = reusableMaterial ? static_cast<const void*>(reusableMaterial)
@@ -1027,8 +955,8 @@ namespace visutwin::canvas
         const uint64_t reuseVersion = reusableMaterial ? reusableMaterial->uniformsVersion()
             : (overrideKey ? instanceMaterialUniformsVersion() : 0);
         // The draw before this one bound the same block: nothing to look up or bind.
-        // The draw's map lanes (materialMapLanes.h) ride binding 1 of the same set, one ring
-        // slot per distinct lanes block this frame (GraphicsDevice::drawMapLanes names it).
+        // The draw's map lanes (materialMapLanes.h) ride binding 1, one ring slot per distinct
+        // lanes block this frame.
         const MaterialMapLanes& lanes = drawMapLanes();
         const uint64_t lanesVersion = drawMapLanesVersion();
         std::optional<uint32_t> lanesOffset;
@@ -1054,9 +982,8 @@ namespace visutwin::canvas
             reuse->second.version == reuseVersion) {
             matOffset = reuse->second.offset;
         } else {
-            // The descriptor's range is kPerDrawUniformCapacity, so the allocation
-            // must be that large whatever the payload is — otherwise the descriptor
-            // would read past the bytes actually written.
+            // The descriptor's range is kPerDrawUniformCapacity: the allocation must be that large
+            // whatever the payload, or the descriptor reads past what was written.
             std::array<uint8_t, kPerDrawUniformCapacity> perDrawBlock{};
             std::memcpy(perDrawBlock.data(), uniformData,
                 std::min(uniformSize, perDrawBlock.size()));
@@ -1079,12 +1006,10 @@ namespace visutwin::canvas
 
     bool VulkanGraphicsDevice::bindMaterialTextureSet(VkCommandBuffer cmd)
     {
-        // Set 1: the quad inputs (a material's maps come from the bindless table). Cache
-        // identical image/sampler tuples for the lifetime of this frame slot instead of
-        // allocating per draw.
+        // Set 1: the quad inputs (a material's maps come from the bindless table), cached per
+        // frame slot by their image and sampler tuples.
 
-        // A quad pass's inputs go over the material's, so a draw with any of them
-        // bound is always rebuilt; so is the first draw of a pass.
+        // A draw with quad inputs bound is always rebuilt; so is a pass's first draw.
         bool quadInputs = quadRenderActive();
         for (const Texture* quadTexture : quadTextureBindings()) {
             quadInputs = quadInputs || quadTexture != nullptr;
@@ -1115,9 +1040,8 @@ namespace visutwin::canvas
 
     void VulkanGraphicsDevice::writeDefaultMaterialTextureInfos(std::span<VkDescriptorImageInfo> imageInfos) const
     {
-        // The separate images (parallax, detail normal, displacement and the
-        // three clearcoat maps) read through the shared sampler at 24, so the
-        // descriptor for each carries only the half it owns.
+        // The separate images read through the shared sampler at 24, so each descriptor carries
+        // only its image.
         constexpr int kExtraSampler = static_cast<int>(kMaterialExtraSamplerBinding);
         const VkSampler extraSampler = quadRenderActive() ? _quadExtraSampler : _materialExtraSampler;
         for (size_t i = 0; i < imageInfos.size(); ++i) {
@@ -1132,19 +1056,10 @@ namespace visutwin::canvas
 
     void VulkanGraphicsDevice::writeQuadTextureInfos(std::span<VkDescriptorImageInfo> imageInfos) const
     {
-        // Quad passes (bloom downsample, compose, outline extend/blend) carry no
-        // material — their inputs arrive through setQuadTextureBinding, on
-        // fragment slots 0..7 as on Metal. Here quad slot i is the i-th binding of
-        // kMaterialTextureBindings: slots 0-5 are set-1 bindings 0-5, slot 6 is
-        // binding 17 and slot 7 is binding 19. The slot NUMBER is not the binding:
-        // slots 6 and 7 have no binding of that number, and a quad shader declaring
-        // (set = 1, binding = 6) would reference one outside the pipeline layout,
-        // which makes MoltenVK's translation drop the samplers of OTHER textures
-        // too ("use of undeclared identifier _NSmplr"). Binding 17 is a SEPARATE image in this layout, so a quad
-        // shader declares slot 6 as `texture2D` and samples it through the extra
-        // sampler at binding 24; slot 7 (19) is an ordinary sampler2D.
-        // Inputs 8 and up are the separate images VT_QUAD_EXTRA_INPUTS names
-        // (shaderBindings::quadInputDescriptorIndex).
+        // Quad slot i is the i-th binding of kMaterialTextureBindings, NOT binding i (AGENTS.md,
+        // depth of field): slot 6 is binding 17, a SEPARATE image read through the extra sampler at
+        // 24, slot 7 is binding 19. Inputs 8 and up are the separate images VT_QUAD_EXTRA_INPUTS
+        // names (shaderBindings::quadInputDescriptorIndex).
         for (size_t input = 0; input < quadTextureBindings().size(); ++input) {
             const size_t slotIndex = shaderBindings::quadInputDescriptorIndex(input);
             if (slotIndex >= imageInfos.size()) {
@@ -1165,21 +1080,11 @@ namespace visutwin::canvas
                 imageInfos[slotIndex].sampler = vkTex->sampler();
             }
             if (vkTex->isDepth()) {
-                // Point-sample depth. A quad pass reconstructs positions from
-                // it, and a bilinear tap straddling a silhouette returns a
-                // depth belonging to NEITHER surface. Whether the hardware
-                // filters a depth format at all is a per-format capability, so
-                // leaving it to the texture's own sampler made SSAO read
-                // linearly here and point-sampled there; the shadow sampler is
-                // already nearest, clamp-to-edge and mip-less, which is exactly
-                // what this tap wants.
+                // Point-sample depth: a quad pass reconstructs positions from it, and a bilinear tap across
+                // a silhouette is a depth of neither surface. The shadow sampler is nearest, clamp, mip-less.
                 imageInfos[slotIndex].sampler = _shadowSampler;
-                // Depth reaches a quad pass in whichever read-only layout its
-                // producer left it in: endRenderPass leaves a texture-backed
-                // depth attachment in SHADER_READ_ONLY_OPTIMAL, grabSceneDepth
-                // leaves its copy in DEPTH_STENCIL_READ_ONLY_OPTIMAL. Declaring
-                // the wrong one is a validation error and the sampled values are
-                // undefined. Same rule the post-process path already follows.
+                // Declare the read-only layout the producer left: SHADER_READ_ONLY after endRenderPass,
+                // DEPTH_STENCIL_READ_ONLY for a depth grab's copy. The wrong one is a validation error.
                 const VkImageLayout tracked = vkTex->layout(0, 0);
                 imageInfos[slotIndex].imageLayout =
                     tracked == VK_IMAGE_LAYOUT_UNDEFINED
@@ -1191,8 +1096,7 @@ namespace visutwin::canvas
 
     VkImageView VulkanGraphicsDevice::sceneTextureView(Texture* texture) const
     {
-        // These set-3 slots are declared sampler2D, so their view must be a plain
-        // 2D view; anything else falls back to white, which keeps the slot valid.
+        // These set-3 slots are sampler2D, so the view must be plain 2D; otherwise white.
         if (texture) {
             auto* vkTex = static_cast<gpu::VulkanTexture*>(texture->impl());
             if (vkTex && vkTex->imageView() != VK_NULL_HANDLE && vkTex->arrayLayers() <= 1) {
@@ -1204,8 +1108,8 @@ namespace visutwin::canvas
 
     VkImageView VulkanGraphicsDevice::sceneCubeView(Texture* texture) const
     {
-        // Falls back to the white cubemap so an unbound omni slot reads fully lit
-        // (and never mixes a 2D view into a samplerCube descriptor, which is invalid).
+        // White when unbound: an omni slot then reads fully lit, and a 2D view never backs a
+        // samplerCube.
         if (texture) {
             auto* vkTex = static_cast<gpu::VulkanTexture*>(texture->impl());
             if (vkTex && vkTex->imageView() != VK_NULL_HANDLE) {
@@ -1236,8 +1140,7 @@ namespace visutwin::canvas
     {
         // Set 3: scene textures.
 
-        // During a shadow render the shadow map is the attachment being
-        // written, so bind white fallbacks instead of creating feedback.
+        // During a shadow render the shadow map is the attachment being written: bind white.
         bool shadowIsActiveAttachment = false;
         if (_activeOffscreenTarget && !_activeOffscreenTarget->colorAttachments().empty()) {
             const auto* attachment = _activeOffscreenTarget->colorAttachments()[0].texture;
@@ -1249,20 +1152,17 @@ namespace visutwin::canvas
         const bool hideShadowMaps = _depthOnlyPass || shadowIsActiveAttachment;
 
         std::array<VkDescriptorImageInfo, kSceneTextureBindingCount> sceneInfos{};
-        // Binding 0 = environment atlas (or white fallback) read through the
-        // dedicated clamp-to-edge env sampler.
+        // Binding 0: the environment atlas, through the clamp-to-edge env sampler.
         sceneInfos[0].sampler = _envSampler;
         sceneInfos[0].imageView = sceneTextureView(_envAtlasTexture);
 
-        // Bindings 1 and 22: the two directional shadow maps, SEPARATE images
-        // read through the shared samplers at 12 (linear, for EVSM moments) and
-        // 13 (nearest, for depth) — the filter each map's own sampler had.
+        // Bindings 1 and 22: the directional shadow maps, separate images read through the shared
+        // samplers at 12 (linear, EVSM) and 13 (nearest, depth).
         sceneInfos[1].imageView = hideShadowMaps
             ? _whiteImageView : sceneTextureView(_shadowMapTexture);
         sceneInfos[22].imageView = hideShadowMaps
             ? _whiteImageView : sceneTextureView(_shadowMapTexture1);
-        // A VSM spot's moments are filtered (the linear clamp sampler binding 12 also
-        // carries); a depth map is read nearest.
+        // A VSM spot's moments are filtered (linear clamp); a depth map is read nearest.
         sceneInfos[2].sampler = _localShadowVsm0 ? _envSampler : _shadowSampler;
         sceneInfos[2].imageView = _depthOnlyPass
             ? _whiteImageView : sceneTextureView(_localShadowTexture0);
@@ -1275,64 +1175,43 @@ namespace visutwin::canvas
         sceneInfos[5].sampler = _shadowSampler;
         sceneInfos[5].imageView = _depthOnlyPass
             ? _whiteCubeImageView : sceneCubeView(_omniShadowCube1);
-        // Bindings 6-11 are separate images (no sampler in the descriptor);
-        // they read through the two shared samplers written at 12-13.
+        // Bindings 6-11 are separate images, read through the shared samplers at 12-13.
         sceneInfos[6].imageView = sceneCubeView(_skyboxCubeTexture);
         sceneInfos[7].imageView = sceneCubeView(_reflectionProbeTexture);
         sceneInfos[8].imageView = sceneTextureView(_areaLightLut1);
         sceneInfos[9].imageView = sceneTextureView(_areaLightLut2);
         sceneInfos[10].imageView = sceneTextureView(sceneColorMap());
         sceneInfos[11].imageView = sceneTextureView(sceneDepthGrabMap());
-        // Binding 14: clustered shadow atlas, one packed 2D depth texture.
-        // Hidden during a depth-only pass because that is exactly when this
-        // atlas is the attachment being written — sampling it there would be
-        // feedback.
+        // Binding 14: the clustered shadow atlas, hidden during a depth-only pass, when it is the
+        // attachment being written.
         sceneInfos[14].imageView = _depthOnlyPass
             ? _whiteImageView : sceneTextureView(_clusterShadowAtlas);
-        // Bindings 15/16: planar reflection colour + distance-from-plane.
-        // Both are ordinary offscreen colour targets rendered by the
-        // reflection cameras earlier in the frame graph. Metal gates on
-        // get_width() > 0; here the white fallback would pass that test and
-        // paint the surface white, so availability rides
-        // reflectionDepthParams.zw instead (same pattern as the grab flags).
-        //
-        // A texture that is a colour attachment of the ACTIVE pass must not also
-        // be bound as a sampled image. The planar reflection maps hit this because
-        // they are device-level state bound for every pass — including the
-        // reflection cameras' own passes, which render into them. The descriptor
-        // claims SHADER_READ_ONLY while the image is still COLOR_ATTACHMENT_OPTIMAL,
-        // which is a layout mismatch (and reads a target being written). Unbind
-        // rather than skip: descriptor state persists from the previous pass, so
-        // leaving the binding alone would keep the hazardous texture attached.
+        // Bindings 15/16: planar reflection colour and distance. White would pass for a bound map, so
+        // availability rides reflectionDepthParams.zw. A colour attachment of the ACTIVE pass (the
+        // reflection camera's own) is unbound to white rather than skipped: descriptor state persists,
+        // and a sampled attachment is a layout mismatch.
         sceneInfos[15].imageView = isActiveColorAttachment(reflectionMap())
             ? _whiteImageView : sceneTextureView(reflectionMap());
         sceneInfos[16].imageView = isActiveColorAttachment(reflectionDepthMap())
             ? _whiteImageView : sceneTextureView(reflectionDepthMap());
-        // Bindings 17-20: light cookies. The white fallback is the identity
-        // mask, so an unbound slot leaves its light unmodulated — matching
-        // the Metal path, where the cookie branch is simply not compiled in.
+        // Bindings 17-20: light cookies; white is the identity mask.
         sceneInfos[17].imageView = sceneTextureView(_cookieTexture2D0);
         sceneInfos[18].imageView = sceneTextureView(_cookieTexture2D1);
         sceneInfos[19].imageView = sceneCubeView(_cookieTextureCube0);
         sceneInfos[20].imageView = sceneCubeView(_cookieTextureCube1);
-        // Binding 21: lighting-mode SSAO. White when no SSAO pass published
-        // one, which reads as fully unoccluded — the shader samples it only
-        // under VT_FEATURE_SSAO, which the renderer enables from this same
-        // texture being non-null.
+        // Binding 21: lighting-mode SSAO, white (unoccluded) when none was published; read only
+        // under VT_FEATURE_SSAO, set from the same texture.
         sceneInfos[21].imageView = sceneTextureView(ssaoForwardTexture());
-        // Binding 23: the clustered cookie atlas, a separate image through the
-        // linear sampler at 12; white (an identity cookie) while it is the colour
-        // attachment of the cookie pass or there is none.
+        // Binding 23: the clustered cookie atlas, through the linear sampler at 12; white while it
+        // is the cookie pass's attachment or absent.
         sceneInfos[23].imageView = isActiveColorAttachment(_clusterCookieAtlas)
             ? _whiteImageView : sceneTextureView(_clusterCookieAtlas);
-        // Binding 24: the application's texture for its chunk overrides (UserShaderData),
-        // read through the material sampler.
+        // Binding 24: the application's texture for its chunk overrides (UserShaderData).
         sceneInfos[24].imageView = sceneTextureView(_userShaderTexture);
         for (auto& sceneInfo : sceneInfos) {
             sceneInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         }
-        // Sampler-only descriptors: linear clamp for the LUTs/cubes/color
-        // grab, nearest clamp for the depth copy.
+        // Sampler-only: linear clamp for the LUTs, cubes and colour grab, nearest for the depth.
         sceneInfos[12] = {};
         sceneInfos[12].sampler = _envSampler;
         sceneInfos[13] = {};
@@ -1350,9 +1229,9 @@ namespace visutwin::canvas
     bool VulkanGraphicsDevice::bindGeometrySet(VkCommandBuffer cmd, const VulkanShader& shader,
         const DrawResources& resources)
     {
-        // Set 4: deformation data selected by the shared feature set.
+        // Set 4: deformation data, selected by the shader's features.
         const ShaderFeatureSet& shaderFeatures = shader.features();
-        // Every draw of the motion-vector program carries a palette: its previous transform.
+        // Every motion-vector draw carries a palette: its previous transform.
         const bool usesPalette =
             shaderFeatures.test(ShaderFeature::Skinning) ||
             shaderFeatures.test(ShaderFeature::DynamicBatch) ||
@@ -1414,9 +1293,8 @@ namespace visutwin::canvas
 
     bool VulkanGraphicsDevice::bindClusterSet(VkCommandBuffer cmd)
     {
-        // Specialization constants do not remove statically-declared
-        // descriptors from SPIR-V, so set 5 must be valid for every
-        // forward draw. Non-clustered draws bind tiny zero sentinels.
+        // Specialization does not remove declared descriptors, so set 5 must be valid for every
+        // forward draw: non-clustered draws bind zero sentinels.
         if (_clusterSentinelFrame != _frameSerial) {
             // Once a frame, not once per draw: the zero blocks never change.
             std::array<uint8_t, sizeof(GpuClusteredLight)> emptyLight{};
@@ -1430,8 +1308,7 @@ namespace visutwin::canvas
         if (!lightOffset || !cellOffset) return false;
         const VkDeviceSize lightSize = _clusterLightOffset ? _clusterLightSize : sizeof(GpuClusteredLight);
         const VkDeviceSize cellSize = _clusterCellOffset ? _clusterCellSize : sizeof(uint32_t);
-        // One set per distinct cluster binding per frame: the layer's cluster
-        // buffers stay put for all its draws.
+        // One set per distinct cluster binding per frame.
         VkDescriptorSet clusterSet = VK_NULL_HANDLE;
         if (_clusterSetReuse.frame == _frameSerial && _clusterSetReuse.lightOffset == *lightOffset &&
             _clusterSetReuse.cellOffset == *cellOffset && _clusterSetReuse.lightSize == lightSize &&
@@ -1462,7 +1339,7 @@ namespace visutwin::canvas
 
     bool VulkanGraphicsDevice::bindGpuDrivenSet(VkCommandBuffer cmd, const DrawResources& resources)
     {
-        // Set 6: dedicated GPU-driven render resources (particles or splats).
+        // Set 6: GPU-driven resources (particles or splats).
         if (!resources.particleBuffer && !resources.splatBuffer) {
             return true;
         }
@@ -1475,8 +1352,8 @@ namespace visutwin::canvas
         auto paramsOffset = allocateUniform(paramsData, paramsSize);
         auto primary = std::dynamic_pointer_cast<VulkanVertexBuffer>(
             particleDraw ? resources.particleBuffer : resources.splatBuffer);
-        // A particle draw writes bindings 1 and 2 as well — its draw order and its mesh's
-        // vertices, or the pool when the emitter has neither — since the shader declares them.
+        // A particle draw writes bindings 1 and 2 too, since the shader declares them: its draw
+        // order and its mesh's vertices, or the pool.
         auto order = std::dynamic_pointer_cast<VulkanVertexBuffer>(particleDraw
             ? (resources.particleOrderBuffer ? resources.particleOrderBuffer : resources.particleBuffer)
             : resources.splatOrderBuffer);
@@ -1507,9 +1384,7 @@ namespace visutwin::canvas
         };
         addWrite(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
         addWrite(1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-        // Current Vulkan splat variant evaluates SH0 color. Keep the
-        // SH buffer in state so higher-band evaluation can be enabled
-        // without changing the public binding contract.
+        // The SH coefficients, when the splat has any.
         if (sh) addWrite(2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
         addWrite(3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
         vkUpdateDescriptorSets(_device, writeCount, writes.data(), 0, nullptr);
@@ -1534,9 +1409,8 @@ namespace visutwin::canvas
     bool VulkanGraphicsDevice::allocateMultiDrawArgs(const VkDeviceSize bytes, VkBuffer& buffer, VkDeviceSize& offset,
         uint8_t*& mapped)
     {
-        // A host-visible buffer per frame slot, written by the CPU and read by this frame's
-        // draws; rewound when the slot's fence has been waited on (onFrameStart). A frame that
-        // asks for more retires the buffer (its draws still read it) and continues in a larger one.
+        // A host-visible buffer per frame slot, rewound at frame start; a frame that asks for more
+        // retires it (its draws still read it) and continues in a larger one.
         if (_frames.empty()) {
             return false;
         }
@@ -1592,7 +1466,7 @@ namespace visutwin::canvas
     void VulkanGraphicsDevice::issueDraw(VkCommandBuffer cmd, const Primitive& primitive,
         const std::shared_ptr<IndexBuffer>& indexBuffer, const int numInstances, const int indirectSlot)
     {
-        // An indirect draw consumes the indirect buffer: it applies to one draw only.
+        // An indirect slot applies to this one draw only.
         const bool indirect = indirectSlot >= 0 && _indirectDrawBuffer != VK_NULL_HANDLE;
         if (indexBuffer) {
             if (!bindDrawIndexBuffer(cmd, indexBuffer)) {
@@ -1626,9 +1500,8 @@ namespace visutwin::canvas
 
         VkCommandBuffer cmd = currentCommandBuffer();
 
-        // One copy, parameterised by aspect. The only real differences between the
-        // colour and depth grabs are the aspect mask, which surface stands in for a missing attachment, and the
-        // layout the source is returned to.
+        // One copy for both grabs; they differ in the aspect, the fallback source and the layout
+        // the source returns to.
         const auto copyAspect = [&](Texture* sourceTexture, Texture* destination,
                                     const VkImageAspectFlags aspect,
                                     VkImage fallbackImage, VkImageLayout& fallbackLayout,
@@ -1647,8 +1520,7 @@ namespace visutwin::canvas
             const uint32_t height = destination->height();
             VkImage sourceImage = src ? src->image() : fallbackImage;
 
-            // A depth-stencil image is transitioned with BOTH aspects, while the copy
-            // takes only the one asked for.
+            // A depth-stencil image is transitioned with BOTH aspects; the copy takes only one.
             const VkImageAspectFlags fallbackBarrierAspect =
                 aspect == VK_IMAGE_ASPECT_DEPTH_BIT ? depthImageAspect() : aspect;
             if (src) {
@@ -1675,10 +1547,8 @@ namespace visutwin::canvas
                 fallbackLayout = fallbackRestoreLayout;
             }
 
-            // The copy is read as an ordinary sampled texture (its view carries the
-            // colour aspect even for depth), so it must end in the generic
-            // shader-read layout — the depth-specific one would not match the
-            // descriptor.
+            // Read as an ordinary sampled texture (its view's aspect is colour even for depth), so it
+            // ends in the generic shader-read layout.
             dst->transitionLayout(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         };
 
@@ -1711,15 +1581,11 @@ namespace visutwin::canvas
     void VulkanGraphicsDevice::setTransformUniforms(
         const Matrix4& viewProjection, const Matrix4& model, const float ditherId)
     {
-        // Matrix4 is alignas(16) and its union always occupies exactly 64
-        // bytes of column-major float matrix data — regardless of whether the
-        // build uses SSE / NEON / Apple SIMD / scalar storage.  Copy the whole
-        // struct as raw bytes; it lands as 16 floats column-major.
+        // Matrix4 is 64 bytes of column-major floats on every SIMD backend: copied as raw bytes.
         static_assert(sizeof(Matrix4) == 64, "Matrix4 must be 64 bytes");
         memcpy(_pushConstants.viewProjection, &viewProjection, sizeof(Matrix4));
         memcpy(_pushConstants.model, &model, sizeof(Matrix4));
-        // The dither pattern offset rides in the model's projective element, column 0's w
-        // (see GraphicsDevice::setTransformUniforms).
+        // The dither offset rides in column 0's w (see GraphicsDevice::setTransformUniforms).
         _pushConstants.model[3] = ditherId;
         _pushConstantsDirty = true;
     }
@@ -1727,9 +1593,7 @@ namespace visutwin::canvas
     void VulkanGraphicsDevice::setDynamicBatchPalette(
         const void* data, const size_t size, const uint64_t /*contentVersion*/)
     {
-        // One copy per draw, in the per-draw uniform ring: the descriptor set built for
-        // the draw names its offset, so sharing a copy between draws would save the
-        // bytes and nothing else.
+        // One copy per draw: each draw's descriptor set names its own offset.
         _pendingPaletteOffset.reset();
         _pendingPaletteSize = 0;
         // No frame is recording in a precompile pass: nothing may take ring memory.
@@ -1810,14 +1674,9 @@ namespace visutwin::canvas
     void VulkanGraphicsDevice::setAtmosphereUniforms(
         const void* data, const size_t size)
     {
-        // The six atmosphere vec4s are contiguous at the tail of the UBO and
-        // laid out exactly like UniformBinder::AtmosphereUniforms, so the
-        // caller's block copies straight in. A short block writes only its
-        // prefix and leaves the remaining defaults, matching the Metal binder.
-        // Sized from the block's own span (first member through last), NOT from
-        // "offset to end of struct" — that is equivalent only while atmosphere
-        // is the final member, and would silently copy over whatever gets
-        // appended after it.
+        // The atmosphere vec4s are contiguous in the block and laid out as AtmosphereUniforms; a short
+        // block writes its prefix only. Sized from the block's own span, not to the struct's end, so
+        // a member appended after it is never overwritten.
         constexpr size_t kAtmosphereBytes =
             offsetof(VulkanLightingUBO, atmoCameraAltitudeAndParams) +
             sizeof(VulkanLightingUBO::atmoCameraAltitudeAndParams) -
@@ -1836,8 +1695,7 @@ namespace visutwin::canvas
         const ShadowParams& shadowParams, int toneMapping,
         const Vector3* ambientSH, const Matrix4* viewProjection, const uint32_t meshLightMask)
     {
-        // The values are decided in deriveLighting, shared with the Metal backend; this only
-        // lays them out in the shared LightingBlock.
+        // Values decided in deriveLighting; this only lays them out (AGENTS.md, lighting block).
         constexpr uint32_t kMaxLights = 8;
         auto& ubo = _lightingUbo;
         const DerivedLighting derived = deriveLighting(ambientColor, lights, kMaxLights,
@@ -1845,7 +1703,7 @@ namespace visutwin::canvas
         LightingBlockTextures textures;
         packLightingBlock(ubo, textures, derived, shadowParams, cameraPosition, exposure, toneMapping,
             enableNormalMaps);
-        // The maps are bound in draw(): the directional slots at set 3 bindings 1 and 22.
+        // Bound in draw(): the directional slots at set 3 bindings 1 and 22.
         _shadowMapTexture = textures.shadowMap[0];
         _shadowMapTexture1 = textures.shadowMap[1];
         _localShadowTexture0 = textures.localShadowMap[0];
@@ -1859,16 +1717,13 @@ namespace visutwin::canvas
         _cookieTextureCube0 = textures.cookieCube[0];
         _cookieTextureCube1 = textures.cookieCube[1];
 
-        // Grab availability, tracked separately: dynamic refraction needs only
-        // the colour grab, while the SSR march needs the depth copy too. Without
-        // them the shader would sample the 1×1 white fallbacks.
+        // Grab availability: refraction needs only the colour grab, SSR the depth too; without the
+        // flags the shader would sample the white fallbacks.
         _lightingUbo.cameraNearFar[2] = sceneColorMap() ? 1.0f : 0.0f;
         _lightingUbo.cameraNearFar[3] = sceneDepthGrabMap() ? 1.0f : 0.0f;
 
-        // Blurred planar reflection. The screen resolution feeds the
-        // screen-space UV; zw of reflectionDepthParams flag which of the two
-        // reflection textures are actually bound, because an unbound separate
-        // image samples as opaque white rather than reading as absent.
+        // Blurred planar reflection: zw flag which reflection textures are bound, since an unbound
+        // separate image samples as white rather than reading as absent.
         {
             const float viewportWidth = static_cast<float>(vw());
             const float viewportHeight = static_cast<float>(vh());
@@ -1896,7 +1751,6 @@ namespace visutwin::canvas
                 reflectionDepthMap() ? 1.0f : 0.0f;
         }
 
-        // Re-upload into the ring on the next draw.
         _lightingNeedsUpload = true;
     }
 
@@ -1976,8 +1830,7 @@ namespace visutwin::canvas
             columns[i * 4 + 2] = c.getZ();
             columns[i * 4 + 3] = 0.0f;
         }
-        // w of the first column says "rotated", so an unrotated sky skips the multiply
-        // and renders bit-identically.
+        // w of the first column flags a rotation, so an unrotated sky skips the multiply.
         const bool identity = columns[0] == 1.0f && columns[5] == 1.0f && columns[10] == 1.0f;
         columns[3] = identity ? 0.0f : 1.0f;
         if (std::memcmp(columns, _lightingUbo.skyboxRotation, sizeof(columns)) != 0) {

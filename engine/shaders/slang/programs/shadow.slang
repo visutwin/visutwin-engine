@@ -3,9 +3,8 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The shadow program: the forward vertex family and the shadow pass's two fragment stages
-// (forward/shadow-fragment.slang). Built without specialization: every feature word reads
-// zero, so the vertex stages take their plain paths and the fragments gate on material flags.
+// The shadow program: the forward vertex family and the shadow pass's fragment stages
+// (forward/shadow-fragment.slang), specialised by the feature words like the forward program.
 import vtdraw;
 
 // The shared vertex stage writes only what a shadow fragment reads (forwardFinish).

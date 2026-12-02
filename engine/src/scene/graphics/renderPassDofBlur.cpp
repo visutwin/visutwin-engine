@@ -3,10 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-//
-//
-// Part of the multi-pass DOF pipeline (CoC -> Downsample -> Blur) that
-// RenderPassCameraFrame::setupDofPass builds.
+// Bokeh blur of the multi-pass DOF.
 //
 #include "renderPassDofBlur.h"
 
@@ -109,14 +106,13 @@ namespace visutwin::canvas
             return;
         }
 
-        // Normally there already: the frame graph prepares every pass's shaders first.
+        // Normally prepared already by the frame graph.
         prepareShaders();
         if (!shader()) {
             return;
         }
 
-        // The authored radius is a fraction of a 540-row
-        // reference frame, so it reads the same at any resolution.
+        // The authored radius is a fraction of a 540-row reference frame, so it is resolution-independent.
         constexpr float referenceHeight = 540.0f;
         (void)width;
         (void)height;

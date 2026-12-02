@@ -37,15 +37,13 @@ namespace visutwin::canvas
             return texture;
         }
 
-        // The compose chunk: the two debug views show the blend pass's output, which is the
-        // view itself while one is selected (see the blend variant of smaa.slang).
+        // The debug views show the blend pass's output, which is the view itself while selected.
         constexpr const char* kDebugChunk =
             "float3 debugSmaaedges() { return sceneTexture.SampleLevel(composeDebugUv, 0.0).rgb; }\n"
             "float3 debugSmaaweights() { return sceneTexture.SampleLevel(composeDebugUv, 0.0).rgb; }\n";
     }
 
-    // One of the three passes: the variant of smaa.slang, up to three inputs, and the effect's
-    // uniform block.
+    // One of the three passes of smaa.slang.
     class SmaaEffect::Pass final : public RenderPassShaderQuad
     {
     public:
@@ -105,7 +103,6 @@ namespace visutwin::canvas
                 PixelFormat::PIXELFORMAT_R8, kSmaaSearch, sizeof(kSmaaSearch));
         }
 
-        // Sized from the scene from the first frame on; resolveScene keeps them following it.
         Texture* scene = resources.sceneColor;
         const int width = scene ? std::max(static_cast<int>(scene->width()), 1) : 4;
         const int height = scene ? std::max(static_cast<int>(scene->height()), 1) : 4;
@@ -118,7 +115,7 @@ namespace visutwin::canvas
         _weights = weights.texture;
         _output = output.texture;
 
-        // The edge and weight targets are cleared, the pixels without an edge left at zero.
+        // Cleared: pixels without an edge stay zero.
         const Color clear(0.0f, 0.0f, 0.0f, 0.0f);
         _passes[0] = std::make_shared<Pass>(resources.device, "edge", &_uniforms);
         _passes[0]->init(edges.target);
@@ -167,8 +164,7 @@ namespace visutwin::canvas
         if (!_passes[2] || !scene.texture) {
             return;
         }
-        // The passes read the scene resolved before them and are sized from it; it can be a
-        // different texture every frame (TAA's alternating history).
+        // The resolved scene can be a different texture every frame (TAA's history).
         if (scene.texture != _source) {
             _source = scene.texture;
             auto options = std::make_shared<RenderPassOptions>();
@@ -190,7 +186,7 @@ namespace visutwin::canvas
 
     void SmaaEffect::frameUpdate(const CameraFrameEffectContext& context)
     {
-        // The edges are found, and the pixels blended, at the exposure the scene is shown with.
+        // Edges found and pixels blended at the displayed exposure.
         _uniforms.output[0] = context.displayExposure;
     }
 

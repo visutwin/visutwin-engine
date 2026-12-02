@@ -23,8 +23,8 @@ namespace visutwin::canvas
 {
     namespace
     {
-        /// The accumulation: a forward pass with the program library's OIT switch on around
-        /// its shader preparation and its draws, into a target cleared to zero.
+        /// The accumulation: a forward pass with the library's OIT switch on, into a target
+        /// cleared to zero.
         class RenderPassOitAccumulate final : public RenderPassForward
         {
         public:

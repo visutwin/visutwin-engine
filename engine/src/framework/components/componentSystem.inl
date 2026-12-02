@@ -14,8 +14,7 @@ namespace visutwin::canvas
     {
         std::unique_ptr<ComponentType> component = std::make_unique<ComponentType>(this, entity);
 
-        // NOTE: DataType is not instantiated: initializeComponentData() takes no
-        // arguments, so nothing could reach an instance created here.
+        // DataType is not instantiated: initializeComponentData() takes no arguments.
 
         component->initializeComponentData();
 

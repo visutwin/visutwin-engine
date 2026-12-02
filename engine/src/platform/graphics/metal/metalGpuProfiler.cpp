@@ -24,9 +24,8 @@ namespace visutwin::canvas::gpu
             if (!counterSets) {
                 return nullptr;
             }
-            // MTLCommonCounterSetTimestamp resolves to the literal "timestamp"
-            // (comparing by value avoids linking the framework extern constant,
-            // which metal-cpp only materializes in the *_PRIVATE_IMPLEMENTATION TU).
+            // Compared by value: MTL::CommonCounterSetTimestamp links only in the
+            // *_PRIVATE_IMPLEMENTATION TU.
             for (NS::UInteger i = 0; i < counterSets->count(); ++i) {
                 auto* counterSet = static_cast<MTL::CounterSet*>(counterSets->object(i));
                 if (counterSet && counterSet->name() &&
@@ -108,8 +107,7 @@ namespace visutwin::canvas::gpu
         _frameIndex++;
         _currentSlot = static_cast<int>(_frameIndex % NUM_SLOTS);
 
-        // The slot we're about to reuse holds samples from NUM_SLOTS frames ago —
-        // resolve them before overwriting (the GPU has long finished that frame).
+        // Resolve the slot's samples from NUM_SLOTS frames ago before reusing it.
         resolveSlot(_currentSlot);
 
         auto& slot = _slots[_currentSlot];
@@ -126,7 +124,7 @@ namespace visutwin::canvas::gpu
         }
         auto& slot = _slots[_currentSlot];
         if (slot.passCount >= MAX_PASSES) {
-            return;  // budget exhausted this frame — remaining passes untimed
+            return;  // the rest of the frame's passes go untimed
         }
 
         auto* attachment = passDescriptor->sampleBufferAttachments()->object(0);
@@ -149,7 +147,6 @@ namespace visutwin::canvas::gpu
             return;
         }
 
-        // Correlate GPU ticks with CPU nanoseconds for the conversion factor.
         MTL::Timestamp cpuNow = 0, gpuNow = 0;
         _device->sampleTimestamps(&cpuNow, &gpuNow);
         const double cpuDelta = static_cast<double>(cpuNow - _baseCpuTimestamp);

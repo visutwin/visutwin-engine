@@ -27,8 +27,8 @@ namespace visutwin::canvas
             }
         };
 
-        // Local lights. Under clustered lighting a spot also needs an atlas slot to
-        // have been allocated, or no pass was built for it and its request stands.
+        // Under clustered lighting a spot's request stands until it had an atlas slot (and so a
+        // pass).
         for (auto* lightComponent : instancesOf<LightComponent>(componentRegistry())) {
             if (!lightComponent || !lightComponent->active() ||
                 lightComponent->type() == LightType::LIGHTTYPE_DIRECTIONAL) {
@@ -41,8 +41,7 @@ namespace visutwin::canvas
             consume(sceneLight);
         }
 
-        // A directional light's shadow is fit and rendered per camera, so its lights
-        // are reached through the per-camera map rather than the component list.
+        // Directional shadows are fitted per camera, so they come from the per-camera map.
         for (const auto& [cullCamera, cameraLights] : _cameraDirShadowLights) {
             (void)cullCamera;
             for (Light* light : cameraLights) {
@@ -53,10 +52,7 @@ namespace visutwin::canvas
 
     void Renderer::cullShadowmaps(Camera* camera, const CameraComponent* cameraComponent, const bool designated)
     {
-        // Refresh only this camera's entry — buildFrameGraph calls this once per
-        // unique camera, and clearing the whole map here would wipe the entries
-        // of previously culled cameras (breaking directional shadows whenever
-        // more than one camera renders).
+        // Refresh only this camera's entry: this runs once per camera.
         _cameraDirShadowLights.erase(camera);
 
         if (!camera || !_shadowRendererDirectional) {
@@ -66,7 +62,7 @@ namespace visutwin::canvas
         std::vector<Light*> dirShadowLights;
 
         for (auto* lightComponent : instancesOf<LightComponent>(componentRegistry())) {
-            // active(), not enabled(): a light on a disabled entity must stop lighting.
+            // active(), not enabled().
             if (!lightComponent || !lightComponent->active()) {
                 continue;
             }
@@ -78,8 +74,7 @@ namespace visutwin::canvas
             if (!sceneLight) {
                 continue;
             }
-            // A shadow with shadow bounds is fitted once for every camera
-            // (cullBoundedShadowmaps).
+            // Bounded shadows are fitted once for every camera (cullBoundedShadowmaps).
             if (sceneLight->shadowBounds()) {
                 continue;
             }
@@ -95,7 +90,7 @@ namespace visutwin::canvas
                 }
             }
 
-            // Allocate shadow map if not yet created; the light owns it.
+            // The light owns its shadow map.
             if (!sceneLight->shadowMap()) {
                 sceneLight->setShadowMap(ShadowMap::create(_device.get(), sceneLight));
             }
@@ -104,18 +99,9 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // Set up the shadow camera (position, projection, snap) — unless the light
-            // is at SHADOWUPDATE_NONE, whose map was rendered once and will not be
-            // again. The fit follows the CAMERA (the cascades are sliced from its
-            // frustum), and this port writes the sampling matrices — the palette and
-            // the per-cascade fit — during the cull, then reads them at bind time. So a
-            // re-fit here would move every sampling matrix with the view while the
-            // texture stayed put, and a one-shot shadow came out wrong the moment the
-            // camera moved. Writing the shadow matrix inside the shadow pass would
-            // keep, under NONE, the fit the texture was rendered with; skipping the
-            // fit is the same invariant reached from the other side. The light still joins the list:
-            // the forward pass reads its matrices from it, and the pass builder and the
-            // one-shot consume both gate on needsShadowRendering themselves.
+            // Fit the shadow camera unless SHADOWUPDATE_NONE: a map rendered once keeps the fit
+            // it was rendered with, or its sampling matrices move with the view. The light still
+            // joins the list, whose readers gate on needsShadowRendering themselves.
             if (sceneLight->shadowUpdateMode() != ShadowUpdateType::SHADOWUPDATE_NONE) {
                 _shadowRendererDirectional->cull(sceneLight, camera);
                 sceneLight->storeDirectionalFit(camera);

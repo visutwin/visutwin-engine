@@ -11,8 +11,7 @@
 
 namespace visutwin::canvas {
     /**
-     * A render pass used to render local non-clustered shadows. It represents rendering to a single
-     * face of a shadow map, as each face is a separate render target.
+     * Renders one face of a non-clustered local shadow map (each face is its own target).
      */
     class RenderPassShadowLocalNonClustered : public RenderPass
     {
@@ -20,7 +19,7 @@ namespace visutwin::canvas {
         RenderPassShadowLocalNonClustered(const std::shared_ptr<GraphicsDevice>& device, ShadowRenderer* shadowRenderer,
             Light* light, int face, bool applyVsm);
         void execute() override;
-        /// The draws of execute(), into a precompile pass (Engine::precompile).
+        /// The draws of execute(), into a precompile pass.
         void precompile() override;
         void prepareShaders() override;
 

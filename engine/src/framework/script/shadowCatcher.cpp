@@ -42,13 +42,9 @@ namespace visutwin::canvas
             return;
         }
 
-        // Create the shadow-catching plane entity as a child of the owner
         _planeEntity = new Entity();
         _planeEntity->setEngine(owner->engine());
 
-        // Create the shadow catcher material
-        // black diffuse, black specular, no emissive, no skybox,
-        // multiplicative blend, shadow catcher flag, no depth write
         _material = new StandardMaterial();
         _material->setName("shadow-catcher");
         _material->setDiffuse(Color(0.0f, 0.0f, 0.0f, 1.0f));
@@ -58,23 +54,19 @@ namespace visutwin::canvas
         _material->setUseFog(false);
         _material->setShadowCatcher(true);
 
-        // Set multiplicative blend state: output * framebuffer
         auto blendState = std::make_shared<BlendState>(BlendState::multiplicativeBlend());
         _material->setBlendState(blendState);
         _material->setTransparent(true);
 
-        // disable depth write so the shadow plane doesn't
-        // occlude objects behind/below it in the depth buffer.
+        // No depth write, so the plane occludes nothing behind it.
         auto depthState = std::make_shared<DepthState>(DepthState::noWrite());
         _material->setDepthState(depthState);
 
-        // Add RenderComponent with plane type and the shadow catcher material
         auto* renderComp = static_cast<RenderComponent*>(_planeEntity->addComponent<RenderComponent>());
         if (renderComp) {
             renderComp->setMaterial(_material);
             renderComp->setType("plane");
 
-            // Disable shadow casting on the plane's mesh instances
             for (auto* mi : renderComp->meshInstances()) {
                 mi->setCastShadows(false);
             }
@@ -84,11 +76,9 @@ namespace visutwin::canvas
             spdlog::error("ShadowCatcher: failed to add RenderComponent to plane entity");
         }
 
-        // Position the plane: centered below entity, scaled to desired size
         _planeEntity->setLocalPosition(0.0f, _yOffset, 0.0f);
         _planeEntity->setLocalScale(Vector3(_planeScale, 1.0f, _planeScale));
 
-        // Add as child of the owner entity
         owner->addChild(_planeEntity);
 
         spdlog::info("ShadowCatcher: created {}x{} shadow plane at y={:.1f}, transparent={}, shadowCatcher={}",

@@ -15,11 +15,8 @@ namespace visutwin::canvas
     class Texture;
 
     /**
-     * Resolves the multisampled depth texture of a render target into its depth resolve buffer
-     * (RenderTargetOptions::depthResolveBuffer, R32F), by the target's depth resolve mode: the
-     * first sample, or the nearest or farthest. The forward renderer runs it after each block of
-     * passes that renders the target. It holds the source target weakly and renders into a
-     * target of its own over the resolve buffer, rebuilt when the buffer changes.
+     * Resolves a target's multisampled depth into its R32F depth resolve buffer by the target's
+     * DepthResolveMode. Holds the source weakly; its own target is rebuilt when the buffer changes.
      */
     class RenderPassDepthResolve : public RenderPassShaderQuad
     {
@@ -27,10 +24,10 @@ namespace visutwin::canvas
         RenderPassDepthResolve(const std::shared_ptr<GraphicsDevice>& device,
             const std::shared_ptr<RenderTarget>& source);
 
-        /// The target it resolves; null once that target is gone.
+        /// Null once that target is gone.
         std::shared_ptr<RenderTarget> source() const { return _source.lock(); }
 
-        /// Sets the pass up to render into the source's resolve buffer, when that changed.
+        /// Retargets to the source's resolve buffer when it changed.
         void update();
 
         void prepareShaders() override;

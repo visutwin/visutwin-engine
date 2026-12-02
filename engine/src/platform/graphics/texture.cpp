@@ -35,8 +35,7 @@ namespace visutwin::canvas
         _compressed = isCompressedPixelFormat(_format);
         _integerFormat = isIntegerPixelFormat(_format);
 
-        // Registered with the device, so its teardown can detach this texture should it
-        // outlive the device.
+        // Registered so the device's teardown can detach a texture that outlives it.
         if (_device) {
             std::lock_guard lock(_device->_liveResourcesMutex);
             _device->_liveTextures.insert(this);
@@ -53,7 +52,6 @@ namespace visutwin::canvas
             _projection = options.projection;
         }
 
-        // Set the number of levels
         if (_samples > 1) {
             _numLevels = 1;
         } else if (options.numLevels > 0) {
@@ -61,28 +59,16 @@ namespace visutwin::canvas
         }
         updateNumLevels();
 
-        // Initialize level data
         if (options.levels) {
-            // Handle provided level data
-            // Note: In actual implementation, would need to properly handle different data types
+            // options.levels is not read: nothing is copied from it.
         } else {
             clearLevels();
         }
 
-        // Create implementation
         recreateImpl(options.levels != nullptr);
 
-        // Track VRAM usage, as VertexBuffer and IndexBuffer do. This is the only
-        // place GPU storage is established — recreateImpl() has exactly one caller,
-        // this constructor — so a single add here cannot double-count.
-        //
-        // AFTER recreateImpl on purpose: the Vulkan resource path throws on failure,
-        // and a constructor that throws never runs its destructor, so an add placed
-        // before it would leak the count with no texture left to unwind it.
-        //
-        // _numLevels is final by now (updateNumLevels() above clamped it), and the
-        // figure is computed from the members rather than from `options`, so the
-        // destructor and resize() unwind exactly what was added.
+        // The one place GPU storage is established, so the VRAM add cannot double-count. AFTER
+        // recreateImpl: a throwing constructor never runs its destructor to undo the add.
         _gpuSize = TextureUtils::calcGpuSize(_width, _height, _depth, _numLevels,
             _cubemap, _arrayLength, _format) * _samples;
         if (_gpuSize > 0) {
@@ -103,8 +89,7 @@ namespace visutwin::canvas
         // it would read white, never a freed object.
         BindlessResidency::release(_bindlessIndex, bindlessKind());
         _bindlessIndex = 0;
-        // A texture the device already detached has nothing left to give back: it holds no
-        // GPU texture, no VRAM share and no device (which may be gone).
+        // A detached texture has no GPU texture, VRAM share or device left to give back.
         if (!_device) {
             return;
         }
@@ -112,7 +97,6 @@ namespace visutwin::canvas
             std::lock_guard lock(_device->_liveResourcesMutex);
             _device->_liveTextures.erase(this);
         }
-        // Release this texture's share of the tracked VRAM.
         if (_gpuSize > 0) {
             trackVram(-static_cast<int64_t>(_gpuSize));
             _gpuSize = 0;
@@ -121,8 +105,7 @@ namespace visutwin::canvas
 
     void Texture::detachFromDevice()
     {
-        // The registry entry is already gone (detachResources took the whole set). The GPU
-        // texture is released first, while the device can still free it.
+        // detachResources already took the registry entry. Release the GPU texture first.
         _impl.reset();
         if (_gpuSize > 0) {
             trackVram(-static_cast<int64_t>(_gpuSize));
@@ -197,16 +180,13 @@ namespace visutwin::canvas
 
     void Texture::recreateImpl(bool enableUpload)
     {
-        // destroy existing
         _impl.reset();
 
-        // A detached texture's device is gone: there is nothing to create the GPU
-        // texture on.
+        // A detached texture's device is gone.
         if (!_device) {
             return;
         }
 
-        // create new
         _impl = _device->createGPUTexture(this);
         dirtyAll();
         noteGpuObjectChanged();
@@ -385,9 +365,7 @@ namespace visutwin::canvas
             return std::nullopt;
         }
 
-        // A compressed format has no bytes-per-pixel, and pixelFormatBytesPerPixel
-        // answers 0 for any enumerator missing from its table — sizing a buffer on
-        // that would read the whole level into nothing.
+        // A compressed format has no bytes per pixel, and a format missing from the table answers 0.
         if (pixelFormatBytesPerPixel(_format) == 0) {
             spdlog::warn("Texture::{}({}): format {} has no byte size", what, _name,
                 static_cast<int>(_format));
@@ -523,25 +501,19 @@ namespace visutwin::canvas
 
     void Texture::resize(uint32_t width, uint32_t height, uint32_t depth)
     {
-        // Update VRAM tracking
         if (_gpuSize > 0) {
             trackVram(-static_cast<int64_t>(_gpuSize));
         }
 
-        // Clear levels
         clearLevels();
 
-        // Update dimensions
         _width = width;
         _height = height;
         _depth = depth;
         updateNumLevels();
 
-        // Re-add at the new size, pairing the subtract above. updateNumLevels() has
-        // to run first: a resize changes the mip count, and sizing against the old
-        // count would leave the running total drifting by the difference every time
-        // a render target is resized.
-        // A detached texture has no GPU texture to count, so it records no size.
+        // Re-add at the new size; updateNumLevels() first, or the total drifts by the changed mip
+        // count. A detached texture records no size.
         _gpuSize = _device ? TextureUtils::calcGpuSize(_width, _height, _depth, _numLevels,
             _cubemap, _arrayLength, _format) * _samples : 0;
         if (_gpuSize > 0) {
@@ -557,7 +529,6 @@ namespace visutwin::canvas
 
         vram.tex += size;
 
-        // Update profiler-specific VRAM tracking
         switch (_profilerHint) {
         case TexHint::TEXHINT_SHADOWMAP:
             vram.texShadow += size;

@@ -38,8 +38,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Follow parts[start..] down through direct children by name. Null as soon as
-        // one segment has no such child.
+        // Follows parts[start..] down through direct children by name; null at a missing segment.
         GraphNode* walkPath(GraphNode* from, const std::vector<std::string>& parts, const size_t start)
         {
             GraphNode* current = from;
@@ -57,13 +56,9 @@ namespace visutwin::canvas
         }
     }
 
-    // A target is a PATH of node names from the model's root down ("Root/Arm/Hand",
-    // what the GLB parser writes) or a bare name (anything hand-authored). A path
-    // is walked, not searched, so two nodes sharing a name in different branches
-    // resolve to their own entity, and the leaf name is searched only when no
-    // walk matches. The bound entity may be the model's root itself (a single-root scene
-    // instantiates as its root), a wrapper holding the roots, or an app entity the
-    // model was parented under at any depth, so the walk is tried from each.
+    // A target is a '/' PATH from the model's root (the GLB parser's) or a bare name. A path is walked,
+    // so same-named nodes in different branches stay apart, tried from the bound entity as the
+    // path's parent, as its root, and deeper; the leaf name is searched only when no walk matches.
     GraphNode* DefaultAnimBinder::resolve(const std::string& path)
     {
         const auto it = _nodes.find(path);
@@ -78,22 +73,16 @@ namespace visutwin::canvas
         GraphNode* node = nullptr;
         const std::vector<std::string> parts = splitPath(path);
         if (parts.size() > 1) {
-            // The path's root is a child of the bound entity (a wrapper, or the app's
-            // own entity holding the model).
             node = walkPath(_entity, parts, 0);
-            // The bound entity IS the path's root.
             if (!node && _entity->name() == parts.front()) {
                 node = walkPath(_entity, parts, 1);
             }
-            // The path's root sits deeper under the bound entity.
             if (!node) {
                 if (GraphNode* anchor = _entity->findByName(parts.front())) {
                     node = walkPath(anchor, parts, 1);
                 }
             }
-            // Last resort, the leaf name alone: the model was re-parented in a way
-            // no walk covers, or its nodes were renamed. Ambiguous under duplicate
-            // names, which is the case the path exists to avoid.
+            // Last resort, ambiguous under duplicate names: the leaf name alone.
             if (!node) {
                 node = _entity->findByName(parts.back());
                 if (node) {
@@ -123,8 +112,7 @@ namespace visutwin::canvas
         }
 
         std::vector<MorphInstance*> result;
-        // glTF "weights" channels target the MESH node — the entity carrying the
-        // RenderComponent whose mesh instances own the morph instances.
+        // glTF "weights" target the MESH node: the entity whose render component owns the morphs.
         if (auto* node = resolve(path)) {
             if (auto* entity = dynamic_cast<Entity*>(node)) {
                 if (auto* render = entity->findComponent<RenderComponent>()) {

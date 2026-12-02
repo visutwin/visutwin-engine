@@ -100,10 +100,8 @@ namespace visutwin::canvas
                 _requestPending = false;
             }
 
-            // Skip when the camera barely moved (epsilon check). Per component
-            // rather than through maxComponent(), which reduces with std::max and would
-            // drop a NaN lane: a NaN camera position must still reach the sort, as it did
-            // when this was three explicit comparisons.
+            // Skip when the camera barely moved. Per component, not maxComponent(), which would
+            // drop a NaN lane: a NaN camera must still reach the sort.
             constexpr float epsilon = 0.001f;
             const Vector3 movedPosition = (position - _lastPosition).abs();
             const Vector3 movedDirection = (direction - _lastDirection).abs();
@@ -129,9 +127,8 @@ namespace visutwin::canvas
 
         const float dx = direction.getX(), dy = direction.getY(), dz = direction.getZ();
 
-        // Min/max projected distance over the bound corners. A corner picks min or max
-        // per axis, so the extremes are the sums of the per-axis extreme products; the
-        // rounding of a sum is monotone, so this is the same corner the full sweep finds.
+            // Min/max projected distance over the bound corners: the sums of the per-axis
+            // extreme products (the same corner the full sweep finds).
         const Vector3 productMin = _boundMin * direction;
         const Vector3 productMax = _boundMax * direction;
         const Vector3 lowest = Vector3::min(productMax, productMin);
@@ -179,9 +176,8 @@ namespace visutwin::canvas
                 binBase[i] = i == 0 ? 0u : binBase[i - 1] + binDivider[i - 1];
             }
 
-            // The per-splat depth and key, in 4-lane SIMD where the target has it
-            // (gsplatSortKeys.h). The count is a separate pass: it scatters writes
-            // across the buckets, which is what kept the combined loop scalar.
+            // Depth and key in SIMD (gsplatSortKeys.h); the count is a separate pass, since its
+            // scattered writes would keep a combined loop scalar.
             GSplatSortKeyParams keyParams;
             keyParams.dx = dx;
             keyParams.dy = dy;
@@ -205,8 +201,7 @@ namespace visutwin::canvas
             _order[--_countBuffer[_distances[i]]] = static_cast<uint32_t>(i);
         }
 
-        // Count splats behind the camera (projected distance < camera distance):
-        // they occupy the front of the ascending order.
+        // Splats behind the camera occupy the front of the ascending order.
         const float cameraDist = position.dot(direction);
         const auto distAt = [&](const size_t i) {
             return Vector3::load(&_centers[static_cast<size_t>(_order[i]) * 3]).dot(direction) - cameraDist;

@@ -23,9 +23,6 @@ namespace visutwin::canvas
     class Engine;
     class IComponentSystem;
 
-    /*
-     * AppOptions holds configuration settings utilized in the creation of an {@link AppBase} instance
-     */
     class PhysicsWorld;
 
     struct AppOptions
@@ -58,10 +55,8 @@ namespace visutwin::canvas
         std::shared_ptr<ElementInput> elementInput;
         std::shared_ptr<XrManager> xr;
 
-        /// The physics backend. RigidBodyComponentSystem steps this and mirrors
-        /// body transforms onto entities. Leave it null and the rigid-body
-        /// component stays inert: it holds settings and answers raycasts from a CPU
-        /// sweep over collision bounds, and nothing simulates.
+        /// Stepped by RigidBodyComponentSystem. Null: rigid bodies hold settings and raycasts use a CPU
+        /// sweep over collision bounds; nothing simulates.
         std::shared_ptr<PhysicsWorld> physicsWorld;
     };
 }

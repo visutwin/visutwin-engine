@@ -14,10 +14,8 @@
 namespace visutwin::canvas
 {
     /**
-     * A cursor over vertices allocated in an immediate line batch (Immediate::allocateLines).
-     * Vertices are interleaved, position then colour, kFloatsPerVertex floats each; two make a
-     * segment. A shape allocates exactly the vertices it writes and fills them before the next
-     * allocation: the storage behind the cursor moves when a batch grows.
+     * A cursor over vertices allocated by Immediate::allocateLines (position then colour, two
+     * per segment). Fill them before the next allocation: the storage moves when a batch grows.
      */
     class LineWriter
     {

@@ -26,8 +26,7 @@ namespace visutwin::canvas
         _theme.occluded = Color(1.0f, 1.0f, 1.0f, 0.2f);
         _theme.backdrop = GIZMO_COLOR_BACKDROP;
 
-        // the base constructor sized the root as a transform gizmo is; the icons are sized by
-        // themselves
+        // the base constructor sized the root as a transform gizmo's
         if (_root) {
             _root->setLocalScale(1.0f, 1.0f, 1.0f);
         }

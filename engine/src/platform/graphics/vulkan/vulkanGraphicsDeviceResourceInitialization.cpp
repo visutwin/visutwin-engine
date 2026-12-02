@@ -187,11 +187,8 @@ namespace visutwin::canvas
         createFallbackImages();
         createUniformRing();
 
-        // GPU pass profiler. Disabled by default (sampling costs a little), so
-        // creating it here is cheap — it only allocates its query pools.
-        // Null when the queue family reports no valid timestamp bits, which
-        // leaves the base gpuProfiler() accessor returning null exactly as it
-        // does on a backend without profiling.
+        // Cheap to create (only query pools); null without timestamp bits, so gpuProfiler() answers
+        // null as on a backend without profiling.
         _vulkanGpuProfiler = gpu::VulkanGpuProfiler::create(
             _device, _physicalDevice, _graphicsQueueFamily);
         _gpuProfiler = _vulkanGpuProfiler;
@@ -235,39 +232,25 @@ namespace visutwin::canvas
         // Default: linear, repeat, full mip chain.
         _defaultSampler = createDeviceSampler(_device, SamplerDesc{}, "default");
 
-        // Environment-atlas sampler: clamp-to-edge so the equirectangular seam
-        // and the packed sub-rects (irradiance, roughness mips) never wrap
-        // into each other.  Trilinear; no anisotropy (matches the Metal
-        // envAtlasSampler rationale — anisotropy smears the atan2 wrap).
+        // Clamp to edge so the equirect seam and the atlas sub-rects never wrap into each other; no
+        // anisotropy, which smears the atan2 wrap.
         _envSampler = createDeviceSampler(_device,
             SamplerDesc{.addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE}, "environment");
 
-        // Shared sampler for the separate material images (height, detail
-        // normal, displacement and the three clearcoat maps). Linear + repeat
-        // AND the device's anisotropy ratio, exactly like the per-texture
-        // samplers in vulkanTexture.cpp and Metal's default sampler: on Metal
-        // these maps are read through that default sampler, so a separate image
-        // filtered without anisotropy is a backend divergence on every oblique
-        // surface. Invisible on the smooth parallax height map, obvious on a
-        // ribbed clearcoat normal map. maxAnisotropy() is published by
-        // initDevice(), which has run by now.
+        // The separate material images' sampler: linear, repeat AND the device's anisotropy, exactly
+        // as the per-texture samplers, or every oblique surface diverges from Metal.
         _materialExtraSampler = createDeviceSampler(_device, SamplerDesc{
             .anisotropyEnable = maxAnisotropy() > 1.0f ? VK_TRUE : VK_FALSE,
             .maxAnisotropy = std::max(maxAnisotropy(), 1.0f),
         }, "material");
 
-        // The same binding for a quad draw, whose separate images (quad input 6, inputs 8 and
-        // up) Metal reads through its post sampler: linear, clamp to edge, linear mips, no
-        // anisotropy. Read through the repeating material sampler, an input wrapped at the
-        // screen's edge (a lens flare leaving the right edge came back in the left column).
+        // The same binding for a quad draw: Metal's post sampler (clamp, linear mips, no anisotropy),
+        // so a quad input does not wrap at the screen edge.
         _quadExtraSampler = createDeviceSampler(_device,
             SamplerDesc{.addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE}, "quad");
 
-        // Shadow-map sampler: clamp-to-edge, NEAREST filter, no mips.  A plain
-        // (non-comparison) sampler — the shader does the depth compare manually
-        // and averages a 3×3 PCF kernel at discrete texel offsets, so no linear
-        // filtering is needed (and depth formats like D32_SFLOAT often don't
-        // support VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR anyway).
+        // Nearest, clamp, no mips, no comparison: the shader gathers and compares itself, and depth
+        // formats often cannot be filtered linearly.
         _shadowSampler = createDeviceSampler(_device, SamplerDesc{
             .filter = VK_FILTER_NEAREST,
             .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
@@ -283,9 +266,8 @@ namespace visutwin::canvas
         // 1×1 white texture: the fallback for unbound texture slots.
         createWhiteImage(1, _whiteImage, _whiteAllocation, _whiteImageView, "image");
 
-        // 1×1 white cubemap: the fallback for unbound omni shadow slots. Six
-        // layers + cube-compatible so it can back a samplerCube descriptor;
-        // every face is white so an unshadowed omni light reads fully lit.
+        // The fallback for unbound omni shadow slots: cube-compatible to back a samplerCube, white so
+        // an unshadowed omni light reads fully lit.
         createWhiteImage(6, _whiteCubeImage, _whiteCubeAllocation, _whiteCubeImageView, "cubemap");
     }
 
@@ -369,17 +351,13 @@ namespace visutwin::canvas
 
     void VulkanGraphicsDevice::createUniformRing()
     {
-        // Per-draw / per-pass uniform ring buffer.  Sized for a generous draw
-        // count per frame: each region holds material + lighting slots for the
-        // whole frame.  Slot sizes are aligned up to the device's dynamic-UBO
-        // offset granularity inside the ring allocator.
+        // The per-draw uniform ring; slot sizes are aligned to the dynamic-UBO granularity.
         constexpr VkDeviceSize kRegionBytes = 8u * 1024u * 1024u;  // 8 MB / frame
         _uniformRing = std::make_unique<VulkanUniformRingBuffer>(
             _vmaAllocator, kMaxFramesInFlight, kRegionBytes, _uboOffsetAlignment);
 
-        // Persistent pool for the two dynamic-UBO descriptor sets.  Never
-        // reset — the sets reference the stable ring buffer and only their
-        // dynamic offsets change per draw.
+        // Never reset: the two sets name the stable ring buffer and only their dynamic offsets
+        // change per draw.
         std::array<VkDescriptorPoolSize, 1> sizes{};
         sizes[0] = {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 3};   // the material block, its lanes, the lighting
         VkDescriptorPoolCreateInfo dpInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -392,9 +370,8 @@ namespace visutwin::canvas
                 "VulkanGraphicsDevice: persistent descriptor pool creation failed");
         }
 
-        // Allocation only: the buffer the set NAMES is written by
-        // writeUniformRingDescriptors below, which also runs after the ring
-        // grows — so the two paths cannot describe the buffer differently.
+        // Allocation only: the buffer is written by writeUniformRingDescriptors, which also runs
+        // when the ring grows, so the two paths cannot drift.
         auto allocSet = [&](VkDescriptorSetLayout layout) {
             VkDescriptorSet set = VK_NULL_HANDLE;
             VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
@@ -408,8 +385,7 @@ namespace visutwin::canvas
             return set;
         };
 
-        // Range covers the largest block bound here, not just MaterialUniforms —
-        // quad effects share this slot and some carry more (volumetric fog: 512 B).
+        // The range covers the largest block bound here: quad effects share the slot.
         static_assert(sizeof(MaterialUniforms) <= kPerDrawUniformCapacity);
         _materialDescriptorSet = allocSet(_renderPipeline->materialSetLayout());
         _lightingDescriptorSet = allocSet(_renderPipeline->lightingSetLayout());
@@ -420,9 +396,7 @@ namespace visutwin::canvas
     {
         if (_device == VK_NULL_HANDLE) return;
 
-        // Keep this list exhaustive: it is the ONLY place the constructor's
-        // samplers are released, so a new sampler that is not added here leaks
-        // on every device teardown.
+        // Keep this list exhaustive: it is the ONLY place the constructor's samplers are released.
         for (VkSampler* sampler : {&_shadowSampler, &_envSampler,
                  &_materialExtraSampler, &_quadExtraSampler, &_defaultSampler}) {
             if (*sampler != VK_NULL_HANDLE) {
@@ -434,9 +408,7 @@ namespace visutwin::canvas
 
     void VulkanGraphicsDevice::destroyFallbackImages() noexcept
     {
-        // Same contract as destroySamplers(): the ONLY place the constructor's
-        // fallback images are released, so both teardown paths stay in step:
-        // separate hand-written lists drift, and a resource missing from one leaks.
+        // The ONLY place the constructor's fallback images are released, as destroySamplers().
         for (auto& [view, image, allocation] :
                 {std::tie(_whiteImageView, _whiteImage, _whiteAllocation),
                  std::tie(_whiteCubeImageView, _whiteCubeImage, _whiteCubeAllocation)}) {
@@ -458,8 +430,8 @@ namespace visutwin::canvas
             options.shaderCacheDirectory, options.persistentShaderCache));
         if (_shaderDiskCache.enabled()) {
             setVulkanShaderDiskCache(&_shaderDiskCache);
-            // Once a process: entries from old drivers, keys and shader versions are never
-            // asked for again, and a writer killed mid-store leaves its temporary file.
+            // Once a process: stale entries are never asked for again, and a killed writer leaves its
+            // temporary file.
             static std::atomic<bool> pruned{false};
             if (!pruned.exchange(true)) {
                 const auto started = std::chrono::steady_clock::now();
@@ -473,12 +445,8 @@ namespace visutwin::canvas
             }
         }
 
-        // The pipeline cache belongs to one device, one driver build and one application;
-        // the driver checks its own header as well, and starts empty if it does not like
-        // the data. Per application, because a VkPipelineCache only ever grows: shared by
-        // every program run against the directory it held all of their pipelines, and
-        // MoltenVK compiles every library in it when it is created, so each start paid for
-        // every other program's pipelines (85 MB and seconds of startup across the examples).
+        // The pipeline cache is per device, driver and APPLICATION: a VkPipelineCache only grows, and
+        // MoltenVK compiles every library in it at creation. The driver also checks its own header.
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(_physicalDevice, &properties);
         const std::string application = options.pipelineCacheName.empty()
@@ -492,9 +460,8 @@ namespace visutwin::canvas
             _pipelineCacheKey += " " + std::to_string(byte);
         }
 
-        // A cache this large holds pipelines that runs with other shaders or variants left
-        // behind (it never sheds one); loading it costs more than rebuilding what this run
-        // uses, so start empty and let the next save write only this run's pipelines.
+        // Larger than this, loading costs more than rebuilding: start empty so the next save holds
+        // only this run's pipelines.
         constexpr uint64_t kMaxPipelineCacheLoadBytes = 32ull << 20;
         std::optional<std::vector<uint8_t>> stored;
         if (const auto size = _shaderDiskCache.storedSize("pipelines", _pipelineCacheKey);
@@ -543,10 +510,8 @@ namespace visutwin::canvas
             return;
         }
         data.resize(size);
-        // Every pipeline creation counts as new, a cache hit included, so a run that built
-        // nothing new still gets here. A pipeline cache only grows, so an unchanged size
-        // means no new entry: leave the file alone. (Not the bytes: MoltenVK 1.4.2 writes
-        // the same entries in a different order on every save.)
+        // A cache hit counts as a creation too. The cache only grows, so an unchanged size means no
+        // new entry; compare sizes, not bytes (MoltenVK reorders the entries on each save).
         if (data.size() == _pipelineCacheOnDiskSize) {
             return;
         }
@@ -559,9 +524,8 @@ namespace visutwin::canvas
 
     void VulkanGraphicsDevice::savePipelineCacheWhenSettled()
     {
-        // Once per burst of new pipelines, two seconds or so after the last of them:
-        // serializing the cache is not free, and a scene that is still loading would
-        // write it again and again.
+        // Once per burst of new pipelines, a while after the last: serializing is not free, and a
+        // loading scene would write it again and again.
         constexpr int kSettledFrames = 120;
         if (_pipelinesCreated != _pipelinesSaved && ++_framesSincePipelineCreated > kSettledFrames) {
             savePipelineCache();
@@ -591,9 +555,8 @@ namespace visutwin::canvas
         dropReadbacks(_readbacksRecorded);
         dropReadbacks(_readbacksInFlight);
 
-        // GraphicsDevice owns shaders, buffers, textures, and render targets
-        // whose destructors need a live VkDevice/VMA allocator. Release them
-        // before tearing down native state, then drain their deferred destroys.
+        // Release the resources whose destructors need a live VkDevice and VMA before tearing down
+        // native state, then drain their deferred destroys.
         releaseGpuReferences();
         flushDeferredDestroys(true);
         collectRetiredSwapchains(true);
@@ -644,13 +607,12 @@ namespace visutwin::canvas
     void VulkanGraphicsDevice::cleanupPartialInitialization() noexcept
     {
         if (_device != VK_NULL_HANDLE) {
-            // No constructor stage intentionally submits GPU work, but waiting
-            // here also makes this cleanup safe if initialization grows later.
+            // No constructor stage submits GPU work, but idling keeps this safe if one ever does.
             (void)vkDeviceWaitIdle(_device);
         }
 
-        // Constructor uploads have not been submitted yet. Run their retirement
-        // callbacks so staging allocations do not survive until VMA teardown.
+        // Constructor uploads were never submitted: run their retirement callbacks so the staging
+        // allocations do not outlive VMA.
         std::vector<PendingUpload> pendingUploads;
         {
             std::lock_guard lock(_uploadMutex);
@@ -669,9 +631,7 @@ namespace visutwin::canvas
         // Objects with destructors that call VkDevice/VMA must die first.
         destroyBindlessFrameTables();
         _renderPipeline.reset();
-        // The pipeline cache and the shader disk cache are made early in initialization,
-        // so an initialization that fails later owns them too; the destructor's path is
-        // not taken here.
+        // Made early in initialization, so a failure later owns them too.
         if (_device != VK_NULL_HANDLE) {
             destroyShaderCaches();
         }
@@ -686,8 +646,7 @@ namespace visutwin::canvas
             }
             destroySamplers();
         }
-        // Handles both the views (needs _device) and the images (needs the VMA
-        // allocator); either being null just skips its half.
+        // Each half (views, images) is skipped when its device or allocator is null.
         destroyFallbackImages();
         _uniformRing.reset();
 
@@ -789,24 +748,16 @@ namespace visutwin::canvas
 
     void VulkanGraphicsDevice::initDevice(const GraphicsDeviceOptions& options)
     {
-        // Require Vulkan 1.3 — dynamicRendering and synchronization2 are
-        // promoted-to-core there, so we can use the core entry points
-        // directly (vkCmdBeginRendering etc.).  MoltenVK 1.3+ supports this
-        // on Apple Silicon.
-        //
-        // DeviceBuilder retains these pNext pointers only through the
-        // synchronous build() call below, so local storage is sufficient and
-        // keeps concurrent device initialization independent. vkb's
-        // set_required_features_13() vets support but does not propagate the
-        // struct into VkDeviceCreateInfo::pNext; add_pNext enables the
-        // features on the created device.
+        // Vulkan 1.3: dynamic rendering and synchronization2 are core. vkb's
+        // set_required_features_13() vets support but does not chain the struct into the device's
+        // pNext; add_pNext does, and the builder keeps the pointers only through build(), so locals
+        // suffice.
         VkPhysicalDeviceVulkan13Features features13{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
         features13.dynamicRendering = VK_TRUE;
         features13.synchronization2 = VK_TRUE;
 
-        // vkb::Instance is an aggregate; construct it field-by-field rather
-        // than via a 2-arg ctor (which it doesn't have).
+        // vkb::Instance is an aggregate with no such constructor: built field by field.
         vkb::Instance vkbInst{};
         vkbInst.instance = _instance;
         vkbInst.debug_messenger = _debugMessenger;
@@ -821,13 +772,9 @@ namespace visutwin::canvas
             return;
         }
 
-        // The DRIVER decides, not the enumeration order. The Vulkan SDK for macOS registers
-        // two drivers for the same GPU, MoltenVK and Mesa's KosmicKrisp, and both report the
-        // same device name, so "the first suitable device" is whichever ICD the loader
-        // happened to list first. This backend is written and tested against MoltenVK (its
-        // sampler limit, its MSL translation), so MoltenVK is preferred;
-        // VISUTWIN_VULKAN_DRIVER=<name> picks another by a case-insensitive match on the
-        // driver name ("kosmickrisp", "moltenvk").
+        // The DRIVER decides, not the enumeration order: the macOS SDK registers MoltenVK and
+        // KosmicKrisp for one GPU under one name. MoltenVK is preferred (this backend is written
+        // against it); VISUTWIN_VULKAN_DRIVER=<name> picks another by a case-insensitive match.
         const auto driverProperties = [](const VkPhysicalDevice device) {
             VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
             VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
@@ -844,8 +791,8 @@ namespace visutwin::canvas
         const std::string wanted = requestedDriver ? lowered(requestedDriver) : std::string();
         const auto& candidates = physResult.value();
         const vkb::PhysicalDevice* chosen = nullptr;
-        // A device the application names (the GPU a headset is wired to) comes before the
-        // driver preference, when it is one this backend can run on.
+        // A device the application names (a headset's GPU) wins over the driver preference, when
+        // this backend can run on it.
         if (options.vulkanPhysicalDevice) {
             if (const auto required = static_cast<VkPhysicalDevice>(options.vulkanPhysicalDevice(_instance))) {
                 for (const auto& candidate : candidates) {
@@ -892,18 +839,14 @@ namespace visutwin::canvas
             VK_API_VERSION_MINOR(props.apiVersion),
             VK_API_VERSION_PATCH(props.apiVersion));
 
-        // Texture dimension limits, so anything sizing a texture from content —
-        // the lightmappers, the skybox cube bake, a shadow map — clamps to what
-        // this device actually accepts instead of to a literal 4096.
+        // So code sizing a texture from content clamps to this device's limit, not a literal.
         setMaxTextureSize(static_cast<int>(props.limits.maxImageDimension2D));
         setMaxComputeWorkgroupsPerDimension(std::min({props.limits.maxComputeWorkGroupCount[0],
             props.limits.maxComputeWorkGroupCount[1], props.limits.maxComputeWorkGroupCount[2]}));
         setMaxCubeMapSize(static_cast<int>(props.limits.maxImageDimensionCube));
 
-        // Half- and full-float colour attachments are optional in Vulkan, and a
-        // half-float attachment is what VSM shadows render their EVSM moments
-        // into: without it Light falls the shadow type back to PCF3 rather than
-        // asking for a render target the driver would refuse.
+        // Float colour attachments are optional; without half float, VSM falls back to PCF3 rather
+        // than ask for a target the driver refuses.
         const auto colorRenderable = [this](const VkFormat format) {
             VkFormatProperties formatProps{};
             vkGetPhysicalDeviceFormatProperties(_physicalDevice, format, &formatProps);
@@ -912,8 +855,7 @@ namespace visutwin::canvas
         };
         setTextureHalfFloatRenderable(colorRenderable(VK_FORMAT_R16G16B16A16_SFLOAT));
         setTextureFloatRenderable(colorRenderable(VK_FORMAT_R32G32B32A32_SFLOAT));
-        // RG11B10F is a camera frame's first choice of scene format, which is blended into
-        // and filtered, so it counts only with both.
+        // RG11B10F is a camera frame's scene format, blended and filtered: it needs both.
         {
             VkFormatProperties formatProps{};
             vkGetPhysicalDeviceFormatProperties(_physicalDevice, VK_FORMAT_B10G11R11_UFLOAT_PACK32, &formatProps);
@@ -922,10 +864,8 @@ namespace visutwin::canvas
             setTextureRG11B10Renderable((formatProps.optimalTilingFeatures & required) == required);
         }
 
-        // Highest MSAA sample count a color+depth render target can use here.
-        // Left at the base-class default of 1 the RenderTarget clamp silently
-        // disabled every multisampled target on this backend, which is what
-        // made RenderingSettings::samples a no-op under Vulkan.
+        // Must be set: left at the default 1, the RenderTarget clamp disables every multisampled
+        // target.
         const VkSampleCountFlags framebufferSampleCounts =
             props.limits.framebufferColorSampleCounts &
             props.limits.framebufferDepthSampleCounts;
@@ -936,19 +876,16 @@ namespace visutwin::canvas
             }
         }
 
-        // Depth resolve is a separate capability from color resolve. The spec
-        // requires SAMPLE_ZERO, but ask rather than assume: without a supported
-        // mode a multisampled depth buffer simply is not resolved (nothing but
-        // a later depth *sample* needs it, and the pass still antialiases).
+        // Depth resolve is its own capability: ask rather than assume SAMPLE_ZERO. Without a mode,
+        // multisampled depth is not resolved (the pass still antialiases).
         VkPhysicalDeviceDepthStencilResolveProperties depthResolveProps{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_STENCIL_RESOLVE_PROPERTIES};
         VkPhysicalDeviceProperties2 props2{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
         props2.pNext = &depthResolveProps;
         vkGetPhysicalDeviceProperties2(_physicalDevice, &props2);
-        // Depth and stencil must resolve with the SAME mode unless the device
-        // advertises independentResolve, so require sample-zero in both sets and
-        // resolve a combined depth-stencil attachment with one mode either way.
+        // Depth and stencil must resolve with the SAME mode unless independentResolve: require
+        // sample-zero in both.
         _depthResolveMode =
             (depthResolveProps.supportedDepthResolveModes & VK_RESOLVE_MODE_SAMPLE_ZERO_BIT) &&
             (depthResolveProps.supportedStencilResolveModes & VK_RESOLVE_MODE_SAMPLE_ZERO_BIT)
@@ -966,28 +903,20 @@ namespace visutwin::canvas
             props.limits.minStorageBufferOffsetAlignment);
         if (_uboOffsetAlignment == 0) _uboOffsetAlignment = 256;
 
-        // Enable anisotropic filtering when the hardware has it (MoltenVK on
-        // Apple GPUs does). Requested via a Vulkan-1.0 features struct chained
-        // alongside features13 for the duration of build().
+        // Requested through a Vulkan 1.0 features struct chained beside features13 for build().
         VkPhysicalDeviceFeatures supported{};
         vkGetPhysicalDeviceFeatures(_physicalDevice, &supported);
         _samplerAnisotropyEnabled = supported.samplerAnisotropy == VK_TRUE;
-        // Capped at 16 because that is Metal's ceiling: the two backends must
-        // filter at the same ratio or they disagree on every oblique surface, and
-        // nothing in a frame would say which one was right.
+        // Capped at Metal's 16: the backends must filter at the same ratio.
         setMaxAnisotropy(_samplerAnisotropyEnabled
             ? std::min(16.0f, props.limits.maxSamplerAnisotropy) : 1.0f);
 
-        // Dual-source blending (the BLENDMODE_SRC1_* factors) is an optional
-        // Vulkan feature and must be enabled at device creation before
-        // VK_BLEND_FACTOR_SRC1_* may appear in any pipeline. Opt in whenever the
-        // hardware offers it; supportsDualSourceBlending() reports the result so
-        // callers can check before building such a blend state.
+        // An optional feature that must be enabled before VK_BLEND_FACTOR_SRC1_* appears in a
+        // pipeline; supportsDualSourceBlending() reports it.
         _dualSrcBlendEnabled = supported.dualSrcBlend == VK_TRUE;
         // A blend state and write mask per colour attachment (BlendState::setAttachment).
         _independentBlendEnabled = supported.independentBlend == VK_TRUE;
-        // A sub-draw list as one indirect draw call (multiDraw): more than one draw per call, and
-        // a first instance other than 0 in the records.
+        // multiDraw as one indirect call: several draws per call and a nonzero first instance.
         _multiDrawIndirectEnabled = supported.multiDrawIndirect == VK_TRUE &&
             supported.drawIndirectFirstInstance == VK_TRUE;
         _textureCompressionAstcLdr = supported.textureCompressionASTC_LDR == VK_TRUE;
@@ -1009,10 +938,8 @@ namespace visutwin::canvas
         features2.features.multiDrawIndirect = _multiDrawIndirectEnabled ? VK_TRUE : VK_FALSE;
         features2.features.drawIndirectFirstInstance = _multiDrawIndirectEnabled ? VK_TRUE : VK_FALSE;
 
-        // A portability-subset driver (vk-bootstrap enables the extension where it is offered)
-        // allows only the features enabled through its own struct: a 2D view of one depth
-        // slice of a volume, which renders into that slice, needs imageView2DOn3DImage. A
-        // driver without the subset supports it as core.
+        // Under the portability subset only the features enabled through its own struct are
+        // available: rendering into a volume slice needs imageView2DOn3DImage.
         VkPhysicalDevicePortabilitySubsetFeaturesKHR portabilityFeatures{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR};
         const bool portabilitySubset = vkbPhysical.is_extension_present(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
@@ -1024,11 +951,8 @@ namespace visutwin::canvas
             _volumeSliceRendering = portabilityFeatures.imageView2DOn3DImage == VK_TRUE;
         }
 
-        // EXPERIMENTAL bindless table (bindlessTable.h): descriptor indexing, enabled only
-        // when every piece set 7 needs is there. The capacities are read off the
-        // update-after-bind limits, which are the ones a layout holding such a set is
-        // checked against (MoltenVK 1.4.2: 16 samplers a stage otherwise, 1024 after bind;
-        // 256 sampled images otherwise, a million after bind).
+        // The bindless table (bindlessTable.h): descriptor indexing, enabled only when everything
+        // set 7 needs is there; its capacities come from the update-after-bind limits.
         VkPhysicalDeviceVulkan12Features features12Supported{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
         {
@@ -1039,8 +963,7 @@ namespace visutwin::canvas
         }
         VkPhysicalDeviceVulkan12Properties props12{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
-        // The one limit that bounds the table's size: what ONE set may hold, whatever the
-        // per-stage after-bind limits say (MoltenVK 1.4.2: 1212 against a million).
+        // What ONE set may hold bounds the table, whatever the per-stage after-bind limits say.
         VkPhysicalDeviceMaintenance3Properties props3{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_3_PROPERTIES};
         {
@@ -1051,8 +974,8 @@ namespace visutwin::canvas
             props12.pNext = nullptr;
             props3.pNext = nullptr;
         }
-        // Every other set's images and samplers also count against the after-bind limits
-        // once the layout holds such a set; leave them a generous margin.
+        // The other sets' images and samplers count against the after-bind limits too: leave a
+        // margin.
         constexpr uint32_t kOtherSetsMargin = 256;
         _descriptorIndexing =
             features12Supported.descriptorIndexing == VK_TRUE &&
@@ -1074,8 +997,7 @@ namespace visutwin::canvas
         features12Enable.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
         features12Enable.descriptorBindingPartiallyBound = VK_TRUE;
         features12Enable.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
-        // Unbounded arrays are allowed where the driver has them, though the table's
-        // arrays are sized (Metal needs them so).
+        // Allowed where the driver has them, though the table's arrays are sized (Metal needs that).
         features12Enable.runtimeDescriptorArray = features12Supported.runtimeDescriptorArray;
         spdlog::info("Vulkan descriptor indexing: {} (bound sets {}, per set {}, samplers/stage {} after bind {}, "
             "sampled images/stage {} after bind {}, nonuniform {}, partially bound {}, runtime arrays {}); "
@@ -1148,8 +1070,8 @@ namespace visutwin::canvas
                 "pair or a compute stage", definition.name);
             return nullptr;
         }
-        // The forward family: the pipeline picks one of these vertex stages per draw by the
-        // draw's vertex layout and features (VulkanRenderPipeline::create), by entry name.
+        // The forward family: the pipeline picks a vertex stage per draw by layout and features
+        // (VulkanRenderPipeline::create), by entry name.
         const auto family = [&code](const char* name) -> const std::vector<uint32_t>* {
             for (const auto& entry : code.vertexFamily) {
                 if (entry.name == name) {
@@ -1160,8 +1082,7 @@ namespace visutwin::canvas
         };
         const auto data = [](const std::vector<uint32_t>* words) { return words ? words->data() : nullptr; };
         const auto size = [](const std::vector<uint32_t>* words) { return words ? words->size() : size_t{0}; };
-        // A program whose vertex entry is named ...InstancedVertex (the gizmo line batch) reads
-        // per-instance attributes itself: it is its own instanced stage.
+        // An ...InstancedVertex entry reads the per-instance attributes itself.
         const auto* instanced = family("forwardInstancedVertex");
         if (!instanced && definition.vshader.ends_with("InstancedVertex") && !code.vertexSpirv.empty()) {
             instanced = &code.vertexSpirv;
@@ -1191,10 +1112,8 @@ namespace visutwin::canvas
     std::shared_ptr<Shader> VulkanGraphicsDevice::createShader(
         const ShaderDefinition& definition, const std::string& sourceCode)
     {
-        // A shader from SOURCE is a custom one (ShaderMaterial, a custom quad pass, an
-        // application's): GLSL compiled at run time through shaderc. The engine's own
-        // programs are Slang and arrive through createShaderFromCode. MSL is Metal's and
-        // fails here explicitly rather than becoming some other shader.
+        // A shader from SOURCE is a custom one: GLSL compiled at run time through shaderc. The
+        // engine's programs are Slang (createShaderFromCode); MSL is refused explicitly.
         if (sourceCode.empty()) {
             spdlog::error("VulkanGraphicsDevice::createShader('{}'): no source", definition.name);
             return nullptr;
@@ -1223,8 +1142,8 @@ namespace visutwin::canvas
                 computeSpv.data(), computeSpv.size());
         }
 
-        // One source compiled twice, with VT_VERTEX_SHADER / VT_FRAGMENT_SHADER defined, so an
-        // author guards the stages with #ifdef. A failed custom shader is an error.
+        // Compiled twice, with VT_VERTEX_SHADER / VT_FRAGMENT_SHADER defined, for #ifdef stage
+        // guards.
         auto vertSpv = vulkanCompileGlsl(sourceCode, VulkanShaderStage::Vertex,
             definition.name + ".vert", {{"VT_VERTEX_SHADER", "1"}});
         auto fragSpv = vulkanCompileGlsl(sourceCode, VulkanShaderStage::Fragment,
@@ -1271,9 +1190,7 @@ namespace visutwin::canvas
         const RenderTargetOptions& options)
     {
         const ScopedMilliseconds timer(renderTargetCreationTimeTotal());   // stats.misc
-        // Caller may pass colorBuffer/depthBuffer textures that have not yet
-        // had their device assigned; ensure we backfill it before
-        // RenderTarget's constructor runs (it asserts on a non-null device).
+        // The buffers may not have their device yet; RenderTarget's constructor asserts on one.
         RenderTargetOptions opts = options;
         if (!opts.graphicsDevice) {
             opts.graphicsDevice = this;
@@ -1310,8 +1227,7 @@ namespace visutwin::canvas
             default:
                 return false;
         }
-        // The feature bit promises the family; the format itself still has to be
-        // sampleable with optimal tiling on this device.
+        // The feature promises the family; the format must still sample with optimal tiling.
         const VkFormat vkFormat = vulkanMapPixelFormat(format);
         if (vkFormat == VK_FORMAT_UNDEFINED) {
             return false;

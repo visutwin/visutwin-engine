@@ -3,9 +3,6 @@
 //
 // Created by Arnis Lektauers on 15.09.2026
 //
-// calculateTangents: per-vertex tangents derived from the UVs. See the header for the
-// two deviations.
-//
 #include "geometryUtils.h"
 
 #include "core/math/vector3.h"
@@ -100,7 +97,6 @@ namespace visutwin::canvas
             const Vector3& t = tan1[i];
             const Vector3& b = tan2[i];
 
-            // Gram-Schmidt orthogonalize.
             Vector3 o = t - n * n.dot(t);
             float len = o.length();
             if (len <= 1e-12f) {

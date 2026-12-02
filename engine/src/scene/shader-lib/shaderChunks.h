@@ -15,27 +15,19 @@
 
 namespace visutwin::canvas
 {
+    /// Where the shader source tree (`engine/shaders/slang/...`) is looked for, in order:
+    /// $VISUTWIN_ENGINE_SHADERS, the engine's source tree, the working directory and two
+    /// parents, the installed data directory.
+    std::vector<std::filesystem::path> shaderSourceRoots();
+
     /**
      * @brief Registry of the forward program's shader chunks, with user overrides.
      * @ingroup group_scene_shaderlib
      *
-     * The defaults are the Slang chunks under `engine/shaders/slang/forward` (one file per
-     * chunk, keyed by file stem; `programs/forward.slang` and `programs/shadow.slang`
-     * #include them), read once per process. An override replaces that FILE wherever a
-     * program includes it, as Slang source, and the program is then compiled at run time
-     * (`SlangCompileRequest::virtualFiles`); a name no program includes changes nothing and
-     * is reported. `get()` resolves override-over-default, and `hash()` fingerprints the
-     * override set, folded into the variant cache key so a change compiles a new variant.
-     *
-     * One instance lives on each ProgramLibrary, i.e. per graphics device. Per-material
-     * overrides layer on top through `Material::setShaderChunk`; a material's wins.
+     * The defaults are the files under `engine/shaders/slang/forward`, keyed by stem. An
+     * override (Slang) replaces that file wherever a program includes it, compiled at run
+     * time; its hash keys the variant. One per ProgramLibrary; material overrides win.
      */
-    /// The directories the shader source tree (`engine/shaders/slang/...`) is looked for
-    /// under, in order: $VISUTWIN_ENGINE_SHADERS, the engine's own source tree, the working
-    /// directory and two parents, and the installed data directory. Shared by the chunk
-    /// registry and the Slang runtime compile.
-    std::vector<std::filesystem::path> shaderSourceRoots();
-
     class ShaderChunks
     {
     public:
@@ -47,35 +39,30 @@ namespace visutwin::canvas
         /// Directory the default chunks were loaded from.
         const std::filesystem::path& rootPath() const;
 
-        /// Effective source for a chunk: override when present, default otherwise.
-        /// Returns nullptr for unknown names.
+        /// The override when present, else the default; null for unknown names.
         const std::string* get(const std::string& name) const;
 
         /// True when a default or override exists for the name.
         bool has(const std::string& name) const;
 
-        /// Override (or add) a chunk source. Overriding recomputes the registry hash;
-        /// shader variants recompile lazily under their new cache keys.
+        /// Overriding moves hash(); variants recompile lazily under their new keys.
         void set(const std::string& name, std::string source);
 
-        /// Remove an override, restoring the default source. Returns false when the
-        /// name was not overridden.
+        /// Restores the default; false when the name was not overridden.
         bool remove(const std::string& name);
 
-        /// Drop all overrides.
         void clearOverrides();
 
         size_t overrideCount() const { return _overrides.size(); }
         const std::unordered_map<std::string, std::string>& overrides() const { return _overrides; }
 
-        /// Fingerprint of the override set (0 when no overrides). Folded into shader
-        /// variant cache keys for invalidation.
+        /// Fingerprint of the override set (0 when none), folded into variant keys.
         uint64_t hash() const { return _hash; }
 
         /// Names of all default chunks, sorted.
         std::vector<std::string> names() const;
 
-        /// FNV-1a helper shared with per-material override hashing.
+        /// Shared with per-material override hashing.
         static uint64_t hashChunkMap(const std::unordered_map<std::string, std::string>& chunks);
 
     private:

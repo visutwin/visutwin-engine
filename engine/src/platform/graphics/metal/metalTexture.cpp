@@ -29,8 +29,7 @@ namespace visutwin::canvas::gpu
             return false;
         }
 
-        // Staging is a shared buffer the size of the REGION, not of the source, so a
-        // small crop of a large render target costs a small allocation.
+        // Staging is the size of the region, not of the source.
         MTL::Buffer* staging = device->newBuffer(size, MTL::ResourceStorageModeShared);
         if (!staging) {
             spdlog::error("readMetalTexture: failed to allocate a {}-byte staging buffer", size);
@@ -133,8 +132,7 @@ namespace visutwin::canvas::gpu
                 return MTL::PixelFormatDepth32Float;
             case PixelFormat::PIXELFORMAT_DEPTHSTENCIL:
                 return MTL::PixelFormatDepth32Float_Stencil8;
-            // Block-compressed formats. Non-sRGB variants: the engine's shaders
-            // linearize LDR texture samples themselves (matching the RGBA8Unorm path).
+            // Block-compressed, non-sRGB: shaders decode colour themselves.
             case PixelFormat::PIXELFORMAT_ASTC_4x4:
                 return MTL::PixelFormatASTC_4x4_LDR;
             case PixelFormat::PIXELFORMAT_ASTC_5x5:
@@ -229,8 +227,7 @@ namespace visutwin::canvas::gpu
         _descriptor->setWidth(_texture->width());
         _descriptor->setHeight(_texture->height());
         _descriptor->setMipmapLevelCount(std::max(1u, _texture->getNumLevels()));
-        // Compressed formats are sample-only — Metal validation rejects
-        // RenderTarget/ShaderWrite usage on block-compressed pixel formats.
+        // Metal rejects render target and write usage on block-compressed formats.
         MTL::TextureUsage usage;
         if (isCompressedPixelFormat(_texture->format())) {
             usage = MTL::TextureUsageShaderRead;
@@ -241,20 +238,14 @@ namespace visutwin::canvas::gpu
             }
         }
         _descriptor->setUsage(usage);
-        // Shared storage is what a CPU upload (replaceRegion) needs and what a
-        // sampled texture with host data gets. A render target created without
-        // host data goes PRIVATE: on Apple GPUs a shared texture forgoes lossless
-        // framebuffer compression, and resolving a multisampled pass into one
-        // measured 1.7 ms on a 900x700 scene where the resolve should be free. A
-        // later CPU write into a private texture goes through a staging blit
-        // (writeRegion), so the choice costs nothing but the blit.
+        // A render target created without host data is PRIVATE (lossless framebuffer
+        // compression); everything else shared. AGENTS.md, "A Metal texture is SHARED unless".
         const bool privateStorage = (usage & MTL::TextureUsageRenderTarget) &&
             _texture->renderTargetUse() && !_texture->hasHostData() && !_texture->storage();
         _descriptor->setStorageMode(privateStorage ? MTL::StorageModePrivate : MTL::StorageModeShared);
 
         if (_texture->samples() > 1) {
-            // Multisampled: rendered into and read per sample, so render target and read
-            // usage alone, in private storage.
+            // Multisampled: render target and read usage only, private.
             _descriptor->setTextureType(MTL::TextureType2DMultisample);
             _descriptor->setSampleCount(_texture->samples());
             _descriptor->setMipmapLevelCount(1);
@@ -266,8 +257,6 @@ namespace visutwin::canvas::gpu
             _descriptor->setTextureType(MTL::TextureType3D);
             _descriptor->setDepth(_texture->depth());
         } else if (_texture->isArray()) {
-            // 2D texture array — each layer is an independent render target / sampler
-            // slice. Used by the clustered local-shadow atlas (one slice per spot light).
             _descriptor->setTextureType(MTL::TextureType2DArray);
             _descriptor->setArrayLength(_texture->getArrayLength());
         }
@@ -277,9 +266,7 @@ namespace visutwin::canvas::gpu
 
     void MetalTexture::uploadImmediate(GraphicsDevice* device)
     {
-        // If the CPU-side dimensions have changed (e.g. after Texture::resize()), the
-        // existing Metal texture object has stale dimensions.  Recreate it so that render
-        // target color/depth buffers actually allocate GPU memory at the new size.
+        // Recreate the Metal texture when the Texture's dimensions changed (a resize).
         if (_metalTexture &&
             (_metalTexture->width() != _texture->width() ||
              _metalTexture->height() != _texture->height() ||
@@ -327,7 +314,6 @@ namespace visutwin::canvas::gpu
             {
                 if (_texture->isCubemap())
                 {
-                    // Handle cubemap faces
                     for (uint32_t face = 0; face < 6; face++)
                     {
                         auto* faceSource = _texture->getFaceData(mipLevel, face);
@@ -351,7 +337,6 @@ namespace visutwin::canvas::gpu
                 }
                 else if (_texture->isArray())
                 {
-                    // Handle texture arrays
                     for (uint32_t index = 0; index < _texture->getArrayLength(); index++)
                     {
                         if (auto* arraySource = _texture->getArrayData(mipLevel, index))
@@ -364,7 +349,6 @@ namespace visutwin::canvas::gpu
                 }
                 else
                 {
-                    // Handle 2D texture
                     const auto sourceSize = _texture->getLevelDataSize(mipLevel);
                     uploadRawImage(mipObject, sourceSize, mipLevel, 0);
                     anyUploads = true;
@@ -376,12 +360,7 @@ namespace visutwin::canvas::gpu
             }
         }
 
-        // GPU-side mipmap generation: when the texture descriptor has more than one mip level
-        // but only level 0 was supplied with CPU data (typical for GLB/static image textures
-        // where the source PNG/JPEG has only the full-resolution image), run a blit pass to
-        // fill the remaining levels via box filter. Without this, sampling the texture at
-        // glancing view angles (e.g. a ground plane from low camera height) only ever reads
-        // the uninitialized or level-0-only data, producing strong radial aliasing streaks.
+        // Only level 0 supplied for a mipmapped texture: fill the rest with a GPU blit.
         const uint32_t descriptorMipLevels = std::max(1u, static_cast<uint32_t>(_descriptor->mipmapLevelCount()));
         const bool onlyLevel0Present = anyUploads && anyLevelMissing && _texture->getLevel(0) != nullptr;
         const bool mipChainAllocated = descriptorMipLevels > 1;
@@ -396,8 +375,7 @@ namespace visutwin::canvas::gpu
                     blitEncoder->generateMipmaps(_metalTexture);
                     blitEncoder->endEncoding();
                     cmdBuffer->commit();
-                    // Subsequent rendering uses this serial queue, so sampling is
-                    // ordered after mip generation without blocking the CPU.
+                    // Not waited for: later work on the same queue is ordered after it.
                 }
             }
         }
@@ -410,8 +388,7 @@ namespace visutwin::canvas::gpu
             _metalTexture->replaceRegion(region, mipLevel, slice, data, bytesPerRow, 0);
             return;
         }
-        // A private texture cannot take replaceRegion: stage the bytes in a shared
-        // buffer and blit them in, waiting for the copy as the readback path does.
+        // A private texture cannot take replaceRegion: stage and blit, and wait.
         auto* metalDevice = dynamic_cast<MetalGraphicsDevice*>(_texture->device());
         MTL::Device* device = metalDevice ? metalDevice->raw() : nullptr;
         MTL::CommandQueue* queue = metalDevice ? metalDevice->commandQueue() : nullptr;
@@ -455,7 +432,7 @@ namespace visutwin::canvas::gpu
         // 'index' is a cubemap's face (0-5) or an array texture's layer: its slice either way.
         const NS::UInteger slice = (_texture->isCubemap() || _texture->isArray()) ? index : 0;
 
-        // Block-compressed upload: bytesPerRow spans one row of blocks.
+        // Block-compressed: bytesPerRow spans one row of blocks.
         if (const uint32_t blockSize = compressedPixelFormatBlockSize(_texture->format());
             blockSize > 0) {
             const uint32_t blockWidth =
@@ -485,8 +462,7 @@ namespace visutwin::canvas::gpu
         }
 
         if (_texture->format() == PixelFormat::PIXELFORMAT_RGB8) {
-            // Metal does not expose a 24-bit RGB8 texture format for sampling.
-            // Expand source RGB data to RGBA when uploading into RGBA8 textures.
+            // Metal has no RGB8 format: expand to RGBA8.
             const size_t pixelCount = static_cast<size_t>(mipWidth) * static_cast<size_t>(mipHeight);
             std::vector<uint8_t> expanded(pixelCount * 4u);
             const auto* src = static_cast<const uint8_t*>(imageData);
@@ -539,7 +515,6 @@ namespace visutwin::canvas::gpu
 
     void MetalTexture::propertyChanged(uint32_t /*flag*/)
     {
-        // Clear samplers to force recreation
         for (auto* sampler : _samplers) {
             sampler->release();
         }
@@ -553,11 +528,8 @@ namespace visutwin::canvas::gpu
         if (!metalDevice || !_metalTexture) {
             return false;
         }
-        // The read goes through a buffer of its own and waits for it; what the frame
-        // has encoded so far has to be committed ahead of it, or the read returns the
-        // texture as it was before any of that drew into it. (Inside an open render
-        // pass nothing can be committed, and the read sees the passes before the last
-        // commit only.)
+        // Commit what the frame has encoded first, or the read misses it (inside an open render
+        // pass nothing can be committed).
         metalDevice->flushCommands();
         return readMetalTexture(metalDevice->raw(), metalDevice->commandQueue(),
             _metalTexture, region, pixelFormatBytesPerPixel(_texture->format()),

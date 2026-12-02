@@ -39,10 +39,8 @@ namespace visutwin::canvas
         }
 
         // ── SH coefficient buffer (vertex slot 12) ───────────────────────
-        // GSplatData::shFloatsPerSplat floats/splat (coefficient-major interleaved: 45 for
-        // bands 1-3, 72 for band 4) when shBands > 0; a
-        // 1-float dummy otherwise so slot 12 is always bound (the shader only
-        // reads it under the runtime shBands branch).
+        // GSplatData::shFloatsPerSplat floats per splat, or a 1-float dummy so slot 12 is always
+        // bound.
         {
             const auto& sh = _data->shCoeffs();
             const bool hasSh = _data->shBands() > 0 && !sh.empty();
@@ -61,8 +59,7 @@ namespace visutwin::canvas
         }
 
         // ── Quad mesh: 4 dummy vertices, one triangle-strip quad per instance ──
-        // The vertex shader is [[vertex_id]]-driven; the buffer only satisfies the
-        // renderer's non-null vertex buffer requirement.
+        // Driven by the vertex id; the buffer only satisfies the non-null vertex buffer rule.
         auto quadFormat = std::make_shared<VertexFormat>(
             14 * static_cast<int>(sizeof(float)), VertexFormat::standardElements(), true, false);
         VertexBufferOptions quadOptions;
@@ -80,8 +77,7 @@ namespace visutwin::canvas
         _quadMesh->setAabb(_data->aabb());
 
         // ── Splat shader + material ──────────────────────────────────────
-        // The Slang program gsplat-render: the screen-space covariance projection, the
-        // normalized-exponential falloff and the output stage.
+        // The Slang program gsplat-render.
         _shader = getOrCreateSlangShader(device.get(), "gsplat-render", "color");
 
         _material = std::make_shared<Material>();

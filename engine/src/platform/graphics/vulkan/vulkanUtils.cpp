@@ -180,11 +180,8 @@ namespace visutwin::canvas
 
     VkDescriptorType vulkanSceneDescriptorType(const uint32_t binding)
     {
-        // From the binding table (shaderBindings.h): the five combined samplers (the env
-        // atlas and the four local shadow maps), the two shared samplers at 12 / 13, and
-        // every other scene texture a SEPARATE image read through them — the two
-        // directional shadow maps included, since the fragment stage is at MoltenVK's
-        // 16-sampler limit.
+        // Every scene texture but a few combined samplers is a separate image: the fragment
+        // stage is at MoltenVK's 16-sampler limit.
         switch (shaderBindings::sceneBindingKind(binding)) {
         case ShaderBindingKind::CombinedSampler:
             return VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -200,10 +197,7 @@ namespace visutwin::canvas
     VkFormat vulkanMapPixelFormat(PixelFormat format)
     {
         switch (format) {
-        // RGB8 is widened to RGBA8: the engine already treats RGB8 as 4
-        // bytes/pixel (constants.cpp) and the Metal backend maps it the same
-        // way.  A true 3-byte R8G8B8 image would misread that data and is
-        // barely supported by desktop drivers anyway.
+        // RGB8 is widened: the engine stores it at 4 bytes a pixel, as Metal maps it.
         case PixelFormat::PIXELFORMAT_RGB8:         return VK_FORMAT_R8G8B8A8_UNORM;
         case PixelFormat::PIXELFORMAT_RGBA8:        return VK_FORMAT_R8G8B8A8_UNORM;
         case PixelFormat::PIXELFORMAT_BGRA8:        return VK_FORMAT_B8G8R8A8_UNORM;
@@ -219,8 +213,7 @@ namespace visutwin::canvas
         case PixelFormat::PIXELFORMAT_RG32F:        return VK_FORMAT_R32G32_SFLOAT;
         case PixelFormat::PIXELFORMAT_DEPTH:        return VK_FORMAT_D32_SFLOAT;
         case PixelFormat::PIXELFORMAT_DEPTH16:      return VK_FORMAT_D16_UNORM;
-        // 32-bit float depth with stencil: the swapchain's depth when stencil is available,
-        // and the one depth-stencil format Apple GPUs (MoltenVK) have.
+        // The one depth-stencil format MoltenVK has.
         case PixelFormat::PIXELFORMAT_DEPTHSTENCIL: return VK_FORMAT_D32_SFLOAT_S8_UINT;
         case PixelFormat::PIXELFORMAT_R8:           return VK_FORMAT_R8_UNORM;
         case PixelFormat::PIXELFORMAT_RG8:          return VK_FORMAT_R8G8_UNORM;
@@ -398,16 +391,13 @@ namespace visutwin::canvas
         case BLENDMODE_ONE_MINUS_DST_ALPHA:   return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
         case BLENDMODE_CONSTANT:              return VK_BLEND_FACTOR_CONSTANT_COLOR;
         case BLENDMODE_ONE_MINUS_CONSTANT:    return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR;
-        // Dual-source factors read the fragment shader's second colour output
-        // (location 0, index 1). Only legal when the dualSrcBlend device feature
-        // was enabled — VulkanRenderPipeline checks that before mapping.
+        // Dual-source factors need dualSrcBlend; VulkanRenderPipeline checks before mapping.
         case BLENDMODE_SRC1_COLOR:            return VK_BLEND_FACTOR_SRC1_COLOR;
         case BLENDMODE_ONE_MINUS_SRC1_COLOR:  return VK_BLEND_FACTOR_ONE_MINUS_SRC1_COLOR;
         case BLENDMODE_SRC1_ALPHA:            return VK_BLEND_FACTOR_SRC1_ALPHA;
         case BLENDMODE_ONE_MINUS_SRC1_ALPHA:  return VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA;
         default:
-            // Silently substituting ONE for an unmapped factor produced blending
-            // that looked plausible but was wrong; name the offender instead.
+            // Name an unmapped factor rather than substitute one silently.
             spdlog::warn("Vulkan: unmapped blend factor {}, falling back to ONE", factor);
             return VK_BLEND_FACTOR_ONE;
         }
@@ -534,9 +524,7 @@ namespace visutwin::canvas
 
         device.enqueueUpload([destination, stagingBuffer, size, destinationOffset, consumerStages, consumerAccess](
                 VkCommandBuffer cmd) {
-            // Pipeline barriers order queue-wide in submission order: the pre-barrier
-            // makes already-submitted frames finish with the buffer before the copy
-            // overwrites it; the post-barrier orders the copy against later use.
+            // Submitted frames finish with the buffer before the copy, later use waits for it.
             VkBufferMemoryBarrier2 pre{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
             pre.srcStageMask = consumerStages;
             pre.srcAccessMask = consumerAccess;

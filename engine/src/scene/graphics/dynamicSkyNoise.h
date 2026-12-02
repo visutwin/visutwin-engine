@@ -3,17 +3,9 @@
 //
 // Created by Arnis Lektauers on 17.10.2026
 //
-// The noise textures shaping the clouds of DynamicSkyEffect, generated on the CPU when first
-// used and shared by the effects of a device:
-//   cloudMap   256^2 RGBA8, the flat clouds and the volumetric clouds' weather: r fractal noise
-//              of the large shapes, g cellular noise rounding them into puffs, b fractal noise
-//              (equalized), a the weather gathering the clouds into fields (equalized);
-//   shapeMap   64^3 R8 Perlin-Worley noise, the shapes of the volumetric clouds;
-//   detailMap  32^3 R8 fractal cellular noise eroding their edges.
-// The 3D noise lives in the layers of 2D texture arrays (the shader interpolates between the
-// layers) and is equalized by its cumulative histogram, so a threshold covers exactly its
-// fraction of the volume. The generators reproduce upstream's arithmetic (its 32-bit integer
-// hashes, its float32 storage and its stable sort), so the noise is the same.
+// The CPU-generated noise textures of DynamicSkyEffect's clouds, shared per device: cloudMap
+// (256^2 RGBA8 weather), shapeMap (64^3 Perlin-Worley) and detailMap (32^3 cellular), the 3D ones
+// as 2D texture-array layers. The generators reproduce upstream's arithmetic bit for bit.
 //
 #pragma once
 
@@ -29,8 +21,7 @@ namespace visutwin::canvas
 
     namespace dynamic_sky_noise
     {
-        /// The CPU halves, exposed for tests: an RGBA8 tileable 2D noise of `size`^2 and an R8
-        /// 3D noise of `size`^3 (layer-major, z slowest), as stored.
+        /// The CPU halves, for tests: tileable RGBA8 2D noise, and R8 3D noise layer-major, as stored.
         std::vector<uint8_t> cloudMapData(int size = 256);
         std::vector<uint8_t> shapeMapData(int size = 64);
         std::vector<uint8_t> detailMapData(int size = 32);

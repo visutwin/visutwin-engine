@@ -21,11 +21,8 @@ namespace visutwin::canvas
 
         IComponentSystem* rawSystem = system.get();
 
-        // Reject a duplicate rather than shadowing. Overwriting the two lookup maps
-        // would leave the FIRST system alive and owned in _ownedSystems — and still
-        // subscribed to whatever engine events it registered for, so it would keep
-        // updating from behind an id that no longer resolves to it. Keeping the
-        // first is the safer half of the choice: it is the one already wired up.
+        // Reject a duplicate: overwriting the maps would leave the first system owned and still
+        // subscribed behind an id that no longer resolves to it.
         if (const auto existing = _systems.find(rawSystem->id());
             existing != _systems.end()) {
             spdlog::error("ComponentSystemRegistry: a system with id '{}' is already "
@@ -53,9 +50,7 @@ namespace visutwin::canvas
             return false;
         }
 
-        // All three containers together, or not at all. Erasing from the maps alone
-        // would leave the system alive in _ownedSystems and still subscribed,
-        // with the list entry outliving the map entry.
+        // All three containers together, or the system stays alive and subscribed.
         const auto owned = std::find_if(_ownedSystems.begin(), _ownedSystems.end(),
             [system](const std::unique_ptr<IComponentSystem>& candidate) {
                 return candidate.get() == system;

@@ -3,11 +3,9 @@
 //
 // Created by Arnis Lektauers on 19.11.2026
 //
-// Clears the tiles of a probe volume bake's atlas (ProbeVolumeBaker) before its cameras render
-// into them: the cameras render into one atlas each frame, a few probes at a time, and a pass's
-// own clear would clear the whole atlas. A fullscreen triangle drawn into the tile's viewport,
-// every fragment at depth 1 under the depth test ALWAYS, every colour attachment set to the
-// colour of the uniform block. One variant per attachment count.
+// Clears a probe volume bake's atlas tiles (ProbeVolumeBaker) before its cameras render into
+// them (a pass's own clear would clear the whole atlas): a triangle in the tile's viewport at
+// depth 1 under ALWAYS, every attachment the block's colour. A variant per attachment count.
 // @variant mrt1: VT_CLEAR_OUTPUTS=1
 // @variant mrt2: VT_CLEAR_OUTPUTS=2
 // @variant mrt3: VT_CLEAR_OUTPUTS=3

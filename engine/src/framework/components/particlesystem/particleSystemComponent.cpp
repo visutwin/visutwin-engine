@@ -43,8 +43,7 @@ namespace visutwin::canvas
         }
 
         if (_emitter && _emitter->options().mesh != _options.mesh) {
-            // A mesh emitter draws its mesh, a quad emitter the quad: a new mesh needs a new
-            // mesh instance, which the render component can only drop with the rest.
+            // A new mesh needs a new mesh instance, which the render component drops only with the rest.
             auto* render = _entity->findComponent<RenderComponent>();
             if (render && render->meshInstances().size() == 1 && render->meshInstances()[0] == _meshInstance) {
                 render->clearMeshInstances();
@@ -79,7 +78,7 @@ namespace visutwin::canvas
         }
         _meshInstance = render->addMeshInstance(std::move(meshInstance));
 
-        // A system that does not auto play is built paused and hidden.
+        // Without auto play it is built paused and hidden.
         if (!_options.autoPlay) {
             _emitter->setPlaying(false);
             _meshInstance->setVisible(false);
@@ -149,9 +148,8 @@ namespace visutwin::canvas
         const Matrix4& transform = _entity->worldTransform();
         _emitter->update(dt, transform);
 
-        // Sorting.
-        // DEVIATION: upstream sorts for the camera that renders the emitter; this sorts once
-        // a step, for the active camera that renders first (the lowest priority).
+        // DEVIATION: sorted once a step for the first-rendering active camera, not for the camera
+        // rendering the emitter.
         if (_options.sort != ParticleSort::NONE) {
             const CameraComponent* camera = nullptr;
             for (const auto* candidate : instancesOf<CameraComponent>(registry())) {
@@ -173,8 +171,7 @@ namespace visutwin::canvas
         if (!src) {
             return;
         }
-        // Options are shared settings; the emitter (its particle state and GPU
-        // buffers) is the clone's own, built only if the source had built one.
+        // Options are shared; the emitter is the clone's own, built only if the source had one.
         _options = src->_options;
         _drawOrder = src->_drawOrder;
         if (src->_emitter) {

@@ -42,11 +42,9 @@ vt_status vt_camera_set_offscreen(vt_engine* engine, const vt_entity id, const u
         textureOptions.name = "vt_offscreen";
         vt_engine::Offscreen offscreen;
         offscreen.texture = std::make_shared<Texture>(engine->device.get(), textureOptions);
-        // A depth TEXTURE, not an internal buffer: the camera's scene depth map (what a
-        // volume raymarch or soft particles stop at) is copied from it after the opaque
-        // layers. An internal buffer is neither stored between the passes nor reachable by
-        // that copy, which then took the window's back-buffer depth: another image, of
-        // another size. Under MSAA the pass resolves into it.
+        // A depth TEXTURE, not an internal buffer: the camera's scene depth map is copied from it
+        // after the opaque layers, and an internal buffer is not reachable by that copy. Under MSAA
+        // the pass resolves into it.
         TextureOptions depthOptions;
         depthOptions.width = width;
         depthOptions.height = height;

@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 13.09.2026
 //
-// COMPILED WITH -ffp-contract=off (engine/CMakeLists.txt). Without it the
-// compiler fuses the scalar dot product into FMA and the SIMD path no longer
-// matches it — see gsplatSortKeys.h.
-//
-// Define VISUTWIN_KERNELS_FORCE_SCALAR to build the scalar path on a SIMD target,
-// for measuring what the SIMD path is worth.
+// Compiled with -ffp-contract=off (engine/CMakeLists.txt), or the scalar dot product fuses
+// into FMA and stops matching the SIMD path. VISUTWIN_KERNELS_FORCE_SCALAR builds the scalar
+// path on a SIMD target.
 //
 #include "gsplatSortKeys.h"
 
@@ -25,20 +22,10 @@ namespace visutwin::canvas
 {
     namespace
     {
-        /// Depth in bin units to key: the scalar reference, and the tail of every
-        /// SIMD block loop.
-        ///
-        /// The depth is clamped to the bin range BEFORE either integer conversion.
-        /// Rounding can put a splat on the bound's nearest corner slightly below 0,
-        /// and the unclamped conversion of that negative offset to uint32_t is
-        /// undefined: x86 wrapped it to a huge value and the splat took the
-        /// FARTHEST key, while ARM saturated it to 0. Clamped, it is the nearest,
-        /// which is where it is.
-        ///
-        /// Every step here has an exact SIMD counterpart for the values the sorter
-        /// produces — a depth in [0, GSPLAT_SORT_BINS], a divider below 2^24, a key
-        /// below 2^31 — which is what lets the SIMD paths convert keys too rather
-        /// than hand each lane back to this function.
+        /// Depth in bin units to key: the scalar reference, and the tail of every SIMD loop.
+        /// The depth is clamped to the bin range BEFORE any integer conversion: a slightly
+        /// negative depth converted to uint32_t is undefined (x86 wraps it to the farthest key).
+        /// Every step has an exact SIMD counterpart for the sorter's value ranges.
         inline uint32_t keyFromBinDepth(float d, const GSplatSortKeyParams& p)
         {
             d = std::clamp(d, 0.0f, static_cast<float>(GSPLAT_SORT_BINS));
@@ -79,8 +66,6 @@ namespace visutwin::canvas
         const __m128i lastBin = _mm_set1_epi32(GSPLAT_SORT_BINS - 1);
         const __m128i lastKey = _mm_set1_epi32(static_cast<int>(p.bucketCount - 1u));
 
-        // The divider as a float once per call, not once per splat; the conversion
-        // is the same one keyFromBinDepth makes.
         float dividerF[GSPLAT_SORT_BINS];
         for (int b = 0; b < GSPLAT_SORT_BINS; ++b) dividerF[b] = static_cast<float>(p.binDivider[b]);
 

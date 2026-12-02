@@ -3,14 +3,11 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// The icon glyphs the overlay gizmos mark entities with, named for the component they mark,
-// and their textures: white, the glyph's coverage in alpha, shared per device.
+// The icon glyphs the overlay gizmos mark entities with, and their per-device textures (white,
+// coverage in alpha).
 //
-// DEVIATION: upstream draws each glyph as SVG and has the browser rasterise it. Here each is
-// the same drawing spelled as strokes 1.6 units wide (lines, arcs, circles), filled circles and
-// filled polygons in a 24 x 24 box centred on the origin, y down, rasterised on the CPU with
-// 4 x 4 samples a pixel at 4 pixels a unit; a joint of a stroked outline is mitred where SVG
-// mitres it (each joint here is a right angle) and rounded where it rounds it.
+// DEVIATION: the SVG drawings are spelled as strokes and fills in a 24 x 24 box (y down) and
+// rasterised on the CPU, there being no browser to rasterise SVG.
 //
 #pragma once
 
@@ -46,8 +43,7 @@ namespace visutwin::canvas
     /// The glyph as `size` x `size` RGBA8 pixels, top row first: white, its coverage in alpha.
     std::vector<uint8_t> rasterizeOverlayIcon(OverlayIcon icon, int size);
 
-    /// The textures of every glyph on a device (96 pixels square, mipmapped, clamped), created
-    /// once and shared while anything holds them.
+    /// Every glyph's texture on a device, shared while anything holds them.
     struct OverlayIconTextures
     {
         std::array<std::shared_ptr<Texture>, kOverlayIconCount> textures;

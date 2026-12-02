@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 31.10.2026
 //
-// The depth resolve of a render target over multisampled textures: a quad over the resolve
-// buffer reads every sample of the depth texture (the Slang program `depth-resolve`) and keeps
-// the first, the nearest or the farthest. Neither backend's hardware depth resolve writes a
-// colour format, and Metal's min / max filters are optional, so it is a shader pass on both.
+// The depth resolve of a target over multisampled textures as a shader pass (`depth-resolve`):
+// no hardware depth resolve writes a colour format, and Metal's min / max are optional.
 //
 #include "renderPassDepthResolve.h"
 

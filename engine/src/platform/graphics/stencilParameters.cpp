@@ -30,14 +30,12 @@ namespace visutwin::canvas
 
     void StencilParameters::evalKey()
     {
-        // Create a string key from all parameters
         std::ostringstream oss;
         oss << static_cast<uint32_t>(_func) << "," << _ref << ","
             << static_cast<uint32_t>(_fail) << "," << static_cast<uint32_t>(_zfail) << ","
             << static_cast<uint32_t>(_zpass) << "," << _readMask << "," << _writeMask;
         std::string key = oss.str();
 
-        // Convert a string to a unique number
         _key = stringIds.get(key);
         _dirty = false;
     }

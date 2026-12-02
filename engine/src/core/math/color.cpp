@@ -11,7 +11,6 @@
 
 namespace visutwin::canvas
 {
-    // Static color constants
     const Color Color::BLACK(0.0f, 0.0f, 0.0f, 1.0f);
     const Color Color::BLUE(0.0f, 0.0f, 1.0f, 1.0f);
     const Color Color::CYAN(0.0f, 1.0f, 1.0f, 1.0f);
@@ -124,7 +123,7 @@ namespace visutwin::canvas
             throw std::invalid_argument("Invalid hex color format");
         }
 
-        std::string hexStr = hex.substr(1); // Remove '#'
+        std::string hexStr = hex.substr(1);
         uint32_t i = std::stoul(hexStr, nullptr, 16);
 
         std::array<uint8_t, 4> bytes;
@@ -169,7 +168,7 @@ namespace visutwin::canvas
 
     std::string Color::toString(bool alpha, bool asArray) const
     {
-        // If any component exceeds 1 (HDR), return the color as an array
+        // With any component above 1 (HDR), the array form.
         if (asArray || r > 1.0f || g > 1.0f || b > 1.0f)
         {
             std::ostringstream oss;
@@ -204,7 +203,6 @@ namespace visutwin::canvas
 
     std::vector<float> Color::toArray(std::vector<float> arr, const size_t offset, const bool alpha) const
     {
-        // Ensure the array is large enough
         if (const size_t requiredSize = offset + (alpha ? 4 : 3); arr.size() < requiredSize)
         {
             arr.resize(requiredSize);

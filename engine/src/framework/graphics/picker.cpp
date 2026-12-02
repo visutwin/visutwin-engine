@@ -43,12 +43,10 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // The private layer the id pass draws. No component names it, so the cull sweep
-        // finds only the clones the picker put on it.
+        // No component names this layer, so the cull finds only the picker's clones.
         constexpr int kPickLayerId = 0x7FFF0001;
 
-        // 24 bits of id in rgb, 0 = nothing: exact through an RGBA8 target, since a
-        // value k / 255 stores back as k.
+        // 24-bit id in rgb (0 = nothing), exact through RGBA8.
         Color idColor(const uint32_t id)
         {
             return Color(static_cast<float>(id & 0xFFu) / 255.0f,
@@ -132,9 +130,7 @@ namespace visutwin::canvas
             }
 
             for (auto* meshInstance : renderComponent->meshInstances()) {
-                // A hidden instance (one merged into a batch, or hidden by the app) is
-                // not drawn, so it cannot be picked: the forward cull skips it as well. One
-                // that opts out of picking (MeshInstance::setPick) is not a candidate either.
+                // Hidden instances (batched, or hidden by the app) and ones that opt out are not candidates.
                 if (!meshInstance || !meshInstance->node() || !meshInstance->visible() || !meshInstance->pick()) {
                     continue;
                 }
@@ -237,8 +233,7 @@ namespace visutwin::canvas
         const bool stale = !draw.clone || draw.mesh != source->mesh() || draw.node != source->node() ||
             draw.sourceMaterial != sourceMaterial || draw.sourceVersion != sourceVersion;
         if (stale) {
-            // The source's material, cloned, so its alpha test, dither, cull mode and
-            // textures carry over; drawn opaque, with no blending, so a transparent surface picks like an opaque one.
+            // A clone keeps alpha test, dither, cull and textures; drawn opaque so transparents pick too.
             draw.material = sourceMaterial ? sourceMaterial->clone() : std::make_shared<StandardMaterial>();
             if (draw.material->alphaMode() == AlphaMode::BLEND) {
                 draw.material->setAlphaMode(AlphaMode::OPAQUE);
@@ -359,7 +354,6 @@ namespace visutwin::canvas
             return boundsSelection(rect);
         }
 
-        // Every id under the rect, in the order the rows meet them.
         std::vector<MeshInstance*> selection;
         std::unordered_set<uint32_t> seen;
         for (int py = rect.y; py < rect.y + rect.height; ++py) {
@@ -394,8 +388,7 @@ namespace visutwin::canvas
             return std::nullopt;
         }
 
-        // The depth under the pixel, unprojected through its CENTRE. A pixel
-        // at the far plane shows nothing.
+        // Unprojected through the pixel's CENTRE; the far plane shows nothing.
         const Rect rect = sanitizeRect(x, y, 1, 1);
         const float depth = _depthPixels[static_cast<size_t>(rect.y) * static_cast<size_t>(_width) +
             static_cast<size_t>(rect.x)];
@@ -404,7 +397,7 @@ namespace visutwin::canvas
         }
         const float ndcX = (static_cast<float>(rect.x) + 0.5f) / static_cast<float>(_width) * 2.0f - 1.0f;
         const float ndcY = 1.0f - (static_cast<float>(rect.y) + 0.5f) / static_cast<float>(_height) * 2.0f;
-        // Window depth is the GL-style NDC z remapped to [0, 1] on both backends.
+        // Window depth is the GL-style NDC z remapped to [0, 1].
         const Vector4 world = _inverseViewProjection * Vector4(ndcX, ndcY, depth * 2.0f - 1.0f, 1.0f);
         if (std::abs(world.getW()) < 1e-12f) {
             return std::nullopt;
@@ -412,8 +405,7 @@ namespace visutwin::canvas
         return world.perspectiveDivide();
     }
 
-    // The bounds fallback: every candidate whose projected bounding box overlaps the
-    // rect, nearest first.
+    // Bounds fallback: projected boxes overlapping the rect, nearest first.
     std::vector<MeshInstance*> Picker::boundsSelection(const Rect& rect) const
     {
         std::vector<MeshInstance*> selection;
@@ -448,8 +440,7 @@ namespace visutwin::canvas
         return selection;
     }
 
-    // The bounds fallback (DEVIATION, see picker.h): the pixel's ray against each
-    // candidate's bounding SPHERE, so the point is on that sphere, not on the mesh.
+    // Bounds fallback (DEVIATION, picker.h): a pixel ray against bounding SPHERES.
     std::optional<Vector3> Picker::boundsWorldPoint(const int x, const int y) const
     {
         Vector3 rayOrigin;
@@ -522,10 +513,7 @@ namespace visutwin::canvas
             return false;
         }
 
-        // Through the CENTRE of the pixel the pick reads, after
-        // clamping it into the buffer. Through the integer coordinate the ray passed the
-        // pixel's top-left corner, so a picked point sat half a pixel off the surface
-        // point the pixel shows — two canvas pixels at a 0.25 pick scale.
+        // Through the CENTRE of the clamped pixel.
         const Rect rect = sanitizeRect(x, y, 1, 1);
         const float px = static_cast<float>(rect.x) + 0.5f;
         const float py = static_cast<float>(rect.y) + 0.5f;
@@ -537,9 +525,7 @@ namespace visutwin::canvas
         const Matrix4 viewProjection = _camera->camera()->projectionMatrix() * viewMatrix;
         const Matrix4 invViewProjection = viewProjection.inverse();
 
-        // The camera projection is GL-style, NDC z from -1 (near) to +1 (far). This
-        // used +1 as "near" and 0 as "far", so the ray started at the far plane and
-        // pointed back at the camera: the nearest hit was the FAR side of the object.
+        // GL-style NDC z: the ray starts at the NEAR plane (-1), so the nearest hit is the near side.
         Vector4 nearClip(ndcX, ndcY, -1.0f, 1.0f);
         Vector4 farClip(ndcX, ndcY, 1.0f, 1.0f);
 

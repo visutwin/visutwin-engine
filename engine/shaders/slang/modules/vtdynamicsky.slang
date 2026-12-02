@@ -3,17 +3,12 @@
 //
 // Created by Arnis Lektauers on 04.11.2026
 //
-// The atmosphere of the dynamic sky (DynamicSkyEffect) without its lights, shared by the sky's
-// own program (programs/dynamic-sky.slang) and the forward tail's haze (VT_FEATURE_SKY_HAZE),
-// which fades a lit surface into the sky behind it. Its CPU twin is DynamicSkyEffect::
-// getSkyColor. Directions are in sky space: the world turned by the scene's sky rotation, with X
-// flipped.
+// The dynamic sky's atmosphere without its lights, shared by the sky program and the forward
+// tail's haze (VT_FEATURE_SKY_HAZE). Its CPU twin is DynamicSkyEffect::getSkyColor: change both.
+// Directions are in sky space (the sky rotation, X flipped).
 //
-// The day atmosphere is a port of the three.js `Sky` shader (MIT licensed), which implements the
-// Preetham et al. analytic daylight model:
-//   - Model:  A. J. Preetham, P. Shirley, B. Smits, "A Practical Analytic Model for Daylight" (1999)
-//   - Shader: three.js `Sky` - Simon Wallner (original atmospheric scattering), Martin Upitis
-//             (improved Rayleigh/Mie), Joshua Koo / zz85 (three.js port). https://threejs.org (MIT)
+// The day atmosphere ports the three.js `Sky` shader (MIT; Simon Wallner, Martin Upitis, Joshua
+// Koo / zz85, https://threejs.org), the Preetham et al. daylight model (1999).
 module vtdynamicsky;
 
 static const float kDynamicSkyPi = 3.141592653589793;
@@ -63,8 +58,7 @@ public float3 dynamicSkyDayRadiance(DynamicSkyAtmosphere atmo, float3 dirIn, out
     lin *= lerp(float3(1.0, 1.0, 1.0), pow(sunE * ((betaRTheta + betaMTheta) / betaSum) * fex, float3(0.5, 0.5, 0.5)),
         clamp(pow(1.0 - dot(up, sunDir), 5.0), 0.0, 1.0));
 
-    // the base of the sky and the sun disc, kept apart so the clouds can block it fully and the
-    // lighting can leave it out
+    // The sky base and the sun disc apart, so clouds can block the disc and lighting omit it.
     const float3 l0 = float3(0.1, 0.1, 0.1) * fex;
     const float sunAngularCos = 0.999956676;
     const float sundisk = smoothstep(sunAngularCos, sunAngularCos + 0.00002, cosTheta);
@@ -101,9 +95,8 @@ public float3 dynamicSkyRadiance(DynamicSkyAtmosphere atmo, float3 dir)
     return lerp(dynamicSkyDayRadiance(atmo, dir, disc), dynamicSkyNightRadiance(atmo, dir), nb);
 }
 
-// The colour of the haze in a world direction: the sky behind it, turned into sky space by the
-// columns of `rotation` and X flipped. Below the horizon, where the daylight model has no answer,
-// the haze takes the colour of the sky just above it.
+// The haze colour in a world direction (to sky space by `rotation`'s columns, X flipped); below
+// the horizon, the sky just above it.
 public float3 dynamicSkyHazeColor(DynamicSkyAtmosphere atmo, float4 rotation[3], float3 worldDir)
 {
     float3 dir = rotation[0].xyz * worldDir.x + rotation[1].xyz * worldDir.y + rotation[2].xyz * worldDir.z;
@@ -112,9 +105,8 @@ public float3 dynamicSkyHazeColor(DynamicSkyAtmosphere atmo, float4 rotation[3],
     return dynamicSkyRadiance(atmo, normalize(dir));
 }
 
-// The fraction of a surface the haze hides, from its position and the camera's: the haze's
-// density (haze.x at the base height haze.z) falls off exponentially with the height (haze.y is
-// one over its scale height), integrated along the ray, with its limit along a level ray.
+// The fraction of a surface the haze hides: density haze.x at height haze.z, falling off
+// exponentially (haze.y = 1 / scale height), integrated along the ray.
 public float dynamicSkyHazeAmount(float4 haze, float3 cameraPos, float3 worldPos)
 {
     const float b = haze.y;

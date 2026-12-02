@@ -18,10 +18,7 @@ namespace visutwin::canvas
     class Scene;
     class Texture;
 
-    /**
-     * Implementation of the sky.
-     * Sky manages the sky mesh, type, and dome center.
-     */
+    /// The sky's mesh, type and dome center.
     class Sky
     {
     public:
@@ -32,8 +29,7 @@ namespace visutwin::canvas
         void resetSkyMesh();
         SkyMesh* skyMesh();
 
-        /// Whether the sky is drawn (true by default). Off, no sky mesh or shader is created,
-        /// while the scene's environment (the env atlas, the skybox cubemap) still lights it.
+        /// Whether the sky is drawn; off, the scene's environment still lights it.
         void setEnabled(bool value);
         bool enabled() const { return _enabled; }
 
@@ -43,24 +39,17 @@ namespace visutwin::canvas
         void setDepthWrite(bool value);
         bool depthWrite() const { return _depthWrite; }
 
-        /**
-         * the tripod center for dome/box sky types.
-         * The environment direction is computed relative to this point.
-         * Ignored for SKYTYPE_INFINITE.
-         */
+        /// The tripod centre for dome and box skies, the origin of the environment direction.
+        /// Ignored for SKYTYPE_INFINITE.
         void setCenter(const Vector3& value) { _center = value; }
         const Vector3& center() const { return _center; }
 
-        /**
-         * Compute the world-space position of the sky dome center.
-         * Transforms _center by the sky node's world transform.
-         */
+        /// The sky centre in world space.
         Vector3 centerWorldPos() const;
 
         GraphNode* node() { return &_node; }
 
-        /// Returns the 1×1 dummy texture used when atmosphere is enabled without envAtlas.
-        /// Used by the renderer to bind a valid texture at fragment slot 2.
+        /// The 1x1 dummy used for an atmosphere sky without an env atlas.
         Texture* atmosphereDummyTexture() const { return _atmosphereDummyTexture.get(); }
 
     private:

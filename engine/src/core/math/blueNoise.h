@@ -3,9 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The 32x32 RGBA8 tile LDR_RGBA_53, each channel a separate blue noise stream.
-// The forward shaders carry the G channel as a constant table
-// (the dither's blueNoiseTex32 lookup, nearest and repeating).
+// The 32x32 RGBA8 tile LDR_RGBA_53, each channel a separate blue noise stream; the forward
+// shaders carry its G channel as a constant table.
 //
 #pragma once
 

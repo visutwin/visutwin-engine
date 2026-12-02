@@ -10,16 +10,14 @@
 namespace visutwin::canvas
 {
     /**
-     * Free flight: `rotate` deltas turn the pose about yaw and pitch (within yawRange and
-     * pitchRange) and `move` deltas translate it along its own right, up and forward
-     * axes. Smoothed with rotateDamping and moveDamping.
+     * Free flight: `rotate` turns yaw and pitch (within the ranges), `move` translates along the
+     * pose's right, up and forward axes.
      */
     class FlyController : public InputController
     {
     public:
-        // DEVIATION: 0.9 where upstream uses 0.98. Smoothing time constant ~9.5 ms (settles in
-        // ~45 ms after the pointer stops) instead of ~50 ms (~230 ms), so the camera follows the
-        // pointer instead of trailing it. damp() reads these per millisecond.
+        // DEVIATION: 0.9 where upstream uses 0.98, so the camera follows the pointer instead of
+        // trailing it. damp() reads these per millisecond.
         float rotateDamping = 0.9f;
         float moveDamping = 0.9f;
 

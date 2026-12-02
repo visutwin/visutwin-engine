@@ -35,15 +35,9 @@ namespace visutwin::canvas
     namespace
     {
         /**
-         * Whether this mesh instance contributes to the depth the prepass produces: its
-         * material WRITES depth, which is exactly what the scene pass will write for it.
-         * A blended material does not by default (setAlphaMode turns the write off) but
-         * may ask to; an opaque one may turn it off. An alpha-tested (MASK) material does
-         * write depth, and its cut-out holes come from the opacity frontend the shadow
-         * shader runs — which is why the draw binds such a material.
-         *
-         * Deliberately NOT the shadow-caster test: a mesh with castShadow off still
-         * occludes in screen space.
+         * Whether the instance's material WRITES depth, as the scene pass will. Alpha-tested materials
+         * write it (holes come from the shadow program's opacity frontend). Not the shadow-caster test:
+         * a non-caster still occludes on screen.
          */
         bool writesPrepassDepth(MeshInstance* meshInstance)
         {
@@ -74,9 +68,8 @@ namespace visutwin::canvas
             return transparent ? composition.getTransparentIndex(layer) : composition.getOpaqueIndex(layer);
         }
 
-        /// The viewport size the forward pass gives this camera on a target of the given
-        /// size (its normalized rect in whole pixels, at least one), which is what the
-        /// jitter offset is scaled by.
+        /// The forward pass's viewport size for this camera on a target of this size, which the jitter
+        /// is scaled by.
         std::pair<int, int> cameraViewportSize(const Camera& camera, const int targetWidth, const int targetHeight)
         {
             const auto clamp01 = [](const float v) { return std::clamp(v, 0.0f, 1.0f); };
@@ -127,21 +120,14 @@ namespace visutwin::canvas
             return;
         }
 
-        // The prepass writes the same depth the scene pass is about to write, from the
-        // same camera, using the depth-only (shadow) programs — this port has no
-        // separate SHADER_PREPASS. The scene pass then clears and re-renders that
-        // depth for real; what the prepass exists for is the window BETWEEN them, in
-        // which lighting-mode SSAO has a populated depth buffer to read. Without it
-        // that pass has to run after the scene, and the forward shaders sample an
-        // occlusion texture that describes the PREVIOUS frame. Under MSAA it is also
-        // the only depth anything after the scene can sample, TAA's reprojection
-        // included.
+        // The depth the scene pass is about to write, drawn with the depth-only programs, for what reads
+        // it before the scene pass (lighting-mode SSAO) and, under MSAA, for everything after it.
         DepthOnlyShaders shaders;
         shaders.plain = programLibrary->getShadowShader(nullptr, false);
         shaders.dynamicBatch = programLibrary->getShadowShader(nullptr, true);
         // The camera's clipping planes clip the depth the scene pass is paired with.
         shaders.cameraClip = &camera->clipping();
-        // Its levels of detail as the scene pass draws them.
+        // Levels of detail as the scene pass draws them.
         const Vector3 cameraPosition = camera->node() ? camera->node()->position() : Vector3();
         shaders.lodViewer = camera->node() ? &cameraPosition : nullptr;
         if (_renderer) {
@@ -159,9 +145,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // This pass bypasses materials for the common caster, so it owns the state the
-        // forward pass would otherwise set per material. No depth bias: unlike a shadow
-        // map this depth is read from the same viewpoint that wrote it.
+        // The pass bypasses materials for the common caster, so it sets the state itself. No depth bias:
+        // read from the viewpoint that wrote it.
         gd->setMaterial(nullptr);
         gd->setShader(shaders.plain);
         static auto prepassBlendState = std::make_shared<BlendState>();
@@ -170,9 +155,7 @@ namespace visutwin::canvas
         gd->setDepthState(prepassDepthState);
         gd->setDepthBias(0.0f, 0.0f, 0.0f);
 
-        // The projection carries the frame's TAA jitter, exactly as the forward pass's
-        // does: the depth this writes is what TAA reprojects from, and an unjittered
-        // depth sits up to half a pixel off the jittered colour it is paired with.
+        // With the frame's TAA jitter, as the forward pass: TAA reprojects from this depth.
         const Matrix4 viewProjection = prepassViewProjection(*gd, *camera, renderTarget().get());
 
         forEachPrepassMeshInstance(*_renderer, *_cameraComponent, _actions, _composition,
@@ -189,12 +172,8 @@ namespace visutwin::canvas
         if (!camera || !camera->node()) {
             return;
         }
-        // Only the sublayers that draw BEFORE the depth layer: what follows it (the
-        // transparent half of the world, the UI, the gizmos) is not part of the scene
-        // depth the post effects read. A composition without a depth layer draws all
-        // of the camera's sublayers. The mesh instances come from the frame's cull of
-        // each (camera, layer) pair, the same sets the scene pass draws, batches and the
-        // layer's own instances included.
+        // Only the sublayers before the depth layer (all of them without one), from the frame's cull
+        // sets as the scene pass draws them.
         int depthSlot = INT_MAX;
         if (composition) {
             const int opaqueSlot = sublayerSlot(*composition, LAYERID_DEPTH, false);

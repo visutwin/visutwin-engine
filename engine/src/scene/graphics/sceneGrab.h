@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 03.09.2026
 //
-// Destination management for the scene grabs. The device only offers the
-// generic `copyRenderTarget` / `generateMipmaps` operations, so deciding WHAT
-// to copy into — allocating the texture, resizing it when the target changes,
-// matching its format — lives here, once, instead of twice per backend.
+// Destination management for the scene grabs: allocating, resizing and matching the format of
+// the texture the device's generic copy writes into.
 //
 #pragma once
 
@@ -19,9 +17,8 @@ namespace visutwin::canvas
     class Texture;
 
     /**
-     * Return a texture matching `source`'s colour (or depth) attachment,
-     * (re)creating `destination` when its size or format no longer match.
-     * A null `source` means the back buffer, whose format comes from the device.
+     * A texture matching `source`'s colour (or depth) attachment, (re)creating `destination` on a
+     * size or format change. Null `source` means the back buffer.
      */
     Texture* ensureGrabTexture(GraphicsDevice* device, RenderTarget* source,
         std::shared_ptr<Texture>& destination, bool depth, bool mipmaps,

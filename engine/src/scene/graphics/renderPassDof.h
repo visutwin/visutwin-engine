@@ -36,9 +36,8 @@ namespace visutwin::canvas
         int blurRingPoints() const { return _blurRingPoints; }
         void setBlurRingPoints(const int value) { _blurRingPoints = value; }
 
-        /// The full-resolution scene texture the high-quality blur reads. With TAA it alternates between the two history textures, so
-        /// the camera frame sets it every frame; the low-quality setup blurs the half-resolution
-        /// copy, which the camera frame retargets itself.
+        /// The full-resolution scene the high-quality blur reads; set every frame, since TAA alternates
+        /// its history textures.
         void setSceneTexture(Texture* texture)
         {
             if (_highQuality && _farPass) {

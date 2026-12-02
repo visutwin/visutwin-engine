@@ -3,7 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Vulkan render pipeline — VkPipeline creation, caching, and layout management.
+// Vulkan render pipelines: creation, caching and the pipeline layout.
 //
 #pragma once
 
@@ -35,16 +35,13 @@ namespace visutwin::canvas
     enum class CullMode;
 
     /**
-     * The state a graphics pipeline is built from, which is also its cache key. A VIEW: every
-     * pointer and the colour formats are the caller's, read during the call and not held (a
-     * draw builds one per draw, so it copies no shared pointer). request() makes the copies its
-     * compile job needs (VulkanRenderPipeline::OwnedDesc).
+     * The state a pipeline is built from and keyed on. A VIEW: its pointers are read during the
+     * call and not held; request() copies what its compile job needs.
      */
     struct VulkanPipelineDesc
     {
         PrimitiveType primitiveType = PRIMITIVE_TRIANGLES;
         const VertexFormat* vertexFormat = nullptr;
-        // The per-instance buffer's format, null for a draw without one.
         const VertexFormat* instanceFormat = nullptr;
         VulkanShader* shader = nullptr;
         const BlendState* blendState = nullptr;
@@ -56,8 +53,7 @@ namespace visutwin::canvas
         StencilParameters* stencilBack = nullptr;
         std::span<const VkFormat> colorFormats;
         VkFormat depthFormat = VK_FORMAT_UNDEFINED;
-        // Raster sample count, which must match the attachments the pass begins rendering
-        // with: MSAA targets get their own pipelines.
+        // Must match the pass's attachments.
         VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
         // Selects the depth-pin skybox vertex stage.
         bool isSkybox = false;
@@ -77,7 +73,6 @@ namespace visutwin::canvas
         explicit VulkanRenderPipeline(VulkanGraphicsDevice* device);
         ~VulkanRenderPipeline() override;
 
-        /// The pipelines this cache holds.
         [[nodiscard]] int count() const
         {
             size_t total = 0;
@@ -87,14 +82,11 @@ namespace visutwin::canvas
             return static_cast<int>(total);
         }
 
-        /// The pipeline for a state, built on first use. The declared elements of the vertex
-        /// and instance formats define its Vulkan vertex bindings.
+        /// The pipeline for a state, built on first use.
         VkPipeline get(const VulkanPipelineDesc& desc);
 
-        /// As get(), for a precompile pass: a pipeline the cache does not hold is built on a
-        /// compile thread (through the device's pipeline cache, which Vulkan synchronises
-        /// internally), and the call returns at once. A later get() of it waits for it.
-        /// `owners` own the desc's shader and formats; the mutable states are copied.
+        /// For a precompile pass: builds a missing pipeline on a compile thread and returns at
+        /// once; a later get() of it waits. `owners` keep the desc's shader and formats alive.
         void request(const VulkanPipelineDesc& desc, VulkanPipelineOwners owners);
 
         /// Pipelines requested and still building.
@@ -116,8 +108,7 @@ namespace visutwin::canvas
         [[nodiscard]] VkDescriptorSetLayout geometrySetLayout() const { return _geometrySetLayout; }
         [[nodiscard]] VkDescriptorSetLayout clusterSetLayout() const { return _clusterSetLayout; }
         [[nodiscard]] VkDescriptorSetLayout gpuDrivenSetLayout() const { return _gpuDrivenSetLayout; }
-        /// EXPERIMENTAL: set kBindlessTableVulkanSet (bindlessTable.h), null without
-        /// descriptor indexing; the layout then has seven sets.
+        /// Null without descriptor indexing; the layout then has seven sets.
         [[nodiscard]] VkDescriptorSetLayout bindlessSetLayout() const { return _bindlessSetLayout; }
 
     private:
@@ -137,9 +128,8 @@ namespace visutwin::canvas
         VkDescriptorSetLayout _gpuDrivenSetLayout = VK_NULL_HANDLE;
         VkDescriptorSetLayout _bindlessSetLayout = VK_NULL_HANDLE;
 
-        // The full pipeline-state key, compared exactly on a hash hit: a 64-bit hash alone
-        // would hand a colliding state the wrong pipeline. Fixed size, so a lookup does not
-        // allocate (16 scalar words plus up to kMaxKeyColorFormats colour formats).
+        // Compared exactly on a hash hit, so a collision cannot return the wrong pipeline.
+        // Fixed size: a lookup does not allocate.
         static constexpr size_t kMaxKeyColorFormats = 8;
         struct PipelineKey
         {
@@ -157,20 +147,16 @@ namespace visutwin::canvas
         struct CacheEntry
         {
             PipelineKey key;
-            // Written once: by the get() that builds it, or by a compile thread for an entry a
-            // precompile requested, which sets `ready` after it.
+            // Written once, then `ready` is set.
             std::atomic<VkPipeline> pipeline{VK_NULL_HANDLE};
             std::atomic<bool> ready{false};
         };
         std::unordered_map<uint64_t, std::vector<std::shared_ptr<CacheEntry>>> _cache;
 
-        // The key words and hash of a pipeline state, and the entry holding it, if any.
         uint64_t makeKey(PipelineKey& key, const VulkanPipelineDesc& desc) const;
         std::shared_ptr<CacheEntry> find(uint64_t hash, const PipelineKey& key) const;
 
-        // A desc a compile job owns: the owners of its shader and formats, its own copies of
-        // the mutable states (which may change on the requesting thread while the job runs)
-        // and of the colour formats. desc() is the view over them.
+        // A compile job's own copy of a desc: the mutable states may change while it runs.
         struct OwnedDesc
         {
             OwnedDesc(const VulkanPipelineDesc& source, VulkanPipelineOwners sourceOwners);

@@ -22,8 +22,7 @@
 #include "framework/parsers/texture/ddsParser.h"
 #include "framework/parsers/texture/webpDecoder.h"
 #include "framework/parsers/texture/ktx2Transcoder.h"
-// TexHint, for tagging loaded textures into the asset VRAM bucket. Reachable
-// transitively through the parser headers, but named directly here.
+// TexHint, for the asset VRAM bucket.
 #include "platform/graphics/constants.h"
 #include "spdlog/spdlog.h"
 #include "stb_image.h"
@@ -37,10 +36,8 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // The encoding a loaded texture is sampled with. RGBP and RGBM pack HDR values into
-        // 8-bit channels, so they apply to an 8-bit or block-compressed image and never to
-        // float data. One rule for the sync and async paths and for cubemaps, which used to
-        // disagree: the sync path forced Default on every KTX2 texture.
+        // RGBP and RGBM pack HDR into 8-bit channels, so never apply to float data. One rule for the sync
+        // and async paths and for cubemaps.
         TextureEncoding textureEncodingFor(const std::string& type, const bool floatData)
         {
             if (floatData) return TextureEncoding::Default;
@@ -50,11 +47,8 @@ namespace visutwin::canvas
             return TextureEncoding::Default;
         }
 
-        // Which parser a container file goes to, by its extension compared CASE-
-        // INSENSITIVELY — one routine for the sync and async paths, which used to
-        // spell the list out twice and matched only all-lower or all-upper (".Obj",
-        // ".3DS" fell through to the glTF parser). ContainerResourceHandler lower-cases
-        // the same way, so every path routes a file identically.
+        // Container routing by extension, CASE-INSENSITIVE, shared by the sync and async paths
+        // (ContainerResourceHandler lower-cases the same way).
         enum class ContainerFormat { Gltf, Obj, Stl, Assimp };
 
         ContainerFormat containerFormat(const std::string& path)
@@ -99,8 +93,7 @@ namespace visutwin::canvas
 
     void Asset::unload()
     {
-        // Invalidate an in-flight completion. The worker cannot be cancelled,
-        // but its main-thread callback will discard the result by generation.
+        // The worker cannot be cancelled; its callback discards the result by generation.
         ++_loadGeneration;
         _loading = false;
         auto callbacks = std::move(_pendingCallbacks);
@@ -115,9 +108,8 @@ namespace visutwin::canvas
 
     namespace
     {
-        /// AssetType::CUBEMAP: six face images, all square and the same size, into one
-        /// cubemap texture. LDR faces are RGBA8 (with the asset's RGBP/RGBM encoding),
-        /// .hdr faces RGBA32F, as the texture asset decodes them.
+        /// Six square, equal faces into one cubemap: LDR as RGBA8 (with the asset's encoding), .hdr as
+        /// RGBA32F.
         std::unique_ptr<Texture> loadCubemapFaces(GraphicsDevice* device, const std::string& name,
             const AssetData& data)
         {
@@ -185,8 +177,7 @@ namespace visutwin::canvas
 
     std::optional<Resource> Asset::resource() {
         if (_resources.empty()) {
-            // Once per load, not on every call: resource() is also the cheap accessor
-            // callers poll for the cached result.
+            // Once per load: resource() is also the cheap accessor callers poll.
             spdlog::info("Asset::resource loading '{}' type '{}'", _name, _type);
             if (_type == AssetType::CONTAINER) {
                 auto graphicsDevice = _defaultGraphicsDevice.lock();
@@ -221,10 +212,7 @@ namespace visutwin::canvas
                 int width = 0;
                 int height = 0;
                 int channels = 0;
-                // Texture loading keeps source orientation; env-atlas UV layout depends on this.
-                // Through StbVerticalFlipScope (see its header): stb's thread-local flag overrides the
-                // global one once set, and clearing only the global here once left every texture loaded
-                // after a GLB on the same thread flipped — the environment atlas upside down.
+                // Never flip, and only through StbVerticalFlipScope (AGENTS.md: stb's thread-local flag).
                 const StbVerticalFlipScope flipScope(false);
 
                 const bool isHdr = _file.size() >= 4 &&
@@ -236,8 +224,7 @@ namespace visutwin::canvas
                     (_file.compare(_file.size() - 4, 4, ".dds") == 0 || _file.compare(_file.size() - 4, 4, ".DDS") == 0);
 
                 if (isDds) {
-                    // DDS path: the file's own level data, block-compressed or not. A block format
-                    // the device cannot sample is decoded to RGBA8 here.
+                    // DDS: the file's own levels; a block format the device cannot sample decodes to RGBA8.
                     std::ifstream ddsFile(_file, std::ios::binary | std::ios::ate);
                     if (!ddsFile) {
                         spdlog::error("Cannot open DDS texture asset '{}' from '{}'", _name, _file);
@@ -287,7 +274,6 @@ namespace visutwin::canvas
                         dds.levelCount(), dds.cubemap ? ", cubemap" : "");
                     _resources.emplace_back(std::move(texture));
                 } else if (isKtx2) {
-                    // KTX2 path: transcode Basis Universal to a GPU compressed format.
                     std::ifstream ktxFile(_file, std::ios::binary | std::ios::ate);
                     if (!ktxFile) {
                         spdlog::error("Cannot open KTX2 texture asset '{}' from '{}'", _name, _file);
@@ -298,10 +284,7 @@ namespace visutwin::canvas
                     std::vector<uint8_t> ktxBytes(static_cast<size_t>(fileSize));
                     ktxFile.read(reinterpret_cast<char*>(ktxBytes.data()), fileSize);
 
-                    // Target format comes from the device, not a hard-coded ASTC: desktop
-                    // Vulkan GPUs have no ASTC and Apple GPUs no BC, and the image creation
-                    // fails rather than degrades. NOTE there are two KTX2 load paths — this
-                    // one (used by every example) and TextureResourceHandler; both must ask.
+                    // Target from the device, never hard-coded; TextureResourceHandler, the other KTX2 path, asks too.
                     auto transcoded = Ktx2Transcoder::transcode(ktxBytes.data(), ktxBytes.size(),
                         _file, graphicsDevice->preferredCompressedRgbaFormat());
                     if (!transcoded.valid) {
@@ -330,7 +313,6 @@ namespace visutwin::canvas
                         _name, transcoded.width, transcoded.height, transcoded.levels.size());
                     _resources.emplace_back(std::move(texture));
                 } else if (isHdr) {
-                    // HDR path: load as floating-point data
                     float* hdrPixels = stbi_loadf(_file.c_str(), &width, &height, &channels, 0);
                     if (!hdrPixels || width <= 0 || height <= 0) {
                         spdlog::error("Failed to decode HDR texture asset '{}' from '{}'", _name, _file);
@@ -340,7 +322,7 @@ namespace visutwin::canvas
                         return std::nullopt;
                     }
 
-                    // Convert to RGBA float (stbi_loadf returns RGB for HDR)
+                    // stbi_loadf returns RGB for HDR.
                     const size_t pixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);
                     std::vector<float> rgbaData(pixelCount * 4);
                     for (size_t i = 0; i < pixelCount; ++i) {
@@ -370,8 +352,7 @@ namespace visutwin::canvas
                     spdlog::info("Loaded HDR texture '{}': {}x{} channels={}", _name, width, height, channels);
                     _resources.emplace_back(std::move(texture));
                 } else {
-                    // LDR path: load as 8-bit RGBA, a WebP image through libwebp, every other
-                    // format through stb.
+                    // LDR: WebP through libwebp, everything else through stb.
                     std::vector<uint8_t> webpPixels;
                     const WebPFile webp = decodeWebPFile(_file, webpPixels, width, height);
                     if (webp == WebPFile::Failed) {
@@ -461,7 +442,6 @@ namespace visutwin::canvas
     void Asset::loadAsync(ResourceLoader& loader,
                           std::function<void(std::optional<Resource>)> callback)
     {
-        // If already loaded, invoke callback immediately.
         if (!_resources.empty()) {
             spdlog::info("Asset::loadAsync '{}' already loaded — returning cached", _name);
             if (callback) callback(observe(_resources[0]));
@@ -482,8 +462,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Coalesce: one underlying load, all callbacks fire on its completion.
-        // (Two concurrent loads would each push a resource, orphaning one.)
+        // Coalesce: one load, every callback fires on it (two would orphan a resource).
         if (callback) {
             _pendingCallbacks.push_back(std::move(callback));
         }
@@ -493,13 +472,10 @@ namespace visutwin::canvas
         _loading = true;
         const uint64_t loadGeneration = ++_loadGeneration;
 
-        // Map asset type → handler type key used by ResourceLoader.
-        // (Asset types and handler keys deliberately share the same strings.)
+        // Asset types and handler keys share the same strings.
         const std::string& handlerType = _type;
 
-        // Capture fields by value so the closure is self-contained. `self` may
-        // only be dereferenced after `alive.lock()` succeeds — the token dies
-        // with the Asset, making a destroyed-asset completion a safe no-op.
+        // `self` only after `alive.lock()` succeeds: the token dies with the Asset.
         auto* self   = this;
         std::weak_ptr<bool> alive = _aliveToken;
         auto  name   = _name;
@@ -521,7 +497,6 @@ namespace visutwin::canvas
                     return;
                 }
                 if (type == AssetType::TEXTURE && loaded->pixelData) {
-                    // GPU upload from pre-decoded pixels.
                     auto& pd = *loaded->pixelData;
 
                     TextureOptions options;
@@ -529,8 +504,7 @@ namespace visutwin::canvas
                     options.width    = static_cast<uint32_t>(pd.width);
                     options.height   = static_cast<uint32_t>(pd.height);
                     if (pd.isCompressed) {
-                        // KTX2-transcoded block-compressed data: mip chain comes
-                        // from the file — no GPU mip generation.
+                        // KTX2 block data: the mips come from the file.
                         options.format = static_cast<PixelFormat>(pd.compressedFormat);
                         options.mipmaps = pd.compressedLevels.size() > 1;
                         options.numLevels = static_cast<uint32_t>(pd.compressedLevels.size());
@@ -571,31 +545,24 @@ namespace visutwin::canvas
                 } else if (type == AssetType::CONTAINER) {
                     std::unique_ptr<GlbContainerResource> container;
 
-                    // Fast path: if the background thread already did FULL
-                    // CPU pre-processing (Draco, vertex extraction, tangent
-                    // gen, pixel conversion, animation parse), only create
-                    // GPU resources here — this is fast and avoids the
-                    // main-thread stall that caused the spinning-wait cursor.
+                    // Fast path: the worker did all the CPU work; only GPU resources are created here.
                     if (loaded->preparsed && loaded->preparedData) {
                         auto model = std::static_pointer_cast<tinygltf::Model>(loaded->preparsed);
                         auto prepared = std::static_pointer_cast<PreparedGlbData>(loaded->preparedData);
                         container = GlbParser::createFromPrepared(*model, std::move(*prepared), device, name);
                     } else if (loaded->preparsed) {
-                        // Medium path: model pre-parsed but CPU work not done.
+                        // Pre-parsed, CPU work not done.
                         auto model = std::static_pointer_cast<tinygltf::Model>(loaded->preparsed);
                         container = GlbParser::createFromModel(*model, device, name);
                     } else {
-                        // Slow fallback: pre-parse wasn't done (non-GLB format,
-                        // or bg parse failed).
+                        // Fallback: not a GLB, or the worker's parse failed.
                         const ContainerFormat format = containerFormat(file);
 
                         if (format == ContainerFormat::Gltf && !loaded->bytes.empty()) {
                             container = GlbParser::parseFromMemory(
                                 loaded->bytes.data(), loaded->bytes.size(), device, name);
                         } else {
-                            // OBJ / STL / Assimp — these parsers need file
-                            // paths (their libraries read from disk directly).
-                            // The bg thread pre-read the bytes to warm cache.
+                            // These parsers read from disk themselves.
                             if (format == ContainerFormat::Obj) {
                                 container = ObjParser::parse(file, device);
                             } else if (format == ContainerFormat::Stl) {
@@ -603,7 +570,6 @@ namespace visutwin::canvas
                             } else if (format == ContainerFormat::Assimp) {
                                 container = AssimpParser::parse(file, device);
                             } else {
-                                // Fallback: try GlbParser from memory.
                                 if (!loaded->bytes.empty()) {
                                     container = GlbParser::parseFromMemory(
                                         loaded->bytes.data(), loaded->bytes.size(),
@@ -625,8 +591,7 @@ namespace visutwin::canvas
                     }
 
                 } else if (type == AssetType::FONT) {
-                    // Font parsing still uses the file path (loadBitmapFontResource).
-                    // The bg thread pre-read the bytes to warm the OS cache.
+                    // Parsed from the file path; the worker's read only warmed the OS cache.
                     const auto font = loadBitmapFontResource(file, device);
                     if (font.has_value()) {
                         auto ownedFont = std::unique_ptr<FontResource>(*font);

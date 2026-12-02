@@ -3,23 +3,15 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The downsamples of the bloom mip chain and the depth-of-field far pass, one source
-// with four variants:
-//   box               a single bilinear tap (the hardware averages 2x2), for the
-//                     scene-half copy that must stay crisp;
-//   box-premultiply-r the box tap multiplied by the r channel of a second texture at the
-//                     same uv: the depth-of-field far pass weights the scene by the far
-//                     circle of confusion before blurring, so in-focus pixels do not bleed;
-//   karis             the 13-tap partial average of Call of Duty: Advanced Warfare's "Next
-//                     Generation Post Processing", for the bloom chain: it damps fireflies
-//                     at each mip so a single very bright pixel does not cascade unfiltered;
-//   karis-prefilter   the same plus a soft-knee high pass on the FILTERED result (knee =
-//                     half the threshold), compiled only into the first bloom downsample
-//                     while the bloom threshold is above zero. Running after the filter
-//                     means an isolated bright pixel the filter already averaged down needs
-//                     a proportionally lower threshold.
-// Every variant clamps negative or invalid values so bloom and depth of field cannot
-// propagate NaN or Inf from the scene texture.
+// Downsamples for the bloom chain and the DOF far pass:
+//   box               one bilinear tap, for the crisp scene-half copy;
+//   box-premultiply-r the tap times a second texture's r (the far CoC), so in-focus pixels do
+//                     not bleed;
+//   karis             the 13-tap partial average of "Next Generation Post Processing" (Call of
+//                     Duty: Advanced Warfare), damping fireflies at each mip;
+//   karis-prefilter   the same plus a soft-knee high pass (knee = half the threshold) on the
+//                     FILTERED result, in the first bloom downsample while the threshold > 0.
+// Every variant clamps negative or invalid values so NaN and Inf do not propagate.
 //
 // @variant box: BOX=1
 // @variant box-premultiply-r: BOX=1 PREMULTIPLY=1

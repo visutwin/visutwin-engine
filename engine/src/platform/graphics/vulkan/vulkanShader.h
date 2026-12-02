@@ -3,7 +3,7 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Vulkan shader implementation — wraps VkShaderModule from SPIR-V bytecode.
+// Vulkan shader: the SPIR-V modules of a program's entries.
 //
 #pragma once
 
@@ -23,9 +23,7 @@ namespace visutwin::canvas
     class VulkanShader : public Shader
     {
     public:
-        // Construct from precompiled SPIR-V arrays.  The instanced and skybox
-        // vertex stages are optional — when present, the pipeline selects them
-        // for instanced draws / skybox materials respectively.
+        // Every vertex stage but the first is optional; the pipeline picks one per draw.
         VulkanShader(GraphicsDevice* device, const ShaderDefinition& definition,
             const uint32_t* vertSpirv, size_t vertWordCount,
             const uint32_t* fragSpirv, size_t fragWordCount,
@@ -46,9 +44,9 @@ namespace visutwin::canvas
         [[nodiscard]] VkShaderModule vertexModule() const { return _vertexModule; }
         [[nodiscard]] VkShaderModule instancedVertexModule() const { return _instancedVertexModule; }
         [[nodiscard]] VkShaderModule skyVertexModule() const { return _skyVertexModule; }
-        // 72-byte vertex-color layout variant (attribute 5 = vec4 color @56).
+        // The 72-byte coloured vertex layout.
         [[nodiscard]] VkShaderModule colorVertexModule() const { return _colorVertexModule; }
-        // 28-byte point-cloud layout variant (pos @0 + vec4 color @12, unlit).
+        // The 28-byte point-cloud layout.
         [[nodiscard]] VkShaderModule pointVertexModule() const { return _pointVertexModule; }
         [[nodiscard]] VkShaderModule dynamicBatchVertexModule() const { return _dynamicBatchVertexModule; }
         [[nodiscard]] VkShaderModule skinnedVertexModule() const { return _skinnedVertexModule; }
@@ -61,16 +59,13 @@ namespace visutwin::canvas
             return _specializeFeatures;
         }
 
-        // True when the fragment module declares NO colour output and is therefore
-        // usable in a depth-only pass. Only the shadow opacity frontend is: every
-        // other fragment stage writes colour, and one bound with no colour
-        // attachment is a MoltenVK hazard that silently drops depth writes.
+        // The fragment module writes no colour, so a depth-only pass keeps it (one that writes
+        // colour silently drops depth writes there on MoltenVK).
         [[nodiscard]] bool depthOnlyFragment() const { return _depthOnlyFragment; }
         void setDepthOnlyFragment(const bool value) { _depthOnlyFragment = value; }
 
-        // The input locations a vertex module declares, one bit per location; empty for a
-        // module this shader did not create or whose SPIR-V could not be read, in which case
-        // the pipeline declares every attribute of the vertex format.
+        // A bit per declared input location; empty when unknown (the pipeline then declares
+        // every attribute).
         [[nodiscard]] std::optional<uint64_t> vertexInputLocations(VkShaderModule module) const;
 
     protected:
@@ -83,8 +78,7 @@ namespace visutwin::canvas
         std::vector<std::pair<VkShaderModule, std::optional<uint64_t>>> _vertexInputLocations;
 
         VkDevice _vkDevice = VK_NULL_HANDLE;
-        // Expired => the device (and all its child objects) is already gone;
-        // the destructor must not call vkDestroyShaderModule on it.
+        // Expired: the device is gone, so the destructor frees nothing.
         std::weak_ptr<bool> _deviceAlive;
         VkShaderModule _vertexModule = VK_NULL_HANDLE;
         VkShaderModule _instancedVertexModule = VK_NULL_HANDLE;

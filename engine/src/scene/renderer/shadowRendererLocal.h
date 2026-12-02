@@ -24,13 +24,11 @@ namespace visutwin::canvas
 
         std::vector<Light*>& shadowLights() { return _shadowLights; }
 
-        // Prepare render passes for rendering of shadows for local non-clustered lights.
-        // Each shadow face is a separate render pass as it renders to a separate render target.
+        // A render pass per shadow face of the non-clustered local lights.
         void buildNonClusteredRenderPasses(FrameGraph* frameGraph, const std::vector<Light*>& localLights);
 
-        // Position shadow cameras for local (spot/point) lights, allocate shadow maps,
-        // and prepare each face's caster list for the lights whose shadow renders this
-        // frame. Mirrors Renderer::cullShadowmaps() but for local lights.
+        // Positions local shadow cameras, allocates maps and prepares each face's casters for
+        // the lights whose shadow renders this frame.
         void cullLocalLights(const std::vector<Light*>& localLights,
             const std::shared_ptr<GraphicsDevice>& device);
 
@@ -39,12 +37,9 @@ namespace visutwin::canvas
 
         std::shared_ptr<GraphicsDevice> _device;
 
-        // Temporary list to collect lights to render shadows for
         std::vector<Light*> _shadowLights;
 
-        // The scene's casters for this cull, shared by every light in it (see
-        // collectLightIndependentShadowCasters). Kept for its capacity; the pointers are
-        // only good until the frame ends.
+        // The scene's casters, shared by every light of the cull; pointers valid this frame only.
         std::vector<ShadowCasterBounds> _casters;
     };
 }

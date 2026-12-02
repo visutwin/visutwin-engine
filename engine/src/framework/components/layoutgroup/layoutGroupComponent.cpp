@@ -19,8 +19,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        /// The child's element, when the child takes part (before the layout
-        /// child's exclusion).
+        /// The child's element when it takes part (before the layout child's exclusion).
         ElementComponent* enabledElementOf(GraphNode* node)
         {
             auto* entity = dynamic_cast<Entity*>(node);
@@ -91,8 +90,7 @@ namespace visutwin::canvas
             if (!element) {
                 continue;
             }
-            // A serial, not the address: a new child must be placed even where it reuses a
-            // freed one's memory.
+            // A serial, not the address, which a new child can reuse.
             pushSerial(element->serial());
             push(element->width());
             push(element->height());
@@ -146,8 +144,7 @@ namespace visutwin::canvas
             if (layoutChild && layoutChild->excludeFromLayout()) {
                 continue;
             }
-            // The layout child's value when it has one, else the
-            // element's (width and height), else the default.
+            // The layout child's value, else the element's, else the default.
             LayoutItem item;
             item.width = element->width();
             item.height = element->height();
@@ -167,8 +164,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Anchors other than all-zero make positions hard to reason about, and a split one
-        // would make the size follow the group instead; they are forced to zero.
+        // Anchors are forced to zero: a split one would make the size follow the group.
         for (ElementComponent* element : elements) {
             if (element->anchor().getX() != 0.0f || element->anchor().getY() != 0.0f ||
                 element->anchor().getZ() != 0.0f || element->anchor().getW() != 0.0f) {
@@ -190,9 +186,8 @@ namespace visutwin::canvas
             entity->setLocalPosition(placement.x, placement.y, entity->localPosition().getZ());
         }
 
-        // The inputs as the layout left them (it reset the anchors): what the reflow itself
-        // changes is ignored, but not what a `reflow` handler changes, such as the group's
-        // size, which the next pass then sees differ.
+        // Recorded after the layout (anchors reset) and before `reflow`, so a handler's change
+        // (the group's size) reflows again but the layout's own does not.
         gatherInputs(_lastInputs);
         fire("reflow", layout.bounds);
     }

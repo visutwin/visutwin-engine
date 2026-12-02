@@ -3,15 +3,9 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// Pooled shapes a gizmo places each frame between begin() and end(): lines and rings of a
-// constant screen thickness, handles of a constant screen size, filled volumes, labels and
-// icons, in world space under a parent that must not be rotated or scaled. The shapes follow a
-// theme whose colours the owner keeps: `base` where they are visible, `occluded` where the scene
-// hides them (drawn first, without depth test), `fill` for the volumes and `backdrop` behind the
-// icons. In a manually sorted layer the volumes draw first, then everything else in placement
-// order, so a line drawn after a shape draws over it.
-//
-// Sizes in "points" are canvas points, upstream's CSS pixels.
+// Pooled shapes a gizmo places each frame between begin() and end(), in world space under a parent
+// that must not be rotated or scaled. Volumes draw first, then the rest in placement order. Sizes
+// are in canvas points.
 //
 #pragma once
 
@@ -39,8 +33,7 @@ namespace visutwin::canvas
     class Layer;
     class Shape;
 
-    /// The colours an overlay renderer follows, kept by its owner. `fill` is needed only to place
-    /// volumes and `backdrop` only to place icons.
+    /// Kept by the owner. `fill` is needed only for volumes, `backdrop` only for icons.
     struct OverlayRendererTheme
     {
         Color* base = nullptr;
@@ -49,8 +42,6 @@ namespace visutwin::canvas
         Color* backdrop = nullptr;
     };
 
-    /// The kinds of filled cone: a cone, a flat disc, a cylinder, a flat triangle and a square
-    /// frustum.
     enum class OverlayCone
     {
         Cone,
@@ -64,8 +55,8 @@ namespace visutwin::canvas
     class OverlayRenderer
     {
     public:
-        /// Shapes of `gizmo` under `parent` (the gizmo's root by default), on `layer` (which must
-        /// keep the scene depth), or on the gizmo's layer, following it, when null.
+        /// `parent` defaults to the gizmo's root; a null `layer` follows the gizmo's. The layer must
+        /// keep the scene depth.
         OverlayRenderer(Gizmo* gizmo, const OverlayRendererTheme& theme, Entity* parent = nullptr,
             std::shared_ptr<Layer> layer = nullptr);
         ~OverlayRenderer();
@@ -73,27 +64,21 @@ namespace visutwin::canvas
         OverlayRenderer(const OverlayRenderer&) = delete;
         OverlayRenderer& operator=(const OverlayRenderer&) = delete;
 
-        /// The line thickness in points.
         float lineThickness = 2.0f;
-        /// The handle size in points.
         float handleSize = 7.0f;
-        /// The icon size in points.
         float iconSize = 24.0f;
         /// An rgb replacing the theme's, or null to keep it.
         const Color* tint = nullptr;
 
-        /// The depth bias of filled shapes (2). Positive values push them away from the camera,
-        /// behind a surface they match; negative values pull them in front of it.
+        /// The depth bias of filled shapes (2); positive is behind a surface they match.
         float fillDepthBias() const { return _fillDepthBias; }
         void setFillDepthBias(float value);
-        /// The pools of filled shapes (boxes, spheres, capsules, cones).
         const std::vector<ShapePool*>& fillPools() const { return _fills; }
 
         const OverlayRendererTheme& theme() const { return _theme; }
         OverlayIcons& icons() { return *_icons; }
         const OverlayIcons& icons() const { return *_icons; }
 
-        /// Starts a frame.
         void begin();
         /// Hides the shapes not placed this frame.
         void end();
@@ -105,15 +90,13 @@ namespace visutwin::canvas
         /// The world size of `count` points at a world point.
         float pixels(const Vector3& point, float count) const;
 
-        /// A line between two world points, `weight` times the line thickness, its alpha scaled
-        /// by `alpha`, `color` replacing the theme's rgb when given.
+        /// `weight` scales the line thickness; `color` replaces the theme's rgb.
         void line(const Vector3& a, const Vector3& b, float weight = 1.0f, float alpha = 1.0f,
             const Color* color = nullptr);
         /// A dashed line, its dashes evenly spaced on screen.
         void dashed(const Vector3& a, const Vector3& b, float weight = 1.0f, float alpha = 1.0f,
             const Color* color = nullptr);
-        /// An arc from angle `from` to `to` (radians), x the unit direction at angle 0 and y the
-        /// one a quarter turn on.
+        /// From angle `from` to `to` (radians); x is the unit direction at 0, y a quarter turn on.
         void arc(const Vector3& center, const Vector3& x, const Vector3& y, float radius, float from, float to,
             float weight = 1.0f, float alpha = 1.0f, const Color* color = nullptr);
         /// A ring in the xz plane of the rotation.
@@ -125,29 +108,23 @@ namespace visutwin::canvas
         /// A dashed ring facing `normal`.
         void dashedCircle(const Vector3& center, const Vector3& normal, float radius, float weight = 1.0f,
             float alpha = 1.0f);
-        /// An arrow along the y axis of the rotation, its base at `position`, scaled as a
-        /// transform gizmo is.
+        /// Along the rotation's y axis, its base at `position`.
         void arrow(const Vector3& position, const Quaternion& rotation, float scale);
         /// A pickable handle, a cube of a constant screen size, in `hover`'s rgb when given.
         BoxShape* handle(const Vector3& position, const Color* hover = nullptr);
-        /// A corner bracket arm along world axis `axis` (0 x, 1 y, 2 z), on side `sign` of the
-        /// corner, `length` from it, `thickness` points thick, overhanging so the arms meet.
+        /// A corner bracket arm along world axis `axis`, on side `sign`; it overhangs so arms meet.
         void arm(const Vector3& corner, int axis, float sign, float length, float thickness);
         /// A dot of a constant screen size, `radius` points.
         void dot(const Vector3& position, float radius);
-        /// A filled box, `size` along each axis of the rotation, in the fill colour unless
-        /// `volume` is false.
+        /// In the fill colour unless `volume` is false.
         Shape* box(const Vector3& center, const Quaternion& rotation, const Vector3& size, float alpha = 1.0f,
             bool volume = true);
-        /// A filled sphere.
         void sphere(const Vector3& center, float radius, float alpha = 1.0f);
         /// A filled capsule along the y axis of the rotation, `height` caps included.
         void capsule(const Vector3& center, const Quaternion& rotation, float radius, float height,
             float alpha = 1.0f);
-        /// A filled unit cone along the y axis of the rotation, its base at y = -0.5; `size` 1
-        /// gives a base radius of 0.5. A disk and a triangle are flattened by the size, a cylinder
-        /// keeps its radius to the peak, a frustum is a square pyramid whose peak radius is `peak`
-        /// of its base's.
+        /// A unit cone along the rotation's y axis, base at y = -0.5 (radius 0.5 at `size` 1). A
+        /// frustum's peak radius is `peak` of its base's.
         void cone(OverlayCone kind, const Vector3& center, const Quaternion& rotation, const Vector3& size,
             float alpha = 1.0f, bool volume = true, float peak = 0.0f);
         /// A flat disc facing the y axis of the rotation, picked by the gizmo.
@@ -158,7 +135,6 @@ namespace visutwin::canvas
 
         /// A text label just below a world point, `below` points further down.
         void label(const Vector3& position, const std::string& markup, float below = 0.0f);
-        /// The labels of this frame.
         const std::vector<GizmoReadout>& labels() const { return _labels; }
 
         /// Frees the shapes. Safe to call again.
@@ -199,7 +175,7 @@ namespace visutwin::canvas
         ShapePool* _capsules = nullptr;
         std::array<ShapePool*, static_cast<size_t>(OverlayCone::Count)> _cones{};
         std::array<ShapePool*, kOverlayIconCount> _glyphs{};
-        // the pools of filled shapes, which take the fill depth bias
+        // take the fill depth bias
         std::vector<ShapePool*> _fills;
         float _fillDepthBias = 2.0f;
 

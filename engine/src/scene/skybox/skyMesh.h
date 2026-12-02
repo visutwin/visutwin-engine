@@ -20,9 +20,7 @@ namespace visutwin::canvas
     class Texture;
     class GraphNode;
 
-    /**
-     * A visual representation of the sky
-     */
+    /// The sky's mesh instance.
     class SkyMesh
     {
     public:
@@ -31,9 +29,7 @@ namespace visutwin::canvas
 
         MeshInstance* meshInstance() const { return _meshInstance.get(); }
 
-        /// Whether the sky writes depth (off by default).
-        /// A skydome that writes it gives depth-based effects a real sky depth instead
-        /// of the cleared far value; Sky passes its own setting on.
+        /// Whether the sky writes depth (off by default), giving depth effects a real sky depth.
         void setDepthWrite(bool value);
 
         /// The infinite sky's mesh: a box around the camera whose faces only give the direction.

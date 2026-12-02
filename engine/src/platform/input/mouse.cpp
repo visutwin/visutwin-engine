@@ -74,7 +74,7 @@ namespace visutwin::canvas
             _attached = true;
             const MouseButton button = mouseButtonFromSdl(event.button.button);
             const size_t i = index(button);
-            // Only a held button records the edge, for the reason Keyboard gives for keys.
+            // Only a held button records the edge (see Keyboard).
             if (_buttons[i]) {
                 _releasedThisFrame[i] = true;
             }
@@ -112,8 +112,7 @@ namespace visutwin::canvas
 
     void Mouse::detach()
     {
-        // A button held across a focus change gets its release edge here, for the
-        // reason Keyboard::detach gives.
+        // A button held across a focus change gets its release edge here (see Keyboard::detach).
         for (size_t i = 0; i < _buttons.size(); ++i) {
             if (_buttons[i]) {
                 _releasedThisFrame[i] = true;

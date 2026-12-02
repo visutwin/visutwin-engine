@@ -13,8 +13,7 @@ namespace visutwin::canvas
 
     namespace renderer_internal
     {
-        /// A normalized camera or scissor rect in pixels of a target. The rect's
-        /// origin is bottom-left; the viewport and scissor origin is top-left.
+        /// A normalized rect (bottom-left origin) in pixels of a target (top-left origin).
         PixelRect normalizedRectToPixels(const Vector4& rect, const int targetWidth, const int targetHeight)
         {
             const auto clamp01 = [](const float v) { return std::clamp(v, 0.0f, 1.0f); };
@@ -37,10 +36,8 @@ namespace visutwin::canvas
         }
     }
 
-    // Material's base cull mode — reads the parameter map (unordered_map lookup).
-    // This is the expensive part that should be cached per material. Declared in
-    // cullModeResolve.h: the depth-only draw (shadows, prepass) needs the same
-    // answer as the forward pass.
+    // The material's base cull mode (a parameter lookup, worth caching per material). Shared
+    // with the depth-only draw through cullModeResolve.h.
     CullMode resolveMaterialCullMode(const Material* material)
         {
             CullMode mode = material ? material->cullMode() : CullMode::CULLFACE_BACK;
@@ -56,7 +53,7 @@ namespace visutwin::canvas
             return mode;
         }
 
-    // Node-scale flip — trivial per-draw float check, not worth caching.
+    // Node-scale flip: a per-draw sign check.
     CullMode applyNodeScaleFlip(const CullMode mode, GraphNode* node)
         {
             if ((mode == CullMode::CULLFACE_BACK || mode == CullMode::CULLFACE_FRONT) && node) {
@@ -67,7 +64,6 @@ namespace visutwin::canvas
             return mode;
         }
 
-    // Combined convenience wrapper (used where caching is not needed).
     CullMode resolveCullMode(const Material* material, GraphNode* node)
     {
         return applyNodeScaleFlip(resolveMaterialCullMode(material), node);
@@ -75,15 +71,13 @@ namespace visutwin::canvas
 
     Renderer::Renderer(const std::shared_ptr<GraphicsDevice>& device, const std::shared_ptr<Scene>& scene) : _device(device), _scene(scene)
     {
-        // Startup self-test: guards the attenuation and falloff curves against regressions.
         runLightingValidationSelfTest();
 
         _lightTextureAtlas = std::make_unique<LightTextureAtlas>(device);
 
         _shadowRenderer = std::make_unique<ShadowRenderer>();
 
-        // VISUTWIN_CULL_CHECK=1: prove every reused cull set and draw order against the
-        // sweep and the sort, in this process (see cullCheckMismatches).
+        // VISUTWIN_CULL_CHECK=1: check every reused cull set and draw order against a fresh one.
         if (const char* value = std::getenv("VISUTWIN_CULL_CHECK"); value && *value && *value != '0') {
             _cullCheck = true;
         }
@@ -95,10 +89,7 @@ namespace visutwin::canvas
         _shadowRendererLocal = std::make_unique<ShadowRendererLocal>(_shadowRenderer.get());
         _shadowRendererDirectional = std::make_unique<ShadowRendererDirectional>(device, _shadowRenderer.get());
 
-        // Always construct the clustered update pass so clustered lighting can be
-        // toggled on the scene at any time (it is only added to the frame graph by
-        // ForwardRenderer when clusteredLightingEnabled() is true). Constructing it
-        // unconditionally avoids a null deref when clustering is enabled after init.
+        // Always constructed, so clustered lighting can be turned on at any time.
         _renderPassUpdateClustered = std::make_unique<RenderPassUpdateClustered>(
             device, this, _shadowRenderer.get(), _shadowRendererLocal.get(), _lightTextureAtlas.get()
         );
@@ -122,11 +113,8 @@ namespace visutwin::canvas
                 if (Light* sceneLight = lightComponent->light()) {
                     sceneLight->setVisibleThisFrame(false);
                     sceneLight->setMaxScreenSize(0.0f);
-                    // An atlas slot is this frame's too. The atlas only touches the
-                    // lights it is handed, which are the visible ones, so a light
-                    // culled this frame would otherwise keep last frame's slot — a rect
-                    // another light may now own — for the cluster data and the cookie
-                    // pass to read.
+                    // An atlas slot is per frame: a culled light must not keep a rect another
+                    // light may now own.
                     sceneLight->setAtlasViewportAllocated(false);
                     sceneLight->setAtlasSlotUpdated(false);
                 }
@@ -145,8 +133,7 @@ namespace visutwin::canvas
         const bool clusteredEnabled = _scene && _scene->clusteredLightingEnabled();
 
         for (auto* lightComponent : instancesOf<LightComponent>(componentRegistry())) {
-            // active(), not enabled(): a light on a disabled entity lights nothing,
-            // so it has no shadow map or cookie to render either.
+            // active(), not enabled().
             if (!lightComponent || !lightComponent->active()) {
                 continue;
             }
@@ -155,21 +142,17 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // A directional light has no position and no range, so there is nothing
-            // to test: it lights whatever the camera can see, by construction.
+            // A directional light has nothing to test.
             if (lightComponent->type() == LightType::LIGHTTYPE_DIRECTIONAL) {
                 sceneLight->setVisibleThisFrame(true);
                 continue;
             }
 
-            // A light an earlier camera already reached is still TESTED: its screen size
-            // is the maximum over every camera,
-            // and skipping it let only the first camera rank it for an atlas slot.
+            // Tested even when an earlier camera reached it: its screen size is the maximum
+            // over every camera, which ranks it for an atlas slot.
             const BoundingSphere bounds = sceneLight->boundingSphere();
             if (frustum.checkSphere(bounds.center(), bounds.radius())) {
                 sceneLight->setVisibleThisFrame(true);
-                // The union over cameras of the viewport fraction the light covers,
-                // which ranks it for an atlas slot.
                 sceneLight->setMaxScreenSize(std::max(sceneLight->maxScreenSize(), camera->screenSize(bounds)));
                 continue;
             }
@@ -177,11 +160,8 @@ namespace visutwin::canvas
                 continue;   // another camera reached it; this one does not see it
             }
 
-            // The one exception, and it is about allocation rather than
-            // visibility: outside clustered lighting the shadow passes still read a
-            // culled light's map, so a caster that has never had one allocated is
-            // marked visible to get one. A light that already has its map stays
-            // culled and simply does not re-render it.
+            // Outside clustered lighting a shadow caster that never had a map is marked visible
+            // to get one allocated; one that has a map stays culled.
             if (!clusteredEnabled && sceneLight->castShadows() && !sceneLight->shadowMap()) {
                 sceneLight->setVisibleThisFrame(true);
             }
@@ -197,16 +177,13 @@ namespace visutwin::canvas
     WorldClusters* Renderer::clustersForLightSet(const uint64_t lightSetHash,
         const std::vector<ClusterLightData>& lights, const std::vector<ClusterDecalData>& decals)
     {
-        // Two layers that see the same lights share a grid — the content depends on
-        // the lights and nothing else, so building it twice would produce the same
-        // cells twice. That is the reason for the hash.
+        // Layers seeing the same lights share a grid.
         if (const auto found = _clustersByLightSet.find(lightSetHash);
             found != _clustersByLightSet.end()) {
             return found->second;
         }
 
-        // A grid the pool already owns, or a new one. Pooled because the cell and
-        // light buffers are large enough that per-frame allocation would churn.
+        // Pooled: the buffers are too large to allocate per frame.
         if (_clustersUsedThisFrame >= _clusterPool.size()) {
             _clusterPool.push_back(std::make_unique<WorldClusters>(_clusterConfig));
         }
@@ -223,8 +200,7 @@ namespace visutwin::canvas
 
     uint64_t Renderer::lightSetHash(std::vector<const void*> members)
     {
-        // Order-independent hash of the member set: sort, then fold. XOR alone
-        // would be order-independent too and would collide on any pair repeated.
+        // Order-independent hash: sort, then fold (XOR would collide on repeated pairs).
         std::sort(members.begin(), members.end());
         uint64_t hash = kFnv1aOffsetBasis;
         for (const void* member : members) {
@@ -235,15 +211,12 @@ namespace visutwin::canvas
 
     void Renderer::bindLayerClusters(const WorldClusters* clusters)
     {
-        // Bind cluster GPU buffers. EVERY layer binds, because every layer may be
-        // on a different grid; binding only on the frame's first layer would leave
-        // the rest reading whatever was still bound.
+        // EVERY layer binds its own grid: layers may be on different grids.
         if (clusters->lightCount() > 0) {
             _device->setClusterBuffers(
                 clusters->lightData(), clusters->lightDataSize(),
                 clusters->cellData(), clusters->cellDataSize());
 
-            // Pack cluster grid params into LightingUniforms.
             const auto& bMin = clusters->boundsMin();
             const auto bRange = clusters->boundsRange();
             const auto cellsBySize = clusters->cellsCountByBoundsSize();
@@ -260,10 +233,8 @@ namespace visutwin::canvas
                 cfg.cellsX, cfg.cellsY, cfg.cellsZ, cfg.maxLightsPerCell,
                 clusters->lightCount());
         } else {
-            // No clustered lights for THIS layer: zero the grid params so the
-            // shader's cell bounds check rejects every fragment. Otherwise
-            // the previously bound cluster buffers stay live and deleted
-            // lights keep illuminating the scene.
+            // No clustered lights for THIS layer: zero the grid params so every fragment is
+            // rejected, or the previously bound buffers keep lighting it.
             const float zero3[3] = {0.0f, 0.0f, 0.0f};
             _device->setClusterGridParams(zero3, zero3, zero3, 0, 0, 0, 0, 0);
         }
@@ -271,12 +242,8 @@ namespace visutwin::canvas
 
     void Renderer::resetCulledInstances()
     {
-        // A set used last frame is KEPT, content and all: executeMeshInstanceCull reuses
-        // it while its stamps hold, and otherwise culls into its storage, which a large
-        // scene's lists fill to the same size every frame. One that was NOT used last
-        // frame belongs to a camera or layer that has gone, and is dropped — which also
-        // keeps the raw pointer keys from outliving what they point at by more than a
-        // frame.
+        // A set used last frame is kept for reuse; one unused last frame belongs to a camera or
+        // layer gone and is dropped (its keys are raw pointers).
         for (auto it = _culledInstances.begin(); it != _culledInstances.end();) {
             if (!it->second.used) {
                 it = _culledInstances.erase(it);

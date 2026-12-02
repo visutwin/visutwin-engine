@@ -26,10 +26,7 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // Its own interval, and — when there is an earlier end to measure from — its
-            // share of the serial timeline. The smaller one is the pass's work: the delta
-            // is inflated by any wait before the pass, the interval by any overlap with
-            // its neighbours.
+            // The smaller of its own interval and its share of the serial timeline (see the header).
             uint64_t ticks = pass.end - pass.start;
             if (havePreviousEnd) {
                 const uint64_t delta = pass.end >= previousEnd ? pass.end - previousEnd : 0;

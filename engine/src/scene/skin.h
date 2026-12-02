@@ -14,11 +14,7 @@
 namespace visutwin::canvas
 {
     /**
-     * A skin contains data about the bones in a hierarchy that drive a skinned mesh animation.
-     * Specifically, the skin stores the bone name and inverse bind matrix for each bone.
-     * Inverse bind matrices are instrumental in the mathematics of vertex skinning.
-     *
-     * Constant between clones — shared by all SkinInstance objects created from it.
+     * Bone names and inverse bind matrices of a skinned mesh, shared by all its SkinInstances.
      */
     class Skin
     {
@@ -34,11 +30,8 @@ namespace visutwin::canvas
         int boneCount() const { return static_cast<int>(_inverseBindPose.size()); }
 
         /**
-         * Per-bone AABBs of the bind-space vertices each bone influences (weight
-         * above threshold), computed by the parser. Transforming bone i's AABB by
-         * `bone[i].worldTransform * inverseBindPose[i]` and unioning yields a valid
-         * world-space bound for the skinned mesh in any pose — this is what enables
-         * frustum culling of skinned mesh instances.
+         * Per-bone bind-space AABBs of the vertices each bone influences (from the parser);
+         * transformed by each bone's skin matrix and unioned they bound the mesh in any pose.
          */
         void setBoneAabbs(std::vector<BoundingBox> aabbs, std::vector<uint8_t> used)
         {

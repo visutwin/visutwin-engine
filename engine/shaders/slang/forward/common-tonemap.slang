@@ -41,8 +41,7 @@ float3 RRTAndODTFit(float3 v) {
 }
 
 float3 toneMapAces2(float3 color) {
-    // Slang float3x3 constructors take ROWS and mul(v, M) multiplies a row vector,
-    // so each line below is a COLUMN of the published ACES fit matrix (M * v).
+    // Constructors take ROWS and mul(v, M) a row vector: each line is a COLUMN of the fit.
     const float3x3 ACESInputMat = float3x3(
         0.59719, 0.07600, 0.02840,
         0.35458, 0.90834, 0.13383,
@@ -73,10 +72,8 @@ float3 toneMapNeutral(float3 color) {
     return lerp(color, float3(newPeak), g);
 }
 
-// Whether AgX is compiled in. The forward program takes it from the camera's variant
-// (VT_FEATURE_TONEMAP_AGX): its branch kept in every forward variant cost the pass 3-4%
-// whatever the mode. The particle, splat and sky programs are not specialised per forward
-// variant, so they keep it.
+// Whether AgX is compiled in: a frame switch in the forward program (VT_FEATURE_TONEMAP_AGX);
+// the particle, splat and sky programs keep it.
 bool toneMapAgxCompiled() {
 #if defined(VT_TONEMAP_OPERATORS_ONLY)
     return true;
@@ -96,9 +93,8 @@ float3 toneMapByMode(float3 color, int mode) {
     return color; // LINEAR (0) and NONE (6): exposure only
 }
 
-// Exposure then tonemap, by mode. NONE (6) returns the colour UNTOUCHED, exposure
-// included. Callers pass exposure here rather than multiplying by it first, or NONE
-// would apply exposure.
+// Exposure then tone mapping. NONE (6) returns the colour UNTOUCHED, exposure included, so
+// callers pass the exposure here rather than applying it first.
 float3 toneMapExposed(float3 color, float exposure, int mode) {
     if (mode == 6) {
         return color;
@@ -106,13 +102,11 @@ float3 toneMapExposed(float3 color, float exposure, int mode) {
     return toneMapByMode(color * exposure, mode);
 }
 
-// The forward pass's dispatch, by the scene mode in the lighting block. A shader
-// with no lighting block (gsplat.vert) defines VT_TONEMAP_OPERATORS_ONLY before
-// including this file and calls toneMapByMode itself.
+// The forward pass's dispatch by the lighting block's mode. A program without the block defines
+// VT_TONEMAP_OPERATORS_ONLY first and calls toneMapByMode itself.
 #ifndef VT_TONEMAP_OPERATORS_ONLY
-// A material with useTonemap off (UI) compiles VT_FEATURE_NO_TONEMAP and takes
-// TONEMAP_NONE here: neither the curve nor exposure. Every forward return path that
-// tone maps comes through this function; the gamma encode after it still runs.
+// useTonemap off (UI, VT_FEATURE_NO_TONEMAP) takes NONE. Every forward return path that tone maps
+// comes through here.
 float3 applyToneMap(float3 color) {
     if (vtFeatureEnabled(VT_FEATURE_NO_TONEMAP_BIT)) {
         return color;

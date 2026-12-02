@@ -21,15 +21,12 @@ namespace visutwin::canvas
     public:
         ShadowRenderer() = default;
 
-        /// The components of the engine whose shadows the passes render: the casters come
-        /// from it. Refreshed by the renderer at the start of every frame graph build.
+        /// The registry the casters come from, refreshed at every frame graph build.
         ComponentRegistry* componentRegistry() const { return _componentRegistry; }
         void setComponentRegistry(ComponentRegistry* registry) { _componentRegistry = registry; }
 
-        /// Where the casters' visibility ranges (MeshInstance::setVisibilityRange) are measured
-        /// from in a shadow pass with no view camera of its own: the frame's shadow-fit
-        /// (presentation) camera, set once a frame by the renderer. Null: no camera this frame,
-        /// and the ranges are not applied.
+        /// Where visibility ranges are measured from in a shadow pass with no camera of its own:
+        /// the frame's shadow-fit camera. Null: ranges not applied.
         const Vector3* lodViewer() const { return _hasLodViewer ? &_lodViewer : nullptr; }
         void setLodViewer(const Vector3* viewer)
         {
@@ -37,9 +34,8 @@ namespace visutwin::canvas
             _lodViewer = viewer ? *viewer : Vector3();
         }
 
-        /// Whether this light's shadow map should be re-rendered this frame. PURE —
-        /// call it as often as you like. A SHADOWUPDATE_THISFRAME request is consumed
-        /// by Renderer::consumeOneShotShadows once the frame graph is built.
+        /// Whether the light's shadow re-renders this frame. PURE: one-shot requests are
+        /// consumed by Renderer::consumeOneShotShadows.
         bool needsShadowRendering(const Light* light) const;
 
         Camera* prepareFace(Light* light, Camera* camera, int face);
@@ -48,7 +44,6 @@ namespace visutwin::canvas
 
         void setupRenderPass(RenderPass* renderPass, Camera* shadowCamera, bool clearRenderTarget);
 
-        // Creates a shadow camera for a light and sets up its constant properties
         static std::unique_ptr<Camera> createShadowCamera(ShadowType shadowType, LightType type, int face);
 
     private:

@@ -30,8 +30,7 @@ namespace visutwin::canvas
 
         VkBufferCreateInfo bufferInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bufferInfo.size = bufferSize;
-        // Also INDIRECT (a compute kernel writes draw arguments into one, as the GPU
-        // instance culler does) and TRANSFER_SRC (read() copies out of it).
+        // Also INDIRECT (a kernel may write draw arguments) and TRANSFER_SRC (read()).
         bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
             VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |

@@ -3,17 +3,12 @@
 //
 // Created by Arnis Lektauers on 19.11.2026
 //
-// Integrates the tiles of a probe volume bake's atlases (ProbeVolumeBaker; the layout is
-// common-probe-bake.slang's) into a float target read back on the CPU: probesPerRow probes along
-// a row of the target, texelsPerProbe texels each, drawn over the whole target in one quad.
-//
-// sh: projects the radiance of a probe's faces onto L1 spherical harmonics, three texels a probe,
-// the L0 and the three L1 coefficients of the red, green and blue channels.
-// validity: integrates the geometry into one texel a probe: the fraction of the sphere covered by
-// back faces, and the vector to the closest back face.
-// visibility: filters the distances into an octahedral map of the probe (Cigolle et al., JCGT
-// 2014), a texel for each of its directions: the mean and the mean squared distance to the closest
-// surface around the direction, weighted by a cosine power lobe (DDGI).
+// Integrates a probe volume bake's atlas tiles (ProbeVolumeBaker, layout in common-probe-bake)
+// into a float target read back on the CPU, probesPerRow probes a row, texelsPerProbe texels
+// each, in one quad. sh: L1 SH of the radiance, three texels a probe (r, g, b). validity: one
+// texel, the back-face fraction and the vector to the closest back face. visibility: an
+// octahedral map (Cigolle et al.) of the mean and mean squared distance around each direction,
+// cosine-power weighted (DDGI).
 // @variant sh: VT_PROJECT_MODE=0
 // @variant validity: VT_PROJECT_MODE=1
 // @variant visibility: VT_PROJECT_MODE=2
@@ -91,8 +86,7 @@ float4 probeProjectFragment(QuadVarying input) : SV_Target0
 
     for (int face = 0; face < 6; face++) {
 #if VT_PROJECT_MODE == 2
-        // The lobe is negligible beyond 30 degrees, so the faces whose texels are all further
-        // from the direction (beyond the 55 degrees of the corners of a face) are skipped.
+        // The lobe is negligible beyond 30 degrees: skip faces wholly beyond that.
         if (dot(mapDir, faceDirection(face, 0.0, 0.0)) < 0.09) {
             continue;
         }

@@ -15,12 +15,10 @@
 namespace visutwin::canvas
 {
     /**
-     * Splits the canvas into a left and a right half, each read as a joystick or as a
-     * touch pad by `layout` ("joystick-touch" by default; any of joystick|touch on
-     * each side). Fills `leftInput` and `rightInput` (a joystick's value every read, a
-     * pad's movement in canvas points) and `doubleTap`. Fires
-     * `joystick:position:left` / `:right` with a std::array<float, 4> of base and stick
-     * positions for a UI to draw.
+     * Splits the canvas into halves, each a joystick or a touch pad by `layout` ("joystick-touch"
+     * by default). Fills `leftInput`, `rightInput` (a joystick's value every read, a pad's movement
+     * in canvas points) and `doubleTap`; fires `joystick:position:left` / `:right` with the base
+     * and stick positions (std::array<float, 4>) for a UI to draw.
      *
      * DEVIATION: listens to the engine's TouchDevice rather than DOM pointer events.
      */

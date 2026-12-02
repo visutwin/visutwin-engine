@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The InstanceCuller every backend uses: two kernels (the Slang programs instance-cull-reset and instance-cull) dispatched
-// through Compute and GraphicsDevice::computeDispatch, over buffers that are ordinary
-// VertexBuffers. A backend gets GPU culling by supporting compute and indirect draws; it
-// writes no culling code of its own.
+// The InstanceCuller of every backend: two Slang kernels (instance-cull-reset, instance-cull)
+// over Compute, so a backend gets GPU culling by supporting compute and indirect draws.
 //
 #pragma once
 
@@ -40,9 +38,8 @@ namespace visutwin::canvas
         GraphicsDevice* _device;
         std::shared_ptr<Shader> _resetShader;
         std::shared_ptr<Shader> _cullShader;
-        // The `occlusion` variant, which also reads a Hi-Z pyramid: a Compute of its own, since
-        // one with scene maps binds a descriptor set more on Vulkan, and the frustum-only cull
-        // stays exactly what it was.
+        // The occlusion variant is a Compute of its own: scene maps add a Vulkan descriptor set,
+        // and the frustum-only cull stays as it was.
         std::shared_ptr<Shader> _occlusionShader;
         std::unique_ptr<Compute> _reset;
         std::unique_ptr<Compute> _cull;

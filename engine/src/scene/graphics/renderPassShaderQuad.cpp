@@ -17,15 +17,13 @@ namespace visutwin::canvas
 {
     void RenderPassShaderQuad::setShader(const std::shared_ptr<Shader>& shader)
     {
-        // A pass that resolves its shader every frame (compose) mostly gets the same one.
+        // A pass resolving its shader every frame (compose) mostly gets the same one.
         if (shader == _shader && _quadRender) {
             return;
         }
 
-        // destroy old
         _quadRender.reset();
 
-        // handle new
         _shader = shader;
         if (_shader) {
             _quadRender = std::make_shared<QuadRender>(_shader);
@@ -74,7 +72,6 @@ namespace visutwin::canvas
             return;
         }
 
-        // render state
         gd->setBlendState(_blendState);
         gd->setCullMode(_cullMode);
         gd->setDepthState(_depthState);

@@ -14,16 +14,14 @@
 
 namespace visutwin::canvas
 {
-    /// The coordinate system the gizmo's axes follow.
     enum class GizmoSpace
     {
         World,
         Local
     };
 
-    /// A shape's axis is one of X, Y, Z, F (the axis facing the camera)
-    /// or XYZ; the plane handles are keyed YZ / XZ / XY but carry the axis of their NORMAL,
-    /// so the plane shape of the YZ handle reports X.
+    /// F is the axis facing the camera. Plane handles are keyed YZ / XZ / XY but carry the axis
+    /// of their NORMAL: the YZ handle's shape reports X.
     enum class GizmoAxis
     {
         None,
@@ -45,8 +43,7 @@ namespace visutwin::canvas
         Selected    ///< show only the shapes of the affected axes
     };
 
-    /// The component index (0, 1, 2) of a single-axis value, or -1 for anything else
-    /// (XYZ and F name no single component).
+    /// 0, 1, 2 for X, Y, Z, -1 otherwise.
     constexpr int gizmoAxisIndex(const GizmoAxis axis)
     {
         switch (axis) {
@@ -60,7 +57,6 @@ namespace visutwin::canvas
     /// A single-axis key's name ('x', 'y', 'z', 'yz', ...), for entity names.
     const char* gizmoAxisName(GizmoAxis axis);
 
-    /// True for a plane handle's key (YZ, XZ, XY).
     constexpr bool gizmoAxisIsPlaneKey(const GizmoAxis axis)
     {
         return axis == GizmoAxis::YZ || axis == GizmoAxis::XZ || axis == GizmoAxis::XY;
@@ -77,8 +73,7 @@ namespace visutwin::canvas
         }
     }
 
-    /// `v` with component `index` replaced by `value`; any other
-    /// index leaves `v` alone.
+    /// An index outside 0..2 leaves `v` alone.
     inline Vector3 withGizmoComponent(const Vector3& v, const int index, const float value)
     {
         switch (index) {
@@ -89,13 +84,12 @@ namespace visutwin::canvas
         }
     }
 
-    /// Exact component-wise equality.
     inline bool gizmoVectorEquals(const Vector3& a, const Vector3& b)
     {
         return a.getX() == b.getX() && a.getY() == b.getY() && a.getZ() == b.getZ();
     }
 
-    // color.js
+    // Colours.
     inline const Color GIZMO_COLOR_RED{1.0f, 0.3f, 0.3f, 1.0f};
     inline const Color GIZMO_COLOR_GREEN{0.3f, 1.0f, 0.3f, 1.0f};
     inline const Color GIZMO_COLOR_BLUE{0.3f, 0.3f, 1.0f, 1.0f};
@@ -107,9 +101,7 @@ namespace visutwin::canvas
     /// The disc behind an icon.
     inline const Color GIZMO_COLOR_BACKDROP{0.05f, 0.055f, 0.07f, 0.6f};
 
-    /// The colours every shape and guide line of a transform gizmo
-    /// draws with. Shapes hold POINTERS to these colours,
-    /// so a theme change reaches them without rebuilding anything.
+    /// Shapes hold POINTERS to these colours, so a theme change reaches them without a rebuild.
     struct GizmoTheme
     {
         struct AxisColors
@@ -128,7 +120,7 @@ namespace visutwin::canvas
         Color disabled;
     };
 
-    /// `setTheme(partial)`: every field that is set is copied in.
+    /// setTheme copies every field that is set.
     struct GizmoThemePartial
     {
         struct AxisColors

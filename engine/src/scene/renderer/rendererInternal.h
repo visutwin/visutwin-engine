@@ -3,8 +3,7 @@
 //
 // Created by Arnis Lektauers on 22.11.2026
 //
-// Internal to the renderer: the types and helpers its translation units (renderer*.cpp)
-// share. Not part of the engine's interface; include it from those files only.
+// Internal to the renderer: what its renderer*.cpp translation units share.
 #pragma once
 
 #include "renderer.h"
@@ -68,9 +67,8 @@ namespace visutwin::canvas::renderer_internal
             GpuLightData light;
             uint32_t mask = MASK_AFFECT_DYNAMIC;
             Light* sceneLight = nullptr;  // for clustered spot-shadow atlas lookup
-            // Fraction of the viewport height this light's bounds cover, for THIS
-            // camera. Ranks local lights when more are visible than the shader has
-            // slots. 1 for a directional light, which covers everything.
+            // Fraction of the viewport height covered for THIS camera, ranking local lights for
+            // the slots; 1 for a directional light.
             float screenSize = 1.0f;
         };
 
@@ -102,18 +100,15 @@ namespace visutwin::canvas::renderer_internal
             Matrix4 viewMatrix = Matrix4::identity();
             Matrix4 projMatrix = Matrix4::identity();
             Matrix4 viewProjection = Matrix4::identity();
-            // The sky's: always a perspective projection, so an orthographic camera still
-            // sees the sky around it rather than a flat slab of the sky mesh.
+            // Always perspective, so an orthographic camera still sees the sky around it.
             Matrix4 viewProjectionSkybox = Matrix4::identity();
             PixelRect viewport;
             PixelRect scissor;
             int toneMapping = TONEMAP_LINEAR;
-            // Built only for the LIGHT cull — mesh instances are culled in the batch
-            // (Renderer::cullMeshInstancesInto) and never touch it.
+            // Built only for the light cull.
             bool hasFrustum = false;
             Frustum frustum{};
-            // False for a view of a multi-view camera that is a layer over other views
-            // (CameraView::background): it draws no sky.
+            // False for a layer view over other views (CameraView::background): no sky.
             bool background = true;
         };
 
@@ -122,7 +117,6 @@ namespace visutwin::canvas::renderer_internal
         struct ForwardLights
         {
             std::vector<LightDispatchEntry> directional;
-            // Sorted by apparent size, largest first.
             std::vector<LightDispatchEntry> local;
             ShadowParams shadowParams{};
 
@@ -138,13 +132,11 @@ namespace visutwin::canvas::renderer_internal
 
         bool layerMayHaveClusteredLights(const Layer& layer, const Scene* scene);
 
-        // Whether a layer may have projected decals: an active decal component taking it. The
-        // shader preparation's guess at what gatherClusterDecals finds.
+        // The shader preparation's guess at whether a layer has decals.
         bool layerMayHaveDecals(const Layer& layer, const Scene* scene);
 
-        // The decals the layer's surfaces take from this view (active, on the layer, in the view
-        // frustum), in their order (DecalComponent::priority, then creation), for the layer's cluster
-        // grid; each decal is appended to the grid's members too.
+        // The decals the layer takes from this view, in priority then creation order, appended
+        // to the grid's members too.
         void gatherClusterDecals(const ForwardView& view, const Layer& layer, const Scene* scene,
             std::vector<ClusterDecalData>& decals, std::vector<const void*>& members);
 

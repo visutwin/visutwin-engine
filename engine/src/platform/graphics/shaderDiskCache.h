@@ -17,62 +17,46 @@
 namespace visutwin::canvas
 {
     /**
-     * Compiled shader products kept on disk between runs, for a backend whose own
-     * system does not keep them: SPIR-V the Vulkan backend compiles from GLSL at run
-     * time, and its serialized pipeline cache. (Metal needs none: the system caches
-     * every library and pipeline it compiles, keyed on the source.)
-     *
-     * An entry is FOUND by a hash of its key and ACCEPTED only when the key stored
-     * beside the payload is the caller's key, byte for byte — the key is the whole of
-     * what the payload was made from (the source text included), so a hash collision
-     * or a stale file can never hand back another shader's code. A file that is short,
-     * damaged or from another format version is a miss.
-     *
-     * No GPU types: tests/shaderDiskCacheTests.cpp holds the format and the misses.
+     * Compiled shader products kept on disk between runs, for a backend without a system cache:
+     * Vulkan's run-time SPIR-V and its pipeline cache. An entry is found by a hash of its key and
+     * accepted only when the stored key matches byte for byte, so a collision or stale file is a
+     * miss, as is a short, damaged or other-version file.
      */
     class ShaderDiskCache
     {
     public:
         /// A cache that stores and finds nothing.
         ShaderDiskCache() = default;
-        /// A cache in `directory`, created on the first store. Empty = disabled.
+        /// Created on the first store; an empty path disables it.
         explicit ShaderDiskCache(std::filesystem::path directory);
 
         [[nodiscard]] bool enabled() const { return !_directory.empty(); }
         [[nodiscard]] const std::filesystem::path& directory() const { return _directory; }
 
-        /// The payload stored under (`kind`, `key`), or nothing. `kind` names what the
-        /// payload is ("spirv", "pipelines") and is part of the file's name. A hit on a
-        /// file not modified for a day moves its modification time to now, so prune()
-        /// keeps what is still read.
+        /// The payload under (`kind`, `key`), or nothing. A hit on a file a day old refreshes its
+        /// modification time, so prune() keeps what is still read.
         [[nodiscard]] std::optional<std::vector<uint8_t>> load(std::string_view kind, std::string_view key) const;
 
-        /// The size of the file holding (`kind`, `key`), header and key included, or
-        /// nothing when there is none. Lets a caller refuse an entry too large to load.
+        /// The stored file's size, header included, so a caller can refuse an entry too large.
         [[nodiscard]] std::optional<uint64_t> storedSize(std::string_view kind, std::string_view key) const;
 
-        /// Stores `payload`, replacing any entry of that name, through a temporary file
-        /// and a rename so a reader never sees half of it. False if it could not.
+        /// Writes through a temporary file and a rename, so a reader never sees half of it.
         bool store(std::string_view kind, std::string_view key, std::span<const uint8_t> payload) const;
 
         /**
-         * The directory a device should cache in. `configured` is the application's
-         * choice (GraphicsDeviceOptions::shaderCacheDirectory); empty means the
-         * per-user default: ~/Library/Caches/visutwin-engine on macOS,
-         * $XDG_CACHE_HOME/visutwin-engine (or ~/.cache/...) elsewhere, %LOCALAPPDATA%
-         * on Windows. The environment overrides both: VISUTWIN_SHADER_CACHE_DIR names a
-         * directory, VISUTWIN_SHADER_CACHE=0 turns caching off. Returns an empty path
-         * when caching is off or no location can be found.
+         * The cache directory: `configured`, or the per-user cache directory when empty.
+         * VISUTWIN_SHADER_CACHE_DIR overrides it, VISUTWIN_SHADER_CACHE=0 disables caching.
+         * Empty when off or no location is found.
          */
         static std::filesystem::path resolveDirectory(const std::string& configured, bool enabled);
 
         struct PruneLimits
         {
-            /// An entry not modified (or read, see load()) for this long is removed.
+            /// An entry not modified (or read) for this long is removed.
             std::chrono::hours maxAge{24 * 14};
-            /// Then the oldest entries go until the directory holds at most this much.
+            /// Then the oldest go until the total fits.
             uint64_t maxTotalBytes{256ull << 20};
-            /// A temporary file this old belongs to a writer that died mid-store.
+            /// A temporary this old belongs to a writer that died mid-store.
             std::chrono::minutes temporaryAge{60};
         };
         struct PruneResult
@@ -83,16 +67,13 @@ namespace visutwin::canvas
         };
 
         /**
-         * Removes what nothing will read again: temporary files left by a writer that
-         * died, entries older than the age limit (an entry made under an old driver,
-         * shader version or key is never asked for again, and its name, a hash, cannot
-         * say so), then the oldest entries until the total fits. Only files named as this
-         * cache names them are touched, so a directory shared with other files is safe.
+         * Removes dead temporaries, entries past the age limit, then the oldest until the total
+         * fits. Touches only files named as this cache names them.
          */
         PruneResult prune(const PruneLimits& limits) const;
         PruneResult prune() const { return prune(PruneLimits{}); }
 
-        /// The running executable's file name without its directory ("" if unknown).
+        /// "" if unknown.
         static std::string executableName();
 
     private:

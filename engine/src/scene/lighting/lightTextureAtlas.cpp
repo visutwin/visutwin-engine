@@ -24,8 +24,8 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // Where each cube face's tile sits in a slot's 3x3 grid: faces +X, -X, +Y, -Y, +Z, -Z in the order
-        // LightCamera::pointLightRotations renders them. Column = axis, row = sign.
+        // Each cube face's tile in a slot's 3x2 grid, in LightCamera::pointLightRotations' face
+        // order (+X, -X, +Y, -Y, +Z, -Z). Column = axis, row = sign.
         constexpr int kCubeTileOffsets[6][2] = {
             {0, 0}, {0, 1}, {1, 0}, {1, 1}, {2, 0}, {2, 1}
         };
@@ -83,8 +83,7 @@ namespace visutwin::canvas
     Vector4 LightTextureAtlas::spotViewport(const Vector4& slot, const int resolution, const int edgePixels)
     {
         const float inset = static_cast<float>(edgePixels) / static_cast<float>(std::max(resolution, 1));
-        // Offset the corner by the inset and shrink the size by twice it, the size never
-        // below zero. The corner is not clamped: max against -infinity returns it as is.
+        // The size never goes below zero; the corner is not clamped.
         constexpr float kNoClamp = -std::numeric_limits<float>::infinity();
         return Vector4::max(slot + Vector4(inset, inset, -2.0f * inset, -2.0f * inset),
             Vector4(kNoClamp, kNoClamp, 0.0f, 0.0f));
@@ -92,10 +91,8 @@ namespace visutwin::canvas
 
     Vector2 LightTextureAtlas::cubemapFaceCoordinates(const Vector3& dir, int& faceIndex)
     {
-        // Cubemap face coordinates with the V term NEGATED: this engine's targets are
-        // top-down rather than bottom-up GL storage, so v runs the other way.
-        // tests/lightTextureAtlasTests.cpp holds this against the cameras' real
-        // projection.
+        // Cubemap face coordinates with V negated for top-down targets
+        // (tests/lightTextureAtlasTests.cpp).
         const Vector3 absDir = dir.abs();
         const float ax = absDir.getX();
         const float ay = absDir.getY();
@@ -293,9 +290,9 @@ namespace visutwin::canvas
             }
         }
 
-        // The rest, largest first: every slot placed so far is at least as large and sits
-        // at a multiple of its side, so the atlas is a grid of this slot's size whose cells
-        // are whole or free, unless a kept slot of a smaller size broke one up.
+        // The rest, largest first: every slot placed so far is at least as large and aligned to
+        // its side, so this slot's grid cells are whole or free unless a smaller kept slot
+        // broke one up.
         std::stable_sort(order.begin(), order.end(),
             [&](const size_t a, const size_t b) { return levels[a] < levels[b]; });
         for (const size_t i : order) {
@@ -327,14 +324,8 @@ namespace visutwin::canvas
     {
         if (_texture) {
             if (_pendingResolution != _resolution) {
-                // A live resolution change: the same
-                // Texture and RenderTarget objects are RESIZED rather than replaced, so
-                // the ShadowMap wrapper every light holds, and the raw pointer the
-                // device binds each frame, stay valid; the backends retire the old GPU
-                // image themselves (Vulkan defers the destroy behind the frame fences,
-                // Metal's command buffers retain what they reference). The contents are
-                // lost, so the version bumps and every light is re-slotted and re-armed
-                // in update().
+                // Resized in place, so the ShadowMap wrapper and the raw pointer the device
+                // binds stay valid. The contents are lost: the version bumps.
                 spdlog::info("LightTextureAtlas: resolution {} -> {}", _resolution, _pendingResolution);
                 _resolution = _pendingResolution;
                 _renderTarget->resize(_resolution, _resolution);
@@ -445,10 +436,8 @@ namespace visutwin::canvas
     {
         ensureCreated();
 
-        // Every light in the list starts unallocated; only an assignment below says
-        // otherwise. A light that was in the atlas last frame and is not in the list
-        // now (culled, disabled, shadows off) is not touched here: the renderer clears
-        // its allocation when it resets light visibility for the frame.
+        // Every light starts unallocated. A light no longer in the list is left alone: the
+        // renderer clears its allocation when it resets light visibility.
         for (auto* light : lights) {
             if (light) {
                 light->setAtlasViewportAllocated(false);
@@ -496,8 +485,8 @@ namespace visutwin::canvas
             slot.used = false;
         }
 
-        // The lights covering most of the picture take the biggest slots. Stable, so
-        // an exact tie keeps the caller's order and the layout does not churn.
+        // The lights covering most of the picture take the biggest slots; stable, so ties do
+        // not churn.
         std::stable_sort(ranked.begin(), ranked.end(),
             [](const Light* a, const Light* b) { return a->maxScreenSize() > b->maxScreenSize(); });
 
@@ -511,8 +500,7 @@ namespace visutwin::canvas
             }
         }
 
-        // First pass: a light whose previous slot is still its own and the same size
-        // as the one it would get now keeps it — no re-render for a static light.
+        // First pass: a light whose previous slot is still its own and the same size keeps it.
         for (size_t i = 0; i < assignCount; ++i) {
             Light* light = ranked[i];
             light->setShadowMap(_shadowMap);

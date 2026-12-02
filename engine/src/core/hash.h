@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// FNV-1a, 64-bit: over bytes (text, raw memory) or folding whole 64-bit words, with the
-// standard offset basis. One definition, so every hash in the engine starts from the same
-// basis and nothing re-spells the constants: the shader disk cache's on-disk keys come
-// from fnv1a64 over text, so this must stay byte-for-byte the standard FNV-1a.
+// FNV-1a, 64-bit, with the standard offset basis. Must stay byte-for-byte standard: the shader
+// disk cache's on-disk keys come from it.
 //
 #pragma once
 
@@ -44,8 +42,7 @@ namespace visutwin::canvas
         return hash;
     }
 
-    /// Folds a whole 64-bit word into a running hash in one FNV-1a step: the cheap form
-    /// for combining values that are already hashes, keys or small integers.
+    /// One FNV-1a step folding a whole 64-bit word: for values already hashes, keys or small ints.
     constexpr uint64_t fnv1aMix(const uint64_t hash, const uint64_t word)
     {
         return (hash ^ word) * kFnv1aPrime;

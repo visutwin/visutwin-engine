@@ -24,17 +24,12 @@ namespace visutwin::canvas
         FILTER_LINEAR_MIPMAP_LINEAR     = 5  // Linearly interpolate both the mipmap levels and between texels
     };
 
-    /// How a texture's mip levels are generated from the content RENDERED into it (a render
-    /// target's colour buffer, a scene colour grab): each level from the previous one.
+    /// How the mips of content RENDERED into a texture are generated.
     enum class MipmapFilter : uint32_t {
-        /// The average of each 2x2 block of the previous level (a blit).
+        /// 2x2 average (a blit).
         MIPMAPFILTER_BOX = 0,
-        /// A wider, smooth filter approximating a Gaussian blur (13 bilinear taps over about
-        /// 6x6 texels of the previous level). Sampling the small levels of such a texture to
-        /// blur it, as the reflection of a rough surface does, avoids the blocks and the
-        /// flickering of the box filter; generating them costs more. Applies to 2D textures of
-        /// filterable formats; cubemaps, arrays, volumes and the mips of uploaded data use the
-        /// box filter.
+        /// About a Gaussian blur (13 bilinear taps), avoiding the blocks and flicker of the box in
+        /// blurred small levels. 2D filterable textures only; others use the box.
         MIPMAPFILTER_GAUSSIAN = 1
     };
 
@@ -54,9 +49,8 @@ namespace visutwin::canvas
         PIXELFORMAT_RGBA16F = 12,       // 16-bit floating point RGBA (16-bit float for each red, green, blue and alpha channel)
         PIXELFORMAT_RGBA32F = 14,       // 32-bit floating point RGBA (32-bit float for each red, green, blue and alpha channel)
         PIXELFORMAT_R32F = 15,          // 32-bit floating point single channel format
-        PIXELFORMAT_RG11B10F = 18,      // Packed 32-bit unsigned float RGB: 11-bit red and green, 10-bit
-                                        // blue, no alpha (reads as 1) and no negative values. Half the
-                                        // bytes of RGBA16F for an HDR colour that needs neither.
+        PIXELFORMAT_RG11B10F = 18,      // Packed unsigned float RGB (11/11/10 bits), no alpha
+                                        // (reads 1), no negatives.
         PIXELFORMAT_RG32F = 89,         // 32-bit floating point red and green. DEVIATION: upstream's
                                         // value (70) is BGRA8 here
         PIXELFORMAT_DEPTHSTENCIL = 19,  // A readable depth/stencil buffer format
@@ -74,15 +68,11 @@ namespace visutwin::canvas
         PIXELFORMAT_BC6H = 66,          // Block-compressed BC6H: unsigned HDR RGB
         PIXELFORMAT_BC7 = 67,           // Block-compressed BC7: 4x4 blocks, 16 bytes/block (high-quality RGBA)
         PIXELFORMAT_DEPTH16 = 69,       // A 16-bit depth buffer format
-        PIXELFORMAT_BGRA8 = 70,         // 32-bit BGRA — the swapchain/drawable layout on
-                                        // both backends. Needed so a copy FROM the back
-                                        // buffer can allocate a destination of the same
-                                        // format; a blit between differing formats is
-                                        // invalid.
+        PIXELFORMAT_BGRA8 = 70,         // The swapchain layout on both backends, for back-buffer
+                                        // copy destinations (a blit needs matching formats).
 
-        // Integer formats: read only by texel (Load), never filtered, blended or resolved;
-        // a texture of one is always nearest-filtered. A clear colour's components are the
-        // raw integer values.
+        // Integer formats: read by texel (Load) only, never filtered, blended or resolved; clear
+        // values are the raw integers.
         PIXELFORMAT_R8I = 71,           // 8-bit signed integer (R)
         PIXELFORMAT_R8U = 72,           // 8-bit unsigned integer (R)
         PIXELFORMAT_R16I = 73,          // 16-bit signed integer (R)
@@ -103,9 +93,7 @@ namespace visutwin::canvas
         PIXELFORMAT_RGBA32U = 88        // 32-bit per-channel unsigned integer (RGBA)
     };
 
-    // How a multisampled depth is resolved into a single-sampled texture
-    // (RenderTargetOptions::depthResolveMode): the first sample, or the nearest or the farthest
-    // of them.
+    // How a multisampled depth is resolved: the first sample, the nearest or the farthest.
     enum class DepthResolveMode
     {
         DEPTHRESOLVE_SAMPLE0 = 0,
@@ -125,20 +113,16 @@ namespace visutwin::canvas
         CULLFACE_NONE = 0,          // No triangles are culled
         CULLFACE_BACK = 1,          // Triangles facing away from the view direction are culled
         CULLFACE_FRONT = 2,         // Triangles facing the view direction are culled
-        CULLFACE_FRONTANDBACK = 3   // Triangles are culled regardless of their orientation with respect to the view direction.
-                                    // Note that point or line primitives are unaffected by this render state
+        CULLFACE_FRONTANDBACK = 3   // Every triangle; points and lines are unaffected
     };
 
-    // Texture addressing modes
     enum AddressMode
     {
         ADDRESS_REPEAT          = 0, // Ignores the integer part of texture coordinates, using only the fractional part.
         ADDRESS_CLAMP_TO_EDGE   = 1, // Clamps texture coordinate to the range 0 to 1.
-        ADDRESS_MIRRORED_REPEAT = 2  // Texture coordinate to be set to the fractional part if the integer part is even.
-                                     // If the integer part is odd, then the texture coordinate is set to 1 minus the fractional part.
+        ADDRESS_MIRRORED_REPEAT = 2  // Repeat, mirrored on odd integer parts
     };
 
-    // Texture properties
     enum TextureProperty
     {
         TEXPROPERTY_MIN_FILTER      = 1,

@@ -24,8 +24,7 @@ namespace visutwin::canvas
             descriptor->setHeight(height);
             descriptor->setPixelFormat(format);
             descriptor->setSampleCount(samples);
-            // A transient twin never leaves tile memory: it is rendered and resolved
-            // within one pass, so it needs no backing allocation at all.
+            // A transient twin is rendered and resolved within one pass: tile memory only.
             descriptor->setStorageMode(memoryless ? MTL::StorageModeMemoryless : MTL::StorageModePrivate);
             descriptor->setUsage(MTL::TextureUsageRenderTarget);
             auto* texture = device->raw()->newTexture(descriptor);
@@ -119,10 +118,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Refresh cached MTL::Texture* pointers in case the underlying Texture was
-        // resized (which recreates the MTL::Texture GPU object, invalidating our
-        // cached raw pointer).  This is cheaper than calling createFrameBuffers()
-        // because it only updates the pointer, not reallocating attachments.
+        // A resized Texture recreates its MTL::Texture: refresh the cached pointers.
         for (int i = 0; i < colorBufferCount(); ++i) {
             auto* colorBuffer = getColorBuffer(i);
             if (!colorBuffer || i >= static_cast<int>(_colorAttachments.size()) || !_colorAttachments[i]) continue;
@@ -151,8 +147,7 @@ namespace visutwin::canvas
             key = key * 31u + static_cast<uint32_t>(_depthAttachment->pixelFormat)
                 + (_depthAttachment->hasStencil ? 7u : 0u);
         }
-        // The PSO's raster sample count must match the attachments, so MSAA targets
-        // need their own pipelines.
+        // The pipeline's raster sample count must match the attachments.
         key = key * 31u + static_cast<uint32_t>(std::max(samples(), 1));
         _formatKey = key;
         _formatKeyValid = true;

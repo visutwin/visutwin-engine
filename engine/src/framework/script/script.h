@@ -22,85 +22,48 @@ namespace visutwin::canvas
     class ScriptComponent;
 
     /**
-     * The Script class is the fundamental base class for all scripts within VisuTwin Engine. It provides
-     * the minimal interface required for a script to be compatible with both the Engine and the
-     * Editor.
+     * Base class of all scripts: optional lifecycle methods the engine calls.
      *
-     * At its core, a script is simply a collection of methods that are called at various points in the
-     * Engine's lifecycle. These methods are:
-     *
-     * - initialize() - Called once when the script is initialized.
-     * - postInitialize() - Called once after all scripts have been initialized.
-     * - update(dt) - Called every frame, if the script is enabled.
-     * - postUpdate(dt) - Called every frame, after all scripts have been updated.
-     * - swap(old) - Called when a script is redefined (hot-swapping).
-     *
-     * These methods are entirely optional but provide a useful way to manage the lifecycle of a
-     * script and perform any necessary setup and cleanup.
-     *
-     * A script fires lifecycle events on itself:
-     * - `enable` / `disable` - when enabled() changes: its own flag, its component's, or its
-     *   entity's (or an ancestor's) hierarchy state. A script disabled by its entity being
-     *   destroyed fires `disable` first.
-     * - `state` (bool) - beside each of those, with the new value.
-     * - `destroy` - once, as its component releases it. The entity is still alive then,
-     *   its component is not: a handler must not reach for entity()->script().
+     * Fires on itself `enable` / `disable` and `state` (bool) when enabled() changes, and
+     * `destroy` once as its component releases it; a `destroy` handler must not reach for
+     * entity()->script(), which is already gone.
      *
      * @category Script
      */
     class Script: public EventHandler
     {
     public:
-        /**
-         * Called when script is about to run for the first time.
-         * Override this method in subclasses to implement custom initialization logic.
-         */
+        /// Called before the script first runs.
         virtual void initialize() {}
 
-        /**
-         * Called after all initialize methods are executed in the same tick or enabling chain of actions.
-         * Override this method in subclasses to implement post-initialization logic.
-         */
+        /// Called after every initialize() of the same tick or enabling chain.
         virtual void postInitialize() {}
 
-        /*
-         * Called at a fixed interval for deterministic simulation (physics, etc.).
-         * The fixedDt is constant across calls (default 1/60s).
-         */
+        /// Called at the engine's fixed step.
         virtual void fixedUpdate(float /*fixedDt*/) {}
 
-        /*
-         * Called for enabled (running state) scripts on each tick
-         */
         virtual void update(float /*dt*/) {}
 
-        /*
-         * Called after all scripts update on each tick.
-         */
+        /// Called after every script's update.
         virtual void postUpdate(float /*dt*/) {}
 
         /*
-         * Called on a script that Entity::clone created, before it initializes, with the
-         * source entity's script of the same name. It stands in for a copy of
-         * script ATTRIBUTES, which scripts here do not have: copy whatever configuration
-         * the clone should share. The default copies nothing, so a clone starts from the
-         * script's defaults.
+         * Called on a clone's script before it initializes, with the source's script of the same
+         * name: copy the configuration the clone should share. The default copies nothing.
          */
         virtual void cloneFrom(const Script& /*source*/) {}
 
         /*
-         * Called once the whole cloned subtree exists: point a reference into the
-         * source subtree at its copy with
-         * Component::remapCloned(pointer, map).
+         * Called once the whole cloned subtree exists: remap references into the source
+         * subtree with Component::remapCloned(pointer, map).
          */
         virtual void resolveClonedReferences(const Script& /*source*/, const CloneNodeMap& /*map*/) {}
 
         /// The script's own flag AND its component's active state.
         bool enabled() const;
 
-        /// The script's own flag. Enabling a script that has not initialized initializes it
-        /// once its component is active; a change of enabled()
-        /// fires `enable` or `disable`, then `state`.
+        /// The script's own flag. A script not yet initialized initializes once its component
+        /// is active.
         void setEnabled(bool value);
 
         /// The per-frame phases a script can take part in, one bit each.
@@ -112,13 +75,8 @@ namespace visutwin::canvas
             PHASE_ALL = PHASE_UPDATE | PHASE_POST_UPDATE | PHASE_FIXED_UPDATE
         };
 
-        /// The phases T OVERRIDES — itself or through a base between it and Script —
-        /// decided at compile time: `&T::update` names Script's own member exactly when
-        /// nothing overrode it. A script is only visited in a phase it implements:
-        /// calling every script in all three phases is three sweeps of every script in
-        /// the application for scripts that mostly implement one. Where the member
-        /// cannot be named (it is overloaded, or not accessible) the phase counts as
-        /// implemented, which is always safe.
+        /// The phases T OVERRIDES, decided at compile time; a script is visited only in those.
+        /// A member that cannot be named (overloaded, inaccessible) counts as overridden.
         template <typename T>
         static constexpr uint8_t phasesOf()
         {
@@ -135,8 +93,7 @@ namespace visutwin::canvas
             return phases;
         }
 
-        /// A new T that knows its phases. What the registries' factories call; a script
-        /// made any other way keeps PHASE_ALL and is visited in every phase.
+        /// A new T that knows its phases; a script made any other way keeps PHASE_ALL.
         template <typename T>
         static std::unique_ptr<Script> make()
         {
@@ -145,7 +102,6 @@ namespace visutwin::canvas
             return script;
         }
 
-        /// The phases this script is visited in (see phasesOf).
         uint8_t phases() const { return _phases; }
 
     protected:
@@ -154,10 +110,8 @@ namespace visutwin::canvas
     private:
         friend class ScriptComponent;
 
-        // Fires `enable` / `disable` and `state` when the effective state, the script's
-        // own flag AND `componentActive`, differs from the last one reported. Passed
-        // in rather than read, because a component is told it is
-        // disabled while its entity still reads as enabled (Entity::destroy).
+        // Fires the state events when the effective state changed. `componentActive` is passed
+        // in, not read: Entity::destroy disables a component while its entity reads as enabled.
         void syncState(bool componentActive);
 
         bool _enabled = true;

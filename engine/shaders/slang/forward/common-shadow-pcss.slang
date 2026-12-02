@@ -4,13 +4,9 @@
 // Created by Arnis Lektauers on 07.10.2026
 //
 // ── Directional shadow slots ──
-// Two directional lights can be shadowed (ShadowParams::kMaxDirectionalShadows);
-// the light's coneParams.w picks the slot. These accessors return a slot's
-// uniforms, and directionalShadowTexel reads its map. The maps are SEPARATE
-// images, and a sampler built over one may only appear where it is used — never
-// as a call argument — so the slot is chosen at each tap. Each map reads through
-// the filter its own sampler has (ShadowMap::create): EVSM moments linear,
-// depth nearest. The shadow type is scene-wide, so slot 0's mode decides.
+// Two shadowed directional lights; coneParams.w picks the slot. The maps are SEPARATE images,
+// and a sampler over one may not be a call argument, so the slot is chosen at each tap. The
+// shadow type is scene-wide: slot 0's mode decides.
 
 float4x4 directionalShadowMatrix(int slot, int cascade) {
     return slot == 0 ? lighting.shadowMatrices[cascade] : lighting.dirShadow1Matrices[cascade];
@@ -38,9 +34,8 @@ float4 directionalShadowPcssDepthRanges(int slot) {
 
 float4 directionalShadowTexel(int slot, float2 uv) {
 #if defined(VT_TARGET_METAL)
-    // On Metal a VSM slot's moments are a map of their own (39 / 40), the same texture bound
-    // at both; the variant reads one of the pair, by the VSM FEATURE, so specialisation
-    // leaves the other argument inactive (a colour map at a depth slot is a type mismatch).
+    // On Metal VSM moments are a map of their own (39 / 40); the variant reads one of the pair
+    // by the VSM FEATURE (a colour map at a depth slot is a type mismatch).
     if (vtFeatureEnabled(VT_FEATURE_VSM_SHADOWS_BIT)) {
         return slot == 0 ? shadowMoments0.SampleLevel(linearClampSampler, uv, 0.0)
                          : shadowMoments1.SampleLevel(linearClampSampler, uv, 0.0);
@@ -76,8 +71,7 @@ float2 directionalShadowSize(int slot) {
                      : float2(vtTextureSize(shadowMap1, 0));
 }
 
-// One bilinear comparison on a directional slot's map (see shadowTap in
-// common-parallax: the map is a separate image, so the slot is chosen at the gather).
+// One bilinear comparison on a directional slot's map (see shadowTap in common-parallax).
 float directionalShadowTap(int slot, float2 uv, float2 size, float receiver) {
     float2 f;
     float2 corner = shadowTapCorner(uv, size, f);
@@ -125,14 +119,11 @@ float pcf5x5Directional(int slot, float2 uv, float receiver) {
 }
 
 // ── PCSS: contact-hardening soft shadows ──
-// Vogel-disk blocker search sizes a per-fragment penumbra, then a second disk
-// pass filters at that radius.  Every shadow map here is already bound through
-// a NEAREST clamp-to-edge non-comparison sampler.  The directional path is
-// selected by the VT_FEATURE_PCSS_SHADOWS specialization constant; the
-// spot/omni paths branch at runtime on a non-zero search area.
+// A Vogel-disk blocker search sizes the penumbra, a second disk filters at it; maps are read
+// through a nearest sampler. Directional is a specialisation; spot and omni branch at run time
+// on a non-zero search area.
 
-// For the non-negative vtFragCoord.xy inputs fmod and the floor-based glslMod
-// are identical.
+// fmod and glslMod agree for the non-negative inputs here.
 float pcssFractSinRand(float2 uv) {
     const float a = 12.9898, b = 78.233, c = 43758.5453;
     float dt = dot(uv, float2(a, b));
@@ -147,9 +138,8 @@ float2 pcssDiskSample(float id, float invCount, float initialAngle) {
     return float2(r * cos(theta), r * sin(theta));
 }
 
-// The directional light's disk: the radius raised to 1.33 draws the taps toward the
-// centre. An even spread reaches further up a sloping receiver and shadows a lit surface
-// with itself (sunlit dunes read about 8% darker).
+// The directional disk: radius^1.33 draws taps toward the centre; an even spread reaches up a
+// sloping receiver and self-shadows it.
 float2 pcssDirectionalDiskSample(float id, float invCount, float initialAngle) {
     const float GOLDEN_ANGLE = 2.399963;
     float r = pow(sqrt((id + 0.5) * invCount), 1.33);
@@ -157,17 +147,15 @@ float2 pcssDirectionalDiskSample(float id, float invCount, float initialAngle) {
     return float2(r * cos(theta), r * sin(theta));
 }
 
-// Directional PCSS.  `orthoRadius` / `depthRange` are the cascade's shadow-camera
-// world half-extent and caster depth span; `receiverDepth` arrives biased.
+// Directional PCSS. `orthoRadius` / `depthRange`: the cascade's world half-extent and caster
+// depth span; `receiverDepth` arrives biased.
 float getShadowPCSSDirectional(int slot, float2 uv, float receiverDepth,
                                float orthoRadius, float depthRange) {
-    // Clamp so cleared texels (depth 1) are not treated as blockers when the
-    // receiver sits outside the tightened cascade depth range.
+    // Clamped so cleared texels (depth 1) are not blockers beyond the tightened range.
     float receiverDepthClamped = min(receiverDepth, 0.9999);
     float initialAngle = pcssFractSinRand(vtFragCoord.xy) * 2.0 * PI;
 
-    // A zero filter count would divide the accumulated visibility by zero and
-    // poison the frame with NaN; the renderer always sends 16.
+    // A zero filter count would divide by zero (the renderer sends 16).
     float4 pcssParams = directionalShadowPcss(slot);
     int shadowSamples = max(int(pcssParams.x), 1);
     int blockerSamples = int(pcssParams.y);
@@ -197,8 +185,7 @@ float getShadowPCSSDirectional(int slot, float2 uv, float receiverDepth,
         }
         float avgBlockerDepth = blockerSum / float(numBlockers);
 
-        // World-space penumbra with shape control: reaches penumbraSize *
-        // depthRange when the blocker sits at the far end of the caster range.
+    // World-space penumbra, reaching penumbraSize * depthRange for a blocker at the far end.
         float worldDist = max((receiverDepth - avgBlockerDepth) * depthRange, 0.0);
         float t = clamp(worldDist / depthRange, 0.0, 1.0);
         float shape = 1.0 - pow(1.0 - t, penumbraFalloff);
@@ -207,11 +194,8 @@ float getShadowPCSSDirectional(int slot, float2 uv, float receiverDepth,
         // Constant filter size — no contact hardening.
         filterRadius = penumbraSize / worldPerUv;
     }
-    // DEVIATION: the radius never drops below the footprint of the default PCF3
-    // kernel (1.5 texels). Contact hardening shrinks it with the caster-receiver
-    // gap, and these taps are nearest-filtered steps: a caster millimetres above
-    // its receiver (bristles over a thorax, a dithered wing membrane over a body)
-    // drew its shadow map texels as hard-edged squares, sharper than PCF ever does.
+    // DEVIATION: the radius never drops below 1.5 texels (PCF3's footprint); nearest taps at
+    // a tiny radius draw a close caster's texels as hard squares.
     filterRadius = max(filterRadius, 1.5 / directionalShadowSize(slot).x);
 
     float invSamples = 1.0 / float(shadowSamples);
@@ -231,12 +215,8 @@ float pcssLinearizeDepth(float z, float nearClip, float farClip) {
     return (nearClip * farClip) / max(farClip - z * (farClip - nearClip), 1e-6);
 }
 
-// Stored omni depth (far*(d-near)/((far-near)*d)) → the normalized RADIAL distance along
-// `dir` (unit length), the measure the receiver's own depth uses. A face stores the distance
-// along its own axis, d, which is the radial distance times the direction's largest component:
-// compared as it is, every texel away from a face's centre read nearer than the receiver behind
-// it, and a ground plane casting into the cube shadowed itself everywhere but a disc under the
-// centre of each face.
+// Stored omni depth to the normalized RADIAL distance along unit `dir`, the receiver's measure:
+// a face stores the distance along its axis, which reads nearer away from the face centre.
 float pcssCubeStoredToLinear(float stored, float3 dir, float nearClip, float farClip) {
     float d = (farClip * nearClip) / max(farClip - stored * (farClip - nearClip), 1e-6);
     const float3 a = abs(dir);
@@ -251,9 +231,8 @@ float3 pcssVogelSphere(int sampleIndex, int count, float phi) {
     return float3(cos(theta) * weight, weight, sin(theta) * weight);
 }
 
-// Spot PCSS.  `searchArea` is the blocker-search radius in shadow-map UV
-// (penumbraSize / resolution * fovRatio, packed CPU-side); `receiverZ` arrives
-// with the depth bias already applied.
+// Spot PCSS. `searchArea` is the blocker-search radius in UV (packed on the CPU); `receiverZ`
+// arrives biased.
 float getShadowPCSSSpot(LocalShadowMap tex, float2 uv, float receiverZ,
                         float searchArea, float nearClip, float farClip) {
     float receiverDepth = pcssLinearizeDepth(receiverZ, nearClip, farClip);
@@ -289,9 +268,8 @@ float getShadowPCSSSpot(LocalShadowMap tex, float2 uv, float receiverZ,
     return sum * invCount;
 }
 
-// Omni PCSS: Vogel-sphere direction perturbation on the depth cube, blocker
-// search and filter in normalized linear distance.  `lightDir` is the
-// unnormalized light → fragment vector.
+// Omni PCSS: Vogel-sphere perturbation on the cube, in normalized linear distance. `lightDir` is
+// the unnormalized light -> fragment vector.
 float getShadowPCSSOmni(OmniShadowMap tex, float3 lightDir, float searchArea,
                         float nearClip, float farClip, float bias) {
     float receiverDepth = length(lightDir) / farClip - bias;

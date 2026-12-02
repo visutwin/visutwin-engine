@@ -44,6 +44,9 @@ def strip_comments(text: str) -> str:
             end = n if end < 0 else end + len(m.group(1)) + 2
             out.append(text[i:end])
             i = end
+        elif c == "'" and 0 < i < n - 1 and text[i - 1].isalnum() and text[i + 1].isalnum():
+            out.append(c)  # a digit separator (300'000), not a character literal
+            i += 1
         elif c in "\"'":
             j = i + 1
             while j < n and text[j] != c:

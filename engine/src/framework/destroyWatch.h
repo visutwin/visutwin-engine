@@ -27,11 +27,8 @@ namespace visutwin::canvas
         DestroyWatch(const DestroyWatch&) = delete;
         DestroyWatch& operator=(const DestroyWatch&) = delete;
 
-        /// Stops watching whatever was watched, then runs `onDestroyed` when `emitter` (an
-        /// Entity, usually) fires "destroy". A null emitter just stops watching.
-        /// `onDestroyed` must not call watch() or reset() on this watch: the handle it runs
-        /// from would be freed under it. The next watch(), reset() or the destructor
-        /// unsubscribes it.
+        /// Stops watching, then runs `onDestroyed` when `emitter` fires "destroy" (null: just stops).
+        /// `onDestroyed` must not call watch() or reset(): its handle would be freed under it.
         void watch(EventHandler* emitter, std::function<void()> onDestroyed)
         {
             reset();

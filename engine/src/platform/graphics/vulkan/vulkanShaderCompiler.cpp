@@ -24,9 +24,8 @@ namespace visutwin::canvas
     {
         std::atomic<const ShaderDiskCache*> spirvDiskCache{nullptr};
 
-        // Everything the SPIR-V is a function of. The first line names the compile
-        // settings below (target environment, SPIR-V version, optimisation level):
-        // change one and this tag has to change with it, or old entries are served.
+        // The first line tags the compile settings below: change it with them, or old entries
+        // are served.
         std::string spirvCacheKey(const std::string& source, const VulkanShaderStage stage,
             const std::vector<std::pair<std::string, std::string>>& defines)
         {
@@ -62,8 +61,6 @@ namespace visutwin::canvas
         const VulkanShaderStage stage, const std::string& name,
         const std::vector<std::pair<std::string, std::string>>& defines)
     {
-        // A previous run's output for exactly this stage, these defines and this
-        // source, if there is one.
         const ShaderDiskCache* cache = spirvDiskCache.load();
         std::string cacheKey;
         if (cache && cache->enabled()) {
@@ -81,10 +78,8 @@ namespace visutwin::canvas
         shaderc::CompileOptions options;
         options.SetTargetEnvironment(shaderc_target_env_vulkan,
                                      shaderc_env_version_vulkan_1_3);
-        // Pin SPIR-V 1.3: at 1.6 glslang lowers `discard` to
-        // OpDemoteToHelperInvocation, which requires the
-        // shaderDemoteToHelperInvocation device feature the engine does not
-        // enable (and MoltenVK support varies). 1.3 keeps OpKill.
+        // SPIR-V 1.3 keeps `discard` an OpKill; 1.6 needs the demote-to-helper feature, not
+        // enabled here.
         options.SetTargetSpirv(shaderc_spirv_version_1_3);
         options.SetOptimizationLevel(shaderc_optimization_level_performance);
         for (const auto& [key, value] : defines) {

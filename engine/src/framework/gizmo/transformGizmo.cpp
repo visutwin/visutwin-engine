@@ -73,8 +73,8 @@ namespace visutwin::canvas
     TransformGizmo::TransformGizmo(CameraComponent* camera, std::shared_ptr<Layer> layer, const std::string& name)
         : DragGizmo(camera, std::move(layer), name)
     {
-        // guides sit on an unrotated root in the Immediate layer, whose depth lets the scene hide
-        // them, or follow the gizmo layer without one
+        // the Immediate layer's depth lets the scene hide the guides; without it they follow the
+        // gizmo layer
         _guideRoot.reset(new Entity());   // freed in destroy(), in the scene or not
         _guideRoot->setEngine(_engine);
         _guideRoot->setName("guides");
@@ -89,7 +89,6 @@ namespace visutwin::canvas
             OverlayRendererTheme{&_guideBase, &_guideOccluded, &_guideFill, nullptr}, _guideRoot.get(), guideLayer);
         _guides->lineThickness = 1.0f;
 
-        // color.js and the theme defaults
         _theme.shapeBase = {GIZMO_COLOR_RED, GIZMO_COLOR_GREEN, GIZMO_COLOR_BLUE,
             Color(0.8f, 0.8f, 0.8f, 1.0f), Color(0.8f, 0.8f, 0.8f, 1.0f)};
         _theme.shapeHover = {lerpColor(GIZMO_COLOR_RED, Color::WHITE, 0.75f),
@@ -161,8 +160,8 @@ namespace visutwin::canvas
             _hoverAxis = GizmoAxis::None;
             _hoverIsPlane = false;
             hover(nullptr);
-            // DEVIATION: upstream fires 'pointer:up' with no arguments; a typed handler here
-            // is skipped when its arguments are missing, so the pointer-up carries (0, 0, null).
+            // DEVIATION: carries (0, 0, null), since a typed handler is skipped when arguments are
+            // missing.
             fire(EVENT_POINTERUP, 0.0f, 0.0f, static_cast<MeshInstance*>(nullptr));
         });
 
@@ -288,7 +287,6 @@ namespace visutwin::canvas
         if (!_readoutEnabled) {
             return;
         }
-        // A small gap below the point.
         constexpr float kGap = 6.0f;
         _readout.visible = true;
         _readout.markup = markup;
@@ -356,7 +354,6 @@ namespace visutwin::canvas
             return;
         }
 
-        // track changes
         std::vector<GizmoAxis> remove = _hovering;
         bool changed = false;
         const auto add = [&](const GizmoAxis axis) {
@@ -371,11 +368,9 @@ namespace visutwin::canvas
             }
         };
 
-        // determine which axis is hovered
         _hoverAxis = axisOf(meshInstance);
         _hoverIsPlane = isPlaneOf(meshInstance);
 
-        // add shapes that are hovered
         if (_hoverAxis != GizmoAxis::None) {
             if (_hoverAxis == GizmoAxis::XYZ) {
                 add(GizmoAxis::X);
@@ -407,7 +402,6 @@ namespace visutwin::canvas
             }
         }
 
-        // unhover removed shapes
         for (const GizmoAxis axis : remove) {
             std::erase(_hovering, axis);
             if (Shape* s = shape(axis)) {
@@ -427,10 +421,8 @@ namespace visutwin::canvas
         Vector3 normal(0.0f);
 
         if (isFacing) {
-            // set plane normal to face camera
             normal = -cameraForward();
         } else {
-            // set plane normal based on axis
             normal = withGizmoComponent(normal, gizmoAxisIndex(axis), 1.0f);
             normal = _rootStartRot * normal;
 
@@ -457,7 +449,6 @@ namespace visutwin::canvas
 
     Vector3 TransformGizmo::projectToAxis(const Vector3& point, const GizmoAxis axis)
     {
-        // project onto the axis, then zero the other components
         const int index = gizmoAxisIndex(axis);
         if (index < 0) {
             return Vector3(0.0f);
@@ -552,7 +543,6 @@ namespace visutwin::canvas
 
     void TransformGizmo::setTheme(const GizmoThemePartial& partial)
     {
-        // shape
         copyIfSet(_theme.shapeBase.x, partial.shapeBase.x);
         copyIfSet(_theme.shapeBase.y, partial.shapeBase.y);
         copyIfSet(_theme.shapeBase.z, partial.shapeBase.z);
@@ -564,7 +554,6 @@ namespace visutwin::canvas
         copyIfSet(_theme.shapeHover.xyz, partial.shapeHover.xyz);
         copyIfSet(_theme.shapeHover.f, partial.shapeHover.f);
 
-        // guide
         copyIfSet(_theme.guideBase.x, partial.guideBase.x);
         copyIfSet(_theme.guideBase.y, partial.guideBase.y);
         copyIfSet(_theme.guideBase.z, partial.guideBase.z);
@@ -572,10 +561,9 @@ namespace visutwin::canvas
             _theme.guideOcclusion = std::clamp(*partial.guideOcclusion, 0.0f, 1.0f);
         }
 
-        // disabled
         copyIfSet(_theme.disabled, partial.disabled);
 
-        // update shapes: each keeps its own hover state
+        // each shape keeps its own hover state
         for (auto& [key, s] : _shapes) {
             s->hover(std::find(_hovering.begin(), _hovering.end(), key) != _hovering.end());
         }

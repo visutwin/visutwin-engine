@@ -63,8 +63,7 @@ namespace visutwin::canvas
         // CSS `line-height: normal` for a 14 px sans-serif.
         constexpr float kLineHeight = 17.0f;
 
-        // The hotspot texture: a 64 px canvas, a radius-28 disc with a 6 px ring
-        // and "bold 32px" text centred on (32, 33).
+        // The hotspot texture: 64 px, a radius-28 disc with a 6 px ring, text centred on (32, 33).
         constexpr int kHotspotTextureSize = 64;
         constexpr float kHotspotBorderWidth = 6.0f;
         constexpr float kHotspotLabelSize = 32.0f;
@@ -97,8 +96,7 @@ namespace visutwin::canvas
 
         float clamp01(const float v) { return std::clamp(v, 0.0f, 1.0f); }
 
-        /// Bilinear RGB of an RGBA8 image at a pixel coordinate (texel centres at +0.5),
-        /// then the median of the three: the MSDF distance, 0.5 at the edge.
+        /// The MSDF distance (0.5 at the edge) at a pixel coordinate, texel centres at +0.5.
         float sampleMsdf(const uint8_t* pixels, const int width, const int height, const float x, const float y)
         {
             const float fx = x - 0.5f;
@@ -122,9 +120,7 @@ namespace visutwin::canvas
             return std::max(std::min(rgb[0], rgb[1]), std::min(std::max(rgb[0], rgb[1]), rgb[2]));
         }
 
-        /// Coverage of `label` set in `font` at kHotspotLabelSize, centred horizontally
-        /// and vertically on (32, 33), for
-        /// every pixel of the hotspot texture.
+        /// Coverage of `label` centred on (32, 33), for every pixel of the hotspot texture.
         std::vector<float> rasterizeLabel(const std::string& label, const FontResource& font)
         {
             constexpr int size = kHotspotTextureSize;
@@ -238,7 +234,6 @@ namespace visutwin::canvas
             return;
         }
         _hotspotSize = value;
-        // Resize every existing hotspot element.
         for (const auto& resources : _annotationResources) {
             if (auto* element = resources->hotspot ? resources->hotspot->findComponent<ElementComponent>() : nullptr) {
                 element->setWidth(_hotspotSize + 5.0f);
@@ -253,7 +248,7 @@ namespace visutwin::canvas
             return;
         }
         _hotspotColor = value;
-        // Only non-hovered annotations change
+        // Only non-hovered annotations change.
         for (const auto& resources : _annotationResources) {
             if (resources->annotation != _hoverAnnotation) {
                 for (const auto& material : resources->materials) {
@@ -269,7 +264,6 @@ namespace visutwin::canvas
             return;
         }
         _hoverColor = value;
-        // Update the currently hovered annotation if any
         if (_hoverAnnotation) {
             setAnnotationHover(_hoverAnnotation, true);
         }
@@ -317,8 +311,7 @@ namespace visutwin::canvas
                 const float dy = static_cast<float>(y) + 0.5f - center;
                 const float d = std::sqrt(dx * dx + dy * dy);
 
-                // Cleared to transparent, then a black disc, its white border and the
-                // white label, each anti-aliased by its distance to the edge
+                // A black disc, its white border and the white label, each anti-aliased.
                 Pixel p;
                 p.over(0.0f, clamp01(radius - d + 0.5f));
                 p.over(1.0f, clamp01(kHotspotBorderWidth * 0.5f - std::abs(d - radius) + 0.5f));
@@ -327,8 +320,7 @@ namespace visutwin::canvas
                 }
 
                 const auto alpha = static_cast<uint8_t>(std::lround(p.a * 255.0f));
-                // Set the colour of semitransparent pixels to white so the blending at the
-                // edges is correct
+                // Semitransparent pixels white, so edges blend correctly.
                 const float c = alpha < 255 ? 1.0f : p.r / std::max(p.a, 1e-6f);
                 const auto channel = static_cast<uint8_t>(std::lround(clamp01(c) * 255.0f));
                 uint8_t* out = &rgba[(static_cast<size_t>(y) * size + x) * 4u];
@@ -345,8 +337,7 @@ namespace visutwin::canvas
     {
         auto material = std::make_shared<StandardMaterial>();
 
-        // Alpha test 0.01. setAlphaMode resets the blend, the depth state and the
-        // transparent flag, so it goes first.
+        // setAlphaMode resets blend, depth and transparency, so it goes first.
         material->setAlphaMode(AlphaMode::MASK);
         material->setAlphaCutoff(0.01f);
 
@@ -405,7 +396,7 @@ namespace visutwin::canvas
         _activeAnnotation = nullptr;
         _tooltipShown = false;
 
-        // Wait for the fade out (none by default) before hiding
+        // Wait for the fade out before hiding.
         _hidePending = annotation;
         _hideTimer = _tooltipFadeSeconds;
     }
@@ -426,9 +417,8 @@ namespace visutwin::canvas
             return;
         }
 
-        // Content as wide as its widest line, wrapping at the maximum width (CSS
-        // `width: fit-content; max-width: 200px`): autoWidth measures, and a text wider
-        // than the maximum is set again wrapping, which turns autoWidth off BEFORE the text
+        // As wide as the widest line up to the maximum width: a wider text is set again with
+        // wrapping, autoWidth turned off BEFORE the text is set.
         const auto fit = [](ElementComponent* element, const std::string& text) {
             element->setWrapLines(false);
             element->setAutoWidth(true);
@@ -491,7 +481,7 @@ namespace visutwin::canvas
         if (!resources) {
             return;
         }
-        // An entity being destroyed disables its scripts first; its nodes are going too
+        // An entity being destroyed takes these nodes itself.
         if (resources->holder && !resources->holder->destroying()) {
             resources->holder->setEnabled(false);
         }
@@ -517,13 +507,11 @@ namespace visutwin::canvas
         auto resources = std::make_unique<Resources>();
         resources->annotation = annotation;
 
-        // Create texture and materials
         resources->texture = createHotspotTexture(annotation->label());
         resources->materials[0] = createHotspotMaterial(resources->texture.get(), 1.0f, true);
         resources->materials[1] = createHotspotMaterial(resources->texture.get(), _behindOpacity, false);
 
-        // The node that faces the camera and takes the hotspot's size, holding the base
-        // entity (depth tested) and the overlay entity (drawn over geometry)
+        // Faces the camera and takes the hotspot's size; holds the base and overlay entities.
         resources->holder = new Entity();
         resources->holder->setEngine(engine);
         resources->holder->setName("hotspot");
@@ -556,7 +544,6 @@ namespace visutwin::canvas
                                 .pivot = Vector2(0.5f, 0.5f), .width = _hotspotSize + 5.0f,
                                 .height = _hotspotSize + 5.0f, .useInput = true});
 
-                // Click handler
                 const auto onPointerDown = [this, annotation](ElementInputEvent* event) {
                     event->stopPropagation();
                     if (_activeAnnotation == annotation) {
@@ -568,7 +555,6 @@ namespace visutwin::canvas
                 resources->eventHandles.push_back(element->on("mousedown", onPointerDown));
                 resources->eventHandles.push_back(element->on("touchstart", onPointerDown));
 
-                // Hover handlers
                 resources->eventHandles.push_back(element->on("mouseenter", [this, annotation]() {
                     if (_hoverAnnotation) {
                         setAnnotationHover(_hoverAnnotation, false);
@@ -589,7 +575,6 @@ namespace visutwin::canvas
             resources->hotspot = hotspot;
         }
 
-        // Listen for annotation attribute changes
         resources->eventHandles.push_back(annotation->on("label:set", [this, annotation]() {
             onLabelChange(annotation);
         }));
@@ -622,7 +607,6 @@ namespace visutwin::canvas
         }
         Resources& resources = **it;
 
-        // Clear active/hover state
         if (_activeAnnotation == annotation) {
             _activeAnnotation = nullptr;
             _tooltipShown = false;
@@ -638,14 +622,12 @@ namespace visutwin::canvas
             _hidePending = nullptr;
         }
 
-        // Unbind event handles
         for (const auto& handle : resources.eventHandles) {
             handle->off();
         }
         resources.eventHandles.clear();
 
-        // Destroy entities. Ones already being destroyed (the annotation's entity going
-        // takes its children first) belong to their parent, which frees them.
+        // Entities already being destroyed are freed by their parent.
         for (Entity* node : {resources.holder, resources.hotspot}) {
             if (node && !node->destroying()) {
                 node->destroy();
@@ -653,7 +635,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Materials and the texture last: the mesh instances that used them are gone
+        // Materials and the texture last, after the mesh instances that used them.
         _annotationResources.erase(it);
     }
 
@@ -676,7 +658,7 @@ namespace visutwin::canvas
         screen->setScreenSpace(true);
         engine->root()->addChild(_screen);
 
-        // The screen's teardown takes the elements with it
+        // The screen's teardown takes the elements with it.
         _handles.push_back(_screen->on("destroy", [this]() { clearScreen(); }));
 
         const auto element = [engine](Entity* parent, const std::string& name, const ElementDesc& desc) {
@@ -759,8 +741,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // Create layers: the base right after World's opaque sublayer, the overlay right
-        // after its transparent one
+        // The base right after World's opaque sublayer, the overlay after its transparent one.
         const auto& layers = engine->scene()->layers();
         const auto worldLayer = layers->getLayerByName("World");
         const auto createLayer = [&](const std::string& name, const bool semitrans) {
@@ -772,7 +753,6 @@ namespace visutwin::canvas
         _layers[0] = createLayer("HotspotBase", false);
         _layers[1] = createLayer("HotspotOverlay", true);
 
-        // Find the camera
         if (!_camera) {
             const auto cameras = engine->root()->findComponents<CameraComponent>();
             if (!cameras.empty()) {
@@ -780,12 +760,10 @@ namespace visutwin::canvas
             }
         }
 
-        // Add layers to the camera
         if (_camera) {
             auto* camera = _camera->findComponent<CameraComponent>();
             std::vector<int> ids = camera->layers();
-            // An empty list renders every layer; spell out the default camera
-            // layers before adding to it, or the camera would render only these two
+            // An empty list renders every layer: spell out the defaults before adding to it.
             if (ids.empty()) {
                 ids = {LAYERID_WORLD, LAYERID_DEPTH, LAYERID_SKYBOX, LAYERID_UI, LAYERID_IMMEDIATE};
             }
@@ -797,7 +775,7 @@ namespace visutwin::canvas
 
         createTooltip();
 
-        // A press that no hotspot took dismisses the active tooltip
+        // A press that no hotspot took dismisses the active tooltip.
         const auto onDocumentPointerDown = [this]() {
             if (_activeAnnotation) {
                 hideTooltip(_activeAnnotation);
@@ -810,7 +788,6 @@ namespace visutwin::canvas
             _handles.push_back(touch->on("touchstart", onDocumentPointerDown));
         }
 
-        // Listen for annotation add/remove events on the engine
         _handles.push_back(engine->on("annotation:add", [this](Annotation* annotation) {
             registerAnnotation(annotation);
         }));
@@ -818,10 +795,8 @@ namespace visutwin::canvas
             unregisterAnnotation(annotation);
         }));
 
-        // Prerender handler - update all annotations
         _handles.push_back(engine->on("prerender", [this]() { prerender(); }));
 
-        // Clean up on destroy
         once("destroy", [this]() { teardown(); });
     }
 
@@ -854,8 +829,7 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // Screen position, in canvas points from the top-left as worldToScreen
-            // gives it, then from the bottom-left where the screen's elements sit
+            // worldToScreen gives y from the top; the screen's elements sit from the bottom.
             const Vector4 clip = projMatrix * Vector4(view.getX(), view.getY(), view.getZ(), 1.0f);
             const float screenX = (clip.getX() / clip.getW() * 0.5f + 0.5f) * static_cast<float>(canvasWidth);
             const float screenY = (1.0f - (clip.getY() / clip.getW() * 0.5f + 0.5f)) * screenHeight;
@@ -867,8 +841,7 @@ namespace visutwin::canvas
                 _tooltip->entity()->setLocalPosition(screenX + kTooltipOffsetX, screenHeight - screenY, 0.0f);
             }
 
-            // Face the camera, sized from the view-space depth (not the Euclidean distance)
-            // to match the projection matrix
+            // Sized from the view-space depth, not the distance, to match the projection.
             resources->holder->setRotation(cameraRotation);
             resources->holder->rotateLocal(90.0f, 0.0f, 0.0f);
             const float viewDepth = -view.getZ();
@@ -876,7 +849,6 @@ namespace visutwin::canvas
                 (2.0f * viewDepth / projMatrix.getElement(1, 1));
             resources->holder->setLocalScale(worldSize, worldSize, worldSize);
 
-            // Update material opacity
             const float opacities[2] = {_opacity, _behindOpacity * _opacity};
             for (int i = 0; i < 2; ++i) {
                 if (resources->appliedOpacity[i] != opacities[i]) {
@@ -889,8 +861,6 @@ namespace visutwin::canvas
 
     void AnnotationManager::update(const float dt)
     {
-        // The tooltip fades over tooltipFadeSeconds, eased; with no fade it shows and
-        // hides at once.
         const float step = _tooltipFadeSeconds > 0.0f ? dt / _tooltipFadeSeconds : 1.0f;
         _fade = std::clamp(_tooltipShown ? _fade + step : _fade - step, 0.0f, 1.0f);
         if (_tooltip && _fade != _appliedFade) {
@@ -902,8 +872,7 @@ namespace visutwin::canvas
             _text->setOpacity(eased);
         }
 
-        // Driven by the pending hide, not by the timer: with no fade the timer starts at 0
-        // and the hide completes on the next update.
+        // Driven by the pending hide, not the timer, which starts at 0 with no fade.
         if (_hidePending) {
             _hideTimer -= dt;
             if (_hideTimer <= 0.0f) {
@@ -925,18 +894,15 @@ namespace visutwin::canvas
         }
         _tornDown = true;
 
-        // Unregister all annotations
         while (!_annotationResources.empty()) {
             unregisterAnnotation(_annotationResources.back()->annotation);
         }
 
-        // Remove event listeners
         for (const auto& handle : _handles) {
             handle->off();
         }
         _handles.clear();
 
-        // Remove the screen with the tooltip
         if (_screen && !_screen->destroying()) {
             Entity* screen = _screen;
             clearScreen();
@@ -947,7 +913,6 @@ namespace visutwin::canvas
 
         Engine* engine = entity() ? entity()->engine() : nullptr;
 
-        // Remove layers from the camera
         if (_camera) {
             if (auto* camera = _camera->findComponent<CameraComponent>()) {
                 std::vector<int> ids = camera->layers();
@@ -958,7 +923,6 @@ namespace visutwin::canvas
             }
         }
 
-        // Remove layers from the scene
         if (engine && engine->scene() && engine->scene()->layers()) {
             for (const auto& layer : _layers) {
                 if (layer) {

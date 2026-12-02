@@ -96,11 +96,9 @@ namespace visutwin::canvas
             return 0;
         }
 
-        // Slots 0 (mesh) and 5 (instancing) are written only here, so a buffer the
-        // encoder already holds there needs no rebind: consecutive draws of one mesh,
-        // and every draw sharing an instancing buffer. The command buffer retains what
-        // was bound, so a pointer cannot come back as a different buffer within a pass.
-        // Slot 1 is not cached — the scene block is set there with setVertexBytes.
+        // Slots 0 and 5 are written only here, so a buffer the encoder holds needs no rebind (the
+        // command buffer retains it, so its address cannot be reused within the pass). Slot 1
+        // is not cached: the scene block goes there through setVertexBytes.
         MTL::Buffer** cached = slot == 0 ? &_encoderVertexBuffer0
             : (slot == 5 ? &_encoderInstancingBuffer : nullptr);
         if (cached) {
@@ -135,9 +133,7 @@ namespace visutwin::canvas
         const bool depthWrite = !depthState || depthState->depthWrite();
         const CompareFunction depthFunc = depthState ? depthState->func() : CompareFunction::LessEqual;
         if (!stencilFront && !stencilBack) {
-            // The four LessEqual combinations are prebuilt; anything else (a material
-            // with its own depthFunc, e.g. the Greater test an x-ray pass wants) falls
-            // through to the cache below, which handles stencil-free states too.
+            // The four LessEqual combinations are prebuilt; other compares use the cache below.
             if (depthFunc == CompareFunction::LessEqual) {
                 if (depthTest) {
                     return depthWrite ? _defaultDepthStencilState : _noWriteDepthStencilState;
@@ -146,8 +142,7 @@ namespace visutwin::canvas
             }
         }
 
-        // A single face descriptor applies to both windings, matching the common
-        // front-only API convention. Supplying both enables independent behavior.
+        // One face given applies to both windings.
         StencilParameters* effectiveFront = stencilFront ? stencilFront : stencilBack;
         StencilParameters* effectiveBack = stencilBack ? stencilBack : stencilFront;
 
@@ -212,8 +207,7 @@ namespace visutwin::canvas
         if (_precompilePass) {
             return;
         }
-        // From the palette ring (variable-size bump allocator, which grows): one copy a
-        // frame per content version, however many passes draw the skin.
+        // One copy a frame per content version, however many passes draw the skin.
         _pendingPaletteOffset = _paletteRing->allocate(data, size, contentVersion);
     }
 
@@ -283,21 +277,16 @@ namespace visutwin::canvas
             return;
         }
         if (!lightData || lightSize == 0 || !cellData || cellSize == 0) {
-            // No grid for this layer: the stand-ins replace whatever an earlier layer bound.
-            // The pair and the last-data pointers stay, so the same grid bound again later in
-            // the frame still reuses its pair.
+            // No grid: the stand-ins replace an earlier layer's. The last-data pointers stay, so
+            // that grid bound again later in the frame reuses its pair.
             _clusterBuffersSet = false;
             bindClusterBuffersOnEncoder();
             return;
         }
 
-        // The renderer binds a grid per layer, and two layers of a frame may see different
-        // grids. A shared-storage buffer is read by the GPU when the frame executes, not
-        // when it is encoded, so ONE buffer rewritten per layer would light every layer of
-        // the frame with the last grid written — and, with frames in flight, with a LATER
-        // frame's grid. Each grid a frame binds therefore gets its own pair from this
-        // frame's slot. The same grid bound again in the frame (the renderer pools them,
-        // and two layers seeing the same lights share one) reuses its pair.
+        // Each grid a frame binds gets its own pair from this frame's slot: the GPU reads shared
+        // storage when the frame executes, so one buffer rewritten per layer would light every
+        // layer with the last grid. A grid bound again in the frame reuses its pair.
         if (lightData != _clusterLastLightData || cellData != _clusterLastCellData) {
             auto& slot = _clusterBufferSets[_clusterFrameSlot];
             if (_clusterSetsUsed >= slot.size()) {
@@ -327,9 +316,8 @@ namespace visutwin::canvas
         }
         _clusterBuffersSet = true;
 
-        // A layer binds its grid after its render pass has begun, and startRenderPass binds
-        // only what was set before it: bound only there, the first layer to use a new pair
-        // would draw with no cluster buffers at all.
+        // Bound on the open encoder now: a layer binds its grid after its pass began, which
+        // startRenderPass cannot see.
         bindClusterBuffersOnEncoder();
     }
 
@@ -404,9 +392,7 @@ namespace visutwin::canvas
     {
         const RenderTarget* target = _renderTarget.get();
         if (!_psoFormatKeyValid || target != _psoFormatKeyTarget) {
-            // dynamic_cast, NOT static_cast: the back buffer is a plain RenderTarget,
-            // and reading past the base object crashed intermittently in the compose
-            // pass. Key 0 mirrors create()'s fixed BGRA8+D32F back-buffer path.
+            // dynamic_cast, NOT static_cast: the back buffer is a plain RenderTarget (key 0).
             const auto* metalTarget = dynamic_cast<const MetalRenderTarget*>(target);
             _psoFormatKey = metalTarget ? metalTarget->formatKey() : 0u;
             _psoFormatKeyTarget = target;
@@ -440,8 +426,7 @@ namespace visutwin::canvas
 
         const Material* boundMaterial = material();
         UniformBlock uniforms = selectMaterialUniforms(boundMaterial);
-        // A quad pass has no material, so its own uniform block takes the material
-        // slot. Set after the material branch so it cannot disturb that path.
+        // A quad pass's own block takes the material slot.
         if (quadRenderActive() && !quadUniformData().empty()) {
             uniforms = {quadUniformData().data(), quadUniformData().size()};
         }
@@ -483,8 +468,7 @@ namespace visutwin::canvas
         finishDraw(primitive, numInstances);
 
         if (last) {
-            // Clear the vertex buffer array. What the ENCODER holds stays as it is: the
-            // next draw compares against it (_pipelineState, _encoderVertexBuffer0 ...).
+            // What the ENCODER holds stays: the next draw compares against it.
             clearVertexBuffer();
         }
     }
@@ -500,8 +484,7 @@ namespace visutwin::canvas
             clearVertexBuffer();
             return;
         }
-        // Metal has no multi-draw call: the state is bound and checked ONCE for the list (every
-        // sub-draw shares it), then each sub-draw is encoded.
+        // Metal has no multi-draw call: the state is bound once, then each sub-draw is encoded.
         const auto indexBinding = prepareDraw(primitive, indexBuffer, true);
         if (!indexBinding) {
             return;
@@ -531,8 +514,7 @@ namespace visutwin::canvas
         if (!_shader || !_blendState || !_renderPipeline) {
             return;
         }
-        // The inputs bindDrawPipeline gives get(), so the precompiled pipeline is the one the
-        // draw will look up.
+        // The same inputs bindDrawPipeline gives get(), so the draw finds this pipeline.
         const auto& vb0 = _vertexBuffers.size() > 0 ? _vertexBuffers[0] : _nullVertexBuffer;
         const auto& vb1 = _vertexBuffers.size() > 1 ? _vertexBuffers[1] : _nullVertexBuffer;
         const std::shared_ptr<VertexBuffer>* instancingVBPtr = instancingVertexBuffer();
@@ -547,8 +529,7 @@ namespace visutwin::canvas
 
     void MetalGraphicsDevice::onBeginPrecompilePass(RenderPass* renderPass)
     {
-        // The target the pass would begin with, as startRenderPass takes it, so the pipelines
-        // are built for its attachment formats.
+        // The target the pass would begin with, so the pipelines match its formats.
         _psoFormatKeyValid = false;
         const std::shared_ptr<RenderTarget> activeTarget =
             (renderPass && renderPass->renderTarget()) ? renderPass->renderTarget() : backBuffer();
@@ -583,12 +564,9 @@ namespace visutwin::canvas
     bool MetalGraphicsDevice::bindDrawPipeline(MTL::RenderCommandEncoder* passEncoder, const Primitive& primitive,
         const std::shared_ptr<IndexBuffer>& indexBuffer)
     {
-        // Get vertex buffers — use const references to avoid shared_ptr refcount churn.
         const auto& vb0 = _vertexBuffers.size() > 0 ? _vertexBuffers[0] : _nullVertexBuffer;
         const auto& vb1 = _vertexBuffers.size() > 1 ? _vertexBuffers[1] : _nullVertexBuffer;
 
-        // Hardware instancing: find VB with isInstancing() format (set at slot 5 by renderer).
-        // Use raw pointer — the shared_ptr in _vertexBuffers keeps the object alive.
         const std::shared_ptr<VertexBuffer>* instancingVBPtr = instancingVertexBuffer();
 
         if (vb0) {
@@ -598,12 +576,10 @@ namespace visutwin::canvas
             }
         }
 
-        // Submit instancing vertex buffer at slot 5 for vertex descriptor layout(5).
         if (instancingVBPtr) {
             submitVertexBuffer(*instancingVBPtr, 5);
         }
 
-        // Get or create a render pipeline (includes instancing format for perInstance step function)
         const int ibFormat = indexBuffer ? indexBuffer->format() : -1;
         const auto instFmt = instancingVBPtr ? (*instancingVBPtr)->format() : nullptr;
         MTL::RenderPipelineState* pipelineState = _renderPipeline->get(primitive,
@@ -617,13 +593,8 @@ namespace visutwin::canvas
             return false;
         }
 
-        // Set the pipeline state if changed. _pipelineState is what the encoder
-        // holds and lives until the pass ends (resetEncoderStateCache); clearing it per
-        // draw would make this test always true.
-        // NOTE: _pipelineState is a non-owning (borrowing) pointer — the render
-        // pipeline cache (_renderPipeline) owns pipeline states and releases them
-        // in its destructor.  Do NOT call release() here: the cache destructor
-        // releases it too, so that would be a double release.
+        // _pipelineState is what the encoder holds until the pass ends; never clear it per draw.
+        // Borrowed from the pipeline cache: never release() it.
         if (_pipelineState != pipelineState) {
             _pipelineState = pipelineState;
             passEncoder->setRenderPipelineState(pipelineState);
@@ -672,24 +643,18 @@ namespace visutwin::canvas
 
     MetalGraphicsDevice::UniformBlock MetalGraphicsDevice::selectMaterialUniforms(const Material* boundMaterial)
     {
-        // The block a draw with no material carries: every such draw's is this one, so
-        // it is built once and the binder uploads it once per pass.
+        // Shared by every draw with no material, so the binder uploads it once per pass.
         static const MaterialUniforms defaultMaterialUniforms{};
 
-        // Uniform data: use customUniformData() if available (e.g., globe tiles
-        // with extended uniforms), otherwise the material's packed block. A material's
-        // maps are not bound here: every draw reads them from the bindless table through
-        // its map lanes (bindMapLanes).
+        // A material's custom block if it has one, otherwise its packed block. Its maps are read
+        // through the map lanes, not bound here.
         UniformBlock uniforms{&defaultMaterialUniforms, sizeof(MaterialUniforms)};
         if (!boundMaterial) {
             return uniforms;
         }
 
-        // isMaterialChanged mirrors submitPerDrawUniforms' dedup condition:
-        // for an unchanged material the ring offset is reused and the packed
-        // data ignored, so skip the packing too — updateUniforms costs ~35
-        // string-map lookups plus transcendentals per call, which dominated
-        // the draw loop when run for every draw.
+        // Mirrors submitPerDrawUniforms' reuse test: an unchanged material's block is not read,
+        // so it is not packed either.
         const bool materialChanged = _uniformBinder.isMaterialChanged(boundMaterial);
 
         size_t customSize = 0;
@@ -697,12 +662,9 @@ namespace visutwin::canvas
         if (customData && customSize > 0) {
             uniforms = {customData, customSize};
         } else if (instanceMaterialUniforms()) {
-            // The mesh instance's overrides over the material's block: always handed over,
-            // since the ring reuse is keyed on this block (submitDrawUniforms), not on the
-            // material that materialChanged compares.
+            // Always handed over: its ring reuse is keyed on this block, not on the material.
             uniforms.data = instanceMaterialUniforms();
         } else if (materialChanged) {
-            // Packed once per edit and reused across binds — see packedUniforms().
             uniforms.data = &boundMaterial->packedUniforms();
         }
         return uniforms;
@@ -711,8 +673,7 @@ namespace visutwin::canvas
 
     void MetalGraphicsDevice::bindMapLanes(MTL::RenderCommandEncoder* passEncoder)
     {
-        // The draw's map lanes (materialMapLanes.h), 112 bytes at buffer 14 on both stages;
-        // issued only when the draw's lanes differ from what the encoder holds.
+        // Issued only when the lanes differ from what the encoder holds.
         const MaterialMapLanes& lanes = drawMapLanes();
         if (drawMapLanesVersion() == _encoderLanesVersion) {
             return;
@@ -734,13 +695,9 @@ namespace visutwin::canvas
             reflectionMap(), reflectionDepthMap(), ssaoForwardTexture(),
             _areaLightLut1, _areaLightLut2, sceneColorMap(),
             _uniformBinder.reflectionProbeCubeTexture(), sceneDepthGrabMap());
-        // The second directional shadow slot's map. The shader gates on the
-        // slot's flag, not on the texture: an unbound Metal texture still reports
-        // a width and samples zero.
+        // The second directional shadow map; the shader gates on the slot's flag.
         _textureBinder.bindCached(passEncoder, 35, _uniformBinder.shadowTexture1());
-        // The same two maps at the directional VSM moments slots. One specialised forward
-        // library cannot give a slot two types, so a VSM light's moments (a colour texture)
-        // have slots of their own; the variant reads one of the pair, by the VSM feature.
+        // The same two maps at the VSM moments slots: one library cannot give a slot two types.
         _textureBinder.bindCached(passEncoder, 39, _uniformBinder.shadowTexture());
         _textureBinder.bindCached(passEncoder, 40, _uniformBinder.shadowTexture1());
         _textureBinder.bindLocalShadowTextures(passEncoder,
@@ -757,8 +714,7 @@ namespace visutwin::canvas
         if (_clusterShadowAtlas) {
             _textureBinder.bindCached(passEncoder, 26, _clusterShadowAtlas);
         }
-        // Clustered cookie atlas at slot 36. Bound for the cookie pass too, which draws
-        // into it; its blit shader declares no slot 36, so nothing reads it there.
+        // Bound for the cookie pass too, which draws into it; its shader does not read slot 36.
         if (_clusterCookieAtlas) {
             _textureBinder.bindCached(passEncoder, 36, _clusterCookieAtlas);
         }
@@ -768,10 +724,8 @@ namespace visutwin::canvas
 
     void MetalGraphicsDevice::updateReflectionUniforms()
     {
-        // Screen inverse resolution for planar reflection screen-space UV.
         _uniformBinder.setScreenResolution(vw(), vh());
 
-        // Blurred planar reflection parameters.
         const auto& rbp = reflectionBlurParams();
         _uniformBinder.setReflectionBlurParams(
             rbp.intensity, rbp.blurAmount, rbp.fadeStrength, rbp.angleFade,
@@ -784,16 +738,9 @@ namespace visutwin::canvas
     void MetalGraphicsDevice::submitDrawUniforms(MTL::RenderCommandEncoder* passEncoder,
         const Material* boundMaterial, const UniformBlock& uniforms)
     {
-        // A quad draw supplies its own block in the material slot, so it must not
-        // be keyed on the material for the ring's reuse check: nothing clears the
-        // bound material for an offline bake, so consecutive quad draws would all
-        // look like "same material as last time" and share ONE allocation. That is
-        // invisible while a pass draws a single quad — which every effect did until
-        // the environment bakes started drawing a rect list in one pass, where the
-        // convolve draws then read the reproject block and wrote nothing.
-        // A draw with neither a material nor a quad block carries the default block,
-        // which one upload per pass serves (every opaque shadow caster and prepass draw).
-        // A mesh instance's override block is keyed on itself and its own version.
+        // Reuse keys: a quad block is never keyed on the material (consecutive quad draws would
+        // share one block); a draw with neither carries the shared default block; an instance's
+        // override block is keyed on itself and its version. AGENTS.md, Metal quad draws.
         const void* uniformKey = nullptr;
         uint64_t uniformVersion = boundMaterial ? boundMaterial->uniformsVersion() : 0;
         if (!(quadRenderActive() && !quadUniformData().empty())) {
@@ -810,21 +757,13 @@ namespace visutwin::canvas
 
     void MetalGraphicsDevice::bindDrawSampler(MTL::RenderCommandEncoder* passEncoder)
     {
-        // A quad pass is a screen-space post pass and needs the post sampler:
-        // linear (mips included), clamp-to-edge, no aniso. The scene sampler REPEATS, so a
-        // kernel that taps past [0,1] wraps to the opposite edge — visible as
-        // wrong pixels along the frame border (CAS in compose does exactly this).
-        // So every quad pass (bloom downsample and outline included) gets it at slot 0, the
-        // one slot a hand-written quad shader declares, and the Slang programs' slots below.
-        //
-        // Every other draw gets the default sampler at slot 0; its material's maps come with
-        // their samplers from the bindless table.
+        // A quad pass gets the clamping post sampler at slot 0 (the default one REPEATS, wrapping
+        // taps at the frame edge) and at the Slang programs' slots below; any other draw the
+        // default sampler, its maps' samplers coming from the bindless table.
         const bool quad = quadRenderActive();
         _textureBinder.bindDrawSamplers(passEncoder, quad ? _postSampler : _defaultSampler);
         if (!quad) {
-            // The forward program's scene samplers (forward-fragment-head.slang): linear clamp
-            // with linear mips at 7 and for the env atlas at 10, nearest clamp at 8, the
-            // shadow comparison at 9 — the states Vulkan binds at set 3, 12 / 13.
+            // The forward program's scene samplers (forward-fragment-head.slang).
             _textureBinder.bindSamplerCached(passEncoder, 7, _postSampler);
             _textureBinder.bindSamplerCached(passEncoder, 8, _quadPointSampler);
             _textureBinder.bindSamplerCached(passEncoder, 9, _quadCompareSampler);
@@ -847,17 +786,12 @@ namespace visutwin::canvas
             }
         }
 
-        // After the first draw in a pass has established all texture/sampler state,
-        // subsequent draws can rely on the cache for deduplication.
         _textureBinder.markClean();
     }
 
     void MetalGraphicsDevice::applyDepthStencilState(MTL::RenderCommandEncoder* passEncoder)
     {
-        // Depth/stencil state is dynamic Metal encoder state. The exact
-        // depth-test/depth-write combination is RESOLVED on every draw, so state from a
-        // prior draw or a specialized pass cannot leak into this one, and issued when it
-        // differs from what the encoder holds.
+        // Resolved on every draw, so no earlier draw's state leaks in; issued when it differs.
         MTL::DepthStencilState* drawDepthState = _passHasDepth
             ? resolveDepthStencilState(_depthState.get(), _stencilEnabled ? _stencilFront.get() : nullptr,
                   _stencilEnabled ? _stencilBack.get() : nullptr)
@@ -885,15 +819,13 @@ namespace visutwin::canvas
     {
         // Each binding is one-shot: consumed by this draw and cleared.
 
-        // Dynamic batch / skinning palette (slot 6). The buffer itself is bound once
-        // per render pass in startRenderPass(); here only the offset changes.
+        // Palette (slot 6): the buffer is bound per pass in startRenderPass, only the offset here.
         if (_pendingPaletteOffset != SIZE_MAX) {
             passEncoder->setVertexBufferOffset(_pendingPaletteOffset, 6);
             _pendingPaletteOffset = SIZE_MAX;
         }
 
-        // Morph targets (slots 9/10). Delta buffer is static per Morph; params are
-        // small per-draw bytes.
+        // Morph targets (slots 9/10).
         if (_pendingMorphDeltaBuffer) {
             passEncoder->setVertexBuffer(_pendingMorphDeltaBuffer, 0, 9);
             passEncoder->setVertexBytes(_pendingMorphParams.data(), _pendingMorphParamsSize, 10);
@@ -901,10 +833,8 @@ namespace visutwin::canvas
             _pendingMorphParamsSize = 0;
         }
 
-        // Particle emitter (slots 7/8/9/11). The order and mesh slots always carry a buffer
-        // (the pool when the emitter has none): the shader declares them, and reads them
-        // only when its params say so. The params reach the fragment stage too (lighting,
-        // softening).
+        // Particle emitter (slots 7/8/9/11). The order and mesh slots always carry a buffer (the
+        // shader declares them); the params reach the fragment stage too.
         if (_pendingParticleBuffer) {
             passEncoder->setVertexBuffer(_pendingParticleBuffer, 0, 7);
             passEncoder->setVertexBuffer(_pendingParticleOrderBuffer ? _pendingParticleOrderBuffer
@@ -940,7 +870,6 @@ namespace visutwin::canvas
         const auto primitiveType = toMetalPrimitiveType(primitive.type);
 
         if (indirectSlot >= 0 && _indirectDrawBuffer) {
-            // GPU-driven indirect draw: instance count comes from the GPU.
             const auto indirectOffset = static_cast<NS::UInteger>(indirectSlot * INDIRECT_ENTRY_BYTE_SIZE);
             if (index.buffer) {
                 passEncoder->drawIndexedPrimitives(

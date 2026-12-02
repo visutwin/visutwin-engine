@@ -19,16 +19,10 @@ namespace visutwin::canvas
 {
     namespace
     {
-        // Build a VkImageView that targets a single (face, mipLevel) of the
-        // texture's VkImage.  For the trivial case (face 0, mip 0, one layer, one
-        // level) we return the texture's own primary view to avoid the extra alloc.
-        //
-        // A MIPMAPPED texture needs a carved view even at mip 0: the primary view
-        // spans every level, and an attachment view puts every subresource it
-        // covers into the attachment layout. Only level 0 is barriered, so levels
-        // 1+ were left in COLOR_ATTACHMENT_OPTIMAL behind the layout tracker's back,
-        // and the mip generation that follows the pass barriered them from a layout
-        // they were not in.
+        // A view of one (face, mip) of the texture, or its own view when that covers exactly
+        // one level and layer. A mipmapped texture needs a carved view even at mip 0: an
+        // attachment view moves every level it covers into the attachment layout, behind the
+        // layout tracker's back.
         VkImageView resolveAttachmentView(VkDevice device,
             gpu::VulkanTexture* tex, int face, int mipLevel,
             bool& outOwn)
@@ -41,8 +35,7 @@ namespace visutwin::canvas
             // A depth-stencil texture's own view samples its depth only; attaching it
             // needs both aspects.
             const bool depthStencil = (tex->aspect() & VK_IMAGE_ASPECT_STENCIL_BIT) != 0;
-            // A volume is attached one depth slice at a time, through a 2D view of the slice
-            // (its image is created 2D-array compatible), never its own 3D view.
+            // A volume is attached one slice at a time, through a 2D view of the slice.
             const bool needsCarvedView = (face != 0) || (mipLevel != 0) ||
                                          (tex->arrayLayers() > 1) ||
                                          (tex->mipLevels() > 1) || depthStencil || tex->isVolume();
@@ -71,8 +64,7 @@ namespace visutwin::canvas
             return view;
         }
 
-        // One multisampled attachment surface: an image that is only ever a
-        // render target (never sampled, never copied) plus its view.
+        // A multisampled surface: only ever an attachment, never sampled or copied.
         bool createMsaaSurface(VkDevice vk, VmaAllocator allocator,
             VkFormat format, uint32_t width, uint32_t height,
             VkSampleCountFlagBits samples, VkImageUsageFlags usage,
@@ -123,8 +115,7 @@ namespace visutwin::canvas
     VulkanRenderTarget::VulkanRenderTarget(const RenderTargetOptions& options)
         : RenderTarget(options)
     {
-        // Match the Metal RT contract: attachments are resolved at construction
-        // time so the first render pass can begin immediately.
+        // Attachments exist from construction, as on Metal.
         createFrameBuffers();
     }
 
@@ -144,12 +135,9 @@ namespace visutwin::canvas
         VkDevice vk = vkDev ? vkDev->device() : VK_NULL_HANDLE;
         VmaAllocator allocator = vkDev ? vkDev->vmaAllocator() : VK_NULL_HANDLE;
 
-        // Collect handles and defer their destruction: in-flight frames may
-        // still render to / sample these attachments.
+        // Deferred: frames in flight may still use these attachments.
         std::vector<VkImageView> views;
-        // Images this RT owns outright: the internal depth buffer and every
-        // multisampled surface. Paired with their allocations so one deferred
-        // lambda frees them all.
+        // The images this target owns: the internal depth and the multisampled surfaces.
         std::vector<std::pair<VkImage, VmaAllocation>> images;
         if (vk != VK_NULL_HANDLE) {
             for (auto& a : _colorAttachments) {
@@ -211,12 +199,8 @@ namespace visutwin::canvas
         const uint32_t h = static_cast<uint32_t>(height());
         const VkExtent3D extent{w, h, 1};
 
-        // The device-wide limit says a framebuffer can carry this many samples;
-        // whether THIS format can is a per-format question, and an image
-        // creation that violates it is undefined behaviour rather than an error
-        // return. Ask first, and fall back to a single sample if the answer is
-        // no — a target quietly rendering unantialiased beats one that does not
-        // render at all.
+        // The sample count is a per-format question, and creating an unsupported image is
+        // undefined behaviour: ask first, and fall back to one sample.
         const auto supports = [&](const VkFormat format, const VkImageUsageFlags usage,
             const VkFormatFeatureFlags feature) {
             return vulkanFormatSupportsImage(vkDev->physicalDevice(), format,
@@ -245,8 +229,7 @@ namespace visutwin::canvas
             return false;
         }
 
-        // Nothing below has been recorded into a command buffer yet, so the
-        // unwind on failure can destroy immediately rather than defer.
+        // Nothing is recorded against these yet, so a failure destroys them at once.
         const auto unwind = [&] {
             for (auto& att : _colorAttachments) {
                 if (att.msaaView != VK_NULL_HANDLE) {
@@ -273,9 +256,8 @@ namespace visutwin::canvas
             att.msaaLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         }
 
-        // Only a texture-backed depth buffer gets a multisampled twin — the
-        // texture stays the single-sample resolve destination something later
-        // samples. Internally-owned depth is created multisampled outright.
+        // Only a texture-backed depth gets a multisampled twin; internal depth is created
+        // multisampled.
         if (_depthAttachment.texture && _depthAttachment.view != VK_NULL_HANDLE) {
             const VkImageAspectFlags aspect = VK_IMAGE_ASPECT_DEPTH_BIT |
                 (vulkanFormatHasStencil(_depthAttachment.format)
@@ -354,14 +336,8 @@ namespace visutwin::canvas
             _colorAttachments.push_back(attachment);
         }
 
-        // Depth attachment — three cases:
-        //   1. options.depthBuffer set → use that texture's view.
-        //   2. options.depth = true, no depthBuffer → allocate an internal depth image.
-        //   3. neither → no depth attachment.
-        //
-        // Case 2's image is created at the END of this function rather than
-        // here: its sample count has to be the one the multisampled surfaces
-        // below actually settled on, not the one that was requested.
+        // Depth: the depth buffer's view, an internal image, or none. The internal image is
+        // created at the end, with the sample count the multisampled surfaces settled on.
         VkFormat internalDepthFormat = VK_FORMAT_UNDEFINED;
         if (Texture* depthTex = depthBuffer()) {
             depthTex->upload();
@@ -378,8 +354,7 @@ namespace visutwin::canvas
                 spdlog::warn("VulkanRenderTarget: depthBuffer has no VkImage");
             }
         } else if (hasDepth()) {
-            // D24S8 is not universally supported (MoltenVK on Apple GPUs
-            // lacks it) — probe and fall back to D32S8.
+            // MoltenVK lacks D24S8: probe for a supported format.
             internalDepthFormat = hasStencil()
                 ? vulkanSupportedDepthStencilFormat(vkDev->physicalDevice())
                 : vulkanSupportedDepthFormat(vkDev->physicalDevice());
@@ -405,13 +380,10 @@ namespace visutwin::canvas
             imageInfo.extent = {w, h, 1};
             imageInfo.mipLevels = 1;
             imageInfo.arrayLayers = 1;
-            // Internal depth is the pass's own scratch buffer — nothing samples
-            // it, so a multisampled target needs no resolved twin here.
+            // Nothing samples internal depth, so it needs no resolved twin.
             imageInfo.samples = sampleCountFlag();
             imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-            // TRANSFER_SRC so grabSceneDepth can copy this buffer out for SSR.
-            // A multisampled image cannot be a transfer source, and nothing can
-            // grab depth out of one anyway.
+            // A transfer source for the depth grab, unless multisampled (which cannot be one).
             imageInfo.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
                 (samples() > 1 ? 0 : VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
 

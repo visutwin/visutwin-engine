@@ -106,18 +106,8 @@ namespace visutwin::canvas
 
     namespace
     {
-        // Returns the accessor's data pointer only if the full extent the readers
-        // will touch — offset + (count-1)*stride + elementSize — fits inside the
-        // buffer. A malformed/hostile GLB with an inflated count or byteStride
-        // must fail here rather than read out of bounds.
-        // A glTF node's identity when it has no name: `node_<index>`.
-        // The SAME string has to come out of every place
-        // that names a node — the entity the container instantiates, the animation
-        // target, the skin's bone list — or an unnamed node exists under one name
-        // and is animated under another. Unnamed animated nodes are common in
-        // exporter output, where only meshes and bones are named, so a channel
-        // targeting one must not be skipped. Callers take the name from
-        // glbNodeNames, which also makes sibling names unique.
+        // A node's name, or `node_<index>`. Every place that names a node (entity, animation target,
+        // skin bone) must spell it the same; callers take it from glbNodeNames.
         std::string glbNodeName(const tinygltf::Model& model, const int nodeIndex)
         {
             const auto& name = model.nodes[static_cast<size_t>(nodeIndex)].name;
@@ -127,8 +117,7 @@ namespace visutwin::canvas
 
     namespace gltf
     {
-        // Parent of every node, from the children lists (-1 for a root). glTF
-        // stores the hierarchy top-down only.
+        // glTF stores the hierarchy top-down only; -1 for a root.
         std::vector<int> glbNodeParents(const tinygltf::Model& model)
         {
             std::vector<int> parents(model.nodes.size(), -1);
@@ -142,13 +131,8 @@ namespace visutwin::canvas
             return parents;
         }
 
-        // The name of every node, as the entity, the animation channels and the skin's
-        // bone list all spell it: glbNodeName, with the children of one parent made
-        // unique in the order the parent lists them — the first keeps its name, the
-        // next of the same name gets "1" appended, the one after "2", and so on. A path
-        // of names (glbNodePath) cannot tell two siblings called "Wheel" apart, so
-        // without this both of their channels would animate the first one. Root nodes
-        // keep their names as written.
+        // Every node's name, siblings made unique in their parent's order ("Wheel", "Wheel1", ...) so a
+        // path can tell them apart. Roots keep their names.
         std::vector<std::string> glbNodeNames(const tinygltf::Model& model, const std::vector<int>& parents)
         {
             std::vector<std::string> names(model.nodes.size());
@@ -175,13 +159,8 @@ namespace visutwin::canvas
             return names;
         }
 
-        // The animation target as a PATH of node names from the node's glTF root
-        // down to it, joined with '/'. A bare name
-        // cannot tell two nodes apart that share it in different branches — a
-        // left and a right "Wheel", or a skeleton exported twice — and every such
-        // scene would animate only whichever findByName met first. DefaultAnimBinder
-        // walks the path and falls back to the leaf name for tracks that were not
-        // produced by this parser.
+        // The animation target: a '/' path of names from the glTF root, so same-named nodes in
+        // different branches stay apart. DefaultAnimBinder falls back to the leaf name.
         std::string glbNodePath(const std::vector<std::string>& names, const std::vector<int>& parents, int nodeIndex)
         {
             std::string path = names[static_cast<size_t>(nodeIndex)];
@@ -192,6 +171,8 @@ namespace visutwin::canvas
             return path;
         }
 
+        // Null unless the whole extent the readers touch fits in the buffer: a hostile GLB with an
+        // inflated count or stride must not read out of bounds.
         const uint8_t* getAccessorBase(const tinygltf::Model& model, const tinygltf::Accessor& accessor)
         {
             const auto* view = getBufferView(model, accessor);
@@ -217,8 +198,7 @@ namespace visutwin::canvas
             const auto stride = static_cast<size_t>(accessorStride(model, accessor));
             const auto count = static_cast<size_t>(accessor.count);
             if (count > 0) {
-                // Required extent: offset + (count-1)*stride + elementSize <= bufferSize,
-                // rearranged to avoid overflow in the multiplication.
+                // Rearranged to avoid overflow in the multiplication.
                 if (elementSize > bufferSize || offset > bufferSize - elementSize) {
                     return nullptr;
                 }
@@ -230,19 +210,9 @@ namespace visutwin::canvas
             return buffer.data.data() + offset;
         }
 
-        // One component of one element, de-quantised. glTF stores an attribute as
-        // float OR as an integer type, raw or normalized: TEXCOORD_n and COLOR_n
-        // may be normalized byte/short in CORE glTF, and KHR_mesh_quantization
-        // extends that to POSITION, NORMAL and TANGENT. The de-quantisation is the
-        // spec's: an unsigned normalized value divides by the type's maximum, a
-        // signed one divides by its largest magnitude and clamps at -1 (the extra
-        // negative step is not part of the range), and a value that is not
-        // normalized is the integer itself — for a quantised POSITION the node
-        // transform carries the scale back.
-        // A component is loaded byte-wise: the spec requires 4-byte aligned attributes,
-        // but some exporters pack them tightly (a uint8 VEC3 colour at a stride of 3, a
-        // short after it at an odd offset), and a typed load through a misaligned pointer
-        // is undefined behaviour.
+        // One component, de-quantised per the spec (normalized integers in core glTF and under
+        // KHR_mesh_quantization; signed ones clamp at -1). Loaded byte-wise: exporters may pack
+        // attributes misaligned, and a misaligned typed load is undefined behaviour.
         template <typename T>
         T loadUnaligned(const uint8_t* bytes)
         {
@@ -283,15 +253,8 @@ namespace visutwin::canvas
             }
         }
 
-        // Read all data from an accessor into a flat vector of floats.
-        // Works for SCALAR, VEC2, VEC3, VEC4, and for every component type glTF
-        // allows — the values are de-quantised on the way out: an animation sampler's
-        // output may be normalized byte/short in core glTF, and a morph target's deltas
-        // may be quantised under KHR_mesh_quantization. Sparse accessors are honoured,
-        // including the base-less form morph-target deltas commonly use. An accessor
-        // with neither a bufferView nor sparse values is refused rather than read as
-        // zeros: an all-zero inverse bind matrix or keyframe list is never what a file
-        // that forgot its data means.
+        // Any accessor type and component type, de-quantised, sparse honoured (base-less too). One with
+        // neither a bufferView nor sparse values is refused rather than read as zeros.
         bool readFloatArray(const tinygltf::Model& model, const tinygltf::Accessor& accessor, std::vector<float>& out)
         {
             if (accessor.bufferView < 0 && !accessor.sparse.isSparse) {
@@ -309,7 +272,6 @@ namespace visutwin::canvas
             return true;
         }
 
-        // Overload: output animation tracks to a container (existing behavior).
         bool readIndices(const tinygltf::Model& model, const tinygltf::Accessor& accessor, std::vector<uint32_t>& out)
         {
             if (accessor.type != TINYGLTF_TYPE_SCALAR) {
@@ -343,8 +305,6 @@ namespace visutwin::canvas
             return true;
         }
 
-        /// Create a block-compressed Texture from raw KTX2 bytes (KHR_texture_basisu).
-        /// Returns nullptr on transcode failure. The caller applies sampler state + upload().
         void decomposeNodeMatrix(const std::vector<double>& matrix, Vector3& outT, Quaternion& outR, Vector3& outS)
         {
             if (matrix.size() != 16) {
@@ -361,8 +321,7 @@ namespace visutwin::canvas
             const float sz = col2.length();
             if (sx <= 0.0f) sx = 1.0f;
 
-            // Match Quaternion::fromMatrix4's convention for mirrored transforms:
-            // keep rotation right-handed and encode mirror sign into X scale.
+            // As Quaternion::fromMatrix4: keep the rotation right-handed, the mirror sign in X scale.
             const float det = col0.dot(col1.cross(col2));
             if (det < 0.0f) {
                 sx = -sx;
@@ -383,24 +342,8 @@ namespace visutwin::canvas
             );
         }
 
-        /**
-         * Report glTF extensions the file says it REQUIRES that this parser does not
-         * implement. `extensionsRequired` is the asset stating it cannot be loaded
-         * correctly without them, so a file listing meshopt compression or an
-         * unimplemented material model loads PARTIALLY — geometry missing, or a
-         * material silently plain — and every later oddity looks like an engine bug.
-         *
-         * DEVIATION: upstream's parser does not consult the field at all (only its
-         * exporter writes one). It is a warning rather than a refusal because the
-         * usual case is one cosmetic extension on an otherwise usable file, and the
-         * name in the log is what turns an hour of bisecting into a one-line answer.
-         */
-        // EXT_mesh_gpu_instancing: the node's TRANSLATION,
-        // ROTATION and SCALE accessors become one column-major TRS matrix per instance, in
-        // the node's local space, packed as the 64-byte default instancing format. The
-        // count is the first attribute's; an attribute that is absent is identity. Every
-        // component type the spec allows (normalized rotations included) goes through
-        // AccessorReader's de-quantisation. Empty when the node has no usable extension.
+        // EXT_mesh_gpu_instancing: one column-major TRS matrix per instance in the node's space (the
+        // 64-byte instancing format); an absent attribute is identity. Empty without the extension.
         std::vector<float> gltfInstanceMatrices(const tinygltf::Model& model, const tinygltf::Node& node)
         {
             const auto ext = node.extensions.find("EXT_mesh_gpu_instancing");
@@ -435,8 +378,7 @@ namespace visutwin::canvas
                 ? AccessorReader(model, *scales, TINYGLTF_TYPE_VEC3) : AccessorReader();
             std::vector<float> matrices(count * 16);
             for (size_t i = 0; i < count; ++i) {
-                // A read that fails (an absent attribute, or one shorter than the first)
-                // leaves the identity component in place.
+                // A failed read leaves the identity component.
                 float t[3] = {0.0f, 0.0f, 0.0f};
                 float r[4] = {0.0f, 0.0f, 0.0f, 1.0f};
                 float sc[3] = {1.0f, 1.0f, 1.0f};
@@ -457,10 +399,7 @@ namespace visutwin::canvas
             return it != primitive.attributes.end() ? getAccessor(model, it->second) : nullptr;
         }
 
-        // A quantised POSITION is still a POSITION: the readers de-quantise every
-        // component type glTF allows, so only an unreadable one is grounds for
-        // dropping the primitive. Requiring float here dropped each one whole and
-        // silently.
+        // Every component type is readable, so only an unreadable POSITION drops the primitive.
         const tinygltf::Accessor* readablePositions(const tinygltf::Model& model, const tinygltf::Primitive& primitive)
         {
             const auto* positions = primitiveAttribute(model, primitive, "POSITION");
@@ -471,19 +410,14 @@ namespace visutwin::canvas
             return positions;
         }
 
-        // World matrix of every node, for baking a static point cloud into world space.
         std::vector<Matrix4> computeNodeWorldMatrices(const tinygltf::Model& model)
         {
             std::vector<Matrix4> world(model.nodes.size(), Matrix4::identity());
 
-            // 1) Each node's local matrix from TRS (or its direct matrix).
             for (size_t i = 0; i < model.nodes.size(); ++i) {
                 const auto& node = model.nodes[i];
                 if (node.matrix.size() == 16) {
-                    // glTF stores matrices in column-major order, as Matrix4 does, so the
-                    // sixteen values are the four columns in sequence (setElement takes
-                    // (col, row), and swapping them writes the matrix TRANSPOSED);
-                    // parseSkins builds the inverse bind matrices this same way.
+                    // Column-major as Matrix4 (setElement is (col, row)); parseSkins reads them the same way.
                     const auto& m = node.matrix;
                     world[i] = Matrix4(
                         Vector4(static_cast<float>(m[0]), static_cast<float>(m[1]), static_cast<float>(m[2]), static_cast<float>(m[3])),
@@ -510,8 +444,7 @@ namespace visutwin::canvas
                 world[i] = Matrix4::trs(t, q, s);
             }
 
-            // 2) Propagate world = parent_world * local, breadth first from the nodes
-            //    that are nobody's child.
+            // 2) world = parent_world * local, breadth first from the roots.
             std::vector<bool> isChild(model.nodes.size(), false);
             for (const auto& node : model.nodes) {
                 for (const int childIdx : node.children) {

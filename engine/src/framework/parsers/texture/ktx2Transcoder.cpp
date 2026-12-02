@@ -69,14 +69,12 @@ namespace visutwin::canvas
 
             ktxTexture2* texture = handle.texture;
 
-            // Only Basis-supercompressed payloads (ETC1S/UASTC) are in scope; a KTX2
-            // already holding a concrete format would not match the requested target.
+            // Only Basis-supercompressed payloads; a KTX2 of a concrete format would not match the target.
             if (!ktxTexture2_NeedsTranscoding(texture)) {
                 spdlog::error("Ktx2Transcoder [{}]: not a Basis Universal payload", debugName);
                 return false;
             }
 
-            // A single 2D image per level is all TranscodedTexture can carry.
             if (texture->numLayers > 1 || texture->numFaces > 1 || texture->baseDepth > 1) {
                 spdlog::error("Ktx2Transcoder [{}]: texture arrays, cubemaps and 3D "
                               "textures are unsupported ({} layers, {} faces, depth {})",
@@ -84,10 +82,7 @@ namespace visutwin::canvas
                 return false;
             }
 
-            // The component count comes from the data format descriptor, and
-            // ktxTexture2_TranscodeBasis replaces that descriptor with the target
-            // format's — which is RGBA for every format we target. Sample the source
-            // alpha before transcoding, or the answer is always "yes".
+            // Read before transcoding: TranscodeBasis replaces the format descriptor with the (RGBA) target's.
             const bool hasAlpha = ktxTexture2_GetNumComponents(texture) == 4;
 
             if (const KTX_error_code err = ktxTexture2_TranscodeBasis(texture,
@@ -175,8 +170,7 @@ namespace visutwin::canvas
             const uint32_t levelCount = std::max(1u, transcoder.get_levels());
             const auto basisFormat = toBasisFormat(targetFormat);
             const uint32_t bytesPerBlock = basist::basis_get_bytes_per_block_or_pixel(basisFormat);
-            // For an uncompressed target the transcoder counts PIXELS, not 4x4 blocks,
-            // in both the buffer size and the count it is handed.
+            // For an uncompressed target the transcoder counts PIXELS, not blocks.
             const bool uncompressedTarget = basist::basis_transcoder_format_is_uncompressed(basisFormat);
 
             result.levels.reserve(levelCount);
@@ -209,8 +203,7 @@ namespace visutwin::canvas
         static constexpr uint8_t KTX2_IDENTIFIER[12] = {
             0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xAB, 0x0D, 0x0A, 0x1A, 0x0A
         };
-        // Byte 7 is 0xBB in the spec; some docs list 0xAB — compare bytes 0-6 and 8-11
-        // plus accept either at index 7 to be safe.
+        // Byte 7 is 0xBB in the spec but listed as 0xAB in places: either is accepted.
         if (!data || size < 12) {
             return false;
         }

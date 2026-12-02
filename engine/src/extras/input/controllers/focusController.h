@@ -10,9 +10,8 @@
 namespace visutwin::canvas
 {
     /**
-     * Ignores its input and eases the pose from where it was toward the pose given to
-     * attach(), smoothed by focusDamping; complete() says when it has arrived. Used to
-     * glide a camera onto a new target before handing over to another controller.
+     * Ignores its input and eases the pose toward the one given to attach() (focusDamping);
+     * complete() says when it has arrived.
      */
     class FocusController : public InputController
     {

@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 30.09.2026
 //
-// How a layout group may size one of its children: limits on its width and height, its share of the space a
-// Stretch or Shrink fit hands out, and whether it takes part at all. The group reads these
-// whenever it lays its children out; a child without this component takes part with its own
-// width and height and no limits.
+// A layout group child's size limits, its share of a Stretch or Shrink fit, and whether it takes
+// part. A child without one takes part with its own size and no limits.
 //
 #pragma once
 

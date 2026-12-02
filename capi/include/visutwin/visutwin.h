@@ -179,8 +179,7 @@ typedef struct vt_input_state
 } vt_input_state;
 
 /** The engine window's mouse as the last vt_poll_events (or vt_frame) left it: where the pointer
- *  is, what is held, and what went down, up or scrolled during that poll. The engine's own users
- *  (the camera controls) see the same events. */
+ *  is, what is held, and what went down, up or scrolled during that poll. */
 VT_API vt_status vt_input_get(vt_engine* engine, vt_input_state* out);
 
 /** A key by its SDL scancode (positional: 4 is the key labelled A on a US layout): held, and
@@ -385,9 +384,8 @@ typedef struct vt_mesh_desc
 VT_API vt_status vt_mesh_create(vt_engine* engine, const vt_mesh_desc* desc, vt_resource* out);
 
 /** Replaces a mesh's vertices, keeping its triangles: the same vertex count, positions required,
- *  normals and uvs as in vt_mesh_create (the index fields are ignored). Every entity drawing the
- *  mesh shows the new vertices from the next frame; the frames still drawing the old ones finish
- *  with them. */
+ *  normals and uvs as in vt_mesh_create (the index fields are ignored). Shown from the next
+ *  frame. */
 VT_API vt_status vt_mesh_update(vt_engine* engine, vt_resource mesh, const vt_mesh_desc* desc);
 
 typedef int32_t vt_pixel_format;
@@ -443,11 +441,10 @@ VT_API vt_status vt_resource_release(vt_engine* engine, vt_resource resource);
 /* ---- Models ----------------------------------------------------------------------------- */
 
 /** Loads a glTF or GLB file (Draco, meshopt, KTX2 and WebP included) and adds its node hierarchy
- *  below `parent` (0 for the root); *out is the model's root entity. Every node is an entity the
- *  other calls reach (found by path below the root entity, by the file's node names). The file's
- *  cameras and lights come DISABLED (camera.enabled / light.enabled turn them on); its lights are
- *  photometric, so they shine as authored under scene.physicalUnits. The model's meshes, materials
- *  and textures live as long as its entities. */
+ *  below `parent` (0 for the root); *out is the model's root entity. Nodes are entities found by
+ *  path by the file's node names. The file's cameras and lights come DISABLED (camera.enabled /
+ *  light.enabled turn them on); its lights are photometric, shining as authored under
+ *  scene.physicalUnits. The model's resources live as long as its entities. */
 VT_API vt_status vt_gltf_load(vt_engine* engine, const char* path, vt_entity parent, vt_entity* out);
 
 /* ---- What an entity draws -------------------------------------------------------------- */
@@ -481,9 +478,8 @@ VT_API vt_status vt_camera_read_pixels(vt_engine* engine, vt_entity camera, uint
     uint32_t* width, uint32_t* height);
 
 /* ---- Extensions ----------------------------------------------------------------------------
- * For a library that adds its own functions over this one (visutwin-viz's C library, say). It
- * must link the same SHARED engine this library does, so the two share one property table and
- * the types it registers there are reached through the calls above like the engine's own. */
+ * For a library adding its own functions over this one. It must link the same SHARED engine, so
+ * the two share one property table. */
 
 /** The engine's C++ object (a visutwin::canvas::Engine*) behind a handle, after the checks every
  *  call makes: the handle, and the thread that created it. */

@@ -21,8 +21,7 @@ namespace visutwin::canvas
     {
         _sorter = std::make_unique<GSplatSorter>(resource->data().centers());
 
-        // Identity initial order so the first frames (before the first sort lands)
-        // still draw everything.
+        // Identity order, so the frames before the first sort lands draw everything.
         const int numSplats = resource->numSplats();
         std::vector<uint32_t> identity(static_cast<size_t>(numSplats));
         for (int i = 0; i < numSplats; ++i) {
@@ -96,29 +95,17 @@ namespace visutwin::canvas
         const Matrix4 invModel = model.inverse();
         const Vector3 localPosition = invModel.transformPoint(cameraPosition);
 
-        // The sort key is dot(localCenter, localDirection), so localDirection has to
-        // weight each local axis the way the model matrix does. Weighting by the
-        // model's own basis vectors projected on the view direction gives exactly
-        // dot(model * localCenter, cameraForward) — the true world-space depth — for
-        // ANY affine transform.
-        //
-        // Transforming the view direction by the INVERSE instead weights axis i by 1/s_i where the true depth
-        // weights it by s_i; the two cancel only when every scale is equal. Under a
-        // non-uniform scale the error depends on the view direction, so such a splat
-        // sorts wrongly against the rest of the scene at some camera angles and not
-        // others, with camera distance making no difference.
+        // The sort key is dot(localCenter, localDirection): weighting each local axis by the
+        // model's basis vector projected on the view direction gives the true world depth for
+        // ANY affine transform. The inverse-transformed view direction is wrong under
+        // non-uniform scale.
         const Vector3 localDirection = sortDirection(model, cameraForward);
         if (sortOnThread) {
             _sorter->setCamera(localPosition, localDirection);
         }
 
-        // Adopt a finished sort: upload into the next buffer of the cycle and make
-        // it active. The buffer being written is the one furthest back in the
-        // cycle, so the frames still in flight — which can only be holding the one
-        // or two written before it — keep reading intact data.
-        //
-        // At most one upload per frame, or those frames' buffers are no longer the
-        // ones immediately before this write and the cycle stops being long enough.
+        // Adopt a finished sort into the oldest buffer of the cycle, at most once a frame, so
+        // the frames in flight keep reading intact data.
         const int renderVersion = _resource->device()->renderVersion();
         uint32_t visibleCount = 0;
         if (sortOnThread && renderVersion != _lastUploadVersion &&
@@ -165,16 +152,13 @@ namespace visutwin::canvas
 
     Vector3 GSplatInstance::sortDirection(const Matrix4& model, const Vector3& cameraForward)
     {
-        // Column-major: columns 0/1/2 are the transformed X/Y/Z axes, and weight i is
-        // the camera forward projected onto axis i.
+        // Weight i is the camera forward projected onto the model's transformed axis i.
         const Vector3 weights(
             Vector3(model.getColumn(0)).dot(cameraForward),
             Vector3(model.getColumn(1)).dot(cameraForward),
             Vector3(model.getColumn(2)).dot(cameraForward));
 
-        // Normalising is order-preserving — every key and the min/max bounds share
-        // the positive factor — and keeps the sorter's fixed camera-movement epsilon
-        // comparing a unit vector.
+        // Normalising preserves the order and keeps the sorter's movement epsilon on a unit vector.
         const float length = weights.length();
         return length > 1e-8f ? weights * (1.0f / length) : Vector3(0.0f, 0.0f, 1.0f);
     }

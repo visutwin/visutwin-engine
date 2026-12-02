@@ -25,15 +25,12 @@ namespace visutwin::canvas
     class MeshInstance;
     class RenderTarget;
 
-    /// The view-projection the prepass draws `camera`'s depth with into `target`: the camera's,
-    /// with the frame's TAA jitter as the forward pass applies it. What a test against that
-    /// depth projects with (RenderPassOcclusionCull).
+    /// The view-projection the prepass draws `camera`'s depth with into `target`, TAA jitter
+    /// included: what a test against that depth projects with.
     Matrix4 prepassViewProjection(GraphicsDevice& device, Camera& camera, const RenderTarget* target);
 
-    /// Visits every mesh instance the prepass draws for `cameraComponent` this frame: those of
-    /// its sublayers among `actions` that come before the depth layer, from the frame's cull
-    /// sets, whose material writes depth. What another pass drawing the same surfaces (the
-    /// motion-vector pass) takes its instances from.
+    /// Visits every mesh instance the prepass draws for the camera this frame (depth writers of the
+    /// sublayers before the depth layer), for passes drawing the same surfaces.
     void forEachPrepassMeshInstance(Renderer& renderer, CameraComponent& cameraComponent,
         const std::vector<RenderAction*>& actions, LayerComposition* composition,
         const std::function<void(MeshInstance*)>& visit);
@@ -41,9 +38,7 @@ namespace visutwin::canvas
     class RenderPassPrepass : public RenderPass
     {
     public:
-        /// `actions` are the camera's render actions this frame (the camera frame's source
-        /// block) and `composition` the composition they came from: the prepass draws the
-        /// sublayers among them that come before the depth layer.
+        /// `actions` are the camera's render actions this frame and `composition` their composition.
         RenderPassPrepass(const std::shared_ptr<GraphicsDevice>& device, Scene* scene, Renderer* renderer,
             CameraComponent* cameraComponent, Texture* sceneDepthTexture, const std::shared_ptr<RenderPassOptions>& options,
             const std::vector<RenderAction*>& actions, LayerComposition* composition);

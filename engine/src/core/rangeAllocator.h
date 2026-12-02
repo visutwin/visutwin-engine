@@ -14,13 +14,8 @@
 namespace visutwin::canvas
 {
     /**
-     * Hands out runs of consecutive slots from a fixed capacity and takes them back:
-     * the bookkeeping of a buffer many small owners share. No memory of its own, so
-     * the policy can be tested without the buffer.
-     *
-     * First fit over a list of free runs kept sorted by start; a returned run merges
-     * with its neighbours, so a capacity that is entirely free is always one run and
-     * can be handed out whole again.
+     * Hands out runs of consecutive slots from a fixed capacity, first fit over free runs sorted
+     * by start; returned runs merge with their neighbours, so an entirely free capacity is one run.
      */
     class RangeAllocator
     {
@@ -32,8 +27,7 @@ namespace visutwin::canvas
             }
         }
 
-        /// The start of `count` consecutive free slots, or nothing when no run is long
-        /// enough (or `count` is 0).
+        /// Nothing when no run is long enough or `count` is 0.
         std::optional<uint32_t> allocate(const uint32_t count)
         {
             if (count == 0) {
@@ -56,8 +50,7 @@ namespace visutwin::canvas
             return std::nullopt;
         }
 
-        /// Returns a run allocate() handed out. Returning one twice, or one that was
-        /// never handed out, is the caller's bug; it is not detected.
+        /// Returning a run twice, or one never handed out, is not detected.
         void release(const uint32_t start, const uint32_t count)
         {
             if (count == 0) {
@@ -85,8 +78,7 @@ namespace visutwin::canvas
         [[nodiscard]] uint32_t capacity() const { return _capacity; }
         [[nodiscard]] uint32_t freeTotal() const { return _freeTotal; }
         [[nodiscard]] bool allFree() const { return _freeTotal == _capacity; }
-        /// How many separate free runs there are: 1 for an untouched or fully returned
-        /// capacity, 0 for a full one.
+        /// 1 for an untouched or fully returned capacity, 0 for a full one.
         [[nodiscard]] size_t freeRunCount() const { return _free.size(); }
 
     private:

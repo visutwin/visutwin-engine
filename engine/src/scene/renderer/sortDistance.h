@@ -3,13 +3,9 @@
 //
 // Created by Arnis Lektauers on 06.09.2026
 //
-// The distance the forward pass sorts draws on: the SIGNED depth along the
-// camera's forward vector, not the radial distance to the camera. Two transparent surfaces at the
-// same view depth must draw in a stable order whatever their screen position,
-// and radial distance ranks an off-axis surface as farther than a centred one by
-// up to 1 / cos(fov / 2). Radial distance also cannot tell "behind the camera"
-// from "in front". Kept as free functions so a unit test can hold the contract
-// without a renderer.
+// The distance the forward pass sorts draws on: the SIGNED depth along the camera's forward
+// vector, not the radial distance (which ranks off-axis surfaces farther and cannot tell behind
+// from in front).
 #pragma once
 
 #include "core/math/matrix4.h"

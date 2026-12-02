@@ -158,8 +158,7 @@ namespace visutwin::canvas
         }
         _pending.erase(_pending.begin(), _pending.begin() + static_cast<std::ptrdiff_t>(done));
 
-        // A chunk nothing lives in any more is dropped, the first one excepted: a UI
-        // that empties and refills should not create its buffers again each time.
+        // An empty chunk is dropped, except the first, so a UI that empties and refills keeps it.
         for (size_t i = _chunks.size(); i-- > 1;) {
             const Chunk& chunk = *_chunks[i];
             if (chunk.pending == 0 && chunk.vertices.allFree() && chunk.indices.allFree()) {

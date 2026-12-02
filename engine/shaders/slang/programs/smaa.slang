@@ -3,24 +3,12 @@
 //
 // Created by Arnis Lektauers on 15.10.2026
 //
-// SMAA 1x (Subpixel Morphological Anti-Aliasing) in three passes over the scene, one variant
-// each:
-//   edge     luma edge detection: red marks an edge on a pixel's left, green on its top;
-//   weights  for each pixel on an edge, the area the edge before aliasing would cover, looked up
-//            from the shape of the edge (searched for its ends, diagonals included) in the area
-//            texture; rgba hold the blending weights;
-//   blend    each pixel blended with its neighbours by those areas, into the resolved scene.
-// Inputs, per variant: edge 0 scene; weights 0 edges, 1 area lookup, 2 search lookup;
-// blend 0 scene, 1 weights, 2 edges (for the debug views).
-//
-// The scene is linear HDR before exposure and tone mapping, so the edges are found on the
-// displayed brightness (the exposed luma through a Reinhard curve, gamma encoded) and the
-// pixels are blended compressed by a reversible tone mapping of the exposed colour,
-// premultiplied by alpha: blended in linear HDR, a bright pixel would dominate its average and
-// the edge stay aliased.
-//
-// The uv runs down the screen with row 0 at the top, as every texture here, so "top" is
-// uv - texel.y; the lookup textures are stored the way the reference stores them.
+// SMAA 1x in three passes, a variant each: edge (luma edges, red left / green top), weights
+// (the blending area per edge pixel from the area texture, diagonals included) and blend.
+// Inputs: edge 0 scene; weights 0 edges, 1 area, 2 search; blend 0 scene, 1 weights, 2 edges.
+// The scene is linear HDR, so edges are found on the displayed brightness and pixels blend
+// compressed by a reversible tone mapping, premultiplied by alpha. Row 0 is the top, so "top" is
+// uv - texel.y; the lookup textures are stored as the reference stores them.
 //
 // Ported from the reference implementation of SMAA: Copyright (C) 2013 Jorge Jimenez, Jose I.
 // Echevarria, Belen Masia, Fernando Navarro, Diego Gutierrez; MIT license
@@ -54,8 +42,7 @@ VT_DECLARE_QUAD_INPUT0(colorTexture)
 // An edge much weaker than one next to it is not an edge of its own.
 static const float kLocalContrastAdaptationFactor = 2.0;
 
-// The displayed brightness: the exposed luma, premultiplied by alpha (a transparent pixel is not
-// displayed), compressed by a Reinhard curve and gamma encoded.
+// Displayed brightness: exposed luma premultiplied by alpha, Reinhard-compressed, gamma encoded.
 float smaaLuma(float2 uv)
 {
     const float4 color = colorTexture.SampleLevel(uv, 0.0);
@@ -67,7 +54,6 @@ float4 smaaEdge(float2 uv)
 {
     const float2 texel = u.metrics.xy;
 
-    // The differences to the left and the top neighbours.
     const float L = smaaLuma(uv);
     const float Lleft = smaaLuma(uv - float2(texel.x, 0.0));
     const float Ltop = smaaLuma(uv - float2(0.0, texel.y));
@@ -79,13 +65,11 @@ float4 smaaEdge(float2 uv)
         discard;
     }
 
-    // The differences to the right and the bottom neighbours.
     const float Lright = smaaLuma(uv + float2(texel.x, 0.0));
     const float Lbottom = smaaLuma(uv + float2(0.0, texel.y));
     delta = float4(delta.xy, abs(L - float2(Lright, Lbottom)));
     float2 maxDelta = max(delta.xy, delta.zw);
 
-    // The differences between the left and the left-left, and the top and the top-top.
     const float Lleftleft = smaaLuma(uv - float2(2.0 * texel.x, 0.0));
     const float Ltoptop = smaaLuma(uv - float2(0.0, 2.0 * texel.y));
     delta = float4(delta.xy, abs(float2(Lleft, Ltop) - float2(Lleftleft, Ltoptop)));
@@ -432,15 +416,13 @@ VT_DECLARE_QUAD_INPUT2(edgesTexture)
 // Below this alpha the colour of a blended pixel is not divided out of its alpha.
 static const float kUnpremultiplyAlpha = 1.0 / 255.0;
 
-// Compressed by the reversible tone mapping of the exposed colour, premultiplied by alpha, so a
-// transparent pixel's colour (not displayed) does not tint the pixels blended with it.
+// Compressed and premultiplied, so a transparent pixel's colour does not tint its neighbours.
 float4 smaaCompress(float4 color, float exposure)
 {
     return float4(reversibleTonemap(color.rgb * exposure) * color.a, color.a);
 }
 
-// The blended colour with its alpha divided out before the (non-linear) expansion; a pixel left
-// transparent keeps its colour.
+// Alpha divided out before the non-linear expansion; a transparent pixel keeps its colour.
 float4 smaaExpand(float4 blended, float4 color, float exposure)
 {
     const float3 straight = blended.rgb / max(blended.a, kUnpremultiplyAlpha);
@@ -452,8 +434,7 @@ float4 smaaBlend(float2 uv)
 {
     const float2 texel = u.metrics.xy;
 
-    // The debug views: the edges found (red on a pixel's left, green on its top), and how much
-    // each pixel blends with its neighbours (red along horizontal edges, green along vertical).
+    // Debug views: edges (red left, green top) and blend amounts.
     if (u.output.y > 1.5) {
         const float4 w = blendTexture.SampleLevel(uv, 0.0);
         return float4(w.r + w.g, w.b + w.a, 0.0, 1.0);
@@ -493,8 +474,8 @@ float4 smaaBlend(float2 uv)
 
 #endif
 
-// One entry for the three variants (the bundle finds entries in the source text, before the
-// preprocessor), running the pass its variant compiles.
+// One entry for the three variants (entries are found in the source text, before the
+// preprocessor).
 [shader("fragment")]
 float4 smaaFragment(QuadVarying input) : SV_Target0
 {

@@ -18,9 +18,8 @@ namespace visutwin::canvas
     class AnimController;
 
     /**
-     * Defines a single state that the controller can be in. Each state contains either a single
-     * AnimNode or an AnimBlendTree of multiple AnimNodes which animate the entity while the state
-     * is active. A state stays active until a transition with met conditions leaves it.
+     * One state of the controller: an AnimNode or a blend tree, active until a transition with met
+     * conditions leaves it.
      */
     class AnimState
     {
@@ -38,10 +37,7 @@ namespace visutwin::canvas
 
         AnimNode* blendTree() const { return _blendTree.get(); }
 
-        /**
-         * Assign an animation track to the node addressed by `path` — the state name,
-         * optionally followed by blend-tree node names ("State.TreeNode.Leaf").
-         */
+        /** `path`: the state name, optionally followed by blend-tree node names ("State.TreeNode.Leaf"). */
         void addAnimation(const std::vector<std::string>& path, const std::shared_ptr<AnimTrack>& track);
 
         /** Flat list of nodes with assigned animations (non-owning). */

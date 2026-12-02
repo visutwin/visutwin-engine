@@ -44,11 +44,8 @@ namespace visutwin::canvas
             __m128 a = _mm_set_ps(0.0f, 0.0f, y, x);
             __m128 b = _mm_set_ps(0.0f, 0.0f, other.y, other.x);
             __m128 mul = _mm_mul_ps(a, b);
-            // SSE2 reduction for x*x + y*y. One swap-and-add is the whole sum, because
-            // lanes 2 and 3 are zero: shuffle(2,3,0,1) puts lane 1 into lane 0, so
-            // sums[0] == mul[0] + mul[1]. Do not add lane 1 as well: it holds the same
-            // sum, so the result would be 2 * (x*ox + y*oy) and Vector2::length() a
-            // factor of sqrt(2) too large on this backend.
+            // One swap-and-add is the whole sum (lanes 2 and 3 are zero); adding lane 1 as well
+            // would double it and make length() sqrt(2) too large on this backend.
             __m128 shuf = _mm_shuffle_ps(mul, mul, _MM_SHUFFLE(2, 3, 0, 1));
             __m128 sums = _mm_add_ps(mul, shuf);
             return _mm_cvtss_f32(sums);
@@ -62,13 +59,12 @@ namespace visutwin::canvas
             return std::sqrt(dot(*this));
         }
 
-        /** Squared length, for comparisons that do not need the square root. */
         [[nodiscard]] float lengthSquared() const
         {
             return dot(*this);
         }
 
-        /** Unit-length copy; a zero vector stays zero, as Vector3::normalized does. */
+        /** A zero vector stays zero, as Vector3::normalized does. */
         [[nodiscard]] Vector2 normalized() const
         {
             const float len = length();
@@ -78,15 +74,12 @@ namespace visutwin::canvas
             return {x / len, y / len};
         }
 
-        // Vector2 is two plain floats, not a SIMD register, so the operators below are
-        // written scalar on purpose: packing two lanes into a 128-bit register and back
-        // costs more than the two operations it would replace.
+        // Scalar on purpose: packing two lanes into a SIMD register and back costs more than it saves.
         Vector2 operator+(const Vector2& other) const
         {
             return {x + other.x, y + other.y};
         }
 
-        /** Component-wise product. */
         Vector2 operator*(const Vector2& other) const
         {
             return {x * other.x, y * other.y};

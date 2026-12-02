@@ -25,12 +25,10 @@ namespace visutwin::canvas
     class VertexFormat;
 
     /**
-     * The lines one layer draws with one depth-test mode in one frame: CPU storage written
-     * through Immediate, uploaded once a frame into a ring of `maxFramesInFlight` vertex
-     * buffers (on Metal a frame in flight still reads the previous ones), and drawn as one
-     * PRIMITIVE_LINES mesh instance the batch keeps registered with its layer. The storage
-     * outlives the frame so the next one need not grow it again, and shrinks back after a long
-     * run of frames that used under half of it.
+     * The lines one layer draws with one depth-test mode in a frame: CPU storage uploaded once
+     * a frame into a ring of `maxFramesInFlight` vertex buffers, drawn as one PRIMITIVE_LINES
+     * mesh instance. The storage outlives the frame and shrinks after a long run of frames
+     * using under half of it.
      */
     class ImmediateBatch
     {
@@ -61,8 +59,8 @@ namespace visutwin::canvas
         [[nodiscard]] size_t vertexCount() const { return _vertexCount; }
         [[nodiscard]] size_t capacity() const { return _capacity; }
 
-        /// Uploads this frame's vertices into ring slot `slot` and points the mesh at them;
-        /// the mesh instance is visible exactly when there is something to draw.
+        /// Uploads this frame's vertices into ring slot `slot`; the instance is visible exactly
+        /// when there is something to draw.
         void upload(size_t slot);
 
         /// Registers the mesh instance with `layer` (and leaves the previous one), or with none.

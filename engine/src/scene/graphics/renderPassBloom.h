@@ -27,16 +27,13 @@ namespace visutwin::canvas
         Texture* bloomTexture() const { return _bloomTexture; }
         void setBlurLevel(const int value) { _blurLevel = std::max(value, 1); }
 
-        // Brightness below which the scene does not contribute to bloom, with a soft
-        // knee of half the threshold. In the
-        // scene-referred units the scene is rendered in, before exposure and tone
-        // mapping. 0 (the default) keeps the whole scene and compiles no high pass.
+        // Soft-knee (half the threshold) high pass, in scene-referred units before exposure. 0 keeps
+        // the whole scene and compiles no high pass.
         float threshold() const { return _threshold; }
         void setThreshold(const float value) { _threshold = std::max(value, 0.0f); }
 
-        /// The texture the first downsample READS, when it differs from the one the pass was
-        /// built over (which still sizes the chain): the full-resolution scene under TAA
-        /// alternates between two history textures of one size. Null reads the sizing one.
+        /// The texture the first downsample reads, when not the one the chain is sized from (TAA's
+        /// alternating history); null reads that one.
         void setSourceTexture(Texture* value);
 
     private:
@@ -53,17 +50,14 @@ namespace visutwin::canvas
         PixelFormat _textureFormat = PixelFormat::PIXELFORMAT_RGBA8;
         int _blurLevel = 16;
         float _threshold = 0.0f;
-        // The first downsample, when it carries the high pass; null at threshold 0.
-        // Whether it does is fixed at creation, so a threshold crossing zero rebuilds
-        // the passes.
+        // Null at threshold 0; fixed at creation.
         RenderPassDownsample* _prefilterPass = nullptr;
         bool _prefilterEnabled = false;
         std::shared_ptr<RenderTarget> _bloomRenderTarget;
         Texture* _bloomTexture = nullptr;
         std::vector<std::shared_ptr<RenderTarget>> _renderTargets;
 
-        // Textures must outlive the RenderTargets that reference them (RenderTarget
-        // stores only a raw Texture*). We keep them alive here.
+        // RenderTarget stores only a raw Texture*: the textures are kept alive here.
         std::shared_ptr<Texture> _bloomColorTexture;
         std::vector<std::shared_ptr<Texture>> _ownedTextures;
     };

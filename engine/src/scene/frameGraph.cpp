@@ -31,10 +31,8 @@ namespace visutwin::canvas
             addRenderPass(pass);
         }
 
-        // A pass disabled while it is scheduled, by its frameUpdate or a before-pass's, is not
-        // supported: a forward pass carrying its camera's first or last render action would
-        // drop that camera's prerender or postrender. Disable a pass before the frame is
-        // built, or skip only its execution. Release builds still leave it out.
+        // Disabling a scheduled pass (from a frameUpdate) is unsupported: it could drop its
+        // camera's prerender or postrender. Disable it before the frame is built.
         assert(renderPass->enabled() && "a frame pass was disabled while it was added to the frame");
         if (renderPass->enabled()) {
             _renderPasses.push_back(renderPass);
@@ -46,36 +44,23 @@ namespace visutwin::canvas
     }
 
     void FrameGraph::compile() {
-        // Reset merge flags from previous compiles: passes are persistent objects
-        // reused across frames, and stale skipStart/skipEnd from a frame with
-        // different pass adjacency would skip render-target begin/end incorrectly.
-        // The same for the stores and mipmap generation this graph changes below: they
-        // are undone first and derived afresh from THIS frame's adjacency.
+        // Passes persist across frames: reset last frame's merge flags, and undo the stores and
+        // mipmap generation this graph changed, before deriving them from this frame.
         for (auto renderPass : _renderPasses) {
             renderPass->setSkipStart(false);
             renderPass->setSkipEnd(false);
             renderPass->undoGraphAttachmentEdits();
         }
 
-        // The map tracks the most recent pass per target WITHIN THIS FRAME. Passes are
-        // persistent objects reused across frames, so a stale entry would make the first
-        // pass of a new frame propagate stores onto last frame's pass (and keep it alive).
+        // Most recent pass per target within THIS frame; a stale entry would propagate stores
+        // onto last frame's pass.
         _renderTargetMap.clear();
 
         for (auto renderPass : _renderPasses) {
             RenderTarget* renderTarget = renderPass->renderTarget().get();
 
-            // A null target is the default back-buffer and participates like any other:
-            // it is a real surface that a later pass can read without clearing. Skipping it
-            // here meant a back-buffer pass was never told to store, so when the scene color
-            // grab split the frame into two back-buffer passes, the second one loaded a depth
-            // buffer the first had discarded — the skybox then passed the depth test
-            // everywhere and repainted over every opaque draw from the first pass.
-            //
-            // Passes with no color ops at all (the grab passes, which only blit) carry no
-            // load/store contract of their own, so they must not displace the previous pass
-            // in the map — otherwise the pass that actually reads the surface would look at
-            // the grab instead of the draw pass that filled it.
+            // The back buffer (null target) takes part like any other target. A pass with no
+            // colour ops (a grab) must not displace the pass that filled the target.
             const auto& colorArrayOps = renderPass->colorArrayOps();
             const auto depthStencilOps = renderPass->depthStencilOps();
             const bool participates = !colorArrayOps.empty() || depthStencilOps != nullptr;
@@ -118,12 +103,8 @@ namespace visutwin::canvas
             auto secondPass = _renderPasses[i + 1];
             auto secondRT = secondPass->renderTarget();
 
-            // if the render targets are different, we can't merge the passes
-            // also only merge passes that have a render target. A null target is the BACK
-            // BUFFER, which merges like any other; a pass with no target at all (a grab, an
-            // orchestrator) starts no device pass and never merges. Refusing every null
-            // target left a camera frame's compose and its after pass (the UI layer) as two
-            // back-buffer passes, the second loading and re-resolving what the first stored.
+            // Only passes with a render target merge; a null target is the back buffer, while a
+            // pass with no target at all (a grab, an orchestrator) never merges.
             if (firstRT != secondRT || !firstPass->hasRenderTarget() || !secondPass->hasRenderTarget()) {
                 continue;
             }
@@ -163,8 +144,7 @@ namespace visutwin::canvas
                 continue;
             }
 
-            // a callback running between the two runs outside a device pass, to read back what
-            // the first rendered, say
+            // a callback between the two must run outside a device pass
             if (firstPass->hasOnAfter() || secondPass->hasOnBefore()) {
                 continue;
             }
@@ -174,14 +154,11 @@ namespace visutwin::canvas
             secondPass->setSkipStart(true);
         }
 
-        // A merged pass is begun with its FIRST pass's ops, and a backend fixes the end of
-        // the pass at begin (Metal's store and resolve actions, Vulkan's dynamic rendering
-        // info): so the first pass ends the merged pass the way its LAST pass would. The
-        // store raised above because the next pass loads the target is an encoder-internal
-        // load now, and storing it anyway writes a whole MSAA surface (and its depth) that
-        // nothing reads. Walked backwards so a chain of three takes the third's ops. The
-        // edits are the graph's, undone at the next compile like the stores above.
-        // DEVIATION: upstream keeps the first pass's raised stores.
+        // A merged pass is begun with its FIRST pass's ops and backends fix the pass end at
+        // begin, so the first pass takes its LAST pass's stores and resolves (walked backwards
+        // for chains); undone at the next compile like the stores.
+        // DEVIATION: upstream keeps the first pass's raised stores, writing an MSAA surface
+        // nothing reads.
         for (size_t i = _renderPasses.size() - 1; i-- > 0;) {
             const auto& firstPass = _renderPasses[i];
             if (!firstPass->skipEnd()) {
@@ -205,10 +182,8 @@ namespace visutwin::canvas
             }
         }
 
-        // Walk over render passes to find passes rendering to the same cubemap texture.
-        // If those passes are separated only by passes not requiring cubemap (shadows ..),
-        // we skip the mipmap generation till the last rendering to the cubemap, to avoid
-        // mipmaps being generated after each face.
+        // Skip mipmap generation for a cubemap until the last pass rendering it, when the passes
+        // between need no cubemap (shadows), so mips are not regenerated after every face.
         Texture* lastCubeTexture = nullptr;
         std::shared_ptr<RenderPass> lastCubeRenderPass = nullptr;
 

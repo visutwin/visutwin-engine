@@ -7,13 +7,11 @@
 
 namespace visutwin::canvas
 {
-    // masks (to only keep relevant bits)
     const uint32_t opMask = 0b111;
-    // 5 bits: the dual-source factors run up to BLENDMODE_ONE_MINUS_SRC1_ALPHA (16), which does
-    // not fit in 4. The width sets the shift of every field that follows.
+    // 5 bits: the dual-source factors reach 16. The width sets every following shift.
     const uint32_t factorMask = 0b11111;
 
-    // Shifts values to where individual parts are stored
+    // Bit positions of the fields.
     constexpr uint32_t colorOpShift = 0;             // 00 - 02 (3bits)
     constexpr uint32_t colorSrcFactorShift = 3;      // 03 - 07 (5bits)
     constexpr uint32_t colorDstFactorShift = 8;      // 08 - 12 (5bits)
@@ -29,7 +27,7 @@ namespace visutwin::canvas
 
     BlendState::BlendState()
     {
-        // JS default equivalent: color writes enabled, blending disabled.
+        // Colour writes on, blending off.
         _target0.set(redWriteShift);
         _target0.set(greenWriteShift);
         _target0.set(blueWriteShift);
@@ -148,7 +146,6 @@ namespace visutwin::canvas
 
     void BlendState::setField(int shift, uint32_t mask, uint32_t value)
     {
-        // Clear the bits in the field, then set the new value
         const int width = __builtin_popcount(mask);
         for (int i = 0; i < width; ++i) {
             _target0.reset(shift + i);
@@ -242,9 +239,7 @@ namespace visutwin::canvas
 
     BlendState BlendState::multiplicativeBlend()
     {
-        // BLEND_MULTIPLICATIVE: output.rgb * framebuffer.rgb
-        // srcFactor = DST_COLOR, dstFactor = ZERO, op = ADD
-        // Result: src * dst + dst * 0 = src * dst
+        // src * dst.
         BlendState state;
         state.setEnabled(true);
         state.setColorOp(BLENDEQUATION_ADD);
@@ -258,9 +253,7 @@ namespace visutwin::canvas
 
     BlendState BlendState::additiveBlend()
     {
-        // BLEND_ADDITIVE: particles glow and accumulate light.
-        // srcFactor = SRC_ALPHA, dstFactor = ONE, op = ADD
-        // Result: src * srcAlpha + dst * 1 = premultiplied src + dst
+        // src * srcAlpha + dst: particles glow and accumulate.
         BlendState state;
         state.setEnabled(true);
         state.setColorOp(BLENDEQUATION_ADD);

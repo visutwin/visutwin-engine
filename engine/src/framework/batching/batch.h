@@ -20,45 +20,31 @@
 namespace visutwin::canvas
 {
     /**
-     * A Batch is the output of BatchManager::createBatch(). It holds the combined mesh
-     * that replaces multiple original MeshInstances sharing the same material.
-     *
-     * The originals are hidden (visible=false) while the batch is alive; calling
-     * BatchManager::destroy() restores them.
-     *
-     * For dynamic batches, the SkinBatchInstance provides a per-frame matrix palette
-     * and updateBoundingBox() refreshes the AABB from the originals.
+     * The combined mesh replacing the originals, which stay hidden until BatchManager::destroy().
+     * A dynamic batch has a per-frame palette and refreshes its bounds from the originals.
      */
     class Batch
     {
     public:
-        /** The batch group this batch belongs to. */
         int batchGroupId = BatchGroup::NOID;
 
-        /** True for dynamic batches (transforms change per frame). */
         bool dynamic = false;
 
-        /** The original mesh instances that were merged into this batch. */
         std::vector<MeshInstance*> origMeshInstances;
 
-        /** The combined mesh instance that replaces the originals. */
         std::unique_ptr<MeshInstance> meshInstance;
 
-        /** SkinBatchInstance for dynamic batches (owns the matrix palette).
-         *  nullptr for static batches. */
+        /** Null for a static batch. */
         std::unique_ptr<SkinBatchInstance> skinBatchInstance;
 
-        /** Owned resources — kept alive as long as the batch exists. */
         std::shared_ptr<Mesh> mesh;
         std::shared_ptr<VertexBuffer> vertexBuffer;
         std::shared_ptr<IndexBuffer> indexBuffer;
 
-        /** Identity-transform node for the combined mesh (geometry is in world space
-         *  for static batches, or local space for dynamic batches). */
+        /** Identity node: geometry is world space (static) or local with a palette (dynamic). */
         GraphNode node;
 
-        /** Update AABB from all original mesh instances (dynamic batches only).
-         *  */
+        /** Dynamic batches only. */
         void updateBoundingBox()
         {
             if (origMeshInstances.empty() || !meshInstance) return;

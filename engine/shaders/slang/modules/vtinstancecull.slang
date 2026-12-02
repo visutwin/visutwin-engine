@@ -3,11 +3,9 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// What the two GPU instance-cull kernels share: the bindings, in Compute's name-order
-// contract (buffers "args", "input", "output" at 0, 1, 2 and the 208-byte uniform block
-// after them, buffer(3) on Metal and binding 3 on Vulkan), the 80-byte instance record
-// (model matrix + colour) and the 20-byte indexed-indirect arguments both APIs share
-// (index count, instance count, first index, vertex offset, first instance).
+// What the two instance-cull kernels share: the bindings in Compute's name order ("args",
+// "input", "output" at 0-2, the uniform block at 3), the 80-byte instance record and the 20-byte
+// indexed-indirect arguments both APIs share.
 module vtinstancecull;
 
 public struct CullParams
@@ -21,18 +19,15 @@ public struct CullParams
     public uint baseInstance;
     public uint dispatchRowThreads;   // the cull's Compute::dispatchRowThreads
     public float pad1;
-    // the `occlusion` variant: the instances' space to the clip space of the Hi-Z pyramid's
-    // depth (a point p projects as mul(float4(p, 1), m))
+    // `occlusion`: instance space to the Hi-Z depth's clip space.
     public float4x4 occlusionMatrix;
     // x: 1 to test occlusion, y: the bounding sphere radius in the instances' space
     public float4 occlusion;
 };
 
-/// The model matrix as its four COLUMNS, so the translation is columns[3] with no
-/// question of how a matrix type is indexed. In the output, the affine matrix's projective
-/// element columns[0].w (0 in the input) holds the record's input index + 1: the compaction
-/// reorders the instances every frame, and the vertex stage keeps each one's dither pattern
-/// offset by the index it had (forwardInstanced). Exact to 2^24 instances.
+/// The model matrix as four COLUMNS (translation is columns[3]). In the output, columns[0].w
+/// holds the input index + 1, so the vertex stage keeps each instance's dither offset through
+/// the compaction (forwardInstanced). Exact to 2^24 instances.
 public struct InstanceData
 {
     public float4 columns[4];

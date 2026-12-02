@@ -26,12 +26,8 @@ namespace visutwin::canvas
                                       ? source->getColorBuffer(0) : nullptr);
         }
 
-        // Fall back to the back buffer's geometry: copying from it is legal, but
-        // it has no Texture to read a size or format off. Only Metal publishes a
-        // back-buffer RenderTarget, so the device's own size is the last resort -
-        // without it every grab from the back buffer measured 0x0 on Vulkan and
-        // allocated nothing, which is why dynamic refraction there had no scene
-        // colour to sample outside a camera frame.
+        // The back buffer has no texture to size from: use the device's back-buffer target (Metal only),
+        // else the device's own size.
         const RenderTarget* sizeSource = source ? source : device->backBuffer().get();
         const auto [deviceWidth, deviceHeight] = device->size();
         const uint32_t width = sourceTexture ? sourceTexture->width()

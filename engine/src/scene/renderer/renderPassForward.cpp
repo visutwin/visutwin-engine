@@ -72,8 +72,7 @@ namespace visutwin::canvas
             return;
         }
 
-        // RenderPassForward uses clear flags precomputed on the first render action.
-        // This avoids re-clearing when a pass starts in the middle of camera action sequence.
+        // Clear flags precomputed on the first render action.
         const bool clearColor = ra->clearColor;
         const bool clearDepth = ra->clearDepth;
         const bool clearStencil = ra->clearStencil;
@@ -119,11 +118,7 @@ namespace visutwin::canvas
         _beforeCalled = true;
         _executeCalled = false;
 
-        // when CameraFrame is active, the scene forward passes
-        // output linear HDR; the compose pass handles tonemapping and gamma.
-        // The flag is set on the graphics device so the draw() call can propagate
-        // it as a runtime uniform bit (not a compile-time variant).
-        // A camera with linear output (Camera::linearOutput) writes the same linear colours.
+        // Linear HDR under a camera frame or Camera::linearOutput (a device flag, not a variant).
         _linearOutput = _hdrPass || (_camera && _camera->camera() && _camera->camera()->linearOutput());
         if (_linearOutput) {
             device()->setHdrPass(true);
@@ -186,12 +181,8 @@ namespace visutwin::canvas
             _scene->fire("prerender:layer", renderAction->camera, layer, renderAction->transparent);
         }
 
-        // A render action that is not the first of its pass executes its clears
-        // here, in the middle of the pass (the pass itself cleared only for the first).
-        // DEVIATION: only a LAYER's depth clear is performed mid-pass (a gizmo layer, the
-        // layers example's front layer). A colour or stencil clear, and a camera's own clear
-        // on its first action in a pass shared with another camera, are not: the latter would
-        // need that camera's viewport, which renderForwardLayer has not set yet.
+        // A later action's LAYER depth clear runs mid-pass (the pass cleared only for the first).
+        // DEVIATION: colour and stencil clears are not done mid-pass.
         if (!firstRenderAction && renderAction->clearDepth && layer && layer->clearDepthBuffer()) {
             clearDepthInPass(device().get());
         }
@@ -254,9 +245,7 @@ namespace visutwin::canvas
             spdlog::error("RenderPassForward parity violation: after() called before before()");
             assert(_beforeCalled && "RenderPassForward::after requires before()");
         }
-        // A skipped execute is legitimate (the device could not begin the pass,
-        // or execution is disabled), and render() still calls after() — only a
-        // genuinely missed execute() is a parity violation.
+        // A skipped execute is legitimate; only a missed execute() is a violation.
         if (!_executeCalled && !executeSkipped()) {
             spdlog::error("RenderPassForward parity violation: after() called before execute()");
             assert(_executeCalled && "RenderPassForward::after requires execute()");
@@ -273,7 +262,6 @@ namespace visutwin::canvas
             _scene->fire("postrender", _camera);
         }
 
-        // restore normal shader output after HDR pass completes.
         if (_linearOutput) {
             device()->setHdrPass(false);
             _linearOutput = false;
@@ -285,10 +273,8 @@ namespace visutwin::canvas
 
     bool RenderPassForward::validateRenderActionOrder() const
     {
-        // Each camera's actions must be CONTIGUOUS within this pass. The span is judged
-        // from the pass's own actions — first and last WITHIN THE BLOCK — not from the
-        // actions' firstCameraUse / lastCameraUse, which describe the whole frame and are
-        // not this pass's to rewrite.
+        // Each camera's actions must be contiguous, judged within this pass, not from the
+        // frame-wide firstCameraUse / lastCameraUse.
         std::unordered_map<const CameraComponent*, bool> activeCameraSpan;
 
         for (size_t i = 0; i < _renderActions.size(); ++i) {

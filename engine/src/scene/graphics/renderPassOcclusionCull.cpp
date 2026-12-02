@@ -33,9 +33,7 @@ namespace visutwin::canvas
         if (!gd || !_renderer || !_camera || !_camera->renderPassHiZ()) {
             return;
         }
-        // The pyramid of the depth the prepass has just written (the camera frame published
-        // that texture for this frame before the prepass), built here, between device passes;
-        // the camera's after-pass run of the same pass then has nothing left to do.
+        // The pyramid of the depth the prepass just wrote; the camera's after-pass run then does nothing.
         _camera->renderPassHiZ()->execute();
         const auto& handle = _camera->hiZMapHandle();
         if (!handle || handle->renderVersion != gd->renderVersion()) {

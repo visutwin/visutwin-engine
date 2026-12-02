@@ -40,16 +40,14 @@ namespace visutwin::canvas
         std::shared_ptr<Morph> morph;              // Morph targets (nullptr when none).
         std::vector<float> morphInitialWeights;    // glTF mesh.weights (may be empty).
         bool castShadow = true;  // Set false for point cloud meshes.
-        // KHR_materials_variants: the material each variant index gives this primitive.
-        // A variant this primitive does not map leaves its material alone.
+        // KHR_materials_variants: each variant's material; an unmapped variant leaves it alone.
         std::unordered_map<int, std::shared_ptr<Material>> variantMaterials;
     };
 
     struct GlbSkinPayload
     {
         std::shared_ptr<Skin> skin;
-        /// glTF joint node indices, resolved to instantiated entities (by index,
-        /// not by name — DEVIATION from upstream, which resolves by name).
+        /// Resolved by node index. DEVIATION: upstream resolves by name.
         std::vector<int> jointNodeIndices;
     };
 
@@ -88,26 +86,18 @@ namespace visutwin::canvas
         bool skip = false;  // When true, no Entity is created (e.g., consumed POINTS leaf).
         std::optional<GlbCameraPayload> camera;
         std::optional<GlbLightPayload> light;
-        // EXT_mesh_gpu_instancing: one 64-byte matrix per instance (node-local TRS),
-        // shared by every mesh instance of the node and every instantiation.
+        // EXT_mesh_gpu_instancing: node-local 64-byte matrices, shared by every instantiation.
         std::shared_ptr<VertexBuffer> instanceBuffer;
         int instanceCount = 0;
-        // KHR_gaussian_splatting: the splat sets of the node's mesh. The first goes on
-        // the node's entity, each further one on a child entity.
+        // The first set goes on the node's entity, each further one on a child.
         std::vector<std::shared_ptr<GSplatResource>> splats;
     };
 
-    /**
-     * Container resource returned by the GlbParser. Implements the ContainerResource interface.
-     */
     class GlbContainerResource : public ContainerResource
     {
     public:
-        // A payload's material holds raw Texture*s into this container's textures, so
-        // it keeps the container's texture list alive (Material::retainResource). A
-        // mesh instance co-owns its mesh and material already; with this an entity
-        // built from the container can outlive the Asset's unload() without its
-        // materials pointing at freed textures.
+        // Materials hold raw Texture*s, so each keeps the texture list alive (Material::retainResource)
+        // and an instantiated entity survives the Asset's unload().
         void addMeshPayload(const GlbMeshPayload& payload)
         {
             if (payload.material) {
@@ -121,16 +111,12 @@ namespace visutwin::canvas
             _meshPayloads.push_back(payload);
         }
 
-        /// KHR_materials_variants. The variant names, in the
-        /// file's order.
+        /// KHR_materials_variants names, in file order.
         const std::vector<std::string>& getMaterialVariants() const { return _variantNames; }
         void setMaterialVariants(std::vector<std::string> names) { _variantNames = std::move(names); }
 
-        /// Give every mesh instance under `entity` (render components of the entity and
-        /// its descendants) the material variant `name` maps its primitive to; a
-        /// primitive the variant does not map keeps its material. An EMPTY name puts
-        /// each primitive's own default material back. False, with a warning, when no
-        /// variant of that name exists.
+        /// Gives every mesh instance under `entity` its primitive's material for variant `name`
+        /// (unmapped primitives keep theirs; empty restores each one's own). False if no such variant.
         bool applyMaterialVariant(Entity* entity, const std::string& name) const;
         /// The same for a list of mesh instances built from this container.
         bool applyMaterialVariantInstances(const std::vector<MeshInstance*>& instances, const std::string& name) const;
@@ -144,11 +130,11 @@ namespace visutwin::canvas
         /// The animations in the file's order, looked up by name with find / contains.
         const AnimTrackList& animTracks() const { return _animTracks; }
 
-        /// The mesh payloads in the order the parser added them; tests read the parsed geometry through here.
+        /// In the parser's order; for tests.
         const std::vector<GlbMeshPayload>& meshPayloads() const { return _meshPayloads; }
         const std::vector<GlbNodePayload>& nodePayloads() const { return _nodePayloads; }
         const std::vector<int>& rootNodeIndices() const { return _rootNodeIndices; }
-        /// The skin payloads in glTF skin order; tests read the bone bounds through here.
+        /// In glTF skin order; for tests.
         const std::vector<GlbSkinPayload>& skinPayloads() const { return _skinPayloads; }
 
         Entity* instantiateRenderEntity() override;
@@ -156,8 +142,7 @@ namespace visutwin::canvas
     private:
         // instantiateRenderEntity()'s stages, in the order it runs them.
         Entity* instantiateWithoutNodes() const;
-        /// The node's entity with its transform, mesh instances (recorded in
-        /// `meshInstances` for the skin pass), camera, light and splats.
+        /// The node's entity; its mesh instances are recorded for the skin pass.
         Entity* createNodeEntity(const GlbNodePayload& nodePayload, std::vector<MeshInstance*>& meshInstances) const;
         std::vector<Entity*> collectSceneRoots(const std::vector<Entity*>& nodeEntities) const;
         void bindSkins(const std::vector<Entity*>& nodeEntities,

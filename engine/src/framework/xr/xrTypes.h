@@ -155,11 +155,9 @@ namespace visutwin::canvas
         /// Multisampling of the views' targets (1: none).
         int samples = 4;
 
-        /// How many depth slices each view is rendered as (1: the view as a whole). With more
-        /// than one, the camera's depth range is cut at `depthSliceBoundaries` and every
-        /// slice of every view is rendered into a target of its own, with only the geometry
-        /// between its two distances, over a transparent clear: a display with several focal
-        /// planes shows each slice on one of them, any other composites them far to near.
+        /// Depth slices per view (1: the whole view). With more, the depth range is cut at
+        /// `depthSliceBoundaries` and each slice renders into its own target over a transparent clear,
+        /// for a display with several focal planes (or composited far to near).
         int depthSlices = 1;
 
         /// The distances the slices are cut at, nearest first: depthSlices + 1 values from the

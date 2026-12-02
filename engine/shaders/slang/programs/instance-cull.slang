@@ -3,16 +3,11 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// GPU instance culling, second dispatch (one thread per instance): tests each instance's
-// bounding sphere against six planes and appends the visible ones to the output with an
-// atomic add on the instance count, which the indirect draw then reads.
-//
-// The `occlusion` variant also tests what the planes keep against a camera's Hi-Z pyramid
-// (`vtscenemaps`, attached with Compute::setHiZMap): the box around the bounding sphere is
-// projected with params.occlusionMatrix, the level is picked where its rectangle spans at most
-// 2x2 texels, and the instance is dropped when its nearest depth lies beyond the farthest depth
-// of every texel the rectangle touches. Everything uncertain is kept: a box crossing the near
-// plane, a rectangle outside the depth's viewport, no pyramid.
+// GPU instance culling, one thread per instance: each bounding sphere against six planes, the
+// visible ones appended (atomic instance count) for the indirect draw. `occlusion` also tests
+// against the Hi-Z pyramid (`vtscenemaps`): the sphere's box projected by occlusionMatrix, at the
+// level where it spans at most 2x2 texels, dropped only when its nearest depth is beyond every
+// covered texel's farthest. Anything uncertain is kept.
 //
 // @variant frustum: CULL_FRUSTUM=1
 // @variant occlusion: CULL_OCCLUSION=1

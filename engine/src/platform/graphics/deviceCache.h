@@ -13,8 +13,7 @@
 namespace visutwin::canvas
 {
     /**
-     * A cache storing shared resources associated with a device. The resources are removed
-     * from the cache when the device is destroyed.
+     * Shared resources per device, dropped when the device is destroyed.
      */
     class DeviceCache
     {
@@ -36,17 +35,12 @@ namespace visutwin::canvas
         auto it = _cache.find(device.get());
 
         if (it == _cache.end()) {
-            // Create the resource
             auto resource = onCreate();
 
-            // Store in cache (casting to void* for storage)
             _cache[device.get()] = std::static_pointer_cast<void>(resource);
 
-            // Set up event handlers for the device lifecycle. Capture a raw
-            // pointer, NOT the shared_ptr: these callbacks live on the device's
-            // own EventHandler, so a strong capture would be a self-cycle that
-            // keeps the device (and every GPU resource it owns) alive forever.
-            // The raw pointer stays valid — the callbacks die with the device.
+            // A raw pointer: the callbacks live on the device, so capturing the shared_ptr would
+            // keep the device alive forever.
             auto* deviceRaw = device.get();
             auto destroyCallback = [this, deviceRaw]() {
                 remove(deviceRaw);
@@ -56,14 +50,12 @@ namespace visutwin::canvas
                 handleDeviceLost(deviceRaw);
             };
 
-            // Register event handlers
             device->on("destroy", destroyCallback);
             device->on("devicelost", deviceLostCallback);
 
             return resource;
         }
 
-        // Return cached resource (casting back from void*)
         return std::static_pointer_cast<T>(_cache[device.get()]);
     }
 }

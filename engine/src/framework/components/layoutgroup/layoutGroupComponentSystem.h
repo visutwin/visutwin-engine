@@ -36,9 +36,7 @@ namespace visutwin::canvas
             }
         }
 
-        /// Reflow every active group whose inputs changed, outermost first so a nested group
-        /// sees the size its parent gave it, and again until no group changes (at most
-        /// 100 passes).
+        /// Reflows changed groups outermost first, repeating until none changes (at most 100).
         void processReflows()
         {
             constexpr int kMaxIterations = 100;

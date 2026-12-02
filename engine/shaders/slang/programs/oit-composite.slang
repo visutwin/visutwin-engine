@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 08.11.2026
 //
-// Order-independent transparency's composite (RenderPassOit): the weighted average colour of
-// the accumulation (its sum of colour * alpha * weight over its sum of alpha * weight), blended
-// over the camera's target by the coverage the second attachment holds (1 - prod(1 - alpha)).
-// The accumulation targets are the size of the camera's target, so each fragment reads the
-// texel under it. A pixel nothing transparent covered has coverage 0 and leaves the target alone.
+// OIT composite (RenderPassOit): the accumulation's weighted average colour, blended over the
+// camera's target by the coverage in the second attachment; coverage 0 leaves the target alone.
 import vtquad;
 #include "bindings.slang"
 

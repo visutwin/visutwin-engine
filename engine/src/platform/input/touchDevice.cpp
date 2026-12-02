@@ -75,8 +75,7 @@ namespace visutwin::canvas
                 break;
             }
             const Touch released = *it;
-            // Erased BEFORE the event: a handler asking which fingers remain must
-            // not be told about the one that just left.
+            // Erased BEFORE the event, so its list holds only the remaining fingers.
             _touches.erase(it);
             fireTouch(event.type == SDL_EVENT_FINGER_UP ? "touchend" : "touchcancel", released);
             break;
@@ -91,8 +90,7 @@ namespace visutwin::canvas
 
     void TouchDevice::cancelAll()
     {
-        // One touchcancel per finger, newest first, each erased before its event so the
-        // list on it holds only the fingers that remain, as for a single release.
+        // One touchcancel per finger, newest first, each erased before its event.
         while (!_touches.empty()) {
             const Touch cancelled = _touches.back();
             _touches.pop_back();

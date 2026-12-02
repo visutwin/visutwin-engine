@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 12.10.2026
 //
-// The visible procedural sky, drawn on the scene's sky mesh (Scene::setSkyMaterial) in
-// place of the environment: the day model, the night model, or their crossfade, per pixel.
-// The mesh follows the camera, so the pre-transform position is the view ray; it is drawn
-// a hair inside the far plane, as the engine's own infinite sky is. The output follows the
-// forward pass's: linear HDR for a camera frame, otherwise exposed, tone mapped and
-// gamma-encoded.
+// The visible procedural sky on the scene's sky mesh (Scene::setSkyMaterial): day, night or
+// their crossfade. The pre-transform position is the view ray, drawn just inside the far plane.
+// Output as the forward pass's: linear on a camera frame, else tone mapped and encoded.
 import vtdraw;
 import vtproceduralsky;
 import vtsrgb;
@@ -47,7 +44,7 @@ float4 proceduralSkyFragment(Varyings input) : SV_Target0
     float3 dir = normalize(input.viewDir);
     dir.x = -dir.x;
 
-    // The blend is the same for every pixel, so only one model runs outside the crossfade.
+    // The blend is uniform, so only one model runs outside the crossfade.
     const float nightBlend = sky.night.x;
     float3 radiance;
     if (nightBlend <= 0.0) {

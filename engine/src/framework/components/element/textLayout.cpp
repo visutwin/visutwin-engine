@@ -27,9 +27,8 @@ namespace visutwin::canvas
             return space != font.glyphs.end() ? &space->second : nullptr;
         }
 
-        /// Whether symbol `i` takes up no space: a line break, a code point the font has no
-        /// glyph for, or a glyph without an advance. It takes no letter gap either, and does
-        /// not count as a line's first glyph.
+        /// A line break, a missing glyph or one without an advance: no letter gap either, and
+        /// not a line's first glyph.
         bool zeroWidth(const FontResource& font, const std::u32string& symbols, const size_t i)
         {
             if (isLineBreak(symbols[i])) {
@@ -39,16 +38,14 @@ namespace visutwin::canvas
             return it == font.glyphs.end() || it->second.xadvance == 0.0f;
         }
 
-        /// The letter gap in front of symbol `i`, `lineHasGlyph` saying whether a glyph that
-        /// takes up space came before it on its line.
+        /// The letter gap in front of symbol `i`.
         float letterGapBefore(const FontResource& font, const std::u32string& symbols, const size_t i,
                               const bool lineHasGlyph, const float letterGap)
         {
             return lineHasGlyph && letterGap != 0.0f && !zeroWidth(font, symbols, i) ? letterGap : 0.0f;
         }
 
-        /// The spaced, kerned advance of symbol `i` after the symbol `prev` (-1 for the
-        /// first on its line, which takes no kerning). A line break takes no space.
+        /// The spaced, kerned advance of symbol `i` after `prev` (-1 at a line start: no kerning).
         float symbolAdvance(const FontResource& font, const std::u32string& symbols, const size_t i, const int prev,
                             const float scale, const float spacing)
         {
@@ -63,13 +60,11 @@ namespace visutwin::canvas
 
         struct RangeAdvance
         {
-            /// The advance of every symbol in the range.
             float full = 0.0f;
             /// The same without the trailing whitespace.
             float withoutTrailing = 0.0f;
         };
 
-        /// The advance of symbols [begin, end) laid out as one line, letter gaps included.
         RangeAdvance rangeAdvance(const FontResource& font, const std::u32string& symbols, const size_t begin,
                                   const size_t end, const float scale, const float spacing, const float letterGap)
         {
@@ -147,8 +142,7 @@ namespace visutwin::canvas
         m.fontMinY = font.minY * m.scale;
         m.fontMaxY = font.maxY * m.scale;
 
-        // A line closed by a line break or a wrap aligns by its width without the trailing
-        // whitespace; the last line by its whole advance, trailing whitespace included.
+        // Only the last line aligns with its trailing whitespace.
         const auto pushLine = [&](const size_t begin, const size_t end, const int gaps, const bool last) {
             const RangeAdvance advance = rangeAdvance(font, symbols, begin, end, m.scale, m.spacing, m.letterGap);
             m.lines.push_back({begin, end, last ? advance.full : advance.withoutTrailing, gaps});
@@ -183,8 +177,7 @@ namespace visutwin::canvas
             return letterGapBefore(font, symbols, i, lineHasGlyph, m.letterGap) +
                 symbolAdvance(font, symbols, i, prev, m.scale, m.spacing);
         };
-        // `maxLines`: on the last line allowed nothing breaks any more, so the rest of
-        // the text runs on in it, past the width, line breaks included (and drawn as nothing).
+        // On the last line `maxLines` allows nothing breaks; line breaks there draw as nothing.
         const auto mayBreak = [&m, maxLines]() {
             return maxLines < 0 || static_cast<int>(m.lines.size()) + 1 < maxLines;
         };
@@ -204,14 +197,11 @@ namespace visutwin::canvas
                 continue;
             }
             float advance = advanceOf(i);
-            // Greedy wrap: a visible symbol that would take the line past the limit breaks
-            // it after the latest whitespace, or before itself inside a word too long for
-            // a line of its own.
+            // Greedy wrap after the latest whitespace, or before this symbol in an overlong word.
             if (!isWhitespace(c) && i > start && mayBreak() && penX + advance > maxLineWidth) {
                 const bool atWord = lastBreak > start;
                 const size_t breakAt = atWord ? lastBreak : i;
-                // Only a line broken at a word may be justified; a word broken mid-word has
-                // nothing to stretch.
+                // Only a line broken at a word may be justified.
                 pushLine(start, breakAt, atWord ? interiorGaps(start, breakAt) : 0, false);
                 start = breakAt;
                 lastBreak = 0;
@@ -233,8 +223,7 @@ namespace visutwin::canvas
                     advance = advanceOf(i);
                 }
             }
-            // The width is the furthest any symbol reaches, whitespace included — and
-            // including where the start of a wrapped word reached before it moved down.
+            // The furthest any symbol reaches, whitespace and a wrapped word's old start included.
             penX += advance;
             m.width = std::max(m.width, penX);
             prev = static_cast<int>(c);
@@ -245,8 +234,7 @@ namespace visutwin::canvas
         }
         pushLine(start, symbols.size(), 0, true);
 
-        // The height grows glyph by glyph, so an empty text measures 0 x 0 and the height
-        // ends at the last line that HAS a glyph (a trailing line break adds nothing).
+        // Grown glyph by glyph: an empty text is 0 x 0 and a trailing line break adds nothing.
         int lastLineWithGlyph = -1;
         for (size_t li = 0; li < m.lines.size(); ++li) {
             const TextLine& line = m.lines[li];
@@ -276,8 +264,7 @@ namespace visutwin::canvas
 
         for (size_t li = 0; li < m.lines.size(); ++li) {
             const TextLine& line = m.lines[li];
-            // A justified line is flush with both edges, and spreads what it has left over
-            // evenly between its words instead of aligning.
+            // A justified line spreads its slack evenly between its words instead of aligning.
             const float slack = boxWidth - line.width;
             const bool justified = justify && line.gaps > 0 && slack > 0.0f;
             const float gapWidth = justified ? slack / static_cast<float>(line.gaps) : 0.0f;
@@ -316,18 +303,9 @@ namespace visutwin::canvas
                 const float kerning = prev >= 0 ? font.kerningValue(prev, code) : 0.0f;
                 const float gapShift = gapWidth * static_cast<float>(gapIndex);
 
-                // Glyph placement:
-                //
-                //   left   = pen - (xoffset - kerning) * scale
-                //   bottom = penY - yoffset * scale
-                //   right/top = left/bottom + quadsize, quadsize = scale * size / glyph scale
-                //
-                // The offsets are SUBTRACTED, not added: in an MSDF atlas every glyph sits
-                // in a fixed cell and xoffset/yoffset say where the pen sits INSIDE it, so
-                // the cell is pulled back to line the glyph up. Adding them instead
-                // displaces every character by a different amount, which a monospace font
-                // hides. The quad is square — size = (width + height) / 2 — so a non-square
-                // atlas cell cannot skew it.
+                // left = pen - (xoffset - kerning) * scale, bottom = penY - yoffset * scale. The
+                // offsets are SUBTRACTED: they say where the pen sits inside the glyph's fixed MSDF
+                // cell. The quad is square, size = (width + height) / 2.
                 const float quadSize = m.scale * (g.width + g.height) * 0.5f / g.scale;
                 PlacedGlyph p;
                 p.symbol = i;

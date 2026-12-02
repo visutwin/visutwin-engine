@@ -29,12 +29,8 @@ namespace visutwin::canvas
     Light* LightComponent::light() const
     {
         if (!_light) {
-            // Lazy creation. The Light allocates nothing itself — ShadowMap::create takes
-            // the device directly — but it does need the device to ANSWER for one: the
-            // shadow resolution is clamped to the device's texture limit and a VSM_16F
-            // request falls back to PCF3 where half-float render targets are missing.
-            // Built with a null device (no engine yet) it keeps whatever was authored,
-            // and ShadowMap::create applies the same clamp at allocation time.
+            // The Light needs the device to clamp the shadow resolution and to refuse VSM_16F without
+            // half-float targets; with no engine yet, ShadowMap::create clamps at allocation.
             const Entity* owner = entity();
             const Engine* engine = owner ? owner->engine() : nullptr;
             _light = std::make_unique<Light>(engine ? engine->graphicsDevice().get() : nullptr);
@@ -45,10 +41,8 @@ namespace visutwin::canvas
 
     void LightComponent::onEnable()
     {
-        // There is no per-layer light list to add the light to here — every consumer
-        // sweeps its engine's LightComponent list and tests active() — so the hooks exist
-        // to keep the backing scene Light in step the moment the state changes,
-        // rather than at whatever later point something calls light().
+        // Every consumer sweeps the LightComponent list by active(); the hooks keep the Light's enabled
+        // state current at once.
         syncToLight();
     }
 
@@ -63,13 +57,9 @@ namespace visutwin::canvas
             return;
         }
         _light->setType(_type);
-        // active(), not enabled(): shadowRenderer, shadowRendererLocal and the
-        // cookie pass all gate on Light::enabled(), so the scene Light has to know
-        // about a disabled ENTITY too, not only a disabled component.
+        // active(), not enabled(): the shadow and cookie passes gate on Light::enabled().
         _light->setEnabled(active());
-        // visibleThisFrame is NOT set here: Renderer::cullLights owns it. This sync runs
-        // once a frame, so setting it here would make the shadow passes and the cookie
-        // pass see every light as visible and no light would ever be culled.
+        // visibleThisFrame is Renderer::cullLights'; setting it here would cull nothing.
         _light->setCastShadows(_castShadows);
         _light->setMask(static_cast<MaskType>(_mask));
         _light->setShadowDistance(_shadowDistance);
@@ -96,8 +86,7 @@ namespace visutwin::canvas
         _light->setCookieChannel(_cookieChannel);
         _light->setCookieFalloff(_cookieFalloff);
         {
-            // From cookieAngle / cookieScale: the 2x2 that
-            // the shader applies about the cookie's centre, (c/sx, -s/sx, s/sy, c/sy).
+            // The 2x2 the shader applies about the cookie's centre: (c/sx, -s/sx, s/sy, c/sy).
             Vector4 transform(1.0f, 0.0f, 0.0f, 1.0f);
             if (_cookieAngle != 0.0f || _cookieScale) {
                 const float sx = _cookieScale ? _cookieScale->x : 1.0f;
@@ -108,14 +97,12 @@ namespace visutwin::canvas
                 transform = Vector4(c / sx, -s / sx, s / sy, c / sy);
             }
             _light->setCookieTransform(transform);
-            // DEVIATION: an offset with no angle or scale keeps the identity 2x2. Upstream
-            // forces Vec4(1, 1, 0, 0) there, which as a mat2 maps v onto u.
+            // DEVIATION: an offset alone keeps the identity 2x2; upstream's Vec4(1, 1, 0, 0) maps v onto u.
             _light->setCookieOffset(_cookieOffset.value_or(Vector2(0.0f, 0.0f)));
         }
         _light->setNode(_entity);
 
-        // Once, not every sync: the renderer consumes a THISFRAME request by writing
-        // NONE back, and a replay would undo that every frame. See the header.
+        // Once, not every sync: see shadowUpdateMode().
         if (_shadowUpdateModePending) {
             _light->setShadowUpdateMode(_shadowUpdateMode);
             _shadowUpdateModePending = false;
@@ -164,7 +151,6 @@ namespace visutwin::canvas
         if (!src) {
             return;
         }
-        //copies all properties.
         _type = src->_type;
         _color = src->_color;
         _intensity = src->_intensity;

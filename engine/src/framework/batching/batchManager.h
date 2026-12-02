@@ -20,131 +20,74 @@ namespace visutwin::canvas
     class Scene;
 
     /**
-     * Glues many mesh instances into a single one for better performance.
-     *
-     * BatchManager merges mesh instances that share the same material into a single
-     * combined Mesh with one draw call. This dramatically reduces CPU overhead in
-     * scenes with many static objects.
-     *
-     * Usage:
-     *   1. addGroup() — register a BatchGroup configuration.
-     *   2. Tag RenderComponents with setBatchGroupId(groupId).
-     *   3. prepare() — build batches (merges geometry, hides originals).
-     *   4. destroy() — tear down batches, restore originals.
-     *
-     * Supports both static and dynamic batching:
-     * - Static: geometry baked to world space once.
-     * - Dynamic: geometry in local space + per-vertex bone index, with a per-frame
-     *   matrix palette providing world transforms (SkinBatchInstance).
+     * Merges mesh instances that share a material into one mesh drawn in one call: static (baked
+     * to world space) or dynamic (local space plus a per-frame matrix palette, SkinBatchInstance).
+     * addGroup(), tag RenderComponents with setBatchGroupId(), prepare(); destroy() restores.
      */
     class BatchManager
     {
     public:
         explicit BatchManager(GraphicsDevice* device);
-        /// Takes its batch mesh instances out of the registry that lists them for the
-        /// shadow passes, which would otherwise keep pointers into freed batches.
+        /// Unlists its batch mesh instances from the registry, whose shadow passes would otherwise
+        /// keep pointers into freed batches.
         ~BatchManager();
 
-        /** Register a batch group configuration. */
         void addGroup(const BatchGroup& group);
 
-        /** Remove a batch group and destroy its batches. */
+        /** Removes a group and destroys its batches. */
         void removeGroup(int groupId);
 
         /**
-         * Build batches for all registered groups.
-         * Called once after scene setup (or when meshes change).
-         * Collects MeshInstances by (groupId, material), merges geometry,
-         * hides originals, and creates combined MeshInstances.
-         *
-         * If scene is provided, batched MeshInstances are automatically registered
-         * with the appropriate layers. If nullptr, the caller must manually add
-         * batch->meshInstance to the desired layers.
+         * Builds batches for every registered group. With a scene the batch mesh instances join
+         * their layers; without one the caller adds them.
          */
         void prepare(Scene* scene = nullptr);
 
-        /**
-         * Rebuild the batches of just these groups, leaving every other group's
-         * batches in place. prepare() is this over all registered groups.
-         *
-         * A scene with several batch groups had no way to change one without paying
-         * for all of them: prepare() destroys every batch, re-merges every group's
-         * geometry and re-uploads it.
-         */
+        /** Rebuilds only these groups' batches; prepare() is this over every group. */
         void generate(Scene* scene, const std::vector<int>& groupIds);
 
-        /**
-         * Marks a group as needing its batches rebuilt. updateAll() picks it up on
-         * the next frame, but only once prepare() has run at least once — before
-         * that there is no scene to register batch mesh instances with, and the app
-         * is still setting the group up.
-         */
+        /** updateAll() rebuilds it next frame, but only once prepare() has run. */
         void markGroupDirty(int groupId);
 
         /**
-         * Some of a group's SOURCE mesh instances are about to go away — their render
-         * component is being disabled, destroyed, moved to another group or is
-         * replacing its mesh instances. A batch keeps raw pointers to its sources (and
-         * a dynamic batch to their nodes, read every frame), so the group's batches are
-         * destroyed NOW, while those pointers are still good, and the group is marked
-         * dirty for updateAll() to rebuild from what remains.
+         * Some of a group's SOURCE instances are about to go away. Its batches hold raw pointers to
+         * them, so they are destroyed NOW and the group is rebuilt by updateAll().
          */
         void sourcesLeaving(int groupId);
 
-        /** Groups awaiting regeneration. Empty in the steady state. */
         const std::vector<int>& dirtyGroups() const { return _dirtyGroups; }
 
-        /** Destroy all batches, restoring original mesh instances to visible.
-         *  If scene is provided, batched MeshInstances are removed from layers. */
+        /** Destroys all batches and shows the originals again; with a scene, unlists the batches. */
         void destroy(Scene* scene = nullptr);
 
-        /** Per-frame update: refresh matrix palettes and AABBs for dynamic batches,
-         *  and regenerate any group marked dirty.
-         *  Call from Engine::update() each frame.
-         *  */
+        /** Per frame from Engine::update: rebuilds dirty groups and refreshes dynamic batches. */
         void updateAll();
 
         const std::vector<std::unique_ptr<Batch>>& batches() const { return _batches; }
 
-        /** Get a batch group by id. Returns nullptr if not found. */
+        /** Null if not found. */
         const BatchGroup* getGroupById(int groupId) const;
 
     private:
-        /**
-         * Create a single static batch from mesh instances sharing a material.
-         * Transforms all vertex positions/normals to world space, merges
-         * index buffers with vertex offset remapping, creates a combined
-         * Mesh + MeshInstance.
-         */
+        /** A static batch: vertices transformed to world space, indices remapped. */
         std::unique_ptr<Batch> createBatch(const std::vector<MeshInstance*>& meshInstances,
                                             int batchGroupId);
 
-        /**
-         * Create a single dynamic batch from mesh instances sharing a material.
-         * Geometry stays in local space; each vertex gets a bone index that
-         * maps to a per-frame matrix palette (SkinBatchInstance).
-         * when dynamic=true.
-         * Uses Metal buffer (slot 6) for bone data.
-         */
+        /** A dynamic batch: local-space vertices with a bone index into the palette (Metal slot 6). */
         std::unique_ptr<Batch> createDynamicBatch(const std::vector<MeshInstance*>& meshInstances,
                                                    int batchGroupId);
 
-        /// Destroys only the batches belonging to these groups; empty means all.
         void destroyGroups(Scene* scene, const std::vector<int>& groupIds);
 
         GraphicsDevice* _device;
-        /// Remembered by prepare()/generate() so updateAll() can regenerate a dirty
-        /// group. Null until the app has prepared once, which is what keeps a group
-        /// added during setup from being built before the app asks.
+        /// Null until the app has prepared once, so a group added during setup is not built early.
         Scene* _scene = nullptr;
         std::vector<int> _dirtyGroups;
         std::unordered_map<int, BatchGroup> _groups;
         std::vector<std::unique_ptr<Batch>> _batches;
 
-        // Where this manager's batch mesh instances are listed for the shadow passes
-        // (ComponentRegistry::batchMeshInstances): the registry of the scene it last
-        // generated into. They belong to no RenderComponent, so a sweep of the render
-        // components would miss them and batched geometry would cast no shadows.
+        // Where the batch instances are listed for the shadow passes: they belong to no
+        // RenderComponent, so a render-component sweep would miss them.
         ComponentRegistry* _batchRegistry = nullptr;
     };
 }

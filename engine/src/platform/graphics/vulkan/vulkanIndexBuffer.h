@@ -39,8 +39,7 @@ namespace visutwin::canvas
         bool uploadStaging(const void* data, size_t size, size_t destinationOffset = 0);
 
         VkBuffer _buffer = VK_NULL_HANDLE;
-        // Vulkan's core index types are uint16 and uint32. Public uint8 index
-        // buffers are widened to uint16 during upload for portable support.
+        // A uint8 index buffer is widened to uint16 on upload (no core uint8 index type).
         VkIndexType _indexType = VK_INDEX_TYPE_UINT16;
         VmaAllocation _allocation = VK_NULL_HANDLE;
         VmaAllocator _allocator = VK_NULL_HANDLE;
