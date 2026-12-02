@@ -4899,9 +4899,18 @@ Silicon the Apple SIMD backend is the active path and scalar is the fallback.
 - `shared_ptr` for ownership (replaces JS GC), raw pointers for non-owning references
 - `_camelCase` for private members
 - `camelCase()` for getters, `setCamelCase()` for setters
-- `DEVIATION:` comments where diverging from upstream behaviour or algorithms.
-  Put the deviation at the code it describes; this file records only the ones that
-  would change a design decision before you open a file.
+- **Comments say what the code cannot, briefly.** A comment states a non-obvious
+  constraint, a reason, or a trap at the line it guards, in one or two sentences. No
+  history, incident stories, measurements or "until <date> this did X" (that is the
+  engineering log); no restating the code, the signature or the field list a function
+  copies; a contract already in this file or `ARCHITECTURE.md` is named in a few words,
+  not explained again. A doc comment says what a declaration does and what the caller
+  must know, not how it is implemented. An obvious getter, setter or member gets no
+  comment. A comment that no longer matches the code is deleted or fixed in the same
+  change that makes it stale.
+- `DEVIATION:` comments where diverging from upstream behaviour or algorithms: the
+  deviation and its reason, a sentence or two. Put it at the code it describes; this
+  file records only the ones that would change a design decision before you open a file.
 - In-code comments refer to PlayCanvas as **upstream** (never by name — the source
   is clean of the name apart from the `playcanvas-grey` / `playcanvas-cube` asset
   filenames; attribution lives in `NOTICE` and the README, which is where the MIT

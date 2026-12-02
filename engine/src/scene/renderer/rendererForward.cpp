@@ -3,9 +3,7 @@
 //
 // Created by Arnis Lektauers on 22.11.2026
 //
-// Renderer: forward layer rendering. renderForwardLayer runs the stages below in order;
-// each stage is a function of its own so the frame can be read top to bottom. The lights
-// it gathers are in rendererForwardLights.cpp.
+// Forward layer rendering: renderForwardLayer runs the stages below in order.
 #include "rendererInternal.h"
 
 namespace visutwin::canvas
@@ -18,19 +16,15 @@ namespace visutwin::canvas
         {
             MeshInstance* meshInstance = nullptr;
             Material* material = nullptr;
-            // Raw pointers — buffers are kept alive by the Mesh objects (which are kept alive
-            // by MeshInstances in the same draw entry). Using raw pointers avoids atomic
-            // refcount increments/decrements per draw entry (~200-2000 ops/frame savings).
+            // Raw: the mesh instance in the same entry keeps the buffers alive.
             std::shared_ptr<VertexBuffer> vertexBuffer;
             std::shared_ptr<IndexBuffer> indexBuffer;
             Primitive primitive;
             uint64_t sortKey = 0;
-            // Signed depth along the camera forward vector (see sortDistance.h), NOT a
-            // radial distance: transparent draws sort back-to-front on this.
+            // Signed view-axis depth (sortDistance.h).
             float sortDistance = 0.0f;
         };
 
-        /// Thin wrapper: the layout itself lives in sortKey.h so a test can hold it.
         uint64_t makeOpaqueSortKey(const MeshInstance* meshInstance)
         {
             const auto* material = meshInstance ? meshInstance->material() : nullptr;
@@ -126,8 +120,7 @@ namespace visutwin::canvas
                 }
             }
 
-            // A multi-view camera draws the view the pass names: the view's own matrices and
-            // viewport, no jitter (nothing reprojects a view's history).
+            // A multi-view camera draws the pass's view, unjittered.
             if (camera.multiView() && !camera.views().empty()) {
                 const auto& views = camera.views();
                 const auto index = static_cast<size_t>(std::clamp(device.currentViewIndex(), 0,
@@ -137,7 +130,6 @@ namespace visutwin::canvas
                 view.projMatrix = cameraView.projection;
                 view.position = cameraView.viewInverse.getTranslation();
                 view.forward = cameraForwardOf(cameraView.viewInverse);
-                // The view's target, whatever target the camera or its render action names.
                 if (cameraView.renderTarget) {
                     view.activeTarget = cameraView.renderTarget.get();
                 }
@@ -152,9 +144,8 @@ namespace visutwin::canvas
                 view.scissor = rect;
                 view.viewProjection = view.projMatrix * view.viewMatrix;
                 view.background = cameraView.background;
-                // A view without the background draws the sky with a matrix that collapses it:
-                // every vertex at the clip origin, so nothing is rasterised. The sky sits AT
-                // the far plane, which a depth slice's own projection would not clip.
+                // A non-background view collapses the sky: it sits at the far plane, which a depth
+                // slice's projection would not clip.
                 static constexpr float kZero[16] = {};
                 view.viewProjectionSkybox = view.background ? view.viewProjection : Matrix4::load(kZero);
                 camera.storeShaderMatrices(view.viewProjection, 0.0f, 0.0f, device.renderVersion());
@@ -167,9 +158,7 @@ namespace visutwin::canvas
             // The depth prepass takes the same offset from Camera::jitterOffset.
             const auto [jitterX, jitterY] = camera.jitterOffset(device.renderVersion(), view.viewport.w, view.viewport.h);
             if (camera.jitter() > 0.0f) {
-                // Accumulate, do not assign: these are the same two elements that carry an
-                // off-center projection offset (Camera::setProjectionOffset), so overwriting them
-                // here would silently cancel the shift lens whenever TAA is enabled.
+                // Accumulate, never assign: these elements also carry the projection offset.
                 view.projMatrix.setElement(2, 0, view.projMatrix.getElement(2, 0) + jitterX);
                 view.projMatrix.setElement(2, 1, view.projMatrix.getElement(2, 1) + jitterY);
             }
@@ -186,8 +175,7 @@ namespace visutwin::canvas
                 view.viewProjectionSkybox = projSkybox * view.viewMatrix;
             }
 
-            // Per-camera tone mapping overrides the
-            // scene-wide value; TONEMAP_INHERIT keeps the scene's.
+            // TONEMAP_INHERIT keeps the scene's.
             const int sceneToneMapping = scene ? scene->toneMapping() : TONEMAP_LINEAR;
             view.toneMapping = camera.toneMapping() != TONEMAP_INHERIT ? camera.toneMapping() : sceneToneMapping;
             return view;
@@ -218,9 +206,7 @@ namespace visutwin::canvas
                 const LightType type = lc->type();
                 Light* sceneLight = lc->light();
 
-                // Local shadows count only when the map is actually allocated, so the
-                // shader never compiles with depth2d / depthcube parameters that would
-                // be nil at runtime.
+                // Only with the map allocated: an unbound depth parameter would be nil.
                 if (lc->castShadows() && type != LightType::LIGHTTYPE_DIRECTIONAL &&
                     sceneLight && sceneLight->shadowMap()) {
                     if (type == LightType::LIGHTTYPE_OMNI) {
@@ -230,9 +216,7 @@ namespace visutwin::canvas
                     }
                 }
 
-                // The cookie's shape has to match the light: a spot projects a 2D
-                // texture, an omni samples a cubemap by direction. A mismatch is
-                // ignored.
+                // A cookie of the wrong kind for the light (2D for a spot, cube for an omni) is ignored.
                 if (lc->cookie()) {
                     if (type == LightType::LIGHTTYPE_SPOT && !lc->cookie()->isCubemap()) {
                         use.cookie2D = true;
@@ -242,8 +226,7 @@ namespace visutwin::canvas
                     }
                 }
 
-                // Directional EVSM_16F and PCSS: both the shadow program and the
-                // forward program need the matching variant.
+                // The shadow and forward programs both need the matching variant.
                 if (lc->castShadows() && type == LightType::LIGHTTYPE_DIRECTIONAL && sceneLight) {
                     use.vsmShadows |= sceneLight->shadowType() == SHADOW_VSM_16F;
                     use.pcssShadows |= sceneLight->shadowType() == SHADOW_PCSS_32F;
@@ -251,9 +234,8 @@ namespace visutwin::canvas
                     use.pcf5Shadows |= sceneLight->shadowType() == SHADOW_PCF5_32F;
                 }
 
-                // A shaped light needs the LTC path: always outside clustered lighting
-                // (a main-array light) and for a directional light, and under clustered
-                // lighting only while the scene enables clustered area lights.
+                // LTC: always outside clustered lighting and for directional lights; clustered only
+                // while the scene enables clustered area lights.
                 if (lc->shape() != LightShape::LIGHTSHAPE_PUNCTUAL) {
                     use.areaLights |= !clustered || clusteredAreaLights || type == LightType::LIGHTTYPE_DIRECTIONAL;
                 }
@@ -289,9 +271,7 @@ namespace visutwin::canvas
 
                 const auto worldBounds = meshInstance->aabb();
                 if (meshInstance->node() && !entry->material->isSkybox()) {
-                    // Signed view-axis depth. A
-                    // radial distance would rank an off-axis transparent surface behind a
-                    // centred one at the same depth.
+                    // Signed view-axis depth, not radial (sortDistance.h).
                     const auto& customDistance = meshInstance->calculateSortDistance();
                     entry->sortDistance = customDistance
                         ? customDistance(*meshInstance, view.position, view.forward)
@@ -308,17 +288,11 @@ namespace visutwin::canvas
             }
         }
 
-        // The sort mode is a per-layer, per-sublayer
-        // property, because the two sublayers want opposite things — the opaque pass
-        // wants the fewest state changes, the transparent pass has to composite
-        // back-to-front whatever that costs. The defaults are MATERIALMESH and
-        // BACK2FRONT respectively.
         void sortDrawEntries(std::vector<ForwardDrawEntry*>& entries, const Layer& layer, const bool transparent)
         {
             const SortMode sortMode = transparent ? layer.transparentSortMode() : layer.opaqueSortMode();
 
-            // A custom comparator may read MeshInstance::sortDistance, so publish what
-            // was computed per draw before calling one.
+            // A custom comparator may read MeshInstance::sortDistance.
             if (sortMode == SortMode::SORTMODE_CUSTOM) {
                 for (auto* entry : entries) {
                     if (entry->meshInstance) {
@@ -329,8 +303,7 @@ namespace visutwin::canvas
 
             switch (sortMode) {
             case SortMode::SORTMODE_NONE:
-                // Collection order. Nothing to do, and deliberately not a fallthrough to
-                // a default: a pass that asked for no sorting must not get one.
+                // Collection order: no sorting was asked for.
                 break;
 
             case SortMode::SORTMODE_MANUAL:
@@ -358,8 +331,7 @@ namespace visutwin::canvas
                 break;
 
             case SortMode::SORTMODE_CUSTOM:
-                // A null callback leaves the order alone rather than silently falling
-                // back to a mode the caller did not ask for.
+                // A null callback leaves the order alone.
                 if (const auto& callback = layer.customSortCallback()) {
                     std::stable_sort(entries.begin(), entries.end(),
                         [&callback](const ForwardDrawEntry* a, const ForwardDrawEntry* b) {
@@ -393,14 +365,12 @@ namespace visutwin::canvas
             Material* defaultMaterial;
             bool transparent;
             bool clusteredEnabled;
-            // The visibility range's noise offset: the camera's dither jitter (Renderer::ditherJitterFor).
+            // The camera's dither jitter.
             float lodJitter[2] = {0.0f, 0.0f};
         };
 
-        /// The inputs ProgramLibrary::bindMaterial resolves a variant from. The
-        /// resolution is pure in them, and the states it sets are sticky on the encoder
-        /// for the duration of the pass, so consecutive draws that agree on all of them
-        /// — which dominate after sort-key ordering — skip it.
+        /// The inputs ProgramLibrary::bindMaterial resolves from; consecutive draws agreeing on
+        /// all of them skip it.
         struct ShaderVariantInputs
         {
             const Material* material = nullptr;
@@ -416,25 +386,20 @@ namespace visutwin::canvas
             bool operator==(const ShaderVariantInputs&) const = default;
         };
 
-        /// What a draw contributes to its shader variant, read off its mesh instance;
-        /// `cameraClipped`: the camera the draw is for has clipping planes; `lod`: the
-        /// instance's visibility range at that camera (MeshInstance::visibilityFrom).
+        /// What a draw contributes to its shader variant.
         ShaderVariantInputs shaderVariantInputs(const MeshInstance* meshInstance, const Material* boundMaterial,
             const bool cameraClipped, const VisibilityState& lod = {})
         {
             ShaderVariantInputs variant;
             variant.material = boundMaterial;
-            // The camera's planes clip through the mesh instance's copy of the material
-            // block, which a draw without its own material does not get.
+            // Camera planes need the instance's copy of the block, which a material-less draw lacks.
             if (cameraClipped && meshInstance && meshInstance->material() && !meshInstance->material()->isSkybox()) {
                 variant.clipPlanes |= CLIP_PLANES_CAMERA;
             }
             if (!meshInstance) {
                 return variant;
             }
-            // Hardware instancing is a property of the draw, not the material: a mesh instance
-            // that carries a per-instance buffer gets the instanced vertex stage, and the buffer's
-            // stride decides whether that stage also reads a per-instance base color.
+            // A per-instance buffer selects the instanced stage, and its stride whether it reads a colour.
             const auto& drawInstancing = meshInstance->instancingData();
             // A GPU-culled draw binds a compacted copy in the same layout as this buffer.
             const auto& instanceBuffer = drawInstancing.compactedVertexBuffer
@@ -445,8 +410,7 @@ namespace visutwin::canvas
             variant.instanced = instanceBuffer != nullptr && drawInstancing.count > 0;
             variant.instanceColor = variant.instanced && instanceBuffer->format() &&
                 instanceBuffer->format()->hasInstanceColor();
-            // A lightmap the mesh instance owns (a lightmapper's bake) selects the
-            // lightmap variant whatever the material says.
+            // An instance's own lightmap selects the lightmap variant.
             variant.instanceLightMap = meshInstance->lightMap() != nullptr;
             variant.screenSpace = meshInstance->screenSpace();
             if (meshInstance->clipped() && meshInstance->material()) {
@@ -463,16 +427,8 @@ namespace visutwin::canvas
             return variant;
         }
 
-        /// Resolves the forward shader of every draw whose material the library has not
-        /// resolved as it is now — a new material, an edited one, or one last drawn under
-        /// other frame switches — BEFORE anything draws with them. A backend that
-        /// compiles a shader when it is created (Metal: MetalShader) then compiles the
-        /// new variants side by side instead of the draw loop stopping at each for a
-        /// compile of its own. With nothing new this is one pass over the draws that
-        /// reads what the loop is about to read anyway.
-        ///
-        /// `meshInstanceOf` and `materialOf` read a draw; the frame switches must
-        /// already be set on the library (configureForwardShaderFeatures).
+        /// Resolves the forward shader of every draw before any draws, so a backend that compiles
+        /// on creation (Metal) compiles new variants side by side. The frame switches must be set.
         template <typename Draws, typename MeshInstanceOf, typename MaterialOf>
         void resolveNewForwardShaders(ProgramLibrary& programLibrary, const Material* defaultMaterial,
             const bool transparent, const bool cameraClipped, const Draws& draws, MeshInstanceOf&& meshInstanceOf,
@@ -504,15 +460,13 @@ namespace visutwin::canvas
             GraphicsDevice& device = *ctx.device;
             const ForwardView& view = ctx.view;
             const Matrix4 modelMatrix = nodeWorldTransform(entry.meshInstance);
-            // The order and count sorted on the GPU for this camera this frame, when there is
-            // one (Renderer::dispatchGSplatSorts); otherwise the sorting thread's.
+            // This camera's GPU sort result, if any; otherwise the sorting thread's.
             GSplatGpuSorter* gpuSorter = gsplat.gpuSorter();
             const GSplatGpuSorter::View* gpuView = gpuSorter
                 ? gpuSorter->viewFor(view.camera, device.renderVersion()) : nullptr;
             gsplat.update(view.position, view.forward, modelMatrix, view.viewMatrix, view.projMatrix,
                 static_cast<float>(view.viewport.w), static_cast<float>(view.viewport.h), gpuView == nullptr);
-            // A GPU sort draws however many splats its kernels kept, which the CPU never
-            // learns: the statistics count them all.
+            // The CPU never learns a GPU sort's kept count: count every splat.
             const uint32_t drawCount = gpuView ? gsplat.gpuParams().splatCount : gsplat.visibleCount();
             if (drawCount == 0) {
                 return;
@@ -531,13 +485,8 @@ namespace visutwin::canvas
                 }
             }
 #endif
-            // The output stage: a splat carries a GAMMA-space colour, so it owes
-            // the target the fog, exposure, tone mapping and encode the forward
-            // tail applies to lit colour. Decoding to linear
-            // and stopping is right only under a camera frame: on a gamma target the
-            // splats would be written linear, untonemapped and unfogged beside
-            // tonemapped meshes.
-            // A dynamic sky's haze does not reach the splats: they render without fog under it.
+            // A splat's colour is gamma space and owes the target the forward tail's output stage;
+            // a dynamic sky's haze does not reach it.
             const FogParams fogParams = ctx.scene ? ctx.scene->fogFor(view.camera) : FogParams{};
             const bool splatFog = fogParams.enabled && fogParams.type != FogType::FOG_DYNAMIC_SKY_HAZE;
             GpuGSplatParams splatParams = gsplat.gpuParams();
@@ -568,9 +517,7 @@ namespace visutwin::canvas
                 static_cast<int>(drawCount), gpuView ? gpuView->slot : -1, true, true);
         }
 
-        /// Binds the draw's geometry-kind state and issues the draw: GPU-culled or
-        /// direct instancing, a dynamic batch, a storage draw, particles, splats, or
-        /// an ordinary (possibly skinned or morphed) mesh.
+        /// Binds the draw's geometry-kind state and issues it.
         void submitForwardDraw(const ForwardDrawContext& ctx, const ForwardDrawEntry& entry,
             const ShaderVariantInputs& variant, const MeshInstance::InstancingData& instData)
         {
@@ -597,36 +544,27 @@ namespace visutwin::canvas
                 device.setTransformUniforms(view.viewProjection, model, meshInstance->ditherId(model));
                 device.draw(entry.primitive, entry.indexBuffer, 0, indirectSlot, true, true);
             } else if (culled) {
-                // GPU-culled for THIS camera: the compacted visible set at slot 5, the
-                // instance count from the indirect arguments the cull wrote.
+                // GPU-culled for this camera: the compacted set, counted by the cull's indirect arguments.
                 device.setVertexBuffer(culled->compacted, 5);
                 device.setIndirectDrawBuffer(culled->culler->indirectArgsNativeBuffer());
-                // Each instance is placed in its NODE's space (model * instance), so the
-                // node's world matrix goes up as the model matrix.
+                // Instances live in the node's space, so the node's world matrix is the model.
                 device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
                 device.draw(entry.primitive, entry.indexBuffer, 0, 0, true, true);
             } else if (instData.indirectArgsBuffer && instData.indirectSlot >= 0 && instData.compactedVertexBuffer) {
-                // GPU-culled indirect instancing:
-                // Bind the compacted buffer (visible instances only) at slot 5.
-                // Instance count comes from the GPU via indirect draw arguments.
+                // setIndirectInstancing's path (unused).
                 device.setVertexBuffer(instData.compactedVertexBuffer, 5);
                 device.setIndirectDrawBuffer(instData.indirectArgsBuffer);
-                // Each instance is placed in its NODE's space (model * instance),
-                // so the node's world matrix goes up as the model matrix and the shaders compose the two.
                 device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
                 device.draw(entry.primitive, entry.indexBuffer, 0, instData.indirectSlot, true, true);
             } else if (instData.vertexBuffer && instData.count > 0) {
-                // Direct instancing: all instances drawn, CPU-provided count. The
-                // node's world matrix: instances live in its space (see above).
+                // Direct instancing, every instance, in the node's space.
                 device.setVertexBuffer(instData.vertexBuffer, 5);
                 const Matrix4 model = forwardModelMatrix(meshInstance, variant.material, ctx.scene, view.position);
                 device.setTransformUniforms(view.viewProjection, model, meshInstance->ditherId(model));
                 drawWithCommands(device, entry.primitive, entry.indexBuffer, instData.count,
                     meshInstance->drawCommandsFor(view.camera));
             } else if (variant.dynamicBatch) {
-                // Dynamic batch draw: dynamic batches use SkinBatchInstance with a
-                // per-frame matrix palette, which the vertex shader indexes with a
-                // per-vertex bone index; the model matrix is identity.
+                // Dynamic batch: the palette places each vertex; the model is identity.
                 if (auto* sbi = meshInstance->skinBatchInstance()) {
                     device.setDynamicBatchPalette(sbi->paletteData(), sbi->paletteSizeBytes(),
                         sbi->paletteVersion());
@@ -636,9 +574,7 @@ namespace visutwin::canvas
                     meshInstance->ditherId(Matrix4::identity()));
                 device.draw(entry.primitive, entry.indexBuffer, 1, -1, true, true);
             } else if (meshInstance && meshInstance->storageDrawCount() > 0) {
-                // App-driven storage draw: a custom shader expands one instance per
-                // record in an app-owned buffer (typically filled by a compute shader).
-                // Same binding slots as the emitter/splat paths, no engine-side simulation.
+                // Storage draw: shares the particle and splat slots.
                 const auto& storageParams = meshInstance->storageParams();
                 if (meshInstance->storageBuffer()) {
                     meshInstance->storageBuffer()->markStorageUse();   // counts as vram.sb
@@ -648,17 +584,14 @@ namespace visutwin::canvas
                 device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
                 device.draw(entry.primitive, entry.indexBuffer, meshInstance->storageDrawCount(), -1, true, true);
             } else if (auto* particles = meshInstance ? meshInstance->particleEmitter() : nullptr) {
-                // GPU particles: one instanced billboard quad per particle over the
-                // compute-simulated pool (dead particles emit clipped vertices).
+                // Particles.
                 const Matrix4 modelMatrix = nodeWorldTransform(meshInstance);
                 particles->prepareRender(view.viewMatrix, view.projMatrix, modelMatrix,
                     static_cast<float>(view.viewport.w), static_cast<float>(view.viewport.h));
-                // Tone map and gamma-encode on a gamma target, leave
-                // both to compose on a camera frame's linear HDR scene.
+                // Tone-mapped on a gamma target, linear on a camera frame's HDR scene.
                 particles->setOutput(ctx.scene ? ctx.scene->exposureFor(view.camera) : 1.0f, view.toneMapping, device.hdrPass());
                 {
-                    // The camera's fog, as the splats take it: no dynamic sky haze, and none for
-                    // a screen-space emitter, whose depth is not a distance.
+                    // No dynamic sky haze, and none for a screen-space emitter.
                     const FogParams fog = ctx.scene ? ctx.scene->fogFor(view.camera) : FogParams{};
                     const bool fogged = fog.enabled && fog.type != FogType::FOG_DYNAMIC_SKY_HAZE &&
                         !particles->options().screenSpace;
@@ -668,9 +601,7 @@ namespace visutwin::canvas
                         fog.density);
                 }
                 if (particles->options().lighting) {
-                    // The light cube: the scene ambient in every direction, plus each
-                    // directional light weighted by how far the direction faces along it —
-                    // both as AUTHORED colours.
+                    // The light cube: ambient plus each directional light, as authored colours.
                     static constexpr float kCubeDirections[6][3] = {
                         {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
                     float cube[6][3];
@@ -704,17 +635,13 @@ namespace visutwin::canvas
                 device.draw(entry.primitive, entry.indexBuffer,
                     static_cast<int>(particles->numParticles()), -1, true, true);
             } else if (auto* gsplat = meshInstance ? meshInstance->gsplatInstance() : nullptr) {
-                // Gaussian splats: one instanced quad per splat, back-to-front via the
-                // per-instance order buffer filled by the background depth sorter.
+                // Gaussian splats.
                 submitGSplatDraw(ctx, entry, *gsplat);
             } else {
-                // GPU skinning: refresh the bone palette (no-op if already updated this
-                // frame) and bind it at slot 6. The palette is node-relative; the model
-                // matrix stays the node's world transform (they cancel in the shader).
+                // Skinning: the palette is node-relative; the model stays the node's world matrix.
                 if (variant.skinned) {
                     auto* si = meshInstance->skinInstance();
-                    // The mesh's hierarchy and the skeleton's (which can sit elsewhere, or above the
-                    // mesh) were drawn this frame: their anim components are visible.
+                    // Marks the anim components visible.
                     if (meshInstance->node() && !device.precompilePass()) {
                         meshInstance->node()->markDeformedRendered(device.renderVersion());
                     }
@@ -729,7 +656,7 @@ namespace visutwin::canvas
                         si->paletteVersion());
                     counters.skinDrawCalls++;
                 }
-                // Morph targets: bind the shared delta buffer + current weights.
+                // Morph targets.
                 if (variant.morphed) {
                     auto* mi = meshInstance->morphInstance();
                     if (meshInstance->node() && !device.precompilePass()) {
@@ -747,7 +674,6 @@ namespace visutwin::canvas
 
                 const bool sky = variant.material && variant.material->isSkybox();
                 const Matrix4 model = forwardModelMatrix(meshInstance, variant.material, ctx.scene, view.position);
-                // The mesh's dither offset, fixed at its first draw (MeshInstance::ditherId).
                 device.setTransformUniforms(sky ? view.viewProjectionSkybox : view.viewProjection, model,
                     meshInstance ? meshInstance->ditherId(model) : 0.0f);
                 const DrawCommands* commands = meshInstance && !variant.skinned && !variant.morphed
@@ -770,18 +696,13 @@ namespace visutwin::canvas
             ShadowParams noShadow;
             noShadow.enabled = false;
 
-            // The main light array for the light mask of the draw. 95%+ of mesh
-            // instances use MASK_AFFECT_DYNAMIC (the default), so it is built for that
-            // mask up front and rebuilt only when a draw's mask differs.
+            // Built for the default mask up front, rebuilt only when a draw's mask differs.
             static thread_local std::vector<GpuLightData> maskedLights;
             maskedLights.reserve(kMaxMainLights);
             uint32_t maskedLightsMask = MASK_AFFECT_DYNAMIC;
             filterLightsForMask(ctx.lights, maskedLightsMask, ctx.clusteredEnabled, maskedLights);
 
-            // New variants start compiling before the loop needs the first of them. The
-            // frame graph did this for the whole frame before any pass ran
-            // (prepareForwardShaders); this is the exact one, with the frame switches as
-            // they are now, for whatever that could not foresee.
+            // The exact resolve, with the frame switches as they are now.
             const ClipPlanes& cameraClip = camera.clipping();
             resolveNewForwardShaders(ctx.programLibrary, ctx.defaultMaterial, ctx.transparent, !cameraClip.empty(),
                 entries,
@@ -790,11 +711,8 @@ namespace visutwin::canvas
 
             ShaderVariantInputs boundVariant;
 
-            // The lighting block depends on the DRAW only through its light mask and
-            // receiveShadow; everything else in it is the layer's. Set it on the layer's
-            // first draw and when either changes, not per draw: each set repacks ~2.8 KB
-            // on Metal and makes Vulkan allocate and upload a fresh copy
-            // (setLightingUniforms flags an upload).
+            // Set on the first draw and when the mask or receiveShadows changes, its only per-draw
+            // inputs.
             bool lightingSet = false;
             uint32_t lightingSetMask = 0;
             bool lightingSetReceivesShadow = true;
@@ -813,13 +731,10 @@ namespace visutwin::canvas
                     continue;
                 }
 
-                // A lightmap the mesh instance owns (a lightmapper's bake) overrides the
-                // material's, so it both selects the lightmap variant and is bound by the
-                // device over the material's lightmap slot.
+                // The instance's own lightmap overrides the material's.
                 Texture* instanceLightMap = meshInstance ? meshInstance->lightMap().get() : nullptr;
 
-                // The visibility range at this camera: the cull dropped what it hides, so only a
-                // fade band is left to see here.
+                // The cull already dropped what the range hides; only a fade band remains.
                 MeshInstance::LodFadeDraw lod;
                 if (meshInstance && ctx.view.cameraNode) {
                     lod.state = meshInstance->visibilityFrom(ctx.view.position);
@@ -831,9 +746,7 @@ namespace visutwin::canvas
                     !cameraClip.empty(), lod.state);
 
                 device.setInstanceLightMap(instanceLightMap);
-                // The instance's parameter overrides, applied over the bound material's block,
-                // and the clipping planes of the instance and of the camera and the fade
-                // written in.
+                // Overrides, clipping planes and fade, written into the instance's copy of the block.
                 const MaterialUniforms* instanceUniforms = meshInstance && entry->material
                     ? meshInstance->overriddenUniforms(boundMaterial,
                         (variant.clipPlanes & CLIP_PLANES_CAMERA) ? &cameraClip : nullptr,
@@ -861,7 +774,7 @@ namespace visutwin::canvas
                     maskedLightsMask = drawLightMask;
                 }
 
-                // A mesh instance with receiveShadow=false gets no shadow params (SHADERDEF_NOSHADOW).
+                // receiveShadows false: no shadow parameters.
                 const bool drawReceivesShadow = !meshInstance || meshInstance->receiveShadows();
                 if (!lightingSet || drawLightMask != lightingSetMask ||
                     drawReceivesShadow != lightingSetReceivesShadow) {
@@ -882,16 +795,12 @@ namespace visutwin::canvas
                 }
                 auto cullMode = applyNodeScaleFlip(cachedCullMode, meshInstance ? meshInstance->node() : nullptr);
                 if (ctx.programLibrary.oitAccumulate()) {
-                    // An order-independent transparency accumulation: every draw adds into the
-                    // pass's two attachments, whatever its material blends with, and tests
-                    // itself against the scene depth in its shader (the target has no depth).
+                    // OIT accumulation: the pass sets blend and depth; the shader tests depth itself.
                     device.setBlendState(RenderPassOit::accumulationBlendState());
                     device.setDepthState(DepthState::noDepth());
                 }
                 if (camera.lightmapBakeAccumulate()) {
-                    // Ambient-occlusion virtual lights: each pass adds its own contribution
-                    // to the lightmap already in the target, so the draw blends additively
-                    // and the camera does not clear between passes.
+                    // AO bake passes add into the lightmap already in the target.
                     static const auto additive = std::make_shared<BlendState>(BlendState::additiveBlend());
                     device.setBlendState(additive);
                 }
@@ -899,10 +808,7 @@ namespace visutwin::canvas
                     cullMode = CullMode::CULLFACE_NONE;
                 }
                 if (camera.lightmapBakePass()) {
-                    // UV-space bake: triangle winding follows the unwrap, not the surface —
-                    // mirrored charts (and the v-flip that puts UV origin at the top) make
-                    // triangles face either way, so face culling would drop them; the
-                    // bake renders double-sided.
+                    // A UV-space bake renders double-sided: unwrapped triangles face either way.
                     cullMode = CullMode::CULLFACE_NONE;
                 }
                 device.setCullMode(cullMode);
@@ -926,24 +832,17 @@ namespace visutwin::canvas
         // One fragment output per colour attachment of the target (the back buffer has one).
         programLibrary.setColorOutputCount(renderTarget ? std::max(renderTarget->colorBufferCount(), 1) : 1);
 
-        // tell ProgramLibrary whether a skybox cubemap is available
-        // so skybox shaders compile with VT_FEATURE_SKY_CUBEMAP.
         programLibrary.setSkyCubemapAvailable(_scene && _scene->skybox() != nullptr);
 
-        // when camera is in depth pass mode, compile shaders
-        // with VT_FEATURE_PLANAR_REFLECTION_DEPTH_PASS to override fragment output
-        // with distance-from-reflection-plane (setShaderPass).
         programLibrary.setPlanarReflectionDepthPass(camera.planarReflectionDepthPass());
         programLibrary.setLightmapBakePass(camera.lightmapBakePass());
         programLibrary.setLightmapBakeAccumulate(camera.lightmapBakeAccumulate());
         programLibrary.setProbeGBufferPass(camera.probeVolumeGeometryPass());
 
-        // Debug surface-quantity output (setDebugShaderPass). One variant covers every mode;
-        // the mode itself rides in a uniform, uploaded with the environment.
+        // One variant for every debug mode; the mode is a uniform.
         programLibrary.setDebugPassEnabled(camera.debugShaderPass() != DebugShaderPass::DEBUGPASS_NONE);
 
-        // Light-dependent variants are enabled only when a light actually needs
-        // them: an unbound shadow map or cookie parameter would be nil at draw time.
+        // Only what a light needs: an unbound shadow map or cookie would be nil.
         const LightFeatureUse lightFeatures = scanLightFeatureUse(componentRegistry(),
             _scene && _scene->clusteredLightingEnabled(), _scene && _scene->lighting().areaLightsEnabled);
         programLibrary.setLocalShadowsEnabled(lightFeatures.localShadows);
@@ -957,8 +856,6 @@ namespace visutwin::canvas
         programLibrary.setAreaLightsEnabled(lightFeatures.areaLights);
         programLibrary.setClusterAreaLightShapes(_scene ? _scene->lighting().areaLightShapes() : 0u);
 
-        // LTC lookup tables: created lazily the first time an area light is
-        // seen, then bound at fragment slots 20/21 every frame they're needed.
         if (lightFeatures.areaLights && !_areaLightLuts.lut1) {
             _areaLightLuts = AreaLightLuts::create(_device.get());
         }
@@ -966,20 +863,13 @@ namespace visutwin::canvas
             lightFeatures.areaLights ? _areaLightLuts.lut1.get() : nullptr,
             lightFeatures.areaLights ? _areaLightLuts.lut2.get() : nullptr);
 
-        // Clustered lighting: compile forward shaders with VT_FEATURE_LIGHT_CLUSTERING
-        // so the fragment shader samples the cluster grid.
         programLibrary.setClusteredLightingEnabled(clusteredEnabled);
 
-        // SSAO per-material: when the device has a forward SSAO texture, compile
-        // forward shaders with VT_FEATURE_SSAO so the fragment shader modulates
-        // ambient occlusion by sampling the SSAO texture at screen-space UV.
         programLibrary.setSsaoEnabled(_device->ssaoForwardTexture() != nullptr);
         // Contact shadows: only the camera whose frame rendered the mask has lights reading it.
         programLibrary.setContactShadowsEnabled(_device->contactShadowMask() != nullptr &&
             camera.hasContactShadowLights());
-        // Hi-Z screen-space reflections, for a camera that asks (CameraComponent::setSsrHiZ):
-        // the camera's pyramid, while it is of the depth this frame shows (built in the camera frame, after its prepass). The pyramid a camera
-        // without a frame builds is the previous frame's, which the reflections do not take.
+        // Hi-Z SSR only with this frame's pyramid, which only a camera frame builds.
         {
             const auto& hiZ = camera.hiZMapHandle();
             const std::shared_ptr<Texture> pyramid = camera.ssrHiZ() && hiZ &&
@@ -999,8 +889,6 @@ namespace visutwin::canvas
         programLibrary.setSkyHazeEnabled(cameraFog && cameraFog->enabled && cameraFog->type == FogType::FOG_DYNAMIC_SKY_HAZE);
         programLibrary.setReflectionProbeEnabled(_scene && _scene->reflectionProbe() != nullptr);
 
-        // Atmosphere scattering: when enabled on the scene, compile skybox shaders
-        // with VT_FEATURE_ATMOSPHERE and push atmosphere uniforms to the device.
         const bool atmosphereEnabled = _scene && _scene->atmosphereEnabled();
         programLibrary.setAtmosphereEnabled(atmosphereEnabled);
         _device->setAtmosphereEnabled(atmosphereEnabled);
@@ -1011,11 +899,7 @@ namespace visutwin::canvas
 
     void Renderer::resolveClusterConfig()
     {
-        // Resolve the grid shape the scene asked for, once. Every pooled grid is
-        // built with it; the grids themselves are created on demand, one per distinct
-        // light set (clustersForLightSet). The shadow atlas, by contrast, is
-        // configured every frame where it updates (ForwardRenderer::buildFrameGraph),
-        // since a scene may change shadowAtlasResolution at any time.
+        // Resolved once; the shadow atlas is configured every frame in buildFrameGraph instead.
         if (_clusterConfigResolved || !_scene) {
             return;
         }
@@ -1030,17 +914,9 @@ namespace visutwin::canvas
     void Renderer::bindLayerClusterLights(const std::vector<ClusterLightData>& lights,
         const std::vector<const void*>& lightSetMembers, const std::vector<ClusterDecalData>& decals)
     {
-        // The light list is per (camera, layer) — the gather filters on
-        // LightComponent::rendersLayer — so the grid has to be too. One grid for the
-        // frame would light a layer whose lights differ by another layer's cells, and
-        // leave a layer with no clustered lights lit by the previous layer's buffers.
-        //
-        // Grids are keyed on the light set, so two layers that see the same lights
-        // still share one and it is built once. The grid is sized from the lights
-        // alone (see WorldClusters::computeGridBounds).
+        // One grid per distinct light set: light lists are per (camera, layer).
         WorldClusters* clusters = clustersForLightSet(lightSetHash(lightSetMembers), lights, decals);
 
-        // Bind the clustered shadow atlas for this frame.
         if (_lightTextureAtlas) {
             _device->setClusterShadowAtlas(_lightTextureAtlas->shadowAtlasTexture());
             _device->setClusterCookieAtlas(_lightTextureAtlas->cookieAtlasTexture());
@@ -1054,8 +930,7 @@ namespace visutwin::canvas
         if (!_device) {
             return false;
         }
-        // Decided once a frame: the first frame, and any frame after one that built a
-        // variant (new content tends to arrive over several frames).
+        // Due on the first frame and the frame after one that built a variant.
         const int frame = _device->renderVersion();
         if (frame != _shaderPreparationFrame) {
             _shaderPreparationFrame = frame;
@@ -1078,10 +953,7 @@ namespace visutwin::canvas
         if (!programLibrary) {
             return;
         }
-        // The frame switches as renderForwardLayer will set them for this camera. One
-        // of them can still change before it runs (the lighting-mode SSAO texture is
-        // published by a pass of this frame); renderForwardLayer resolves again, with
-        // the switches as they then are.
+        // renderForwardLayer resolves again: the SSAO switch can still change this frame.
         configureForwardShaderFeatures(*programLibrary, *camera, renderTarget, _scene && _scene->clusteredLightingEnabled());
         programLibrary->setClusteredLightingEnabled(_scene && _scene->clusteredLightingEnabled() &&
             layerMayHaveClusteredLights(*layer, _scene.get()));
@@ -1141,9 +1013,7 @@ namespace visutwin::canvas
             static_cast<float>(view.viewport.h));
         _device->setScissor(view.scissor.x, view.scissor.y, view.scissor.w, view.scissor.h);
 
-        // This function runs once per camera x layer x (opaque|transparent), so several
-        // times a frame: the entries and the vectors holding them are reused across
-        // calls rather than allocated each time. thread_local for the same reason.
+        // Runs several times a frame, so the entries are reused rather than allocated.
         static thread_local ObjectPool<ForwardDrawEntry> drawEntryPool(256);
         static thread_local std::vector<ForwardDrawEntry*> drawEntries;
         static thread_local ForwardLights lights;
@@ -1151,20 +1021,12 @@ namespace visutwin::canvas
         drawEntries.clear();
         drawEntries.reserve(256);
 
-        // Culling has already happened, once for this (camera, layer) pair — see
-        // Renderer::cullMeshInstancesInto. Each sublayer reads its own bucket.
+        // Already culled for this (camera, layer); each sublayer reads its bucket.
         CulledInstances& visible = resolveCulledInstances(camera, view.cameraNode, layer);
         view.hasFrustum = view.cameraNode != nullptr;
         view.frustum = view.hasFrustum ? buildCameraFrustum(camera, view.cameraNode) : Frustum{};
 
-        // While the set is reused, its bucket's draw order from the last sort stands as
-        // well: the sort's inputs are the set's stamps (keys and bounds through the
-        // CullVersion, the view through the frustum) and the layer's mode. The entries
-        // are then collected in that order and the sort skipped. The order is kept
-        // only as a permutation of the WHOLE bucket (an entry dropped for the frame,
-        // such as a drawOncePerFrame instance another camera claimed, would otherwise
-        // be missing from it for good) and never under a comparator or a sort distance
-        // the stamps do not cover.
+        // A reused set keeps its sorted order and skips the sort (CulledInstances::SortedOrder).
         const std::vector<MeshInstance*>& bucket = transparent ? visible.transparent : visible.opaque;
         CulledInstances::SortedOrder& order = transparent ? visible.transparentOrder : visible.opaqueOrder;
         const SortMode sortMode = transparent ? layer->transparentSortMode() : layer->opaqueSortMode();
@@ -1226,8 +1088,7 @@ namespace visutwin::canvas
         gatherForwardLights(view, *layer, _scene.get(), clusteredEnabled, camera, lights);
 
         bindLayerEnvironment(*_device, _scene.get(), view);
-        // The probe volume, as the camera lights with it: a camera capturing for a bake reads the
-        // probes of the bake's previous bounce.
+        // A bake's capture camera reads the previous bounce's probes.
         _device->setProbeVolumeData(_device->probeVolumeBlock(camera && camera->probeVolumeCapture()));
 
         // The opacity dither and the visibility range's dither move with the TAA jitter, one
@@ -1247,9 +1108,8 @@ namespace visutwin::canvas
             static thread_local std::vector<ClusterDecalData> clusterDecals;
             gatherClusterDecals(view, *layer, _scene.get(), clusterDecals, lightSetMembers);
             bindLayerClusterLights(clusterLights, lightSetMembers, clusterDecals);
-            // A layer with no clustered light draws without the cluster loop: compiled in, the
-            // loop costs every fragment its registers though no light is ever found
-            // (anti-aliasing's forward pass: 0.416 -> 0.376 ms).
+            // A layer with no clustered light compiles the cluster loop out: it costs registers even
+            // when it finds nothing.
             programLibrary->setClusteredLightingEnabled(!clusterLights.empty());
             programLibrary->setClusterDecalsEnabled(!clusterDecals.empty());
         } else {
