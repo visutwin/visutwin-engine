@@ -52,7 +52,6 @@ namespace visutwin::canvas
         uint32_t samples = 1;
         /// sRGB-encoded colour: CPU-built mips average in linear light (Texture::srgb).
         bool srgb = false;
-        void* levels = nullptr;
         std::string name;
         TexHint profilerHint = TexHint::TEXHINT_NONE;
     };

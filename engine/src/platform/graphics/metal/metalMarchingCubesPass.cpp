@@ -838,6 +838,8 @@ kernel void generateVertices(
 
         // ── Pass 1: Classify cells and count vertices ────────────
         {
+            // A standalone buffer runs ahead of the open one: commit what may write the volume.
+            device_->flushCommands();
             auto* commandBuffer = device_->_commandQueue->commandBuffer();
             if (!commandBuffer) {
                 spdlog::warn("[MetalMarchingCubesPass] Failed to create command buffer for Pass 1");
@@ -1005,6 +1007,8 @@ kernel void generateVertices(
             std::memset(counter->contents(), 0, sizeof(uint32_t));
         }
 
+        // A standalone buffer runs ahead of the open one: commit what may write the volumes.
+        device_->flushCommands();
         auto* countCommandBuffer = device_->_commandQueue->commandBuffer();
         auto* countEncoder = countCommandBuffer ? countCommandBuffer->computeCommandEncoder() : nullptr;
         if (!countEncoder) {

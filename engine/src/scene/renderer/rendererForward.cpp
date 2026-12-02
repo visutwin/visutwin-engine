@@ -402,8 +402,7 @@ namespace visutwin::canvas
             // A per-instance buffer selects the instanced stage, and its stride whether it reads a colour.
             const auto& drawInstancing = meshInstance->instancingData();
             // A GPU-culled draw binds a compacted copy in the same layout as this buffer.
-            const auto& instanceBuffer = drawInstancing.compactedVertexBuffer
-                ? drawInstancing.compactedVertexBuffer : drawInstancing.vertexBuffer;
+            const auto& instanceBuffer = drawInstancing.vertexBuffer;
             variant.dynamicBatch = meshInstance->isDynamicBatch();
             variant.skinned = meshInstance->skinInstance() != nullptr;
             variant.morphed = meshInstance->morphInstance() != nullptr;
@@ -550,12 +549,6 @@ namespace visutwin::canvas
                 // Instances live in the node's space, so the node's world matrix is the model.
                 device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
                 device.draw(entry.primitive, entry.indexBuffer, 0, 0, true, true);
-            } else if (instData.indirectArgsBuffer && instData.indirectSlot >= 0 && instData.compactedVertexBuffer) {
-                // setIndirectInstancing's path (unused).
-                device.setVertexBuffer(instData.compactedVertexBuffer, 5);
-                device.setIndirectDrawBuffer(instData.indirectArgsBuffer);
-                device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
-                device.draw(entry.primitive, entry.indexBuffer, 0, instData.indirectSlot, true, true);
             } else if (instData.vertexBuffer && instData.count > 0) {
                 // Direct instancing, every instance, in the node's space.
                 device.setVertexBuffer(instData.vertexBuffer, 5);

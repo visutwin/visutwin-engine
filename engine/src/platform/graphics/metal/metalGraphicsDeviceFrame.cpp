@@ -222,11 +222,25 @@ namespace visutwin::canvas
         if (_envBatchDepth > 0 && --_envBatchDepth > 0) {
             return;  // inner scope of a nested batch
         }
-        // Committed here outside a frame, with the frame inside one; never waited on (callers
-        // read the result from later work on the same queue).
-        if (!_insideFrame) {
-            flushCommands();
+        if (_insideFrame) {
+            return;  // submitted with the frame
         }
+        if (!_frameEverStarted) {
+            // Before the first frame the per-draw rings write region 0, which frame 0 reuses:
+            // wait for the bake, then start the region over. Load time only.
+            MTL::CommandBuffer* buffer = _openCommandBuffer ? _openCommandBuffer->retain() : nullptr;
+            flushCommands();
+            if (buffer) {
+                buffer->waitUntilCompleted();
+                buffer->release();
+            }
+            _transformRing->resetBeforeFirstFrame();
+            _uniformRing->resetBeforeFirstFrame();
+            _paletteRing->resetBeforeFirstFrame();
+            return;
+        }
+        // Never waited on once frames run: later work on the same queue reads the result.
+        flushCommands();
     }
 
     MTL::CommandBuffer* MetalGraphicsDevice::openCommandBuffer()

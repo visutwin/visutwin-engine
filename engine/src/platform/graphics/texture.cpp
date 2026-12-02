@@ -59,13 +59,9 @@ namespace visutwin::canvas
         }
         updateNumLevels();
 
-        if (options.levels) {
-            // options.levels is not read: nothing is copied from it.
-        } else {
-            clearLevels();
-        }
+        clearLevels();
 
-        recreateImpl(options.levels != nullptr);
+        recreateImpl(false);
 
         // The one place GPU storage is established, so the VRAM add cannot double-count. AFTER
         // recreateImpl: a throwing constructor never runs its destructor to undo the add.

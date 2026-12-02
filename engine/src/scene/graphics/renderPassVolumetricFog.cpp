@@ -252,9 +252,8 @@ namespace visutwin::canvas
                     params.shadowCascadeDistances[i] = distances[i];
                 }
                 params.shadowCascadeCount = static_cast<float>(std::max(sceneLight->shadowCascadeCount(), 1));
-                // Not shadowBias() (the world-space normal bias): the depth compare uses the forward PCF
-                // path's constant, which the fog must match or every sample tests lit.
-                params.shadowBias = 0.0001f;
+                // Not shadowBias() (the world-space normal bias): the forward PCF compare's bias.
+                params.shadowBias = kDirectionalPcfDepthBias;
                 // Shadow bounds cover any distance (their split distances are 1e30 too).
                 params.shadowDistance = sceneLight->shadowBounds() ? 1e30f : sceneLight->shadowDistance();
                 // The forward pass's directional VSM bias: over the first cascade's fitted range.

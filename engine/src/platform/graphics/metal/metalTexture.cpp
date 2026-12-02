@@ -368,14 +368,19 @@ namespace visutwin::canvas::gpu
         if (mipChainAllocated && onlyLevel0Present && !isCompressedPixelFormat(_texture->format())) {
             auto* metalDevice = dynamic_cast<MetalGraphicsDevice*>(device);
             if (metalDevice) {
-                auto* queue = metalDevice->commandQueue();
-                if (queue) {
-                    auto* cmdBuffer = queue->commandBuffer();
-                    auto* blitEncoder = cmdBuffer->blitCommandEncoder();
+                // In the open buffer, in order with what is encoded; inside a render pass a
+                // standalone buffer, committed ahead of it.
+                MTL::CommandBuffer* cmdBuffer = metalDevice->openCommandBuffer();
+                const bool standalone = cmdBuffer == nullptr;
+                if (standalone && metalDevice->commandQueue()) {
+                    cmdBuffer = metalDevice->commandQueue()->commandBuffer();
+                }
+                if (auto* blitEncoder = cmdBuffer ? cmdBuffer->blitCommandEncoder() : nullptr) {
                     blitEncoder->generateMipmaps(_metalTexture);
                     blitEncoder->endEncoding();
-                    cmdBuffer->commit();
-                    // Not waited for: later work on the same queue is ordered after it.
+                    if (standalone) {
+                        cmdBuffer->commit();
+                    }
                 }
             }
         }

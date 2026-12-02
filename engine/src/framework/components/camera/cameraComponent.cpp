@@ -195,60 +195,6 @@ namespace visutwin::canvas
         // nothing reaches the back buffer.
     }
 
-    void CameraComponent::ensureDofRenderTarget()
-    {
-        const auto* componentSystem = system();
-        const auto* app = componentSystem ? componentSystem->engine() : nullptr;
-        const auto graphicsDevice = app ? app->graphicsDevice() : nullptr;
-        if (!graphicsDevice) {
-            return;
-        }
-
-        const auto [width, height] = graphicsDevice->size();
-        const bool needsCreate = !_dofSceneColorTexture || !_dofSceneRenderTarget ||
-            static_cast<int>(_dofSceneColorTexture->width()) != width ||
-            static_cast<int>(_dofSceneColorTexture->height()) != height;
-
-        if (!needsCreate) {
-            return;
-        }
-
-        TextureOptions textureOptions;
-        textureOptions.name = "DofSceneColor";
-        textureOptions.width = std::max(width, 1);
-        textureOptions.height = std::max(height, 1);
-        textureOptions.format = PixelFormat::PIXELFORMAT_RGBA8;
-        textureOptions.mipmaps = false;
-        textureOptions.minFilter = FilterMode::FILTER_LINEAR;
-        textureOptions.magFilter = FilterMode::FILTER_LINEAR;
-        _dofSceneColorTexture = std::make_shared<Texture>(graphicsDevice.get(), textureOptions);
-        _dofSceneColorTexture->setAddressU(AddressMode::ADDRESS_CLAMP_TO_EDGE);
-        _dofSceneColorTexture->setAddressV(AddressMode::ADDRESS_CLAMP_TO_EDGE);
-
-        RenderTargetOptions targetOptions;
-        targetOptions.graphicsDevice = graphicsDevice.get();
-        targetOptions.colorBuffer = _dofSceneColorTexture.get();
-        targetOptions.depth = true;
-        targetOptions.stencil = false;
-        targetOptions.name = "DofSceneTarget";
-        _dofSceneRenderTarget = graphicsDevice->createRenderTarget(targetOptions);
-    }
-
-    void CameraComponent::updatePostprocessRenderTargetBinding() const
-    {
-        if (!_camera) {
-            return;
-        }
-
-        if (requiresPostprocessRenderTarget()) {
-            if (_dofSceneRenderTarget) {
-                _camera->setRenderTarget(_dofSceneRenderTarget);
-            }
-        } else if (_camera->renderTarget() == _dofSceneRenderTarget) {
-            _camera->setRenderTarget(nullptr);
-        }
-    }
-
     void CameraComponent::cloneFrom(const Component* source)
     {
         const auto* src = dynamic_cast<const CameraComponent*>(source);

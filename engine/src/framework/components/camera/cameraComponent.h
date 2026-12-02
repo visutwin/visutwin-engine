@@ -283,7 +283,6 @@ namespace visutwin::canvas
             setDofEnabled(value.enabled);
             _dof = value;
         }
-        std::shared_ptr<RenderTarget> dofSceneRenderTarget() const { return _dofSceneRenderTarget; }
 
         const TaaSettings& taa() const { return _taa; }
         TaaSettings& taa() { return _taa; }
@@ -371,17 +370,12 @@ namespace visutwin::canvas
         ContactShadowSettings _contactShadows;
         VolumetricFogSettings _volumetricFog;
         RenderingSettings _rendering;
-        std::shared_ptr<Texture> _dofSceneColorTexture;
-        std::shared_ptr<RenderTarget> _dofSceneRenderTarget;
         std::shared_ptr<TaaEffect> _taaEffect;
         std::shared_ptr<RenderPassCameraFrame> _cameraFrame;
         std::vector<std::shared_ptr<CameraFrameEffect>> _frameEffects;
         std::vector<std::shared_ptr<CameraFrameEffect>> _allFrameEffects;
         bool _jitterFromFrame = false;
         void rebuildAllFrameEffects();
-        void ensureDofRenderTarget();
-        bool requiresPostprocessRenderTarget() const { return _dof.enabled || _taa.enabled || _ssao.enabled; }
-        void updatePostprocessRenderTargetBinding() const;
 
         int _priority = 0;
         std::vector<int> _layers = {LAYERID_WORLD, LAYERID_DEPTH, LAYERID_SKYBOX, LAYERID_UI, LAYERID_IMMEDIATE};

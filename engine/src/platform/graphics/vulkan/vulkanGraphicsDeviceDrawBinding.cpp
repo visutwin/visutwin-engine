@@ -1357,10 +1357,13 @@ namespace visutwin::canvas
         auto order = std::dynamic_pointer_cast<VulkanVertexBuffer>(particleDraw
             ? (resources.particleOrderBuffer ? resources.particleOrderBuffer : resources.particleBuffer)
             : resources.splatOrderBuffer);
+        // Binding 2 is always written: a splat without SH coefficients binds its own buffer
+        // there, which the shader does not read with no SH bands.
         auto sh = std::dynamic_pointer_cast<VulkanVertexBuffer>(particleDraw
             ? (resources.particleMeshBuffer ? resources.particleMeshBuffer : resources.particleBuffer)
-            : resources.splatShBuffer);
-        if (!paramsOffset || !primary || !primary->buffer() || !order || !order->buffer()) {
+            : (resources.splatShBuffer ? resources.splatShBuffer : resources.splatBuffer));
+        if (!paramsOffset || !primary || !primary->buffer() || !order || !order->buffer()
+            || !sh || !sh->buffer()) {
             return false;
         }
         const VkDescriptorSet gpuSet = allocateFrameDescriptorSet(
@@ -1368,8 +1371,8 @@ namespace visutwin::canvas
         if (gpuSet == VK_NULL_HANDLE) return false;
         std::array<VkDescriptorBufferInfo, 4> infos{};
         infos[0] = {primary->buffer(), 0, VK_WHOLE_SIZE};
-        if (order) infos[1] = {order->buffer(), 0, VK_WHOLE_SIZE};
-        if (sh) infos[2] = {sh->buffer(), 0, VK_WHOLE_SIZE};
+        infos[1] = {order->buffer(), 0, VK_WHOLE_SIZE};
+        infos[2] = {sh->buffer(), 0, VK_WHOLE_SIZE};
         infos[3] = {_uniformRing->buffer(), *paramsOffset, paramsSize};
         std::array<VkWriteDescriptorSet, 4> writes{};
         uint32_t writeCount = 0;
@@ -1384,8 +1387,7 @@ namespace visutwin::canvas
         };
         addWrite(0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
         addWrite(1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-        // The SH coefficients, when the splat has any.
-        if (sh) addWrite(2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
+        addWrite(2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
         addWrite(3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
         vkUpdateDescriptorSets(_device, writeCount, writes.data(), 0, nullptr);
         bindSetIfChanged(cmd, 6, gpuSet);

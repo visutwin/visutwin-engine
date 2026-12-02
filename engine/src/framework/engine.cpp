@@ -732,9 +732,12 @@ namespace visutwin::canvas
 
         auto windowSize = _graphicsDevice->size();   // Would get from an actual window
 
-        if (_fillMode == FillMode::FILLMODE_KEEP_ASPECT) {
-            float r = static_cast<float>(windowSize.first) / windowSize.second;
-            float winR = static_cast<float>(windowSize.first) / windowSize.second;
+        if (_fillMode == FillMode::FILLMODE_KEEP_ASPECT && windowSize.second > 0) {
+            // The aspect kept is the requested size's, or the window's when none is given.
+            const bool requested = width > 0 && height > 0;
+            const float r = requested ? static_cast<float>(width) / height
+                                      : static_cast<float>(windowSize.first) / windowSize.second;
+            const float winR = static_cast<float>(windowSize.first) / windowSize.second;
 
             if (r > winR) {
                 width = windowSize.first;

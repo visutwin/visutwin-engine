@@ -54,12 +54,6 @@ namespace visutwin::canvas
         {
             std::shared_ptr<VertexBuffer> vertexBuffer;
             int count = 0;
-
-            // Set only by setIndirectInstancing, which nothing calls; the per-camera GPU cull
-            // outputs and setIndirect replaced them.
-            void* indirectArgsBuffer = nullptr;
-            std::shared_ptr<VertexBuffer> compactedVertexBuffer;
-            int indirectSlot = -1;
         };
 
         MeshInstance(Mesh* mesh, Material* material, GraphNode* node = nullptr);
@@ -240,16 +234,6 @@ namespace visutwin::canvas
             _instancingData.count = count;
             updateInstancingAabb();
             CullVersion::bump();
-        }
-
-        // Unused; see InstancingData.
-        void setIndirectInstancing(
-            const std::shared_ptr<VertexBuffer>& compactedVB,
-            void* indirectArgs, int slot = 0)
-        {
-            _instancingData.compactedVertexBuffer = compactedVB;
-            _instancingData.indirectArgsBuffer = indirectArgs;
-            _instancingData.indirectSlot = slot;
         }
 
         /// Draws from slot `slot` of the device's indirect draw buffer for `camera` (null: every

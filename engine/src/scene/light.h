@@ -27,6 +27,10 @@ namespace visutwin::canvas
     class Light;
     class MeshInstance;
 
+    /// The fixed depth bias a directional PCF shadow compare takes (the real bias is the shadow
+    /// pass's polygon offset); the forward pass and the volumetric fog must use the same one.
+    inline constexpr float kDirectionalPcfDepthBias = 0.0001f;
+
     /**
      * @brief Per-face shadow rendering data: shadow camera, viewport, and scissor.
      * @ingroup group_scene_lighting

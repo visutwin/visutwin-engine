@@ -140,7 +140,7 @@ namespace visutwin::canvas
                 const float farClip = rd && rd->shadowCamera ? rd->shadowCamera->farClip() : 0.0f;
                 dir.bias = sceneLight->vsmBias() / (std::max(farClip, 1e-4f) / 7.0f);
             } else {
-                dir.bias = 0.0001f;
+                dir.bias = kDirectionalPcfDepthBias;
             }
             dir.penumbraSize = sceneLight->penumbraSize();
             dir.penumbraFalloff = sceneLight->penumbraFalloff();
