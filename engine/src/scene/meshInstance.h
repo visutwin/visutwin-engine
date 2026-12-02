@@ -111,7 +111,8 @@ namespace visutwin::canvas
         /// instance's mesh over the same vertices (generateMeshLods). It SHARES the source's skin
         /// and morph instances rather than copying them, so what animates the source animates
         /// the level, and keeps what the plain clone leaves out where it belongs to the vertices,
-        /// not to where the source sits: the lightmap (the same UV1) and the instancing buffer.
+        /// not to where the source sits: the lightmap (the same UV1), the instancing buffer and
+        /// GPU instance culling over it.
         [[nodiscard]] std::unique_ptr<MeshInstance> cloneWithMesh(GraphNode* node, const std::shared_ptr<Mesh>& mesh) const;
 
         /**
@@ -639,7 +640,10 @@ namespace visutwin::canvas
         }
 
     private:
-        std::unique_ptr<MeshInstance> cloneFor(GraphNode* node, Mesh* mesh, const std::shared_ptr<Mesh>& meshOwned) const;
+        // copyDeformers false leaves the clone without a skin or morph instance, for a caller
+        // that shares the source's instead (cloneWithMesh): no copy is built only to be dropped.
+        std::unique_ptr<MeshInstance> cloneFor(GraphNode* node, Mesh* mesh, const std::shared_ptr<Mesh>& meshOwned,
+            bool copyDeformers) const;
 
         static void bumpCullVersionIf(const bool changed)
         {

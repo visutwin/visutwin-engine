@@ -14,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -335,13 +336,35 @@ namespace visutwin::canvas
         // emitter (ParticleSystemComponent), a storage draw (WideLineRenderer) — is
         // NOT copied: its owner builds the clone's own, and may already have done so
         // on this component, which is why nothing is cleared first.
+        //
+        // Source instances SHARING a skin or morph instance (the levels of detail of one mesh,
+        // generateRenderLods) share one in the clone too, or animating the clone would deform
+        // only one of its levels.
         _ownedMeshes = src->_ownedMeshes;
+        std::unordered_map<const SkinInstance*, std::shared_ptr<SkinInstance>> clonedSkins;
+        std::unordered_map<const MorphInstance*, std::shared_ptr<MorphInstance>> clonedMorphs;
         for (const auto& srcMi : src->_meshInstances) {
             if (!srcMi || srcMi->gsplatInstance() || srcMi->particleEmitter() ||
                 srcMi->storageDrawCount() > 0) {
                 continue;
             }
-            addMeshInstance(srcMi->cloneFor(_entity));
+            auto clone = srcMi->cloneFor(_entity);
+            if (const SkinInstance* skin = srcMi->skinInstance()) {
+                if (const auto found = clonedSkins.find(skin); found != clonedSkins.end()) {
+                    clone->setSkinInstance(found->second);
+                    clone->setCull(srcMi->cull());    // setSkinInstance re-derives it
+                } else {
+                    clonedSkins.emplace(skin, clone->skinInstanceShared());
+                }
+            }
+            if (const MorphInstance* morph = srcMi->morphInstance()) {
+                if (const auto found = clonedMorphs.find(morph); found != clonedMorphs.end()) {
+                    clone->setMorphInstance(found->second);
+                } else {
+                    clonedMorphs.emplace(morph, clone->morphInstanceShared());
+                }
+            }
+            addMeshInstance(std::move(clone));
         }
     }
 

@@ -11,11 +11,13 @@
 // (lodVisibilityRanges), with a dithered crossfade over each band. Shadows follow: a shadow pass
 // draws the level the camera it is fitted for sees.
 //
-// The distances are worked out from the entity's world scale when this runs: rescaling the
-// entity afterwards keeps the old distances. A mesh instance that already has a limiting
+// The distances are worked out from the world scale of each instance's node when this runs (and,
+// for a hardware-instanced mesh, the largest scale among its instance matrices, measured from
+// each instance's origin): rescaling afterwards keeps the old distances. A level keeps its
+// source's clipping planes and render style. A mesh instance that already has a limiting
 // visibility range (a hand-made level, or a call before) is left alone, as are splats,
-// particles and screen-space instances. A level's instance is batched by no batch group (an
-// instance with a visibility range never is).
+// particles, storage draws and screen-space instances. A level's instance is batched by no batch
+// group (an instance with a visibility range never is).
 //
 #pragma once
 

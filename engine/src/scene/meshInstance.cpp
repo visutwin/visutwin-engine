@@ -197,7 +197,7 @@ namespace visutwin::canvas
         if (!mesh) {
             return nullptr;
         }
-        auto clone = cloneFor(node, mesh.get(), mesh);
+        auto clone = cloneFor(node, mesh.get(), mesh, false);
         // A level draws the same vertices with the same deformation: it shares the source's
         // skin and morph state, so whatever animates the source animates every level (and a
         // skin's palette is computed once for all of them).
@@ -211,17 +211,20 @@ namespace visutwin::canvas
         clone->setLightMap(_lightMap);
         if (_instancingData.vertexBuffer) {
             clone->setInstancing(_instancingData.vertexBuffer, _instancingData.count);
+            if (_gpuCullingEnabled && _gpuCullDevice) {
+                clone->enableGpuInstanceCulling(_gpuCullDevice, _instanceCullRadius);
+            }
         }
         return clone;
     }
 
     std::unique_ptr<MeshInstance> MeshInstance::cloneFor(GraphNode* node) const
     {
-        return cloneFor(node, _mesh, _meshOwned);
+        return cloneFor(node, _mesh, _meshOwned, true);
     }
 
     std::unique_ptr<MeshInstance> MeshInstance::cloneFor(GraphNode* node, Mesh* mesh,
-        const std::shared_ptr<Mesh>& meshOwned) const
+        const std::shared_ptr<Mesh>& meshOwned, const bool copyDeformers) const
     {
         auto clone = std::make_unique<MeshInstance>(mesh, _material, node);
         clone->_meshOwned = meshOwned;
@@ -247,6 +250,9 @@ namespace visutwin::canvas
 
         // A morph and a skin are per-instance STATE over shared data: the clone gets
         // its own, so animating one entity does not move the other.
+        if (!copyDeformers) {
+            return clone;
+        }
         if (_morphInstance) {
             auto morph = std::make_shared<MorphInstance>(_morphInstance->morph());
             for (int i = 0; i < _morphInstance->weightCount(); ++i) {

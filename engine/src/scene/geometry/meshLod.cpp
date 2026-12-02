@@ -7,7 +7,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <numbers>
 
@@ -36,7 +38,7 @@ namespace visutwin::canvas
         {
             const auto& format = buffer.format();
             const auto& storage = buffer.storage();
-            if (!format || storage.empty()) {
+            if (!format || storage.empty() || buffer.numVertices() <= 0) {
                 return {};
             }
             for (const VertexElement& element : format->elements()) {
@@ -50,7 +52,7 @@ namespace visutwin::canvas
                 // in a stream of its own, starting at the element's offset.
                 const size_t stride = format->isInterleaved() ? static_cast<size_t>(format->size())
                     : sizeof(float) * element.componentCount;
-                const size_t end = element.offset + stride * static_cast<size_t>(std::max(buffer.numVertices() - 1, 0)) +
+                const size_t end = element.offset + stride * static_cast<size_t>(buffer.numVertices() - 1) +
                     sizeof(float) * 3;
                 if (end > storage.size()) {
                     return {};
@@ -58,6 +60,29 @@ namespace visutwin::canvas
                 return {storage.data() + element.offset, stride};
             }
             return {};
+        }
+
+        // A float3 stream the simplifier can read in place: 4-byte aligned, at a stride that is
+        // a multiple of 4 from 12 to 256 (meshoptimizer asserts it). Any other stream is copied
+        // into `packed` as tight float3s, which never reinterprets unaligned bytes as floats.
+        const float* simplifierStream(const Float3Stream& stream, const size_t vertexCount, std::vector<float>& packed,
+            size_t& stride)
+        {
+            if (!stream.data) {
+                stride = 0;
+                return nullptr;
+            }
+            if (reinterpret_cast<uintptr_t>(stream.data) % alignof(float) == 0 && stream.stride % 4 == 0 &&
+                stream.stride >= 12 && stream.stride <= 256) {
+                stride = stream.stride;
+                return reinterpret_cast<const float*>(stream.data);
+            }
+            packed.resize(vertexCount * 3);
+            for (size_t i = 0; i < vertexCount; ++i) {
+                std::memcpy(&packed[i * 3], stream.data + i * stream.stride, sizeof(float) * 3);
+            }
+            stride = sizeof(float) * 3;
+            return packed.data();
         }
 
         uint32_t readIndex(const std::vector<uint8_t>& storage, const IndexFormat format, const size_t i)
@@ -79,8 +104,9 @@ namespace visutwin::canvas
         }
     }
 
-    std::vector<MeshLodIndices> simplifyLodChain(const float* positions, const float* normals, const size_t vertexCount,
-        const size_t stride, const std::vector<uint32_t>& indices, const MeshLodOptions& options)
+    std::vector<MeshLodIndices> simplifyLodChain(const float* positions, const size_t positionStride,
+        const float* normals, const size_t normalStride, const size_t vertexCount, const std::vector<uint32_t>& indices,
+        const MeshLodOptions& options)
     {
         std::vector<MeshLodIndices> chain;
         chain.push_back({indices, 0.0f});
@@ -89,7 +115,7 @@ namespace visutwin::canvas
         }
 
         // The simplifier reports its error relative to the mesh's size; this turns it into mesh units.
-        const float scale = meshopt_simplifyScale(positions, vertexCount, stride);
+        const float scale = meshopt_simplifyScale(positions, vertexCount, positionStride);
         unsigned int flags = 0;
         if (options.prune) {
             flags |= meshopt_SimplifyPrune;
@@ -98,6 +124,9 @@ namespace visutwin::canvas
             flags |= meshopt_SimplifyLockBorder;
         }
         const float reduction = std::clamp(options.reduction, 0.05f, 0.95f);
+        // At 1 or more a level removing nothing would pass; below 0 none ever would.
+        const double minReduction = std::clamp(options.minReduction, 0.0f, 0.99f);
+        const float maxError = std::max(options.maxError, 0.0f);
         const float normalWeights[3] = {options.normalWeight, options.normalWeight, options.normalWeight};
         const bool withNormals = normals && options.normalWeight > 0.0f;
 
@@ -109,15 +138,15 @@ namespace visutwin::canvas
             float relativeError = 0.0f;
             const size_t count = withNormals
                 ? meshopt_simplifyWithAttributes(scratch.data(), indices.data(), indices.size(), positions, vertexCount,
-                      stride, normals, stride, normalWeights, 3, nullptr, targetIndices, options.maxError, flags,
+                      positionStride, normals, normalStride, normalWeights, 3, nullptr, targetIndices, maxError, flags,
                       &relativeError)
-                : meshopt_simplify(scratch.data(), indices.data(), indices.size(), positions, vertexCount, stride,
-                      targetIndices, options.maxError, flags, &relativeError);
+                : meshopt_simplify(scratch.data(), indices.data(), indices.size(), positions, vertexCount,
+                      positionStride, targetIndices, maxError, flags, &relativeError);
 
             // A level that removes too little is not worth its draw, and the ones after it would
             // stop at the same place: the error bound or the topology holds them.
             const size_t previous = chain.back().indices.size();
-            if (count == 0 || static_cast<double>(count) > options.minReduction * static_cast<double>(previous)) {
+            if (count == 0 || static_cast<double>(count) > minReduction * static_cast<double>(previous)) {
                 break;
             }
             MeshLodIndices next;
@@ -151,8 +180,11 @@ namespace visutwin::canvas
         if (!device) {
             return refuse("no device");
         }
-        if (primitive.type != PRIMITIVE_TRIANGLES || primitive.count < 3) {
+        if (primitive.type != PRIMITIVE_TRIANGLES || primitive.count < 3 || primitive.count % 3 != 0) {
             return refuse("not a triangle list");
+        }
+        if (primitive.base < 0) {
+            return refuse("its primitive starts before its data");
         }
         if (!vertexBuffer || vertexBuffer->storage().empty()) {
             return refuse("its vertices are not on the CPU");
@@ -172,17 +204,23 @@ namespace visutwin::canvas
             }
             const auto& storage = indexBuffer->storage();
             const IndexFormat format = indexBuffer->format();
-            if (static_cast<size_t>(primitive.base + primitive.count) * static_cast<size_t>(indexFormatBytes(format)) >
-                storage.size()) {
+            // In size_t: base + count can pass INT_MAX.
+            if ((static_cast<size_t>(primitive.base) + static_cast<size_t>(primitive.count)) *
+                    static_cast<size_t>(indexFormatBytes(format)) > storage.size()) {
                 return refuse("its primitive reaches past its index data");
             }
             for (size_t i = 0; i < indices.size(); ++i) {
-                indices[i] = readIndex(storage, format, static_cast<size_t>(primitive.base) + i) +
-                    static_cast<uint32_t>(primitive.baseVertex);
+                // A negative base vertex that takes an index below 0 wraps past every vertex
+                // and is refused below.
+                const int64_t index = static_cast<int64_t>(readIndex(storage, format,
+                    static_cast<size_t>(primitive.base) + i)) + primitive.baseVertex;
+                indices[i] = index < 0 ? std::numeric_limits<uint32_t>::max() : static_cast<uint32_t>(index);
             }
         } else {
             for (size_t i = 0; i < indices.size(); ++i) {
-                indices[i] = static_cast<uint32_t>(primitive.base) + static_cast<uint32_t>(i);
+                const size_t index = static_cast<size_t>(primitive.base) + i;
+                indices[i] = index > std::numeric_limits<uint32_t>::max() ? std::numeric_limits<uint32_t>::max()
+                    : static_cast<uint32_t>(index);
             }
         }
         const auto vertexCount = static_cast<size_t>(vertexBuffer->numVertices());
@@ -190,12 +228,14 @@ namespace visutwin::canvas
             return refuse("an index reaches past its vertices");
         }
 
-        const auto* positions = reinterpret_cast<const float*>(positionStream.data);
-        // The simplifier reads a float3 attribute at the positions' stride.
-        const auto* normals = normalStream.data && normalStream.stride == positionStream.stride
-            ? reinterpret_cast<const float*>(normalStream.data) : nullptr;
-        const std::vector<MeshLodIndices> levels = simplifyLodChain(positions, normals, vertexCount,
-            positionStream.stride, indices, options);
+        std::vector<float> packedPositions;
+        std::vector<float> packedNormals;
+        size_t positionStride = 0;
+        size_t normalStride = 0;
+        const float* positions = simplifierStream(positionStream, vertexCount, packedPositions, positionStride);
+        const float* normals = simplifierStream(normalStream, vertexCount, packedNormals, normalStride);
+        const std::vector<MeshLodIndices> levels = simplifyLodChain(positions, positionStride, normals, normalStride,
+            vertexCount, indices, options);
 
         // A level's indices are absolute, so it draws from 0 with no base vertex, in 16 bits
         // where the vertices allow it.
@@ -238,18 +278,37 @@ namespace visutwin::canvas
         return chain;
     }
 
-    const MeshLodChain& MeshLodCache::chainFor(GraphicsDevice* device, const std::shared_ptr<Mesh>& source,
+    MeshLodChain MeshLodCache::chainFor(GraphicsDevice* device, const std::shared_ptr<Mesh>& source,
         const MeshLodOptions& options)
     {
-        static const MeshLodChain empty;
         if (!source) {
-            return empty;
+            return {};
         }
-        auto found = _chains.find(source->id());
-        if (found == _chains.end() || !(found->second.options == options)) {
-            found = _chains.insert_or_assign(source->id(), Entry{options, generateMeshLods(device, source, options)}).first;
+        std::vector<Entry>& entries = _chains[source->id()];
+        auto found = std::find_if(entries.begin(), entries.end(),
+            [&options](const Entry& entry) { return entry.options == options; });
+        if (found == entries.end()) {
+            MeshLodChain levels = generateMeshLods(device, source, options);
+            if (!levels.meshes.empty()) {
+                levels.meshes[0] = nullptr;
+            }
+            entries.push_back({options, std::move(levels)});
+            found = std::prev(entries.end());
         }
-        return found->second.chain;
+        MeshLodChain chain = found->levels;
+        if (!chain.meshes.empty()) {
+            chain.meshes[0] = source;
+        }
+        return chain;
+    }
+
+    size_t MeshLodCache::size() const
+    {
+        size_t count = 0;
+        for (const auto& [id, entries] : _chains) {
+            count += entries.size();
+        }
+        return count;
     }
 
     std::vector<VisibilityRange> lodVisibilityRanges(const std::vector<float>& errors, const float worldScale,
@@ -260,8 +319,10 @@ namespace visutwin::canvas
             return ranges;
         }
         // Pixels per world unit at distance 1.
-        const float halfFov = 0.5f * options.verticalFovDegrees * std::numbers::pi_v<float> / 180.0f;
-        const float focal = 0.5f * std::max(options.viewportHeight, 1.0f) / std::tan(std::max(halfFov, 1e-4f));
+        // Clamped: at 180 degrees or more the tangent is infinite or negative.
+        const float fov = std::clamp(options.verticalFovDegrees, 0.01f, 179.9f);
+        const float halfFov = 0.5f * fov * std::numbers::pi_v<float> / 180.0f;
+        const float focal = 0.5f * std::max(options.viewportHeight, 1.0f) / std::tan(halfFov);
         const float pixelError = std::max(options.pixelError, 1e-4f);
         const float band = std::max(options.band, 0.0f);
         const float radius = std::max(boundsRadius, 0.0f) * std::max(worldScale, 0.0f);
@@ -273,7 +334,10 @@ namespace visutwin::canvas
             const float projected = errors[level] * std::max(options.errorScale, 0.0f) * std::max(worldScale, 0.0f) *
                 focal / pixelError + radius;
             const float earliest = switches[level - 1] * (1.0f + band);
-            switches[level] = std::max(projected, level == 1 ? projected : earliest);
+            // Never 0: a switch at 0 would give the source a range that hides it everywhere and
+            // the last level one that limits nothing, which a second call would simplify again.
+            switches[level] = std::max({projected, level == 1 ? projected : earliest,
+                std::numeric_limits<float>::min()});
             if (level > 1 && band == 0.0f) {
                 switches[level] = std::max(switches[level], std::nextafter(switches[level - 1],
                     std::numeric_limits<float>::infinity()));

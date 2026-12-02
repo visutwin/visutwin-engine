@@ -11,9 +11,13 @@
 //   - the switch distances, against the closed form, with each band clear of the next and two
 //     neighbouring levels covering every distance exactly once;
 //   - the meshes: each level shares the source's vertex buffer and bounds, in 16-bit indices;
-//   - the cache: one chain per mesh, made again for other options;
+//   - positions and normals at different strides, and the option clamps;
+//   - degenerate distance inputs (zero errors, radius or scale; a field of view of 180+);
+//   - the cache: one chain per mesh and options, the source never kept, erase;
+//   - a primitive with a base past 0, a negative base, a partial triangle, 32-bit indices;
 //   - a render component: one instance per level on the entity's node with complementary
-//     ranges, a second call adding nothing, and the undo.
+//     ranges, a second call adding nothing, the undo, levels sharing the source's skin and
+//     keeping its clipping and render style, and an entity clone sharing one skin of its own.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -35,6 +39,8 @@
 #include "scene/materials/standardMaterial.h"
 #include "scene/mesh.h"
 #include "scene/meshInstance.h"
+#include "scene/skin.h"
+#include "scene/skinInstance.h"
 #include "support/check.h"
 #include "support/stubDevice.h"
 #include "support/testEngine.h"
@@ -65,8 +71,8 @@ namespace
         const std::vector<uint32_t> indices(sphere.indices.begin(), sphere.indices.end());
         MeshLodOptions options;
         options.maxLevels = 5;
-        const auto chain = simplifyLodChain(vertices.data(), vertices.data() + 3, vertexCount, sizeof(float) * 6,
-            indices, options);
+        const auto chain = simplifyLodChain(vertices.data(), sizeof(float) * 6, vertices.data() + 3,
+            sizeof(float) * 6, vertexCount, indices, options);
 
         check(chain.size() >= 4, "a dense sphere yields several levels: " + std::to_string(chain.size()));
         check(chain[0].indices == indices && chain[0].error == 0.0f, "level 0 is the source, with no error");
@@ -114,16 +120,49 @@ namespace
         check(valid, "every index stays in the source's vertices");
         check(within, "no level's surface sinks farther from the sphere than errorScale times its error");
 
+        // The same attributes in streams of their own, the positions as float4 (stride 16) and
+        // the normals as float3 (stride 12): the simplifier reads each at its own stride, so the
+        // chain is the interleaved one's.
+        std::vector<float> positions4(vertexCount * 4, 1.0f);
+        std::vector<float> normals3(vertexCount * 3);
+        for (size_t i = 0; i < vertexCount; ++i) {
+            std::copy_n(&vertices[i * 6], 3, &positions4[i * 4]);
+            std::copy_n(&vertices[i * 6 + 3], 3, &normals3[i * 3]);
+        }
+        const auto planar = simplifyLodChain(positions4.data(), sizeof(float) * 4, normals3.data(), sizeof(float) * 3,
+            vertexCount, indices, options);
+        bool samePlanar = planar.size() == chain.size();
+        for (size_t level = 0; samePlanar && level < chain.size(); ++level) {
+            samePlanar = planar[level].indices == chain[level].indices &&
+                near(planar[level].error, chain[level].error, 1e-6f);
+        }
+        check(samePlanar, "positions and normals at different strides simplify as interleaved ones");
+        const auto positionsOnly = simplifyLodChain(vertices.data(), sizeof(float) * 6, nullptr, 0, vertexCount,
+            indices, options);
+        check(positionsOnly.size() > 1 && positionsOnly[1].indices != chain[1].indices,
+            "the normals weigh in: without them the first level differs");
+
+        MeshLodOptions noRemoval = options;
+        noRemoval.minReduction = 1.5f;
+        noRemoval.maxError = -1.0f;
+        const auto clamped = simplifyLodChain(vertices.data(), sizeof(float) * 6, vertices.data() + 3,
+            sizeof(float) * 6, vertexCount, indices, noRemoval);
+        bool removes = true;
+        for (size_t level = 1; level < clamped.size(); ++level) {
+            removes = removes && clamped[level].indices.size() < clamped[level - 1].indices.size();
+        }
+        check(removes, "a minReduction of 1 or more is clamped: every level still removes triangles");
+
         options.maxLevels = 0;
-        check(simplifyLodChain(vertices.data(), vertices.data() + 3, vertexCount, sizeof(float) * 6, indices,
-                  options).size() == 1, "maxLevels 0 makes the source alone");
+        check(simplifyLodChain(vertices.data(), sizeof(float) * 6, vertices.data() + 3, sizeof(float) * 6,
+                  vertexCount, indices, options).size() == 1, "maxLevels 0 makes the source alone");
 
         std::cout << "a cube\n";
         const PrimitiveGeometry box = createBoxGeometry();
         const std::vector<float> boxVertices = interleave(box);
         const std::vector<uint32_t> boxIndices(box.indices.begin(), box.indices.end());
-        const auto boxChain = simplifyLodChain(boxVertices.data(), boxVertices.data() + 3,
-            box.positions.size() / 3, sizeof(float) * 6, boxIndices, MeshLodOptions{});
+        const auto boxChain = simplifyLodChain(boxVertices.data(), sizeof(float) * 6, boxVertices.data() + 3,
+            sizeof(float) * 6, box.positions.size() / 3, boxIndices, MeshLodOptions{});
         check(boxChain.size() == 1, "a cube has nothing to remove and keeps its one level");
     }
 
@@ -167,6 +206,26 @@ namespace
         options.band = 0.0f;
         const auto hard = lodVisibilityRanges({0.0f, 1.0f, 1.0f}, 1.0f, 0.0f, options);
         check(hard[1].fadeOutStart > hard[1].fadeInStart, "with no band, equal errors still give each level a range");
+
+        // Degenerate inputs: errors and a radius of 0 (a flat mesh whose levels move nothing),
+        // a scale of 0, a field of view of 180 degrees or more.
+        options.band = 0.15f;
+        const auto zero = lodVisibilityRanges({0.0f, 0.0f, 0.0f}, 1.0f, 0.0f, options);
+        const auto scaledAway = lodVisibilityRanges({0.0f, 1.0f, 2.0f}, 0.0f, 1.0f, options);
+        bool allLimit = true;
+        for (const auto* set : {&zero, &scaledAway}) {
+            for (const auto& range : *set) {
+                allLimit = allLimit && range.limits();
+            }
+        }
+        check(allLimit, "zero errors, radius or scale still give every level a range that limits (no re-simplify)");
+        check(zero[0].fadeOutStart > 0.0f && zero[1].fadeInStart > 0.0f && zero[2].fadeInStart > 0.0f,
+            "with zero errors every switch is above 0");
+        options.verticalFovDegrees = 200.0f;
+        const auto wide = lodVisibilityRanges({0.0f, 1.0f, 2.0f}, 1.0f, 1.0f, options);
+        check(std::isfinite(wide[1].fadeInStart) && wide[1].fadeInStart > 0.0f &&
+                  wide[2].fadeInStart > wide[1].fadeInStart,
+            "a field of view of 180 degrees or more is clamped: finite, positive, increasing switches");
     }
 
     void checkMeshes()
@@ -196,14 +255,63 @@ namespace
         check(shared, "each level shares the vertex buffer and bounds, with 16-bit indices of its own");
 
         MeshLodCache cache;
-        const MeshLodChain& first = cache.chainFor(device.get(), mesh, MeshLodOptions{});
-        const MeshLodChain& again = cache.chainFor(device.get(), mesh, MeshLodOptions{});
-        check(&first == &again && first.meshes[1] == again.meshes[1] && cache.size() == 1,
-            "the cache hands the same chain back for the same mesh and options");
+        const MeshLodChain first = cache.chainFor(device.get(), mesh, MeshLodOptions{});
+        const MeshLodChain again = cache.chainFor(device.get(), mesh, MeshLodOptions{});
+        check(first.meshes[0] == mesh && first.meshes[1] == again.meshes[1] && cache.size() == 1,
+            "the cache hands the same chain back for the same mesh and options, the source as [0]");
         MeshLodOptions fewer;
         fewer.maxLevels = 1;
-        const MeshLodChain& other = cache.chainFor(device.get(), mesh, fewer);
-        check(other.levelCount() == 2 && cache.size() == 1, "other options make the chain again");
+        const MeshLodChain other = cache.chainFor(device.get(), mesh, fewer);
+        const MeshLodChain firstAgain = cache.chainFor(device.get(), mesh, MeshLodOptions{});
+        check(other.levelCount() == 2 && cache.size() == 2 && firstAgain.meshes[1] == first.meshes[1],
+            "other options make a chain of their own and keep the first (no thrashing)");
+        cache.erase(mesh->id());
+        check(cache.size() == 0, "erase forgets a mesh's chains");
+
+        // The cache keeps the levels, never the source: a borrowed source may go away first.
+        std::weak_ptr<Mesh> watched;
+        {
+            const auto transient = createMeshFromGeometry(device, createSphereGeometry(1.0f, 32, 32));
+            watched = transient;
+            check(cache.chainFor(device.get(), transient, MeshLodOptions{}).levelCount() >= 2,
+                "a transient mesh gets levels");
+        }
+        check(watched.expired() && cache.size() == 1, "the cache does not keep its source alive");
+
+        // Offsets into the index data: a primitive starting past index 0 simplifies as the same
+        // triangles at 0; one starting before its data, or not a whole number of triangles, is refused.
+        const auto& sourceIndices = mesh->getIndexBuffer(0);
+        const Primitive whole = mesh->getPrimitive(0);
+        const IndexFormat sourceFormat = sourceIndices->format();
+        std::vector<uint8_t> shifted(3 * static_cast<size_t>(indexFormatBytes(sourceFormat)), 0);
+        shifted.insert(shifted.end(), sourceIndices->storage().begin(), sourceIndices->storage().end());
+        const auto shiftedMesh = std::make_shared<Mesh>();
+        shiftedMesh->setVertexBuffer(mesh->getVertexBuffer());
+        shiftedMesh->setIndexBuffer(device->createIndexBuffer(sourceFormat, whole.count + 3, shifted), 0);
+        Primitive offset = whole;
+        offset.base = 3;
+        shiftedMesh->setPrimitive(offset, 0);
+        shiftedMesh->setAabb(mesh->aabb());
+        const MeshLodChain shiftedChain = generateMeshLods(device.get(), shiftedMesh);
+        check(shiftedChain.triangleCounts == chain.triangleCounts,
+            "a primitive with a base past 0 simplifies as the same triangles at 0");
+        offset.base = -3;
+        shiftedMesh->setPrimitive(offset, 0);
+        check(generateMeshLods(device.get(), shiftedMesh).levelCount() == 1, "a negative base is refused");
+        offset.base = 3;
+        offset.count = whole.count - 1;
+        shiftedMesh->setPrimitive(offset, 0);
+        check(generateMeshLods(device.get(), shiftedMesh).levelCount() == 1,
+            "a count that is not whole triangles is refused");
+
+        // More vertices than 16 bits index: the levels take 32-bit indices.
+        const auto dense = createMeshFromGeometry(device, createSphereGeometry(1.0f, 300, 300));
+        MeshLodOptions one;
+        one.maxLevels = 1;
+        const MeshLodChain denseChain = dense ? generateMeshLods(device.get(), dense, one) : MeshLodChain{};
+        check(dense && dense->getVertexBuffer()->numVertices() > 65535 && denseChain.levelCount() == 2 &&
+                  denseChain.meshes[1]->getIndexBuffer(0)->format() == INDEXFORMAT_UINT32,
+            "a mesh of more than 65535 vertices gets 32-bit level indices");
 
         // A mesh whose vertices are not on the CPU cannot be simplified.
         auto noIndices = std::make_shared<StubGraphicsDevice>(StubGraphicsDevice::Options{.cpuBuffers = true});
@@ -266,6 +374,43 @@ namespace
         check(render->meshInstances().size() == 1 && render->meshInstances().front() == source &&
                   !source->visibilityRange().limits(),
             "the undo removes the levels and gives the source back its unlimited range");
+
+        // An entity clone keeps its levels sharing ONE skin, its own.
+        auto skin = std::make_shared<Skin>(std::vector<Matrix4>{Matrix4::identity()},
+            std::vector<std::string>{"Bone"});
+        auto skinInstance = std::make_shared<SkinInstance>(skin);
+        skinInstance->setBones({entity});
+        source->setSkinInstance(skinInstance);
+        // Per-instance clipping and render style the component does not have.
+        const Plane clipPlane(Vector3(0.0f, 1.0f, 0.0f), 0.0f);
+        source->setClippingPlanes(std::span<const Plane>(&clipPlane, 1));
+        source->setRenderStyle(RENDERSTYLE_WIREFRAME);
+        const RenderLods skinned = generateRenderLods(*render);
+        bool sharesSkin = !skinned.levels.empty();
+        bool keepsStyle = !skinned.levels.empty();
+        for (const MeshInstance* level : skinned.levels) {
+            sharesSkin = sharesSkin && level->skinInstanceShared() == skinInstance;
+            keepsStyle = keepsStyle && level->clipping().planes().size() == 1 &&
+                level->renderStyle() == RENDERSTYLE_WIREFRAME && level->mesh()->getIndexBuffer(1) != nullptr;
+        }
+        check(sharesSkin, "every level shares its source's skin instance");
+        check(keepsStyle, "every level keeps its source's clipping and render style, with a wireframe of its own");
+
+        Entity* clone = entity->clone();
+        engine->root()->addChild(clone);
+        const auto* cloneRender = clone->findComponent<RenderComponent>();
+        const auto& cloned = cloneRender ? cloneRender->meshInstances() : std::vector<MeshInstance*>{};
+        bool cloneShares = cloned.size() == 1 + skinned.levels.size();
+        for (const MeshInstance* instance : cloned) {
+            cloneShares = cloneShares && instance->skinInstance() && instance->skinInstance() != skinInstance.get() &&
+                instance->skinInstance() == cloned.front()->skinInstance();
+        }
+        check(cloneShares, "an entity clone's levels share one skin instance of the clone's own");
+        removeRenderLods(*render, skinned);
+        source->setSkinInstance(nullptr);
+        source->setClippingPlanes({});
+        source->setRenderStyle(0);
+        clone->destroy();
         engine->destroy();
     }
 }
