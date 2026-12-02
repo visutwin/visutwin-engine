@@ -1977,8 +1977,7 @@ shared by a composition) as `Texture2D`s through `quadSampler`.
   Vulkan), a jump (4 thresholds, 10%) at once. The cloud noise (`dynamicSkyNoise.h`) is generated
   on the CPU byte for byte as upstream's (`tests/dynamicSkyNoiseTests.cpp` hashes it against
   upstream's generator run under Node): its stable sort, float32 storage, integer hashes and
-  `Math.round`, compiled without FMA contraction. `dynamic-sky` ports upstream's example
-  without the water (not ported yet); its island's WebP textures are re-encoded PNG.
+  `Math.round`, compiled without FMA contraction. `dynamic-sky` ports upstream's example.
 - **Lens flare** (`LensFlareEffect` / `LensFlare`, `scene/graphics/lensFlareEffect.h`, opt-in):
   flares following lights (directional: a direction; omni and spot: a position, a spot fading
   outside its cone), an entity, a position or a direction, each placing the shapes of its

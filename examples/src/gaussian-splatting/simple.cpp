@@ -72,10 +72,9 @@ protected:
 
         auto* gsplatComponent = static_cast<GSplatComponent*>(modelEntity->addComponent<GSplatComponent>());
         gsplatComponent->setResource(splatResource);
+        gsplatComponent->setCastShadows(true);
 
         // Flip upright and stand it on the ground at the subject offset.
-        // DEVIATION: upstream sets castShadows on the gsplat component; this port does not, so
-        // the splat casts no shadow.
         modelEntity->setLocalEulerAngles(180.0f, 0.0f, 0.0f);
         modelEntity->setLocalScale(SPLAT_SCALE, SPLAT_SCALE, SPLAT_SCALE);
         modelEntity->setLocalPosition(SUBJECT_X - 0.049f, GROUND_TOP + 0.443f, -0.031f);

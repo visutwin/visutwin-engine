@@ -24,10 +24,6 @@
 // VISUTWIN_SKY_BLOOM=0 drop those effects, for a capture (the exposure's histogram arrives late,
 // on a frame that differs between backends).
 //
-// DEVIATIONS:
-// - the island's textures are its WebP pixels re-encoded to PNG
-//   (assets/models/tropical-island.credits.txt).
-//
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>

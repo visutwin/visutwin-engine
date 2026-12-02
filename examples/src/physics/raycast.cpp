@@ -9,13 +9,12 @@
 // nearest hit red, the bottom one raycastAll and paints every hit, with a normal line at each. The
 // raycasts go through a real PhysicsWorld (Jolt), not the CPU fallback.
 //
-// DEVIATIONS:
-// - Upstream's app.drawLine rays and normals are one-pixel WideLines; the normal lines are rebuilt
-//   every frame to match drawLine's one-frame lifetime.
-// - setFontSize takes an int, so upstream's 0.5 is font size 64 on an entity scaled by 0.5 / 64.
+// DEVIATION: setFontSize takes an int, so upstream's 0.5 is font size 64 on an entity scaled by
+// 0.5 / 64.
 //
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -27,10 +26,9 @@
 #include "framework/components/element/elementComponentSystem.h"
 #include "framework/components/rigidbody/rigidBodyComponent.h"
 #include "framework/components/rigidbody/rigidBodyComponentSystem.h"
+#include "framework/extras/wireRenderer.h"
 #include "framework/input/elementInput.h"
 #include "framework/physics/jolt/joltPhysicsWorld.h"
-#include "scene/graphics/wideLine.h"
-#include "scene/graphics/wideLineRenderer.h"
 #include "scene/materials/standardMaterial.h"
 
 using namespace visutwin::canvas;
@@ -38,7 +36,6 @@ using namespace visutwin::canvas;
 namespace
 {
     constexpr float kNormalLength = 0.3f;
-    constexpr float kLineWidthPixels = 1.0f;
 }
 
 class RaycastExample final: public ExampleApp
@@ -86,10 +83,7 @@ protected:
             return false;
         }
 
-        _lines = std::make_unique<WideLineRenderer>(engine(), device());
-        _lines->setScreenSize(static_cast<float>(windowWidth()), static_cast<float>(windowHeight()));
-        _lines->add(&_rayFirst);
-        _lines->add(&_rayAll);
+        _wire.emplace(scene().get());
 
         _font = std::make_unique<Asset>("label-font", AssetType::FONT, assetPath("fonts/roboto-regular.json"));
         createText("raycastFirst", 0.5f, 3.75f, 0.0f, 0.0f);
@@ -106,19 +100,14 @@ protected:
             render->setMaterial(_green.get());
         }
 
-        // Last frame's normals go, as drawLine's would; onHit adds this frame's.
-        for (size_t i = 0; i < _normalLinesInUse; ++i) {
-            _lines->remove(_normalLines[i].get());
-        }
-        _normalLinesInUse = 0;
-
         const Color white(1.0f, 1.0f, 1.0f, 1.0f);
 
         float y = 2.0f + 1.2f * std::sin(_time);
         Vector3 start(0.0f, y, 0.0f);
         Vector3 end(10.0f, y, 0.0f);
 
-        _rayFirst.setPoints({start, end}, white, kLineWidthPixels);
+        _wire->setColor(white);
+        _wire->line(start, end);
 
         if (const auto result = _rigidbodySystem->raycastFirst(start, end); result.has_value()) {
             onHit(*result);
@@ -128,18 +117,12 @@ protected:
         start = Vector3(0.0f, y, 0.0f);
         end = Vector3(10.0f, y, 0.0f);
 
-        _rayAll.setPoints({start, end}, white, kLineWidthPixels);
+        _wire->setColor(white);
+        _wire->line(start, end);
 
         for (const auto& result : _rigidbodySystem->raycastAll(start, end)) {
             onHit(result);
         }
-
-        _lines->update();
-    }
-
-    void destroy() override
-    {
-        _lines.reset();
     }
 
 private:
@@ -174,14 +157,8 @@ private:
             render->setMaterial(_red.get());
         }
 
-        // The lines are pooled only so the renderer's raw pointers stay valid.
-        if (_normalLinesInUse == _normalLines.size()) {
-            _normalLines.push_back(std::make_unique<WideLine>());
-        }
-        WideLine* line = _normalLines[_normalLinesInUse++].get();
-        line->setPoints({result.point, result.point + result.normal * kNormalLength},
-            Color(0.0f, 0.0f, 1.0f, 1.0f), kLineWidthPixels);
-        _lines->add(line);
+        _wire->setColor(Color(0.0f, 0.0f, 1.0f, 1.0f));
+        _wire->line(result.point, result.point + result.normal * kNormalLength);
     }
 
     void createText(const std::string& message, const float x, const float y, const float z, const float rot)
@@ -224,11 +201,7 @@ private:
     std::shared_ptr<StandardMaterial> _green;
     std::vector<RenderComponent*> _renders;
 
-    std::unique_ptr<WideLineRenderer> _lines;
-    WideLine _rayFirst;
-    WideLine _rayAll;
-    std::vector<std::unique_ptr<WideLine>> _normalLines;
-    size_t _normalLinesInUse = 0;
+    std::optional<WireRenderer> _wire;
 
     RigidBodyComponentSystem* _rigidbodySystem = nullptr;
     float _time = 0.0f;

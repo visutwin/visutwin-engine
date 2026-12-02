@@ -26,6 +26,7 @@
 #include "framework/components/rigidbody/rigidBodyComponent.h"
 #include "framework/components/rigidbody/rigidBodyComponentSystem.h"
 #include "framework/physics/jolt/joltPhysicsWorld.h"
+#include "platform/input/mouse.h"
 #include "scene/constants.h"
 #include "scene/materials/standardMaterial.h"
 
@@ -93,29 +94,13 @@ protected:
         return true;
     }
 
-    bool onEvent(const SDL_Event& event) override
-    {
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-            event.button.button == SDL_BUTTON_LEFT) {
-            shootBall();
-            return false;   // the orbit controls still want this event
-        }
-        return false;
-    }
-
     void update(const float dt) override
     {
-        // Reverse the slider motor at each end of the rail. A body exists only after its first update, so
-        // the launch velocity is applied the frame AFTER the ball is created.
-        for (auto it = _pendingShots.begin(); it != _pendingShots.end();) {
-            if (it->body != nullptr && it->body->physicsBody() != nullptr) {
-                it->body->setLinearVelocity(it->velocity);
-                it = _pendingShots.erase(it);
-            } else {
-                ++it;
-            }
+        if (const Mouse* mouse = engine()->mouse(); mouse && mouse->wasPressed(MouseButton::Left)) {
+            shootBall(mouse->x(), mouse->y());
         }
 
+        // Reverse the slider motor at each end of the rail.
         _patrolTimer += dt;
         if (_patrolTimer > 3.0f && _sliderJoint != nullptr) {
             _patrolTimer = 0.0f;
@@ -124,17 +109,15 @@ protected:
     }
 
 private:
-    /// DEVIATION: the ball goes along the camera's forward axis (upstream fires through the cursor with
-    /// screenToWorld); it differs only for an off-centre click.
-    void shootBall()
+    /// Fires a ball from the camera through the cursor.
+    void shootBall(const float x, const float y)
     {
-        if (_camera == nullptr) {
+        auto* cameraComp = _camera ? _camera->findComponent<CameraComponent>() : nullptr;
+        if (cameraComp == nullptr) {
             return;
         }
-        const Matrix4 world = _camera->worldTransform();
-        const Vector3 forward = Vector3(-world.getElement(2, 0), -world.getElement(2, 1),
-            -world.getElement(2, 2)).normalized();
-        const Vector3 origin = _camera->position() + forward * 1.0f;
+        const Vector3 origin = _camera->position();
+        const Vector3 direction = (cameraComp->screenToWorld(x, y, 10.0f) - origin).normalized();
 
         Entity* ball = createPrimitive("sphere", _red.get(), origin,
             Vector3(0.5f, 0.5f, 0.5f));
@@ -146,7 +129,7 @@ private:
             ball->addComponent<RigidBodyComponent>());
         body->setType(RigidBodyType::Dynamic);
         body->setMass(15.0f);
-        _pendingShots.push_back({body, forward * 35.0f});
+        body->setLinearVelocity(direction * 35.0f);
     }
 
     std::shared_ptr<StandardMaterial> material(const Color& color)
@@ -241,7 +224,10 @@ private:
             joint->setTwistLimit(10.0f);
         }
 
-        _chainTail = links.back();
+        // Start the chain swinging.
+        if (auto* body = links.back()->findComponent<RigidBodyComponent>()) {
+            body->applyImpulse(Vector3(8.0f, 0.0f, 8.0f));
+        }
     }
 
     void buildSlider()
@@ -321,11 +307,8 @@ private:
 
     std::vector<std::shared_ptr<StandardMaterial>> _materials;
     std::shared_ptr<StandardMaterial> _gray, _wood, _blue, _green, _red;
-    struct PendingShot { RigidBodyComponent* body; Vector3 velocity; };
-    std::vector<PendingShot> _pendingShots;
     Entity* _camera = nullptr;
     JointComponent* _sliderJoint = nullptr;
-    Entity* _chainTail = nullptr;
     float _patrolTimer = 0.0f;
 };
 

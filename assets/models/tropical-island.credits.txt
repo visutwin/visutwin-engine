@@ -18,5 +18,3 @@ Modifications (made for use in the PlayCanvas examples):
   sloping down into the distance, so the terrain continues under water.
 - Resized all textures to half their original resolution and converted them to WebP.
 - Applied Draco mesh compression.
-- (VisuTwin) The WebP textures re-encoded as lossless PNG, the same pixels, which the engine's
-  image decoder reads; EXT_texture_webp removed accordingly.

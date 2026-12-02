@@ -20,10 +20,7 @@
 //   W      waves on / off
 // VISUTWIN_WATER_HOUR=h starts at that hour.
 //
-// DEVIATIONS:
-// - the island's textures are the same pixels re-encoded from WebP to PNG
-//   (assets/models/tropical-island.credits.txt).
-// - the camera uses the examples' orbit controls with upstream's focus point and ranges.
+// DEVIATION: the camera uses the examples' orbit controls with upstream's focus point and ranges.
 //
 // @credit Tropical Island by Elin, Sketchfab, CC BY 4.0
 // @credit Caustic Lighting by Davis3D, OpenGameArt, CC0
