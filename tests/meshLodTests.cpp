@@ -3,24 +3,9 @@
 //
 // Created by Arnis Lektauers on 01.12.2026
 //
-// Generated levels of detail (scene/geometry/meshLod.h, framework/components/render/renderLods.h):
-//   - the chain of a dense sphere: fewer triangles at every level, each removing at least what
-//     minReduction asks, errors that never shrink and stay under the bound, indices that stay
-//     in the source's vertices, and no level surface farther from the sphere than its error;
-//   - a cube, which has nothing to remove, keeps its one level;
-//   - the switch distances, against the closed form, with each band clear of the next and two
-//     neighbouring levels covering every distance exactly once;
-//   - the meshes: each level shares the source's vertex buffer and bounds, in 16-bit indices;
-//   - positions and normals at different strides, and the option clamps;
-//   - degenerate distance inputs (zero errors, radius or scale; a field of view of 180+);
-//   - the cache: one chain per mesh and options, the source never kept, erase;
-//   - vertex layouts the simplifier cannot read in place (unaligned, over 256 bytes), repacked;
-//   - a primitive with a base past 0, a negative base, a partial triangle, 32-bit indices;
-//   - a render component: one instance per level on the entity's node with complementary
-//     ranges, the distances worked out again for a new scale or pixel error, a second call
-//     adding nothing, the undo, levels sharing the source's skin and
-//     keeping its clipping and render style, and an entity clone sharing one skin of its own;
-//   - batching: an entity with levels is left out of its batch group whole.
+// Generated levels of detail (meshLod.h, renderLods.h): the chain of a dense sphere and of a cube,
+// the switch distances against the closed form, the level meshes, strides and repacked layouts,
+// degenerate inputs, index ranges, the cache, a render component's levels, and batching.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -69,9 +54,8 @@ namespace
         return vertices;
     }
 
-    // A sphere's positions and normals at `stride` bytes per vertex, the position at
-    // `positionOffset` and the normal at `normalOffset` (bytes; any alignment), with 32-bit
-    // indices and the bounds of `reference`.
+    // A sphere at `stride` bytes per vertex, position and normal at the given byte offsets (any
+    // alignment), with 32-bit indices and the bounds of `reference`.
     std::shared_ptr<Mesh> sphereWithLayout(const std::shared_ptr<GraphicsDevice>& device,
         const PrimitiveGeometry& sphere, const Mesh& reference, const uint32_t stride, const uint32_t positionOffset,
         const uint32_t normalOffset)
@@ -177,9 +161,8 @@ namespace
         check(valid, "every index stays in the source's vertices");
         check(within, "no level's surface sinks farther from the sphere than errorScale times its error");
 
-        // The same attributes in streams of their own, the positions as float4 (stride 16) and
-        // the normals as float3 (stride 12): the simplifier reads each at its own stride, so the
-        // chain is the interleaved one's.
+        // The same attributes in streams of their own (float4 positions, float3 normals): the
+        // chain must be the interleaved one's.
         std::vector<float> positions4(vertexCount * 4, 1.0f);
         std::vector<float> normals3(vertexCount * 3);
         for (size_t i = 0; i < vertexCount; ++i) {
@@ -370,9 +353,8 @@ namespace
                   denseChain.meshes[1]->getIndexBuffer(0)->format() == INDEXFORMAT_UINT32,
             "a mesh of more than 65535 vertices gets 32-bit level indices");
 
-        // Vertex layouts the simplifier cannot read in place: floats at odd offsets in a 27-byte
-        // vertex, and a 300-byte vertex (past its 256-byte stride limit). Both are repacked, so
-        // each chain is exactly the one simplified from tightly interleaved floats.
+        // Layouts the simplifier cannot read in place (odd offsets in a 27-byte vertex, a 300-byte
+        // vertex) are repacked: each chain equals the one from tightly interleaved floats.
         const PrimitiveGeometry layoutSphere = createSphereGeometry(1.0f, 48, 48);
         const std::vector<float> tight = interleave(layoutSphere);
         const std::vector<uint32_t> layoutIndices(layoutSphere.indices.begin(), layoutSphere.indices.end());

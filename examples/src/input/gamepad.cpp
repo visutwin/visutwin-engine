@@ -5,19 +5,13 @@
 //
 // Port of upstream input/gamepad.
 //
-// The statue at the origin under the helipad environment atlas (exposure 1.6, skybox mip 1,
-// no light), seen from (0, 7, 25) by a camera clearing to (0.4, 0.45, 0.5) with ACES tone
-// mapping. The first pad's D-pad turns the statue in world space: holding left or right
-// turns it about Y by one degree a frame, and each press of up or down tilts it about X by
-// one degree.
+// The statue under the helipad environment; the first pad's D-pad turns it.
 //
 // D-pad left / right (held)  rotate the statue about Y.
 // D-pad up / down (pressed)  tilt the statue about X.
 //
-// DEVIATION: upstream creates a GamePads of its own and calls its update() at the top of
-// every frame; here the statue reads the engine's GamePads, which the engine updates once a
-// frame itself, so this example does not call update(). The pad is addressed by SDL's
-// layout (PadButton::DPadLeft ...) rather than upstream's standard-mapping indices.
+// DEVIATION: the statue reads the engine's GamePads, which the engine updates each frame, so
+// the example calls no update(); buttons are named by SDL's layout, not standard-mapping indices.
 //
 #include <memory>
 
@@ -30,7 +24,6 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // The first connected pad
     constexpr size_t kPad1 = 0;
 }
 
@@ -61,12 +54,10 @@ protected:
             return false;
         }
 
-        // The skybox
         scene()->setEnvAtlas(helipadTexture);
         scene()->setExposure(1.6f);
         scene()->setSkyboxMip(1);
 
-        // A camera
         auto* camera = createCamera(Vector3(0.0f, 7.0f, 25.0f));
         if (auto* component = camera->findComponent<CameraComponent>(); component && component->camera()) {
             component->camera()->setClearColor(Color(0.4f, 0.45f, 0.5f, 1.0f));

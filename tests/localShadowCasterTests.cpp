@@ -3,21 +3,9 @@
 //
 // Created by Arnis Lektauers on 01.10.2026
 //
-// The caster lists of shadowed LOCAL lights. The scene's casters are collected and put
-// through the caster rules once per frame for every local light together
-// (collectLightIndependentShadowCasters), each light's faces then keep the ones inside
-// them, and the shadow passes draw those lists. Three things have to hold, and none of
-// them is visible in a render until a shadow is missing:
-//
-//  - a spot's list is exactly what its pass used to find for itself: the scene's casters
-//    through shouldRenderShadowMeshInstance against the spot's shadow camera;
-//  - a list is used only in the frame that prepared it (it holds raw pointers), so a light
-//    whose shadow does not render gets none, and its faces draw nothing stale;
-//  - the shadow draws the frame counts are the lists, no more and no less.
-//
-// Three boxes in a row, a spot above the middle one, an omni above the left one, rendered
-// by the real engine on a stub device: under clustered lighting (one atlas pass draws
-// every face) and, with --non-clustered, with a pass per face.
+// The caster lists of shadowed LOCAL lights: a spot's list equals what its pass would find for
+// itself, a list is used only in the frame that prepared it, and the frame's shadow draws are the
+// lists. Real engine on a stub device, clustered by default and with --non-clustered.
 
 #include <algorithm>
 #include <iostream>
@@ -59,8 +47,7 @@ namespace
         return entity;
     }
 
-    // What a spot's pass found for itself before the lists existed: every caster in the
-    // scene through the caster rules and the shadow camera's frustum.
+    // The reference: every caster in the scene through the caster rules and the shadow camera's frustum.
     std::vector<MeshInstance*> referenceSpotCasters(Engine& engine, Light* light)
     {
         std::vector<MeshInstance*> result;
@@ -113,9 +100,8 @@ namespace
             boxInstances.push_back(render->meshInstances().front());
         }
 
-        // A spot straight above the middle box, shining down its rest direction (-Y):
-        // a 20-degree half angle is 1.1 units wide at the box, which the boxes either
-        // side (2 units away at their nearest) stay clear of.
+        // A spot above the middle box shining down (-Y): its 20-degree cone is 1.1 units wide at
+        // the box, clear of the neighbours 2 units away.
         Entity* spotEntity = addEntity(*engine, "Spot");
         spotEntity->setLocalPosition(0.0f, 3.0f, 0.0f);
         auto* spot = static_cast<LightComponent*>(spotEntity->addComponent<LightComponent>());
@@ -125,8 +111,7 @@ namespace
         spot->setRange(10.0f);
         spot->setCastShadows(true);
 
-        // An omni two units above the LEFT box with a range of three: the left box is
-        // under it, the right one five units along X is out of reach.
+        // An omni two units above the LEFT box, range 3: the right box, five units along X, is out of reach.
         Entity* omniEntity = addEntity(*engine, "Omni");
         omniEntity->setLocalPosition(-2.5f, 2.0f, 0.0f);
         auto* omni = static_cast<LightComponent*>(omniEntity->addComponent<LightComponent>());
@@ -201,8 +186,7 @@ namespace
             "a box moved under the spot joins its list");
         boxes[2]->setLocalPosition(2.5f, 0.0f, 0.0f);
 
-        // Blending is not a caster rule: a blended material with neither alpha test nor
-        // shadow dither casts solid depth, and only castShadow turns a caster off.
+        // Blending is not a caster rule: a blended material casts solid depth.
         material->setTransparent(true);
         renderFrame();
         check(spotData && contains(spotData->visibleCasters, boxInstances[1]) &&
@@ -227,8 +211,8 @@ namespace
     }
 }
 
-// One lighting mode per process: component instance lists are process-wide, so a second
-// engine in the same process would see the first one's boxes and lights.
+// One lighting mode per process: a second engine in the same process would see the first one's
+// boxes and lights.
 int main(const int argc, char** argv)
 {
     std::cout << std::unitbuf;

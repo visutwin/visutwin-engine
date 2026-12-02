@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// A batch draws with an identity node, so the culling flip a mirrored node gets when it
-// is drawn on its own (front and back swapped for a negative determinant) does not reach
-// its triangles once they are merged. Unless the merge re-winds them, a box scaled
-// (-1, 1, 1) in a batch group shows its inside: every one of its triangles winds
-// clockwise seen from outside, and back-face culling removes the faces that should show.
-//
-// The oracle is the geometry itself: for every merged triangle, the normal its winding
-// gives (counter-clockwise front faces) must agree with the vertex normals it carries.
-// Checked for a static batch (positions merged in world space) and a dynamic one
-// (positions in each source's local space, placed by its node).
+// A mirrored source must be re-wound as it is merged, or a batched box scaled (-1, 1, 1) shows
+// its inside. Oracle: every merged triangle's winding normal agrees with its vertex normals, for a
+// static and a dynamic batch.
 
 #include <cstring>
 #include <iostream>
@@ -61,9 +54,8 @@ namespace
         int agreeing = 0;
     };
 
-    // Counts the batch's triangles whose winding agrees with their vertex normals, in
-    // world space. A dynamic batch's vertex carries its source's slot after the packed
-    // 56 bytes, and that source's node places it.
+    // Counts the batch's triangles whose winding agrees with their vertex normals, in world space
+    // (a dynamic vertex's source slot follows the packed 56 bytes, and that source's node places it).
     Facing countFacing(const Batch& batch)
     {
         Facing facing;

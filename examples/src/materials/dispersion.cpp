@@ -5,10 +5,8 @@
 //
 // Port of upstream materials/dispersion.
 //
-// Khronos' DispersionTest: rows of glass prisms over a cloth backdrop, each refracting the
-// scene colour grab with a different KHR_materials_dispersion strength, so the higher rows split
-// white light into fringes of colour. Helipad sky (mip 1), ACES, a dark clear colour, a close
-// camera (near 0.01, far 2) framing the model from above and in front, within 0.15 units.
+// Khronos' DispersionTest: glass prisms refracting the scene colour grab with rising
+// KHR_materials_dispersion strength.
 //
 #include "gltfShowcase.h"
 

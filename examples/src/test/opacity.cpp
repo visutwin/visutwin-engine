@@ -5,26 +5,14 @@
 //
 // Port of upstream test/opacity.
 //
-// A 5 x 5 grid of boxes (scale 0.7, one unit apart, centred on the origin) all turning
-// together, at (20 t, 30 t, 0) degrees. Each box has a material of its own: an emissive
-// colour of (column, row, 1 - row), the seaside-rocks diffuse as its emissive map, and the
-// seaside-rocks roughness map as a separate opacity map read from its RED channel. Culling
-// is off, so the back faces show through the holes. The columns raise the alpha test from
-// left to right, (column + 1) / 6 - 0.1, and the rows blend bottom to top with ADDITIVE,
-// ADDITIVEALPHA, SCREEN, NORMAL and no blending at all; every blended row draws in the
-// transparent sublayer and keeps writing depth. Two world-space text labels, "Alpha Test"
-// above the grid and "Alpha Blend" turned 90 degrees down its left side, name the axes.
-// The boxes stand over a large grey half-metal box as the ground, lit by a white
-// shadow-casting directional light at (45, 180, 0), against a dark grey clear colour.
+// A 5 x 5 grid of turning boxes, each with an emissive map and a separate opacity map read from
+// its red channel, culling off: the columns raise the alpha test left to right, the rows blend
+// bottom to top with ADDITIVE, ADDITIVEALPHA, SCREEN, NORMAL and none.
 //
-// Upstream's example has no control panel, so there are no keys beyond the orbit camera:
-//   R reset camera | F1 HUD | Esc quit | LMB/RMB orbit, Shift/MMB pan, Wheel zoom
+// No keys beyond the orbit camera (upstream has no control panel).
 //
-// The camera starts 12 units from the origin along (10, 6, 22), at about (4.82, 2.89, 10.6),
-// and orbits the origin between 12 and 100 units, its pitch held within +/-90 degrees.
-//
-// DEVIATION: ElementComponent::setFontSize takes an int, so upstream's font size of 0.5 is font
-// size 64 on an entity scaled by 0.5 / 64: the same size in world units.
+// DEVIATION: setFontSize takes an int, so upstream's font size 0.5 is 64 on an entity scaled by
+// 0.5 / 64.
 //
 #include <memory>
 #include <string>
@@ -121,8 +109,7 @@ protected:
     bool create() override
     {
         _fontAsset = std::make_unique<Asset>("font", AssetType::FONT, assetPath("fonts/roboto-regular.json"));
-        // Both maps are decoded by what reads them: the emissive map from sRGB, the
-        // opacity map not at all.
+        // The emissive map is decoded from sRGB, the opacity map not at all.
         _rocksAsset = std::make_unique<Asset>("rocks", AssetType::TEXTURE,
             assetPath("textures/seaside-rocks01-diffuse-alpha.png"), AssetData{.mipmaps = true});
         _opacityAsset = std::make_unique<Asset>("opacity", AssetType::TEXTURE,
@@ -135,7 +122,6 @@ protected:
             return false;
         }
 
-        // Create an entity with a camera component
         const Vector3 cameraDirection = Vector3(10.0f, 6.0f, 22.0f).normalized();
         Entity* camera = createCamera(cameraDirection * 12.0f);
         camera->lookAt(0.0f, 0.0f, 0.0f);
@@ -212,7 +198,6 @@ private:
         material->setOpacityMap(opacityMap);
         material->setOpacityMapChannel(MapChannel::MAP_CHANNEL_R);
 
-        // Disable culling to see back faces as well
         material->setCullMode(CullMode::CULLFACE_NONE);
 
         // Alpha blend mode; a blended material sorts with the transparent draws

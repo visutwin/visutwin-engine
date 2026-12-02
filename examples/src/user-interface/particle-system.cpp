@@ -116,8 +116,8 @@ protected:
         createElement(card->entity(), {.sprite = icons, .spriteFrame = 0, .color = GOLD, .width = 160.0f,
                                        .height = 160.0f})->entity()->setLocalPosition(0.0f, 30.0f, 0.0f);
 
-        // The particles are drawn with the elements, in the order of the hierarchy, when they are in
-        // screen space and on the UI layer. Sparkles twinkle around the chest while the reward waits
+        // Screen-space particles on the UI layer draw in hierarchy order with the elements.
+        // Sparkles twinkle around the chest while the reward waits
         const CurveSet gold({{0.0f, 1.0f}, {0.0f, 0.8f}, {0.0f, 0.4f}});
         _sparkles = createParticles(card->entity(), [&](ParticleEmitterOptions& o) {
             o.numParticles = 20;
@@ -150,8 +150,8 @@ protected:
             o.colorGraph = gold;
         });
 
-        // The text and the button come after the particles in the hierarchy, so they are drawn over
-        // them. Sync the screen's draw order after adding particles to it
+        // The text and button come after the particles, so they draw over them. Sync the screen's
+        // draw order after adding particles to it
         _reward = createElement(card->entity(), {.type = ElementType::Text, .color = ORANGE, .font = _bold,
                                                  .fontSize = 36});
         _reward->entity()->setLocalPosition(0.0f, -100.0f, 0.0f);
@@ -170,8 +170,8 @@ protected:
         _coins->setText(withCommas(_total));
         offer();
 
-        // Claiming bursts the sparks, stops the twinkling and adds the coins. The next reward is
-        // offered three seconds later
+        // Claiming bursts the sparks, stops the twinkling and adds the coins; the next reward
+        // comes three seconds later
         _claim->on("click", [this]() {
             _burst->reset();
             _burst->play();
@@ -212,8 +212,8 @@ private:
             .font = _font});
     }
 
-    // A screen-space, local-space particle system on the UI layer, 30 units above the card's
-    // centre where the chest is, emitting additively from a sphere
+    // A screen-space, local-space particle system on the UI layer at the chest, emitting
+    // additively from a sphere
     template <typename Configure>
     ParticleSystemComponent* createParticles(Entity* card, Configure configure) const
     {
@@ -243,8 +243,7 @@ private:
         _sparkles->play();
     }
 
-    // Use a portrait reference resolution on portrait canvases, and scale to whichever axis has
-    // less room, so the card stays on screen
+    // A portrait reference resolution on portrait canvases, scaled to the axis with less room
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

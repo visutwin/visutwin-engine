@@ -5,19 +5,12 @@
 //
 // Port of upstream compute/edge-detect.
 //
-// A chess board on its own layer renders through an orbiting camera into a 4x
-// MSAA render target (window width, half its height, white clear). A compute
-// shader runs a Sobel filter over that image and blends the edges toward red
-// into a storage texture. The original is shown in the top half of the window
-// and the edge-detected result in the bottom half, over the helipad skybox
-// (mip 1) seen by the main camera.
+// A chess board rendered into a 4x MSAA target; a compute Sobel filter tints its edges red into a
+// storage texture. The original shows in the top half, the result in the bottom half.
 //
 // DEVIATIONS:
-// - upstream's TextureRenderer is a TexturePreviewPass (examples/texturePreview.h) per half,
-//   appended to the frame graph, with the viewport upstream's draw() rectangles
-//   describe.
-// - upstream's one WGSL kernel is written twice, MSL and GLSL, picked from the
-//   live device.
+// - upstream's TextureRenderer is a TexturePreviewPass (examples/texturePreview.h) per half.
+// - upstream's one WGSL kernel is written twice, MSL and GLSL, picked from the live device.
 //
 #include <algorithm>
 #include <cmath>
@@ -183,14 +176,11 @@ protected:
         applyRenderOptionsRecursive(boardEntity, {LAYERID_RT});
         root()->addChild(boardEntity);
 
-        // The board keeps its authored transform. The model is
-        // ~340 units across, so the orbiting render-target camera at radius 100 sits
-        // among the pieces — that close-up is the shot the example is built around.
+        // The board keeps its authored transform (~340 units across): the render-target camera at
+        // radius 100 orbits among the pieces.
 
-        // Directional light on the default WORLD layer. Note it
-        // therefore does NOT reach the board, which lives on the RT layer only — the board
-        // is lit purely by the environment atlas. Putting the light on LAYERID_RT would
-        // add a key light upstream does not have.
+        // The light is on WORLD only, so the board (RT layer) is lit by the environment alone, as
+        // upstream's.
         createDirectionalLight(Vector3(45.0f, 45.0f, 0.0f));
 
         const auto [initialW, initialH] = device()->size();
@@ -241,8 +231,7 @@ protected:
         }
         _rtCameraEntity->lookAt(Vector3(0.0f, 0.0f, 0.0f));
 
-        // Main camera: keeps its default layer set so the environment skybox fills the
-        // background behind the two display quads.
+        // Main camera: its default layers, so the skybox fills the background behind the quads.
         auto* mainCameraEntity = createCamera(Vector3(0.0f, 0.0f, 0.0f));
         if (auto* mainCamera = mainCameraEntity->findComponent<CameraComponent>();
             mainCamera && mainCamera->camera()) {
@@ -254,11 +243,8 @@ protected:
         _displayOriginalPass->init(nullptr);
         _displayEdgePass->init(nullptr);
 
-        // Register the display passes as renderer append passes so they run inside
-        // Engine::render(), after the scene render actions but BEFORE frame end.
-        // Rendering to the back buffer after engine->render() returns is unsafe:
-        // frameEnd presents the drawable, and a later pass would reuse the stale
-        // presented drawable (pointer-auth SIGSEGV in startRenderPass).
+        // Append passes, so they draw before frame end: drawing to the back buffer after
+        // Engine::render() is unsafe (AGENTS.md).
         engine()->renderer()->addAppendPass(_displayOriginalPass);
         engine()->renderer()->addAppendPass(_displayEdgePass);
 
@@ -266,10 +252,7 @@ protected:
             ShaderDefinition computeDef;
             computeDef.name = "EdgeDetectCompute";
             computeDef.cshader = "edgeDetectKernel";
-            // Both backends can be compiled in and selected at runtime (VISUTWIN_BACKEND),
-            // so the source must be chosen from the live device, not from a build-time
-            // #ifdef — that handed Metal the GLSL and failed every compile in a dual
-            // backend build.
+            // Picked from the live device, not an #ifdef: both backends may be compiled in.
             const char* computeSource =
                 device()->shaderLanguage() == ShaderLanguage::Glsl
                     ? EDGE_DETECT_COMPUTE_SOURCE_VULKAN
@@ -306,17 +289,14 @@ protected:
         _rtCameraEntity->lookAt(Vector3(0.0f, 0.0f, 0.0f));
 
         if (_compute) {
-            // A thread per pixel, in workgroups of 8x8 (declared by the GLSL kernel; the
-            // MSL one takes the Compute's default, 8x8).
+            // A thread per pixel in 8x8 workgroups (the GLSL kernel's; the Compute's default for MSL).
             _compute->setupDispatchThreads(static_cast<uint32_t>(_sceneRenderTarget->width()),
                 static_cast<uint32_t>(_sceneRenderTarget->height()));
             device()->computeDispatch({_compute.get()}, "EdgeDetectDispatch");
         }
 
-        // The two display rectangles, as fractions of the window with a top-left
-        // origin: (gap/2, 3gap/4) and (gap/2, 1/2 + gap/4), each (1 - gap) x (1/2 - gap).
-        // The viewports are set before render(); the append passes draw at the end of
-        // the frame graph.
+        // The two display rectangles, as fractions of the window from its top-left: each
+        // (1 - gap) x (1/2 - gap), at (gap/2, 3gap/4) and (gap/2, 1/2 + gap/4).
         const float gap = 0.02f;
         const int screenW = std::max(1, w);
         const int screenH = std::max(1, h);
@@ -336,8 +316,7 @@ protected:
 
     void destroy() override
     {
-        // The append passes are registered with the renderer and the compute holds
-        // device resources, so both go while the engine is still alive.
+        // The append passes and the compute go while the engine is still alive.
         _compute.reset();
         _computeShader.reset();
         _displayOriginalPass.reset();

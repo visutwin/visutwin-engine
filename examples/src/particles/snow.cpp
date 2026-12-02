@@ -5,17 +5,8 @@
 //
 // Port of upstream particles/snow.
 //
-// A night scene lit only by the moon: a dark blue clear colour, a cool blue ambient and a
-// cool directional moonlight (intensity 1.4, PCF3 shadows over 40 units at 2048, normal
-// offset 0.05). Six hundred large snowflakes fall for ten seconds each from a 24 x 2 x 24
-// box nine units above a snowy disc (a flattened cylinder 40 across), each at a random speed
-// between 0.6 and 1.0, spinning at a random rate between -100 and 100 degrees a second and
-// tinted slightly blue; the emitter is pre-warmed, so the air is full from the first frame.
-// Seven pine trees stand around the emitter, each a cylinder trunk and three cone tiers with
-// a slightly smaller, higher snow cone over each tier. Depth softening fades each flake where
-// it meets the ground and the trees, which needs the camera's scene depth
-// (requestSceneDepthMap). The camera frame tone-maps with ACES and adds a little bloom (0.03)
-// and a strong vignette (0.7).
+// A moonlit night: pre-warmed snowflakes fall among pine trees, each flake faded where it meets the
+// ground through depth softening, which needs the camera's scene depth.
 //
 // DEVIATION: the window renders at one pixel per point (the examples harness), where upstream
 // asks for up to two.
@@ -56,11 +47,9 @@ protected:
         _snowflake = std::make_unique<Asset>("snowflake", AssetType::TEXTURE, assetPath("textures/snowflake.png"));
         Texture* snowflake = _snowflake->resourceAs<Texture>();
 
-        // Night scene: a dark blue sky lit only by the moon
         const Color nightColor(0.02f, 0.03f, 0.07f, 1.0f);
         scene()->setAmbientLight(0.06f, 0.08f, 0.14f);
 
-        // The camera
         auto* camera = createCamera(Vector3(0.0f, 6.0f, 13.0f));
         _camera = camera->findComponent<CameraComponent>();
         if (_camera && _camera->camera()) {
@@ -68,7 +57,6 @@ protected:
             _camera->camera()->setFov(50.0f);
         }
 
-        // Tone mapping, bloom and vignette
         if (_camera) {
             _camera->setToneMapping(TONEMAP_ACES);
             auto rendering = _camera->rendering();
@@ -84,7 +72,6 @@ protected:
             controls->storeResetState();
         }
 
-        // Cool moonlight with shadows
         auto* moon = createDirectionalLight(Vector3(55.0f, 150.0f, 0.0f), Color(0.55f, 0.7f, 1.0f, 1.0f), 1.4f, true);
         moon->setName("moon");
         if (auto* light = moon->findComponent<LightComponent>()) {
@@ -94,7 +81,6 @@ protected:
             light->setShadowNormalBias(0.05f);
         }
 
-        // Materials
         _snowMaterial = std::make_shared<StandardMaterial>();
         _snowMaterial->setDiffuse(Color(0.9f, 0.93f, 1.0f, 1.0f));
         _snowMaterial->setGloss(0.3f);
@@ -112,7 +98,6 @@ protected:
         _trunkMaterial->setUseMetalness(true);
         _trunkMaterial->setMetalness(0.0f);
 
-        // The particle system
         auto* entity = new Entity();
         entity->setEngine(engine());
         root()->addChild(entity);
@@ -125,14 +110,11 @@ protected:
         o.startAngle = 360.0f;
         o.startAngle2 = -360.0f;
         o.emitterExtents = Vector3(24.0f, 2.0f, 24.0f);
-        // A random downward speed from -0.6 to -1.0.
         o.velocityGraph = CurveSet({{0.0f, 0.0f}, {0.0f, -1.0f}, {0.0f, 0.0f}});
         o.velocityGraph2 = CurveSet({{0.0f, 0.0f}, {0.0f, -0.6f}, {0.0f, 0.0f}});
         o.scaleGraph = Curve({0.0f, 0.2f});
-        // A random rotation speed from -100 to 100 degrees a second.
         o.rotationSpeedGraph = Curve({0.0f, 100.0f});
         o.rotationSpeedGraph2 = Curve({0.0f, -100.0f});
-        // A slight blue tint, constant over the lifetime.
         o.colorGraph = CurveSet({{0.0f, 0.72f}, {0.0f, 0.84f}, {0.0f, 1.0f}});
         o.colorMap = snowflake;
         o.preWarm = true;
@@ -140,7 +122,6 @@ protected:
         _particles->apply();
         _particles->play();
 
-        // Snowy ground
         auto* ground = createPrimitive("cylinder", _snowMaterial.get(), Vector3(0.0f, -0.1f, 0.0f),
             Vector3(40.0f, 0.2f, 40.0f));
         ground->setName("ground");
@@ -148,8 +129,7 @@ protected:
             render->setReceiveShadows(true);
         }
 
-        // A few pine trees made from cones, with snow caps, scattered around the emitter:
-        // x, z and size.
+        // Pine trees around the emitter: x, z and size.
         constexpr std::array<std::array<float, 3>, 7> treePositions = {{
             {-6.0f, -4.0f, 1.3f},
             {5.5f, -5.0f, 1.6f},
@@ -176,7 +156,6 @@ protected:
                 addPart(tree, "needles", "cone", _needleMaterial.get(), true, true,
                     Vector3(0.0f, y + size, 0.0f), Vector3(s, 2.0f * size, s));
 
-                // Slightly smaller, higher snow cone on top of each tier
                 addPart(tree, "snow", "cone", _snowMaterial.get(), true, true,
                     Vector3(0.0f, y + size + 0.35f * size, 0.0f), Vector3(s * 0.82f, 1.5f * size, s * 0.82f));
             }

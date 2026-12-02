@@ -5,21 +5,13 @@
 //
 // Port of upstream camera/multi.
 //
-// One camera driven by CameraControls with every mode on at once: orbit, fly and pan. The
-// scene is camera/orbit's: the statue under the helipad environment atlas (ambient 0.4,
-// skybox mip 1 at intensity 0.4) and one default directional light at euler (45, 30, 0).
-// The camera starts at (0, 20, 30) looking at the centre of the statue's bounding box, with
-// move speeds scaled by the statue's size: 2S, 4S fast and S slow, S the length of the
-// box's half extents.
+// One camera with CameraControls' orbit, fly and pan all on, over camera/orbit's scene.
 //
 // WASDQE move, hold Shift to move fast, hold Ctrl to move slow, LMB / RMB orbit or fly,
 // hold Shift / MMB pan, Wheel / Pinch zoom, F focus, L look, R reset.
 //
-// DEVIATION: upstream's controls panel (the three mode switches, rotate, move and zoom
-// speeds, pinch and joystick sensitivity, damping, pitch, yaw and zoom ranges, zoom scale
-// minimum, gamepad dead zone, mobile input layout) has no counterpart; the camera runs with
-// CameraControls' defaults, which are upstream's, and the move speeds above. Upstream's
-// touch joystick overlay is drawn with page elements and is not ported.
+// DEVIATION: upstream's controls panel and touch joystick overlay are not ported; the camera
+// runs with CameraControls' defaults (upstream's).
 //
 #include <memory>
 

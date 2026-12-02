@@ -3,17 +3,10 @@
 //
 // Created by Arnis Lektauers on 23.09.2026
 //
-// A batch keeps raw pointers to its SOURCE mesh instances (and a dynamic batch to
-// their nodes, read every frame). If nothing tells the BatchManager when a source
-// goes away, destroying a batched entity leaves a batch pointing at freed mesh
-// instances until the group happens to be rebuilt or destroyed — and for a dynamic
-// batch the very next frame reads them. A rebuild that tests enabled() instead of
-// active() keeps a disabled entity's meshes in the batch.
-//
-// A use-after-free cannot be observed in a result, so this pins the contract that
-// prevents it: the moment a source leaves (destroyed, disabled, moved to another
-// group), no batch of its group points at it, and the next update rebuilds the
-// group from what remains.
+// A batch keeps raw pointers to its sources (a dynamic batch reads their nodes every frame), so the
+// moment a source leaves (destroyed, disabled, moved to another group) no batch of its group may
+// point at it, and the next update rebuilds the group from what remains (by active(), not
+// enabled()). Run under the sanitize preset.
 
 #include <algorithm>
 #include <cstring>
@@ -73,8 +66,7 @@ int main()
     auto engine = makeTestEngine<RenderComponentSystem>(device);
     BatchManager& batcher = *engine->batcher();
 
-    // One DYNAMIC group: its batch reads its sources' nodes every frame, the case
-    // where a dangling source is read soonest.
+    // One DYNAMIC group: it reads its sources' nodes every frame, so a dangling one soonest.
     batcher.addGroup(BatchGroup(kGroup, "boxes", /*dynamic*/ true));
 
     auto material = std::make_shared<StandardMaterial>();
@@ -126,16 +118,14 @@ int main()
 
     std::cout << "\nchanging a source's material\n";
     {
-        // setMaterial swaps the instance's material in place without a rebuild, so it
-        // must tell the batcher itself: the batch baked the old one in.
+        // setMaterial swaps the material in place, so it must tell the batcher itself.
         auto otherMaterial = std::make_shared<StandardMaterial>();
         MeshInstance* changed = meshes[3];
         boxes[3]->findComponent<RenderComponent>()->setMaterial(otherMaterial.get());
         check(!contains(sourcesInGroup(batcher, kGroup), changed),
             "the batch that merged it with the old material is gone at once");
         batcher.updateAll();
-        // The group now holds boxes 1 and 3 (box 0 was destroyed, box 2 moved away). With
-        // different materials each is alone in its bucket, and one source makes no batch.
+        // Boxes 1 and 3 remain, each alone in its material bucket: one source makes no batch.
         check(sourcesInGroup(batcher, kGroup).empty(),
             "the next update does not merge it with the old material's source again");
         check(changed == boxes[3]->findComponent<RenderComponent>()->meshInstances()[0] &&
@@ -149,8 +139,7 @@ int main()
 
     std::cout << "\nclipping a batched source\n";
     {
-        // Boxes 1 and 3 share a batch. A clipped mesh instance keeps its own planes, so its
-        // entity leaves the batch at once and is drawn on its own, and comes back unclipped.
+        // A clipped mesh instance leaves the batch at once and comes back when unclipped.
         auto* render = boxes[1]->findComponent<RenderComponent>();
         const std::vector<Plane> plane{Plane(Vector3(1.0f, 0.0f, 0.0f), 0.0f)};
         render->setClippingPlanes(plane);
@@ -174,15 +163,13 @@ int main()
 
     std::cout << "\na dynamic batch whose first source has no vertex data\n";
     {
-        // The merge skips a source whose vertex buffer holds no bytes (an empty mesh: zero
-        // vertices passes the layout check), so that source has no bone. Every merged
-        // vertex must still name a bone of the batch: indexing bones by position in the
-        // source list pointed every instance after the skipped one at its neighbour's node.
+        // A source with an empty vertex buffer is skipped by the merge and has no bone; every
+        // merged vertex must still name a bone of the batch (indexed by merged source, not by
+        // position in the source list).
         constexpr int kBoneGroup = 4;
         batcher.addGroup(BatchGroup(kBoneGroup, "bones", /*dynamic*/ true));
 
-        // Through the zero-copy constructor, which takes an empty buffer; the allocating
-        // one asserts on zero vertices.
+        // The zero-copy constructor takes an empty buffer; the allocating one asserts on it.
         const auto boxFormat = meshes[1]->mesh()->getVertexBuffer()->format();
         auto emptyMesh = std::make_shared<Mesh>();
         emptyMesh->setVertexBuffer(std::make_shared<CpuVertexBuffer>(device.get(), boxFormat, 0, 0));
@@ -228,8 +215,7 @@ int main()
         }
     }
 
-    // A full regenerate replaces every group's batches rather than adding to them, and
-    // follows the entities' enabled state as it is at that moment.
+    // A full regenerate replaces every group's batches, following the enabled state of the moment.
     std::cout << "\na full regenerate\n";
     {
         auto engine2 = makeTestEngine<RenderComponentSystem>(device);

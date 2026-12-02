@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 18.10.2026
 //
-// Clipping planes of mesh instances, render components and cameras.
-//
-// The planes reach the shader in the mesh instance's copy of its material's block, so what
-// is checked is that the block carries them, that only the FIRST plane changes the variant
-// (moving planes or changing their number must not), that the camera's planes clip its
-// passes but never a shadow nor a screen-space element, and that a render component hands
-// its planes to every mesh instance, later ones included, and keeps a clipped entity out of
-// its batch group. A render of one clipped mesh looks right with most of these broken.
+// Clipping planes of mesh instances, render components and cameras: the instance's block copy
+// carries them, only the FIRST plane changes the variant, camera planes clip its passes but never
+// a shadow or a screen-space element, and a render component hands them to every instance and
+// keeps a clipped entity out of its batch.
 
 #include <iostream>
 #include <memory>

@@ -6,13 +6,8 @@
 // Port of upstream materials/diffuse-transmission.
 //
 // Khronos' DiffuseTransmissionTest (Eric Chadwick / Darmstadt Graphics Group GmbH, CC BY 4.0,
-// assets/models/DiffuseTransmissionTest.txt). Diffuse transmission lets light pass through a
-// thin surface, a leaf, a sheet of paper or a lampshade, which then glows when lit from behind.
-// The model's own directional light shines towards the camera, so each square is seen from the
-// side facing away from the light. The columns raise the transmitted fraction from 0 to 1; the
-// first row transmits white light, the second tints it red, the third masks it with the stripes
-// of the fraction map and the fourth colours it with the colour map. The table-mountain
-// environment lights the side facing the camera; neutral tone mapping.
+// assets/models/DiffuseTransmissionTest.txt): thin squares lit from behind by the model's own
+// light, the columns raising the transmitted fraction from 0 to 1.
 //
 #include <memory>
 
@@ -38,7 +33,6 @@ protected:
         _modelAsset = std::make_unique<Asset>("model", AssetType::CONTAINER,
             assetPath("models/DiffuseTransmissionTest.glb"));
 
-        // The environment lights the side of the squares facing the camera, showing their base colour.
         if (Texture* envAtlas = _envAtlasAsset->resourceAs<Texture>()) {
             scene()->setEnvAtlas(envAtlas);
         }
@@ -49,15 +43,13 @@ protected:
             spdlog::error("Diffuse Transmission needs models/DiffuseTransmissionTest.glb");
             return false;
         }
-        // The lights of a glb are imported disabled: enable the model's directional light, which
-        // shines towards the camera.
+        // A glb's lights are imported disabled.
         Entity* model = container->instantiateRenderEntity();
         for (auto* light : model->findComponents<LightComponent>()) {
             light->setEnabled(true);
         }
         root()->addChild(model);
 
-        // Looking at the model straight from the front.
         Entity* camera = createCamera(Vector3(1.18f, -1.57f, 9.47f));
         auto* cameraComponent = camera->findComponent<CameraComponent>();
         if (!cameraComponent || !cameraComponent->camera()) {

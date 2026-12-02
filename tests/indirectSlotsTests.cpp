@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 31.10.2026
 //
-// The device's indirect draw and dispatch slots, on a stub device with CPU buffers: slots are
-// handed out consecutively, run out with -1 at the frame's capacity, and start from 0 again once
-// the frame ends, which also moves the indirect frame on. MeshInstance::setIndirect holds a slot
-// for one camera, or every camera, for the indirect frame it was set in only: a slot from an
-// earlier frame is never drawn from, and one set for a camera wins over one set for all.
-// getIndirectMetaData reports the mesh primitive's index count, first index and base vertex.
-// Compute::setupIndirectDispatch reads the device's buffer unless given one, and a direct setup
-// makes the dispatch direct again.
+// Indirect draw and dispatch slots on a stub device: handed out consecutively, -1 past the frame's
+// capacity, reset at frame end (moving the indirect frame on). MeshInstance::setIndirect holds for
+// its indirect frame only, a camera's slot over every camera's; getIndirectMetaData; and
+// Compute::setupIndirectDispatch, undone by a direct setup.
 
 #include <iostream>
 #include <memory>

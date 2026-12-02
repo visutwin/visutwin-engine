@@ -3,19 +3,15 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Port of upstream's animation/blend-trees-2d-cartesian example: the bitmoji character
-// driven by an anim state graph whose one "Emote" state is a 2D cartesian blend tree.
-// Four clips sit on the plane of the parameters (posX, posY): Idle (-0.5, 0.5), Eager
-// (0.5, 0.5), Walk (0.5, -0.5) and Dance (-0.5, -0.5); the blend point starts on Idle.
-// The clips come from their own GLB files and bind to the character's rig by node name.
+// Port of upstream's animation/blend-trees-2d-cartesian example: the bitmoji character on a 2D
+// cartesian blend tree of Idle, Eager, Walk and Dance over (posX, posY).
 //
-// Keys stand in for upstream's control panel, a pad the blend point is dragged across
-// (x and y in [-1, 1]):
+// Keys stand in for upstream's control panel (x and y in [-1, 1]):
 //   arrow keys  move the blend point by 0.1
 //   1 - 4       put it on Idle, Eager, Walk or Dance
-//   0           put it at the centre (an even four-way blend)
-// DEVIATION: the panel's drawing of the point and of each clip's weight is not
-// reproduced; the point is logged when it moves.
+//   0           put it at the centre
+// DEVIATION: the panel's drawing of the point and the weights is not reproduced; the point is
+// logged when it moves.
 //
 #include <algorithm>
 #include <memory>

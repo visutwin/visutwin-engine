@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 04.10.2026
 //
-// The performance HUD's text layer on a font built in memory, ASCII on page 0 and the
-// ellipsis on page 1, as the shipped Roboto has it.
-//
-// What a render does not show reliably: a glyph placed by ADDING its offsets lands a
-// different distance off for every character, which a run of digits hides; a cut
-// glyph whose texture is not cut with it is squashed, not cut; an ellipsis drawn from the
-// wrong page draws some other glyph; and the width returned for a cut text decides where
-// the units after it go.
+// The performance HUD's text layer on a font built in memory (ASCII on page 0, the ellipsis on
+// page 1, as the shipped Roboto): glyph offsets, cut glyphs and their texture, the ellipsis page
+// and the width returned for a cut text.
 
 #include <cmath>
 #include <iostream>

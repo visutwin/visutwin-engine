@@ -3,17 +3,10 @@
 //
 // Created by Arnis Lektauers on 24.09.2026
 //
-// A GLB loads through three paths — the synchronous parse(), createFromModel and
-// prepareFromModel + createFromPrepared (the last two are what loadAsync uses) — and
-// all three call one createGltfMaterial. An async path with its own copy that drifts
-// (no occlusion texture, no emissive texture, no metallic-roughness UV set, no
-// KHR_materials_unlit) loses a model's baked AO and its glow and lights an unlit model,
-// while the synchronous load stays right. No example loads asynchronously, so only this
-// shows it.
-//
-// This builds a model in memory that uses every one of those features and checks the
-// material each ASYNC path produces; the synchronous path shares the function, and
-// loads from disk in every example.
+// Every GLB load path (parse(), createFromModel, prepareFromModel + createFromPrepared) builds its
+// materials through one createGltfMaterial. A model built in memory with occlusion, an emissive
+// texture, metal-roughness on UV set 1 and KHR_materials_unlit is checked through the async paths,
+// which no example takes.
 
 #include <cstdint>
 #include <iostream>
@@ -36,9 +29,8 @@ namespace
 {
     const Vec3Bounds kVec3Bounds{{0.0, 0.0, 0.0}, {1.0, 1.0, 0.0}};
 
-    // One triangle with two UV sets, and one material using every feature the async
-    // copies dropped: occlusion (strength 0.5), emissive texture, metallic-roughness on
-    // UV set 1, and KHR_materials_unlit. Four decoded 2x2 images, one per texture.
+    // One triangle with two UV sets and one material using occlusion (strength 0.5), an emissive
+    // texture, metallic-roughness on UV set 1 and KHR_materials_unlit; one 2x2 image per texture.
     tinygltf::Model buildModel()
     {
         tinygltf::Model model;
@@ -124,9 +116,8 @@ namespace
 
 int main()
 {
-    // Mesh payloads are only created when the device hands back a vertex buffer, so
-    // these keep their bytes on the CPU; textures get no GPU object, which upload()
-    // tolerates.
+    // Mesh payloads need a vertex buffer back, so bytes stay on the CPU; textures get no GPU
+    // object, which upload() tolerates.
     auto device = std::make_shared<StubGraphicsDevice>(StubGraphicsDevice::Options{.cpuBuffers = true});
 
     forEachLoadPath([] { return buildModel(); }, device, "glbMaterialPathsTests",
@@ -140,11 +131,8 @@ int main()
             }
         });
 
-    // A material holds raw Texture*s into its container. A mesh instance co-owns its
-    // material, so an entity built from an asset survives the asset's unload(); unless
-    // every material the container hands out keeps its texture list alive, those
-    // materials point at freed textures. The device's texture VRAM figure is
-    // the observable: a texture gives its bytes back in its destructor.
+    // Every material the container hands out keeps its texture list alive past the asset's
+    // unload(). The texture VRAM figure is the observable: a texture returns it in its destructor.
     std::cout << "\na material outlives its container\n";
     {
         tinygltf::Model model = buildModel();
@@ -162,8 +150,7 @@ int main()
         check(device->vram().tex == 0, "releasing the last material frees them");
     }
 
-    // A primitive naming no material draws with the glTF default, the specification's
-    // white, metallic 1, roughness 1, not with the file's first material.
+    // A primitive naming no material draws with the glTF default (white, metallic 1, roughness 1).
     std::cout << "\na primitive without a material\n";
     forEachLoadPath([] {
             tinygltf::Model model = buildModel();
@@ -200,9 +187,8 @@ int main()
                 name + ": culls nothing and lights both sides");
         });
 
-    // glTF textures naming one image with one resolved sampling state share a Texture;
-    // another state gets a Texture of its own. Texture 0 has no sampler and texture 1 a
-    // sampler of defaults, which resolve alike; texture 2 clamps.
+    // Textures naming one image with one resolved sampling state share a Texture. Texture 0 has
+    // no sampler and texture 1 a default one, which resolve alike; texture 2 clamps.
     std::cout << "\ntextures sharing an image\n";
     forEachLoadPath([] {
             tinygltf::Model model = buildModel();

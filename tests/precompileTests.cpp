@@ -3,13 +3,10 @@
 //
 // Created by Arnis Lektauers on 17.11.2026
 //
-// Engine::precompile on a stub device that counts what a backend would see: the frame that
-// starts a precompile builds and culls the frame and runs its passes' draws into precompile
-// passes (GraphicsDevice::beginPrecompilePass), with no device frame begun; the frames after it
-// render nothing while the device reports pipelines still building, and the one after the last
-// renders as usual, after "precompile:end" and the callback. What is off screen takes part
-// unless PrecompileOptions::frustumCulling, and a one-shot shadow update is left for the frame
-// that renders it. The compile queue the backends build pipelines on is checked on its own.
+// Engine::precompile on a counting stub device: the first frame builds and culls and runs its
+// draws in precompile passes with no device frame; frames render nothing while pipelines build,
+// then "precompile:end" and the callback. Off-screen work is included unless frustumCulling, a
+// one-shot shadow is left for the rendering frame. Also the compile queue on its own.
 
 #include <atomic>
 #include <iostream>

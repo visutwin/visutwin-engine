@@ -5,15 +5,8 @@
 //
 // Port of upstream graphics-advanced/multi-draw-instanced.
 //
-// Sub-draws of one instanced mesh, each with its own instance range. A sphere (radius 0.5, 24 x 24
-// bands), a unit box and a cylinder (radius 0.5, height 1, 32 cap segments) go into one mesh, and
-// one instance buffer holds three rings of instance matrices: 8 at radius 2, 15 at radius 4 and 25 at
-// radius 6, each instance turned to face along its ring. Three sub-draws (MeshInstance::
-// setMultiDraw) draw the sphere on the first ring, the box on the second and the cylinder on the
-// third, each from its first instance on. Coloured lines (red, green, yellow) trace the rings. The
-// material is a metal (gloss 0.6, metalness 0.7) under the helipad environment (skybox mip 2,
-// exposure 0.3, ambient 0.1); the camera orbits the origin at 15 units, 7 up, 0.2 radians a second,
-// and tone-maps ACES.
+// Three sub-draws of one instanced mesh (MeshInstance::setMultiDraw), each drawing a sphere, box
+// or cylinder from its own range of one instance buffer, on three rings.
 //
 // DEVIATION: each sub-draw is a draw call of its own (DrawCommands), where upstream issues one
 // multi-draw call.
@@ -59,17 +52,14 @@ protected:
             return false;
         }
 
-        // Setup skydome
         scene()->setSkyboxMip(2);
         scene()->setExposure(0.3f);
         scene()->setEnvAtlas(helipad);
         scene()->setAmbientLight(0.1f, 0.1f, 0.1f);
 
-        // Camera
         _camera = createCamera(Vector3(0.0f, 0.0f, 16.0f));
         _camera->findComponent<CameraComponent>()->setToneMapping(TONEMAP_ACES);
 
-        // Material
         _material = std::make_shared<StandardMaterial>();
         _material->setGloss(0.6f);
         _material->setMetalness(0.7f);
@@ -97,7 +87,6 @@ protected:
         }
         _mesh = createMeshFromGeometry(device(), combined);
 
-        // The entity drawing the mesh instance
         auto* entity = new Entity();
         entity->setName("MultiDrawEntity");
         entity->setEngine(engine());
@@ -142,7 +131,6 @@ protected:
 
     void update(const float dt) override
     {
-        // Orbit camera
         _angle += dt * 0.2f;
         _camera->setLocalPosition(15.0f * std::sin(_angle), 7.0f, 15.0f * std::cos(_angle));
         _camera->lookAt(Vector3(0.0f, 0.0f, 0.0f));

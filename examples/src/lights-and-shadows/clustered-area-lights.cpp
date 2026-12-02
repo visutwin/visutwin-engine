@@ -5,16 +5,8 @@
 //
 // Port of upstream lights-and-shadows/clustered-area-lights.
 //
-// 81 clustered area lights float just above a metallic floor (the seaside-rocks set tiled 28 x 28
-// on an 80 x 80 plane, gloss 0.8, metalness 0.7) in a sunflower spiral: each turned by the golden
-// angle from the previous one and placed further out, which spreads them evenly over a disk of
-// radius 14, their colours going around the colour wheel from the centre out. They cycle sphere,
-// disk and rectangle shapes, all omni lights of range 3 (inverse-squared), so the rectangles and
-// disks shine from both sides; each carries an emissive source of its shape. They float in a wave
-// rolling out from the centre, the disks and rectangles standing upright and spinning slowly. The
-// clustered grid is 30 x 2 x 30 with up to 20 lights a cell, no shadows. The floor fades into the
-// black night through linear fog (22 - 50). The camera frame (4x MSAA, neutral tone mapping) adds
-// bloom 0.03 over 7 levels and a vignette.
+// 81 clustered area lights (sphere, disk, rect; omni, so disks and rects shine both ways) in a
+// sunflower spiral over a metallic floor, floating in a wave, each with an emissive source.
 //
 // Keys stand in for upstream's controls panel:
 //   A            area lights on or off (off: the lights are punctual)
@@ -25,7 +17,7 @@
 //
 // DEVIATIONS:
 // - The LTC lookup tables are built into the engine (upstream loads them from a JSON asset).
-// - Tone mapping is NEUTRAL always (upstream drops it on an HDR display, which is not detected here).
+// - Tone mapping is always NEUTRAL (upstream drops it on an HDR display, not detected here).
 //
 #include <algorithm>
 #include <cmath>
@@ -80,8 +72,7 @@ protected:
             return false;
         }
 
-        // The clustered lighting subdivides the space the lights occupy into cells, each holding
-        // the lights overlapping it; the small ranges keep that well below the per-cell limit.
+        // Small ranges keep the lights per cell well below the per-cell limit.
         scene()->setClusteredLightingEnabled(true);
         auto& lighting = scene()->lighting();
         lighting.cellsX = 30;
@@ -91,7 +82,6 @@ protected:
         lighting.areaLightsEnabled = true;
         lighting.shadowsEnabled = false;
 
-        // The metallic floor the lights are reflected in.
         _floorMaterial = std::make_shared<StandardMaterial>();
         _floorMaterial->setDiffuse(Color(0.5f, 0.5f, 0.5f, 1.0f));
         _floorMaterial->setDiffuseMap(color);
@@ -104,7 +94,6 @@ protected:
         _floorMaterial->setGlossMapTiling(tiling);
         createPrimitive("plane", _floorMaterial.get(), Vector3(0.0f, 0.0f, 0.0f), Vector3(80.0f, 1.0f, 80.0f));
 
-        // The lights, in a sunflower spiral.
         const struct
         {
             LightShape shape;
@@ -154,13 +143,11 @@ protected:
             _lights.push_back(light);
         }
 
-        // The floor fades into the night in the distance; the clear colour and the fog are black.
         scene()->setFogEnabled(true);
         scene()->setFogType(FogType::FOG_LINEAR);
         scene()->setFogColor(Color(0.0f, 0.0f, 0.0f, 1.0f));
         scene()->setFogLinear(22.0f, 50.0f);
 
-        // The camera, low above the floor, so the lights are reflected in it.
         Entity* camera = createCamera(Vector3(0.0f, 4.5f, 16.0f));
         _cameraComponent = camera->findComponent<CameraComponent>();
         _cameraComponent->camera()->setClearColor(Color(0.0f, 0.0f, 0.0f, 1.0f));

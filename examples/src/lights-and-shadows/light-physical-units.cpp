@@ -5,30 +5,9 @@
 //
 // Port of upstream lights-and-shadows/light-physical-units.
 //
-// Lights specified in physical units (lumens, lux), exposed through a camera with aperture,
-// shutter and ISO, in a dark gallery. A row of four SheenChair.glb chairs (scale 3) stands at
-// y = -1 in alternating fabrics, the outer two turned in a little:
-//   (0.3, -2.5) yaw 15 "Peacock Velvet", (4, 0) "Peacock Velvet", (7, 0) "Mango Velvet",
-//   (10, -2.5) yaw -15 "Mango Velvet".
-// They stand on a dark polished 300 x 300 floor at y = -1 (diffuse 0.15, 0.15, 0.17, specular
-// workflow with specular 0.7, gloss 0.65). The helipad environment atlas (skybox mip 1) only
-// lights the scene: the Skybox layer is disabled, the camera clears to the background colour
-// (0.02, 0.022, 0.03), and an EXP2 fog of that colour (density 0.03) fades the floor into it.
-// Four lights are added, each given a LUMINANCE rather than an intensity:
-//   - a warm (1, 0.94, 0.85) shadowed directional sun at (45, 35, 0), 100000 lux,
-//   - a pink (1, 0.4, 0.75) omni at (-0.5, 1.2, -5), 1200000, range 7, inverse-squared falloff,
-//   - a blue (0.55, 0.75, 1) spot at (10, 1.5, -5) aimed at (9.5, 0, 0), 600000, range 8,
-//     inverse-squared falloff, outer cone 30, inner 0,
-//   - an amber (1, 0.72, 0.38) 4 x 5 rect area light at (5, 3, -5) turned (70, 180, 0), 200000,
-//     range 9999, inverse-squared falloff, cones 80 / 85, with an emissive plane of its colour
-//     showing its source at an emissive intensity equal to its luminance.
-// The ambient is (0.5, 0.55, 0.7) at a luminance of 4000 and the sky at 6000; physical units
-// are on. Area lights are enabled for the clustered lighting, the rectangle alone (the disk and
-// sphere shapes are switched off, so no shader compiles their code). The camera at (11, 4, 13)
-// has a 40 degree field of view, exposes at f/16, 1/1000 s and ISO 1000, requests the scene
-// colour map, and orbits (6.5, 1.5, -1) (distance 1 to 400, pitch within +/-90 degrees, no fly).
-// It renders through a camera frame with ACES tone mapping and a vignette of intensity 0.6. A
-// light gizmo, without handles and in the light's colour, draws the omni and spot lights' shapes
+// Lights given in physical units (lux, lumens), exposed through a camera with aperture, shutter
+// and ISO, in a dark gallery of SheenChair.glb chairs: a sun, a pink omni, a blue spot and an amber
+// rect area light with an emissive source.
 // in a "Helpers" layer that keeps the scene depth.
 //
 // Keys stand in for upstream's control panel:
@@ -46,19 +25,13 @@
 //   P          physical units on/off
 //   K          skylight (the environment atlas) on/off
 //
-// DEVIATION: upstream loads the area-light LTC LUTs from a JSON asset; this engine has them
-// built in.
-// DEVIATION: the scene has no skybox or ambient LUMINANCE. Under physical units upstream
-// shades the environment (reflections and ambient) with the sky luminance in place of the
-// skybox intensity, and multiplies the decoded ambient colour by the ambient luminance; the
-// example applies the same numbers by hand whenever the units change: the skybox intensity
-// becomes the sky luminance (1 without physical units) and the ambient colour is authored so
-// that it decodes to the ambient colour times 4000 (to the colour alone without).
-// DEVIATION: the chairs' KHR_materials_sheen textures are ignored (the engine applies the
-// extension's factors only), so the velvet's sheen is uniform across the fabric.
+// DEVIATION: the area-light LTC LUTs are built in (upstream loads them from a JSON asset).
+// DEVIATION: the scene has no skybox or ambient LUMINANCE, so the example applies them by hand when
+// the units change: the skybox intensity becomes the sky luminance, and the ambient colour is
+// authored to decode to the colour times the ambient luminance.
+// DEVIATION: the chairs' KHR_materials_sheen textures are ignored (factors only).
 // DEVIATION: upstream caps the pixel ratio at 2; the examples render at one pixel per point.
-// DEVIATION: upstream's CameraFrame object is the camera component's rendering settings here
-// (the vignette switched on with its intensity), and its tone mapping the camera's own.
+// DEVIATION: upstream's CameraFrame is the camera component's rendering settings here.
 //
 // @credit
 // title: Sheen Chair
@@ -92,7 +65,6 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // The dark gallery's background: the clear colour and the fog's.
     const Color kBackgroundColor(0.02f, 0.022f, 0.03f, 1.0f);
 
     // The ambient colour, at this luminance under physical units.
@@ -123,7 +95,6 @@ namespace
         const char* variant;
     };
 
-    // A row of chairs in alternating fabrics, the outer ones turned in a little.
     constexpr std::array<ChairPlacement, 4> kChairs = {{
         {0.3f, -2.5f, 15.0f, "Peacock Velvet"},
         {4.0f, 0.0f, 0.0f, "Peacock Velvet"},
@@ -156,8 +127,7 @@ protected:
         }
 
         // ------ Scene ------
-        // Dark gallery look: the environment only provides soft ambient light, the skybox
-        // itself is hidden.
+        // The environment only lights the scene; the skybox itself is hidden.
         scene()->setSkyboxMip(1);
         if (const auto& layers = scene()->layers()) {
             if (const auto skyboxLayer = layers->getLayerById(LAYERID_SKYBOX)) {
@@ -165,7 +135,6 @@ protected:
             }
         }
 
-        // Fade the floor into the background.
         scene()->setFogEnabled(true);
         scene()->setFogType(FogType::FOG_EXP2);
         scene()->setFogColor(kBackgroundColor);
@@ -174,8 +143,7 @@ protected:
         // Area lights are disabled by default for clustered lighting.
         scene()->lighting().areaLightsEnabled = true;
 
-        // The only area light is a rectangle, so the materials' shaders compile no disk and
-        // sphere light code.
+        // Rect only, so the shaders compile no disk or sphere light code.
         scene()->lighting().areaLightDiskEnabled = false;
         scene()->lighting().areaLightSphereEnabled = false;
 
@@ -280,15 +248,13 @@ protected:
         _areaEntity->setLocalEulerAngles(70.0f, 180.0f, 0.0f);
         _areaEntity->setLocalPosition(5.0f, 3.0f, -5.0f);
 
-        // Emissive material that is the light source colour.
         _brightMaterial = std::make_shared<StandardMaterial>();
         _brightMaterial->setEmissive(areaColor);
         _brightMaterial->setEmissiveIntensity(_rect->luminance());
         _brightMaterial->setUseLighting(false);
         _brightMaterial->setCullMode(CullMode::CULLFACE_NONE);
 
-        // Primitive shape that matches the light source shape, a child of the light, so turning
-        // the light off hides it too.
+        // A child of the light, so turning the light off hides it too.
         auto* brightShape = new Entity();
         brightShape->setEngine(engine());
         if (auto* render = static_cast<RenderComponent*>(brightShape->addComponent<RenderComponent>())) {
@@ -323,7 +289,6 @@ protected:
             controls->storeResetState();
         }
 
-        // Tone mapping and vignette, through the camera frame.
         cameraComponent->setToneMapping(TONEMAP_ACES);
         auto& rendering = cameraComponent->rendering();
         rendering.vignetteEnabled = true;
@@ -486,7 +451,6 @@ private:
         }
     }
 
-    // The physical camera: aperture in f-stops, the shutter given as 1/x seconds, ISO.
     void applyCamera() const
     {
         _camera->setAperture(_aperture);
@@ -494,15 +458,12 @@ private:
         _camera->setSensitivity(_sensitivity);
     }
 
-    // Physical units switch the lights to their luminance and the camera to its physical
-    // exposure (both in the engine), and the sky and ambient to their luminances (here, see
-    // the header).
+    // The sky and ambient luminances are applied here, see the header.
     void applyPhysicalUnits() const
     {
         scene()->setPhysicalUnits(_physicalUnits);
         scene()->setSkyboxIntensity(_physicalUnits ? _skyLuminance : 1.0f);
-        // Authored gamma space: decodes to the colour times the luminance, or to the colour
-        // alone without units.
+        // Authored gamma space: decodes to the colour times the luminance (the colour alone without units).
         const float scale = _physicalUnits ? kAmbientLuminance : 1.0f;
         const auto ambient = [scale](const float channel) {
             return linearToGamma(gammaToLinear(channel) * scale);

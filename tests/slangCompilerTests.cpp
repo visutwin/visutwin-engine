@@ -3,17 +3,10 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The Slang compiler wrapper, with no device: one module compiled to every target the
-// backends take. Holds what the single-source scheme relies on, and what the probe
-// compiles on the command line established:
-//   - a `[[vk::constant_id(N)]]` constant is emitted as a Metal function constant, a
-//     SPIR-V specialization constant (OpSpecConstant) and a WGSL `override`;
-//   - `register(bN/tN/sN)` decides the Metal slot and `[[vk::binding(b, s)]]` the
-//     Vulkan / WGSL one, from one declaration;
-//   - the SPIR-V entry point is named `main`, as the Vulkan pipeline binds it;
-//   - a broken module fails with a diagnostic, not a crash, and the entry points of a
-//     good one come back in request order.
-// Compile times are printed for the record (phase 0 of the migration measures them).
+// The Slang compiler wrapper with no device, one module to every target: a vk::constant_id
+// constant becomes a Metal function constant, a SPIR-V OpSpecConstant and a WGSL override;
+// register() picks the Metal slot and vk::binding the Vulkan / WGSL one; the SPIR-V entry is
+// `main`; a broken module gives a diagnostic. Compile times are printed for the record.
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
@@ -114,8 +107,7 @@ float4 psMain(VSOut i) : SV_Target0
 
 namespace
 {
-    // The std::regex passes SlangCompiler's scanners replaced (they took seconds on a whole
-    // program): the oracle the scanners must match on any input.
+    // The std::regex passes the scanners replaced: the oracle they must match on any input.
     std::string constReadOnlyBuffersRegex(std::string msl, const std::vector<std::string>& readOnly)
     {
         for (const auto& name : readOnly) {
@@ -220,9 +212,8 @@ int main()
             "a missing entry point fails and is named");
     }
 
-    // Read-only buffers are `const device` in the MSL: slangc emits every structured buffer as
-    // `device T*`, which Apple's compiler warns about in a vertex function. A RW buffer, and a
-    // local pointer copied from it, stay writable.
+    // Read-only buffers are `const device` in the MSL (slangc emits `device T*`, which Apple's
+    // compiler warns about in a vertex function); a RW buffer and its local copies stay writable.
     {
         std::cout << "\nread-only buffers in MSL\n";
         SlangCompileRequest r;
@@ -328,8 +319,7 @@ float4 bufferFragment(float4 pos : SV_Position) : SV_Target0 { written[uint(pos.
     }
 
     // VISUTWIN_SLANG_TIME_MODULE=<file.slang> [VISUTWIN_SLANG_TIME_ENTRY=<name>]: compile that
-    // module in-process to SPIR-V and MSL twice each and print the times, for sizing the
-    // front end on a real module without the CLI's process start and core-module load.
+    // module to SPIR-V and MSL twice each and print the times.
     if (const char* path = std::getenv("VISUTWIN_SLANG_TIME_MODULE")) {
         std::ifstream in(path);
         std::stringstream text;

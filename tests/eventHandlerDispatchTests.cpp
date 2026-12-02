@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 13.10.2026
 //
-// EventHandler::fire nested inside a handler of the same event, and a handler that throws.
-// A once handler is consumed BEFORE it is called, so it runs at most once even when it fires
-// its own event again; a nested fire neither repeats a handler the outer one is still to reach
-// nor clears the list the outer one iterates; a handler added during a fire takes part in the
-// fires that start after it; and a throwing handler leaves the handler able to fire again,
-// with no once handler left subscribed and no stale list behind. The cases are upstream's own;
-// the two about a handler removed DURING a fire are written for this port's rule (it is
-// skipped; upstream still calls it).
+// EventHandler::fire nested in a handler and a throwing handler, as upstream's cases: a once
+// handler runs at most once, a nested fire neither repeats nor clears the outer one's list, a
+// handler added during a fire joins later fires, a throw leaves no once handler or stale list. A
+// handler removed DURING a fire is skipped (DEVIATION: upstream still calls it).
 
 #include <iostream>
 #include <stdexcept>

@@ -5,27 +5,15 @@
 //
 // Port of the upstream "graphics/reflection-cubemap" example.
 //
-// A high-polygon shiny ball reflects the scene through a cubemap re-rendered from its
-// own centre every frame. Six coloured primitives orbit and tumble around it over a
-// green ground plane, lit by a yellow shadow-casting directional light and the helipad
-// skydome. The ball sits alone on an "Excluded" layer so the six cube faces never
-// capture it — a probe at the ball's centre would otherwise photograph its own inside.
-//
-// Around the edges, that same captured cube is reprojected into the other spherical
-// layouts and blitted to screen:
-//   cube -> equirect, cube -> octahedral, equirect -> octahedral, octahedral -> equirect
-// plus a prefiltered environment atlas built from the same cube.
+// A shiny ball reflects a cubemap re-rendered from its centre every frame; the ball sits on an
+// "Excluded" layer so the probe never captures its own inside. The captured cube is also shown
+// reprojected into equirect and octahedral layouts and as a prefiltered environment atlas.
 //
 // DEVIATIONS:
-//  - upstream drives the capture with its `cubemapRenderer` utility script and binds
-//    the result to ONE material (`shinyMat.cubeMap`, `useSkybox = false`). This engine
-//    exposes the same technique as framework/extras/ReflectionProbe, whose cube is
-//    installed scene-wide via Scene::setReflectionProbe and reflected only by the
-//    materials that opt in (`setUseReflectionProbe`), here the shiny ball alone.
-//  - upstream draws the previews with app.drawTexture, an immediate-mode call this
-//    engine does not have; each preview is a quad pass appended to the frame graph.
-//  - the shape and colour of each primitive comes from a fixed seed so the scene is
-//    reproducible for screenshot comparison; upstream reseeds from Math.random().
+//  - the capture is framework/extras/ReflectionProbe, installed scene-wide and reflected only by
+//    materials that opt in (`setUseReflectionProbe`), not upstream's cubemapRenderer script.
+//  - the previews are quad passes appended to the frame graph; there is no app.drawTexture.
+//  - the primitives come from a fixed seed, for reproducible screenshots.
 //
 #include <algorithm>
 #include <cmath>
@@ -53,15 +41,12 @@ using namespace visutwin::canvas;
 // Layer for objects that must not render into the cubemap.
 constexpr int LAYERID_EXCLUDED = 100;
 
-// The dynamic cube renders at 256 with mipmaps.
 constexpr int PROBE_FACE_SIZE = 256;
 
 constexpr int NUM_PRIMITIVES = 6;
 
-// DEVIATION: upstream builds a 200x200-band sphere because its built-in `sphere`
-// primitive is coarse. This engine's built-in sphere is 48x48 — still short of what a
-// mirror ball's silhouette wants — so the high-poly mesh is generated at upstream's
-// band count here.
+// DEVIATION: generated at upstream's 200 bands; the built-in sphere is too coarse for a mirror
+// ball's silhouette.
 static std::shared_ptr<Mesh> createHighQualitySphere(const std::shared_ptr<GraphicsDevice>& device,
     const int latitudeBands, const int longitudeBands)
 {
@@ -102,10 +87,7 @@ static std::shared_ptr<Mesh> createHighQualitySphere(const std::shared_ptr<Graph
         for (int lon = 0; lon < longitudeBands; ++lon) {
             const auto first = static_cast<uint32_t>(lat * (longitudeBands + 1) + lon);
             const auto second = static_cast<uint32_t>(first + longitudeBands + 1);
-            // Counter-clockwise seen from OUTSIDE. The opposite order builds a
-            // sphere whose normals face inward, which a mirror ball hides — it
-            // still reflects something — and which mesh-morph found by rendering
-            // the same generator with a diffuse material, where it comes out black.
+// Counter-clockwise seen from outside, or the normals face inward.
             indices.insert(indices.end(), {first, first + 1u, second});
             indices.insert(indices.end(), {second, first + 1u, second + 1u});
         }
@@ -148,7 +130,6 @@ public:
 protected:
     bool create() override
     {
-        // Setup skydome: skyboxMip 0 (full resolution), intensity 2.
         _helipad = std::make_unique<Asset>(
             "helipad-env-atlas",
             AssetType::TEXTURE,
@@ -167,21 +148,16 @@ protected:
         scene()->setSkyboxMip(0);
         scene()->setSkyboxIntensity(2.0f);
 
-        // A layer for objects that do not render into the cubemap, pushed
-        // onto the end of the existing composition rather than rebuilding one.
         const auto layers = scene()->layers();
         auto excludedLayer = std::make_shared<Layer>("Excluded", LAYERID_EXCLUDED);
         layers->pushOpaque(excludedLayer);
         layers->pushTransparent(excludedLayer);
 
-        // -----------------------------------------------------------------------
-        // Shiny ball — on the excluded layer so it never renders into its own cube.
-        // -----------------------------------------------------------------------
+// Shiny ball, on the excluded layer so it never renders into its own cube.
         _shinyMaterial = std::make_shared<StandardMaterial>();
         _shinyMaterial->setDiffuse(Color(0.6f, 0.6f, 0.6f, 1.0f));   // darken the reflection a little
         _shinyMaterial->setMetalness(1.0f);                          // shiny, no diffuse component
         _shinyMaterial->setUseMetalness(true);
-        // The captured cube in place of the sky: the only material the probe reflects on.
         _shinyMaterial->setUseSkybox(false);
         _shinyMaterial->setUseReflectionProbe(true);
 
@@ -200,26 +176,15 @@ protected:
         }
         root()->addChild(shinyBall);
 
-        // -----------------------------------------------------------------------
-        // The dynamic cubemap. Constructed BEFORE the main camera: its six face
-        // cameras render as ordinary cameras, and cameras of equal priority (all 0
-        // here) render in construction order, so building it later would leave the
-        // main camera sampling the previous frame's cube.
-        //
-        // The camera on the ball renders the World and Skybox layers only, ACES tone
-        // mapped like the main camera.
-        // -----------------------------------------------------------------------
+// Built BEFORE the main camera: equal-priority cameras render in construction order, so built
+// later, the main camera would sample the previous frame's cube.
         _probe = std::make_unique<ReflectionProbe>(engine(), PROBE_FACE_SIZE);
         _probe->setPosition(Vector3(0.0f, 0.0f, 0.0f));
         _probe->setLayers({LAYERID_WORLD, LAYERID_SKYBOX});
         _probe->setToneMapping(TONEMAP_ACES);
-        // No box projection: the capture is treated as an infinite environment.
         _probe->setBox(Vector3(0.0f, 0.0f, 0.0f), Vector3(0.0f, 0.0f, 0.0f), false);
         _probe->setDynamic(true);
 
-        // -----------------------------------------------------------------------
-        // Six random primitives in the world layer, plus a green ground plane.
-        // -----------------------------------------------------------------------
         const char* shapes[] = {"box", "cone", "cylinder", "sphere", "capsule"};
         std::mt19937 rng(2026u);
         std::uniform_int_distribution<int> shapeDist(0, 4);
@@ -232,13 +197,9 @@ protected:
                 Vector3(3.0f, 3.0f, 3.0f), color));
         }
 
-        // Green plane as a base to cast shadows on.
         createColoredPrimitive("plane", Vector3(0.0f, -8.0f, 0.0f),
             Vector3(20.0f, 20.0f, 20.0f), Color(0.3f, 0.5f, 0.3f, 1.0f));
 
-        // -----------------------------------------------------------------------
-        // Main camera — renders world, excluded and skybox layers.
-        // -----------------------------------------------------------------------
         _camera = createCamera(Vector3(20.0f, 2.0f, 0.0f));
         if (auto* cameraComp = _camera->findComponent<CameraComponent>();
             cameraComp && cameraComp->camera()) {
@@ -248,9 +209,6 @@ protected:
             cameraComp->setToneMapping(TONEMAP_ACES);
         }
 
-        // -----------------------------------------------------------------------
-        // Yellow shadow-casting directional light, world layer only.
-        // -----------------------------------------------------------------------
         auto* light = createDirectionalLight(Vector3(0.0f, 0.0f, 0.0f),
             Color(1.0f, 1.0f, 0.0f, 1.0f), 1.0f, true);
         if (auto* lightComp = light->findComponent<LightComponent>()) {
@@ -273,7 +231,6 @@ protected:
     {
         _time += dt;
 
-        // Rotate primitives around their center and also orbit them around the shiny sphere.
         for (size_t e = 0; e < _entities.size(); ++e) {
             const float scale = static_cast<float>(e + 1) / static_cast<float>(_entities.size());
             const float offset = _time + static_cast<float>(e) * 200.0f;
@@ -284,7 +241,6 @@ protected:
             _entities[e]->rotate(1.0f * scale, 2.0f * scale, 3.0f * scale);
         }
 
-        // Slowly orbit the camera around.
         _camera->setLocalPosition(
             20.0f * std::cos(_time * 0.2f),
             2.0f,
@@ -294,14 +250,10 @@ protected:
 
     void postRender() override
     {
-        // Mip generation and the four reprojections below are one batch: each would
-        // otherwise create, encode and commit a command buffer of its own, five per
-        // frame. Encoding order inside the batch still orders the GPU work, so the
-        // reprojections continue to read the mips generated just above them.
+// One offline batch for the mips and the reprojections; encoding order still orders the GPU
+// work.
         device()->beginOfflineWork();
 
-        // Regenerate the roughness mips from the freshly captured faces and keep the
-        // probe installed.
         _probe->update();
 
         const auto& sourceCube = _probe->cubemapShared();
@@ -310,27 +262,23 @@ protected:
             return;
         }
 
-        // Cube -> equirect, and cube -> octahedral.
         reproject(sourceCube, _textureEqui, true);
         reproject(sourceCube, _textureOcta, true);
 
-        // ...then round-trip between the two 2D layouts, which is what actually
-        // exercises the projections against each other rather than against the cube.
+// Round-trip between the two 2D layouts, testing the projections against each other.
         reproject(_textureEqui, _textureOcta2, false);
         reproject(_textureOcta, _textureEqui2, false);
 
         device()->endOfflineWork();
 
-        // Cube -> prefiltered env atlas, every frame, into the one octahedral texture, so
-        // its rects are octahedral too. The captured cube holds gamma-encoded colour, which
-        // the bake decodes.
+// The captured cube holds gamma-encoded colour, which the bake decodes.
         EnvLighting::generateAtlas(device().get(), sourceCube.get(), _textureAtlas.get(), 512, 1024, 2048, true);
     }
 
     void destroy() override
     {
-        // The panel passes are registered with the renderer and the probe owns cameras
-        // and render targets, so both go while the engine is still alive.
+// Released while the engine is alive: the passes are registered with the renderer and the
+// probe owns cameras and targets.
         _panelPasses.clear();
         _probe.reset();
     }
@@ -364,16 +312,12 @@ private:
         auto texture = std::make_shared<Texture>(device().get(), options);
         texture->setAddressU(ADDRESS_CLAMP_TO_EDGE);
         texture->setAddressV(ADDRESS_CLAMP_TO_EDGE);
-        // Reprojection renders INTO these, so the GPU image has to exist before the
-        // first pass. Metal creates it lazily on first use; Vulkan decides whether a
-        // texture is color-renderable when the image is created, so an un-uploaded
-        // target is rejected outright ("target is not color-renderable").
+// The GPU image must exist before the first pass: Vulkan decides colour-renderability at image
+// creation and rejects an un-uploaded target.
         texture->upload();
         return texture;
     }
 
-    // reprojectTexture reads both ends' layouts off the textures themselves, so the
-    // only thing left to say here is whether the source is the cube.
     void reproject(const std::shared_ptr<Texture>& source,
         const std::shared_ptr<Texture>& target, const bool sourceIsCubemap) const
     {
@@ -387,9 +331,7 @@ private:
         reprojectTexture(device().get(), options);
     }
 
-    // The five previews are laid out as (x, y, w, h) in NDC,
-    // where x/y is the centre and w/h the size. This engine has no immediate texture
-    // draw, so each becomes a full-screen-quad pass with a viewport.
+// Each preview is a quad pass with a viewport; (x, y, w, h) in NDC, x/y the centre.
     std::shared_ptr<RenderPassDownsample> addPanel(const std::shared_ptr<Texture>& texture,
         const float x, const float y, const float w, const float h)
     {
@@ -423,7 +365,6 @@ private:
         _textureOcta2 = createProjectionTexture("reproject-octa2", 32,
             TextureProjection::TEXTUREPROJECTION_OCTAHEDRAL);
 
-        // The env atlas, rebuilt into this texture every frame.
         _textureAtlas = createProjectionTexture("reproject-atlas", 512,
             TextureProjection::TEXTUREPROJECTION_OCTAHEDRAL);
 

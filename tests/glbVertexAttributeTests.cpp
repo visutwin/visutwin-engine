@@ -3,28 +3,10 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// What the glTF parser builds from a primitive's attributes and from two material
-// extensions, on both model load paths (createFromModel, and prepareFromModel +
-// createFromPrepared). Every model is built in memory.
-//   - A triangle primitive without NORMAL is FLAT shaded: each triangle gets three
-//     vertices of its own with its face normal (strips and fans become lists), and
-//     the derived tangents are perpendicular to those normals. Before, every vertex
-//     was lit with (0, 1, 0).
-//   - A file's TANGENT keeps its handedness, and a generated tangent takes the same
-//     frame (bitangent toward the image's top row).
-//   - Sparse accessors apply to vertex attributes: overrides over a base view, a
-//     base-less accessor (zeros plus overrides), and quantised sparse values. Before,
-//     only the base view was read, and a base-less POSITION read nothing.
-//   - KHR_materials_pbrSpecularGlossiness sets opacity only; the file's alphaMode
-//     decides blending.
-//   - KHR_materials_clearcoat's clearcoatNormalTexture.scale is the coat bumpiness.
-//   - COLOR_0 on a static triangle primitive takes the 72-byte vertex-coloured layout
-//     and a vertex-colour copy of the material; a white colour stream, and a colour on
-//     a morphed primitive, keep the 56-byte layout.
-//   - An attribute that is not 4-byte aligned (a uint8 RGB colour at a stride of 3
-//     bytes, a uint16 RGB colour at an odd offset), which some exporters write against
-//     the spec, reads every vertex; the sanitizer build would abort on a misaligned
-//     typed load.
+// What the glTF parser builds from vertex attributes and two material extensions, on both load
+// paths, from models built in memory: flat normals without NORMAL, tangent handedness, sparse
+// accessors (base-less and quantised included), spec-gloss opacity, the clearcoat normal scale,
+// the COLOR_0 layout, and attributes that are not 4-byte aligned (read without a misaligned load).
 
 #include <array>
 #include <cmath>
@@ -249,12 +231,9 @@ namespace
 
     // ── Tangent frames ───────────────────────────────────────────────
 
-    // A triangle facing +Z whose v DEcreases up +Y (glTF's origin is the image's top
-    // row), so the frame glTF defines is T = +X with w = +1: B = cross(N, T) * w = +Y,
-    // toward the image's top, where the engine's bitangent points too. With a TANGENT
-    // the file's w must come through unchanged; without one the generated frame must
-    // agree with it. Negating an imported w turned the green of every normal map that
-    // came with its own tangents (taa's house shaded its bevels as rounded tubes).
+    // A triangle facing +Z whose v decreases up +Y, so glTF's frame is T = +X, w = +1 and
+    // B = cross(N, T) * w = +Y, toward the image's top as the engine's. A file's w must come
+    // through unchanged, and a generated frame must agree with it.
     tinygltf::Model tangentTriangle(const bool withTangent)
     {
         tinygltf::Model model;
@@ -308,10 +287,9 @@ namespace
         accessor.sparse.values.byteOffset = 0;
     }
 
-    // A triangle with normals (so nothing is unwelded) whose POSITION is sparse: over
-    // a base view (vertex 1 moved to (5, 0, 0)), or base-less (vertex 0 stays at zero,
-    // vertices 1 and 2 come from the overrides). The base-less case also carries a
-    // base-less TEXCOORD_0 of normalized uint16 with one override.
+    // A triangle with normals (nothing unwelded) whose POSITION is sparse: over a base view
+    // (vertex 1 moved to (5, 0, 0)) or base-less (vertex 0 at zero, 1 and 2 from overrides,
+    // plus a base-less normalized uint16 TEXCOORD_0 with one override).
     tinygltf::Model sparsePositions(const bool baseless)
     {
         tinygltf::Model model;
@@ -481,7 +459,7 @@ namespace
                     label(path, "clearcoatNormalTexture.scale is the clearcoat bumpiness"));
                 check(unscaled && unscaled->clearCoatBumpiness() == 1.0f,
                     label(path, "an absent scale is 1"));
-                // The reproduced upstream quirk: a quarter of clearcoatFactor (1 here).
+                // A glTF coat's strength is a quarter of clearcoatFactor (AGENTS.md).
                 check(scaled && scaled->clearCoat() == 0.25f,
                     label(path, "the coat's strength is a quarter of clearcoatFactor"));
             });
@@ -545,8 +523,7 @@ namespace
 
             const auto v = vertexFloats(container, 0);
             if (v.size() == 3 * 18) {
-                // Stored LINEAR, exactly the file's values: a glTF material never
-                // asks the vertex stage to decode gamma. Alpha is 1.
+                // Stored LINEAR as the file has it, alpha 1.
                 check(v[14] == 0.25f && v[15] == 0.5f && v[16] == 1.0f && v[17] == 1.0f &&
                       v[18 + 14] == 1.0f && v[18 + 15] == 0.0f,
                     label(path, "the colour is the file's linear value, with alpha 1"));

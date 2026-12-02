@@ -5,27 +5,14 @@
 //
 // Port of upstream materials/material-transparency.
 //
-// Seven columns of ten red emissive spheres (scale 0.9, 1.5 units apart across, one unit up),
-// comparing alpha blending with each opacity dither pattern: the first column blends
-// normally, the others draw opaque and discard fragments against a Bayer 2x2, 4x4, 8x8 or
-// 16x16 matrix, blue noise or interleaved gradient noise. Each sphere's material is white
-// specular, metalness 0, gloss 0.5 in the metalness workflow, emissive red; up a column the
-// perceived opacity rises in ten even steps, (row + 1) / 10, converted to linear with a 2.2
-// power so the fade looks even. There are no lights and no environment, so only the emissive
-// shows. A world-space two-line label names each column. A fixed camera at (0, -0.5, 16)
-// clears to black with linear tone mapping, and the back buffer is NOT multisampled, which
-// keeps the dither patterns crisp.
-//
-// Upstream's example has no controls:
+// Columns of emissive spheres comparing alpha blending with each opacity dither pattern, the
+// opacity rising up each column. The back buffer is not multisampled, keeping the dither crisp.
 //   F1 HUD | Esc quit
 //
 // DEVIATIONS:
-// - upstream asks for an sRGB back buffer (honoured on WebGPU only; WebGL2 falls back to its
-//   usual one). The port renders to the engine's usual back buffer with the gamma encode in
-//   the shader, which is upstream's WebGL2 path: the alpha-blended column blends the
-//   gamma-encoded colours.
-// - ElementComponent::setFontSize takes an int, so upstream's font size of 0.3 is font size
-//   64 on an entity scaled by 0.3 / 64: the same size in world units.
+// - upstream asks for an sRGB back buffer (WebGPU only); the port takes upstream's WebGL2 path,
+//   blending gamma-encoded colours.
+// - setFontSize takes an int, so upstream's 0.3 is font size 64 on an entity scaled by 0.3 / 64.
 //
 #include <cmath>
 #include <memory>
@@ -100,7 +87,6 @@ protected:
             return false;
         }
 
-        // Create an entity with a camera component
         Entity* camera = createCamera(Vector3(0.0f, -0.5f, 16.0f));
         if (auto* cameraComponent = camera->findComponent<CameraComponent>()) {
             cameraComponent->camera()->setClearColor(Color(0.0f, 0.0f, 0.0f, 1.0f));
@@ -160,7 +146,6 @@ private:
 
     void createText(const std::string& message, const float x, const float y)
     {
-        // Create a text element-based entity
         ElementComponent* element = createElement(engine(), root(), {
             .type = ElementType::Text,
             .anchor = Vector4(0.5f, 0.5f, 0.5f, 0.5f),

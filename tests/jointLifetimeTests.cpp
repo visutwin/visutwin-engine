@@ -3,18 +3,10 @@
 //
 // Created by Arnis Lektauers on 23.09.2026
 //
-// A PhysicsWorld frees every joint touching a body it destroys. A JointComponent
-// that is not told keeps the freed pointer and calls isBroken() on it at its next
-// update — after any rigid-body setter that rebuilds the body (setType, say) or the
-// destruction of either end's entity — and is never rebuilt against the new body.
-//
-// A use-after-free cannot be seen in a result, so this runs the components against
-// a world that NEVER frees its joint objects: it marks one dead exactly when a real
-// world would free it and counts every call made on a dead one. The component-side
-// contract under test: a rebuilt body gets its joint rebuilt, and a destroyed end
-// leaves no joint and no reference to it. A disabled joint, or a joint whose end's
-// body has left the world because it was disabled, holds no constraint, and the
-// constraint comes back when they are enabled again.
+// A world frees every joint touching a body it destroys, so a JointComponent must drop its
+// constraint first and be rebuilt against the new body; a destroyed end leaves no joint and no
+// reference; a disabled joint or end holds no constraint until enabled again. Run against a world
+// that never frees its joints but marks them dead and counts every call on a dead one.
 
 #include <iostream>
 #include <memory>
@@ -76,8 +68,7 @@ namespace
         void touch() const { deadCalls += alive ? 0 : 1; }
     };
 
-    /// Keeps every body and joint allocated for the life of the test, so a stale
-    /// pointer never reads freed memory — it reads an object marked dead.
+    /// Keeps every body and joint allocated, so a stale pointer reads an object marked dead.
     class TrackingWorld final : public PhysicsWorld
     {
     public:
@@ -141,8 +132,8 @@ namespace
         return entity;
     }
 
-    // No engine: the components share a registry of their own, which is what a body's
-    // teardown finds the joints naming it through.
+    // No engine: the components share a registry, through which a body's teardown finds the
+    // joints naming it.
     ComponentRegistry* registry = nullptr;
 
     RigidBodyComponent* addRigidBody(Entity* entity)

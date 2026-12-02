@@ -3,15 +3,10 @@
 //
 // Created by Arnis Lektauers on 16.10.2026
 //
-// AutoExposureEffect through the real engine on a stub device, the histograms handed in as the
-// readback would (the stub reads nothing back): the metering between the two fractions of the
-// screen, the first measurement adapted to at once, later ones eased by the world's time and
-// faster towards the light, the limits, a reset ignoring histograms measured before it, the
-// exposure scale reaching the camera and Scene::exposureFor, and none under tone mapping NONE
-// or once the effect is disabled. Its three passes sit at the postResolve stage.
-//
-// A wrong exposure renders a frame too bright or too dark but plausible, and the adaptation is
-// gradual, so a frame compared with nothing does not show it.
+// AutoExposureEffect on a stub device, histograms handed in as the readback would: metering
+// between the two screen fractions, the first measurement taken at once and later ones eased
+// (faster toward the light), the limits, a reset, the scale reaching Scene::exposureFor, and none
+// under tone mapping NONE or with the effect disabled.
 
 #include <array>
 #include <cmath>
@@ -117,8 +112,8 @@ int main()
             "no histogram yet: the camera keeps its own exposure");
     }
 
-    // The bin whose brightness is shown as middle grey (+ compensation 0) at the camera's own
-    // exposure: the range runs from key - log2(base) - maxEv - 4 to key - log2(base) - minEv + 4.
+    // The bin shown as middle grey at the camera's own exposure: the range runs from
+    // key - log2(base) - maxEv - 4 to key - log2(base) - minEv + 4.
     const float log2Base = std::log2(0.5f);
     const float key = std::log2(0.18f);
     const float rangeMin = key - log2Base - ae->maxEv - 4.0f;

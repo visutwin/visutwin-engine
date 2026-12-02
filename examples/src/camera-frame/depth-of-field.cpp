@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 14.07.2026
 //
-// Depth-of-field showcase — port of upstream camera-frame/depth-of-field.
-//
-// An apartment interior lit purely by the helipad environment atlas, with an
-// Egyptian cat statue on the floor at the focus plane and an emissive neon "love"
-// sign blooming on the far wall. Bokeh DOF keeps the cat razor-sharp while the
-// near furniture and the far end of the room dissolve into blur. The camera orbits
-// the cat's bounds centre (-80, 80, -20) from (-50, 100, 220), out to 500.
-//
-// Upstream drives DOF from a control panel; this port maps the same settings onto
-// keys (listed at startup), all going through CameraComponent::dof().
+// Depth-of-field showcase, port of upstream camera-frame/depth-of-field: an apartment lit only by
+// the helipad env atlas, a cat statue sharp at the focus plane, a neon sign blooming on the far
+// wall. Upstream's control panel is keys here (listed at startup), all through CameraComponent::dof().
 //
 #include <algorithm>
 #include <cmath>
@@ -201,8 +194,7 @@ protected:
             _cameraComp->setRendering(rendering);
         }
 
-        // The camera orbits the cat's bounds centre from where it stands; setFocusPoint
-        // keeps the position and derives the orbit distance from it.
+        // Orbit the cat from where the camera stands; setFocusPoint derives the distance.
         const BoundingBox catBbox = entityAabb(catEntity);
         _focusPoint = catBbox.center();
         const float sceneRadius = std::max(catBbox.halfExtents().length(), 1.0f);

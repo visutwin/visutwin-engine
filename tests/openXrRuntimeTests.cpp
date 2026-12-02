@@ -3,21 +3,12 @@
 //
 // Created by Arnis Lektauers on 20.11.2026
 //
-// A session through a real OpenXR runtime, on this build's backend: the graphics device is
-// created as the runtime asks, the session is started, and frames are rendered into the
-// runtime's own swapchain images until several have been drawn and submitted. A box held
-// straight ahead of the head must then be in both eyes' images, right of centre in the left
-// eye and left of centre in the right.
+// A session through a real OpenXR runtime: frames rendered into the runtime's swapchain images,
+// with a box ahead of the head right of centre in the left eye and left of it in the right.
+// Without a runtime it passes as skipped (Monado's simulated headset serves; XR_RUNTIME_JSON picks
+// one). Images are read back after submission, which only a test may do. Label `gpu`.
 //
-// With no runtime, or no headset, the test says so and passes: it proves something only
-// where a runtime is active (Monado with its simulated headset serves; XR_RUNTIME_JSON picks
-// one). The images are read back after their frame was handed to the runtime, which a test
-// may get away with and an application may not.
-//
-// It needs a GPU and a window, so it carries the `gpu` label.
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -224,8 +215,7 @@ int main()
             engine->render();
         }
 #ifdef VISUTWIN_HAS_VULKAN
-        // Where the validation layer watched (a Debug device with the layer installed), the
-        // whole session, the runtime's images included, raised nothing.
+        // Where the validation layer is installed (Debug), the whole session raised nothing.
         if (auto* vulkan = dynamic_cast<VulkanGraphicsDevice*>(device.get())) {
             const auto errors = vulkan->validationErrorCounter();
             check(!errors || errors->load() == 0, "the Vulkan validation layer raised no error: " +

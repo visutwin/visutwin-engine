@@ -3,11 +3,9 @@
 //
 // Created by Arnis Lektauers on 06.09.2026
 //
-// The pixel-format descriptor table (platform/graphics/constants.cpp) is a map the
-// enum does not enforce: an enumerator with no entry makes pixelFormatBytesPerPixel()
-// return 0, and the Vulkan upload path sizes its staging copy from that. There is no
-// way to iterate an enum, so this lists every enumerator by hand: add a format
-// here when you add one there, and the test says so if the table lags.
+// The pixel-format table (platform/graphics/constants.cpp) is a map the enum does not enforce: a
+// missing entry gives 0 bytes per pixel, which sizes Vulkan's staging copy. Every enumerator is
+// listed by hand: add one here with each new format.
 
 #include <iostream>
 #include <string>
@@ -39,9 +37,8 @@ namespace
 
 int main()
 {
-    // Every enumerator. DEPTHSTENCIL is the one format whose byte size is a
-    // backend decision (D24S8 or D32S8 by probe) and is never uploaded from the
-    // CPU, so it is the one entry allowed to carry no size.
+    // Every enumerator. DEPTHSTENCIL alone may carry no size: a backend picks it and it is
+    // never uploaded.
     const std::vector<std::pair<PixelFormat, const char*>> formats = {
         {PixelFormat::PIXELFORMAT_RGB8, "RGB8"},
         {PixelFormat::PIXELFORMAT_RGBA8, "RGBA8"},

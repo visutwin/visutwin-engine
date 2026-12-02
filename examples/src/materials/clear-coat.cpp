@@ -3,19 +3,9 @@
 //
 // Created by Arnis Lektauers on 14.07.2026
 //
-// Clearcoat material demo (parity with upstream materials/clear-coat): the
-// Khronos ClearCoatTest.glb sample asset — six labelled columns of sphere/plane
-// pairs comparing Base / Coating / Coated variants (partial coat masks, rough
-// coat variations, base/coat/shared normal maps) — lit by the morning env atlas
-// and a yellow directional light. The Coated column shows highlights from BOTH
-// the base and coating layers.
-//
-// The GLB's materials author clearcoat via KHR_materials_clearcoat (factors +
-// intensity/roughness/normal textures), parsed by glbParser::applyClearcoat.
-//
-// The camera orbits the model's bounds centre, about (0.4, 0.24, 2.7), from 12 units away at
-// yaw 90, at the pitch of the line from the origin to that centre: it starts at about
-// (12.35, -0.82, 2.7).
+// Port of upstream materials/clear-coat: Khronos' ClearCoatTest.glb (KHR_materials_clearcoat),
+// columns comparing base, coating and coated variants, lit by the morning env atlas and a
+// directional light.
 //
 #include <cmath>
 #include <memory>
@@ -40,7 +30,6 @@ protected:
         scene()->setSkyboxIntensity(1.5f);
         scene()->setSkyboxRotation(Quaternion::fromEulerAngles(0.0f, 70.0f, 0.0f));
 
-        // Morning environment atlas.
         _morning = std::make_unique<Asset>(
             "morning-env-atlas",
             AssetType::TEXTURE,
@@ -58,8 +47,6 @@ protected:
         }
         scene()->setEnvAtlas(morningTexture);
 
-        // Khronos ClearCoatTest sample model (KHR_materials_clearcoat), posed
-        // at yaw 90, position (0,0,1), scale 0.8.
         _model = std::make_unique<Asset>(
             "clearcoat-test",
             AssetType::CONTAINER,
@@ -77,11 +64,9 @@ protected:
         modelEntity->setLocalScale(0.8f, 0.8f, 0.8f);
         root()->addChild(modelEntity);
 
-        // Yellow directional light, no shadows.
         createDirectionalLight(Vector3(45.0f, 180.0f, 0.0f), Color(1.0f, 1.0f, 0.0f, 1.0f), 1.0f, false);
 
-        // Orbit camera around the model's bounds centre, at the pitch from the origin to
-        // that centre, then yaw 90 and distance 12 (see the header).
+        // Orbit around the model's bounds centre, at the pitch from the origin to that centre.
         const Vector3 pivot = entityBounds(modelEntity).center();
         const float pitch = std::atan2(pivot.getY(),
             std::sqrt(pivot.getX() * pivot.getX() + pivot.getZ() * pivot.getZ()));

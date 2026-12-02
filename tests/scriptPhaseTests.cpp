@@ -3,19 +3,11 @@
 //
 // Created by Arnis Lektauers on 01.10.2026
 //
-// A script is visited only in the phases it implements. The phases come from the
-// script's TYPE at compile time (Script::phasesOf), the registries' factories stamp
-// them on each instance, and the script system keeps one component list per phase.
-// Nothing on screen depends on any of it — a script visited in a phase it does not
-// implement runs an empty method — so these checks are what holds:
-//   - phasesOf sees an override made by the type or by a base, and nothing else;
-//   - a script from a registry runs exactly as it did when every script was visited:
-//     the right methods, in execution order, not while disabled, and a script or a
-//     component created mid-phase still runs in that phase;
-//   - a component is in a phase's list only when one of its scripts implements the
-//     phase, and leaves every list when it is destroyed;
-//   - a script made by a hand-written factory, which says nothing about its phases,
-//     is visited in all of them.
+// A script is visited only in the phases its TYPE implements (Script::phasesOf, stamped by the
+// registries' factories, one component list per phase): an override by the type or a base counts;
+// order, disabled scripts and mid-phase creation behave as when every script was visited; a
+// component joins a phase's list only through its scripts and leaves all on destruction; a
+// hand-written factory's script is visited in every phase.
 
 #include <iostream>
 #include <memory>
@@ -138,8 +130,7 @@ namespace
                 return;
             }
             _spawned = true;
-            // This component has no script that updates in postUpdate after this one;
-            // PostOnly joins it mid-loop.
+            // This component has no later postUpdate script; PostOnly joins it mid-loop.
             entity()->findComponent<ScriptComponent>()->create("postOnly");
             // And a component that was in no list at all joins the one being walked.
             auto owned = std::make_unique<Entity>();

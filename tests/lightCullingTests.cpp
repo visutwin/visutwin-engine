@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 12.09.2026
 //
-// Light culling turns geometry into visibility, and both halves are invisible in a
-// render until they are wrong in a way that removes a light — at which point the
-// question "is that light culled or is the shading broken" is expensive to answer.
-// So the geometry is pinned here instead.
-//
-// The property that matters is CONTAINMENT: whatever the bounding volume is spelled
-// as, every point the light can reach must be inside it, or culling removes a light
-// that was lighting something. A spot's cone is the interesting case, because it is
-// the one where a tight bound is worth having and the one where a sign error puts
-// the sphere behind the light — which culls it exactly when it is pointing at you.
+// Light culling geometry and decision. The property is CONTAINMENT: every point a light can reach
+// is inside its bound. A sign error in a spot's cone bound culls the light exactly when it points
+// at the camera.
 //
 #include <cmath>
 #include <cstdio>
@@ -67,8 +60,7 @@ namespace
         }
     };
 
-    /// Points on the surface of a spot's cone: the apex, and a ring at the far rim.
-    /// Every one of them is lit, so every one has to be inside the bound.
+    /// Points on a spot's cone surface (the apex and a ring at the far rim); all of them are lit.
     std::vector<Vector3> conePoints(const Vector3& apex, const Vector3& axis,
         const float range, const float outerConeAngle)
     {
@@ -126,8 +118,7 @@ int main()
     }
 
     // ── A spot aims down -Y at rest, and its bound follows the cone ──────────
-    // Rest direction, so the bound must sit BELOW the light. A sign error here
-    // puts it above and culls the light whenever what it lights is on screen.
+    // A sign error puts the bound above the light and culls it whenever its target is on screen.
     {
         const float range = 10.0f, outer = 20.0f;   // narrow: the <= 45 branch
         TestLight spot(LightType::LIGHTTYPE_SPOT,
@@ -143,8 +134,7 @@ int main()
         checkContainsCone(spot, Vector3(0.0f, -1.0f, 0.0f), range, outer,
             "narrow spot bound contains its cone");
 
-        // The whole point of the cone bound: it is much smaller than the range
-        // sphere an omni of the same reach would need.
+        // Much smaller than the range sphere an omni of the same reach would need.
         check(bounds.radius() < range,
             "narrow spot is bounded more tightly than its range");
     }
@@ -163,9 +153,7 @@ int main()
     }
 
     // ── Rotating the node turns the beam, and the bound goes with it ─────────
-    // Pitching by 90 degrees about X takes the beam from -Y to -Z. If the bound
-    // ignored the node's rotation this would still look fine in any scene whose
-    // spots point down, which is most of them.
+    // Pitching by 90 degrees about X takes the beam from -Y to -Z.
     {
         const float range = 10.0f, outer = 20.0f;
         TestLight spot(LightType::LIGHTTYPE_SPOT,
@@ -203,9 +191,7 @@ int main()
     }
 
     // ── The decision itself: in front passes, behind and beside do not ───────
-    // The geometry above is only half of it. This is the half that removes a light,
-    // and it has to remove the right ones — the examples in the tree all keep every
-    // light on screen, so nothing there exercises a culled light at all.
+    // No example keeps a light off screen, so only this exercises a culled light.
     {
         GraphNode cameraNode;   // at the origin, unrotated: looking down -Z
         Camera camera;
@@ -231,8 +217,7 @@ int main()
         check(!reaches(Vector3(0.0f, 0.0f, -500.0f), 1.0f),
             "a light past the far plane is culled");
 
-        // Range is part of the decision, not just position: a light whose reach
-        // crosses into view has to survive even though its centre does not.
+        // A light whose reach crosses into view survives though its centre does not.
         check(!reaches(Vector3(0.0f, 0.0f, 10.0f), 5.0f),
             "a short-ranged light behind the camera stays culled");
         check(reaches(Vector3(0.0f, 0.0f, 10.0f), 30.0f),

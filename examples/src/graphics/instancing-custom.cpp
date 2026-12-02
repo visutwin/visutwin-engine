@@ -5,23 +5,12 @@
 //
 // Port of upstream graphics/instancing-custom.
 //
-// 3000 small spheres drawn in one instanced draw, each at a random position in a 10-unit cube
-// with a random scale between 0.1 and 0.2, pulled toward a large sphere (scale 2) that bobs up
-// and down through the middle of the cloud: an instance at distance d from the large sphere's
-// centre moves toward it by exp(-0.2 d) of the way, so the spheres nearest it crowd onto it. The
-// instanced spheres and the large one share one metallic material (gloss 0.5, metalness 1,
-// diffuse (0.7, 0.5, 0.7)), lit by the table mountain environment atlas (skybox mip 2, exposure
-// 0.8) and an ambient of 0.1, tone mapped with ACES. The camera circles the cloud.
+// 3000 instanced spheres pulled toward a large sphere bobbing through the cloud.
 //
-// DEVIATION: upstream keeps each instance's position and scale in a custom per-instance vertex
-// format and moves the instances in a custom instancing vertex shader chunk, fed the centre and
-// time as material parameters. A material here has neither custom per-instance attributes nor
-// named parameters, and instancing takes only the matrix format, so this port evaluates the same
-// formula on the CPU every frame, writes the 3000 matrices into the next of one dynamic instance
-// buffer per frame in flight, and hands it to the mesh instance again, which also keeps the
-// instancing bounds following the instances.
-// DEVIATION: upstream places the instances with Math.random; this port uses a fixed-seed
-// std::mt19937, so the cloud is the same in every run.
+// DEVIATION: a material here has no custom per-instance attributes or named parameters, so the
+// formula upstream's instancing chunk evaluates runs on the CPU, writing matrices into one
+// dynamic instance buffer per frame in flight, which also keeps the instancing bounds current.
+// DEVIATION: a fixed-seed std::mt19937 places the instances, so every run is the same.
 //
 #include <algorithm>
 #include <cmath>
@@ -44,7 +33,6 @@ namespace
 {
     constexpr int kInstanceCount = 3000;
 
-    // One instance: its position and its scale
     struct InstanceData
     {
         Vector3 position;
@@ -69,21 +57,17 @@ protected:
             return false;
         }
 
-        // The skydome
         scene()->setSkyboxMip(2);
         scene()->setExposure(0.8f);
         scene()->setEnvAtlas(envAtlas);
 
-        // General scene rendering properties
         scene()->setAmbientLight(0.1f, 0.1f, 0.1f);
 
-        // The camera
         _camera = createCamera(Vector3(0.0f, 0.0f, 0.0f));
         if (auto* component = _camera->findComponent<CameraComponent>()) {
             component->setToneMapping(TONEMAP_ACES);
         }
 
-        // The data of each instance
         constexpr float range = 10.0f;
         std::mt19937 rng(2026u);
         std::uniform_real_distribution<float> random(0.0f, 1.0f);
@@ -96,7 +80,6 @@ protected:
             instance.scale = 0.1f + random(rng) * 0.1f;
         }
 
-        // The instance matrix buffers, one per frame in flight
         _matrices.resize(static_cast<size_t>(kInstanceCount) * 16);
         const int bufferCount = std::max(1, device()->maxFramesInFlight());
         for (int i = 0; i < bufferCount; ++i) {
@@ -107,21 +90,18 @@ protected:
                 kInstanceCount, options));
         }
 
-        // A standard material, used for the instanced and the non-instanced sphere alike
         _material = std::make_shared<StandardMaterial>();
         _material->setGloss(0.5f);
         _material->setMetalness(1.0f);
         _material->setDiffuse(Color(0.7f, 0.5f, 0.7f, 1.0f));
         _material->setUseMetalness(true);
 
-        // The instanced sphere
         Entity* instancingEntity = createPrimitive("sphere", _material.get());
         instancingEntity->setName("InstancingEntity");
         if (auto* render = instancingEntity->findComponent<RenderComponent>(); render && !render->meshInstances().empty()) {
             _instancedMesh = render->meshInstances()[0];
         }
 
-        // A non-instanced sphere with the same material, which the instances crowd onto
         _sphere = createPrimitive("sphere", _material.get(), Vector3(0.0f, 0.0f, 0.0f), Vector3(2.0f, 2.0f, 2.0f));
         _sphere->setName("sphere");
 
@@ -133,21 +113,17 @@ protected:
     {
         _time += dt;
 
-        // Move the large sphere up and down
         const Vector3 spherePosition(0.0f, std::sin(_time) * 2.0f, 0.0f);
         _sphere->setLocalPosition(spherePosition);
 
-        // Move the instances relative to it
         updateInstances(spherePosition);
 
-        // Orbit the camera
         _camera->setLocalPosition(8.0f * std::sin(_time * 0.1f), 0.0f, 8.0f * std::cos(_time * 0.1f));
         _camera->lookAt(Vector3(0.0f, 0.0f, 0.0f));
     }
 
 private:
-    // Every instance's matrix: its position pulled toward `center` by exp(-0.2 d) of the
-    // distance d between them, and its own uniform scale
+// Each position pulled toward `center` by exp(-0.2 d) of the distance d, with its own scale.
     void updateInstances(const Vector3& center)
     {
         if (!_instancedMesh) {

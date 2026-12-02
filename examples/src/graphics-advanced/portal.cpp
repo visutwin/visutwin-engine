@@ -5,20 +5,13 @@
 //
 // Port of upstream graphics-advanced/portal.
 //
-// A portal made with the stencil buffer. A plane filling the inside of a portal frame renders
-// first, in a layer of its own ahead of the world layer, writing no colour and no depth: every
-// fragment of it that passes the depth test increments the stencil from 0 to 1. A statue then draws
-// only where the stencil is not 0 (inside the portal) and the bitmoji character only where it is 0
-// (outside), both standing at the same spot. The portal frame model, the plane, the statue and the
-// character turn together, swinging 40 degrees either way (sin(t)). A white directional light turned
-// (45, 35, 0); the helipad environment (skybox mip 1, intensity 0.7); the camera at (7, 5.5, 7.1)
-// turned (-27, 45, 0) renders the world, portal, skybox and UI layers and tone-maps ACES.
+// A portal made with the stencil buffer: a plane inside the frame increments the stencil, then a
+// statue draws only where it is 1 and the character only where it is 0.
 //
-// Keys standing in for upstream's controls panel:
-//   C  render through a camera frame (4x MSAA, its scene target with stencil), off to begin with
+// C  render through a camera frame (4x MSAA, scene target with stencil)
 //
-// DEVIATION: the stencil test and operations are set on the mesh instances
-// (MeshInstance::setStencil), where upstream sets them on the materials.
+// DEVIATION: the stencil is set on the mesh instances (MeshInstance::setStencil), where upstream
+// sets it on the materials.
 //
 #include <cmath>
 #include <memory>
@@ -86,13 +79,11 @@ protected:
             return false;
         }
 
-        // Set skybox
         scene()->setEnvAtlas(helipad);
         scene()->setSkyboxMip(1);
         scene()->setSkyboxIntensity(0.7f);
 
-        // The portal layer, where the portal plane is written to the stencil buffer: it has to
-        // render first, so it goes in before the world layer
+// Must render before the world layer, so it goes in ahead of it.
         _portalLayer = std::make_shared<Layer>("Portal", LAYERID_PORTAL);
         scene()->layers()->insert(_portalLayer, 0);
 
@@ -103,16 +94,13 @@ protected:
         cameraComponent->setLayers({LAYERID_WORLD, LAYERID_PORTAL, LAYERID_SKYBOX, LAYERID_IMMEDIATE, LAYERID_UI});
         cameraComponent->setToneMapping(TONEMAP_ACES);
 
-        // A directional light
         createDirectionalLight(Vector3(45.0f, 35.0f, 0.0f), Color(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, false);
 
-        // The root of the scene, which turns
         _group = new Entity();
         _group->setEngine(engine());
         root()->addChild(_group);
 
-        // The portal plane, filling the inside of the portal frame. It is written to the stencil
-        // buffer only (incremented from 0 to 1), with no colour or depth.
+// Writes the stencil only (0 -> 1), no colour or depth.
         _portalMaterial = std::make_shared<StandardMaterial>();
         auto blend = std::make_shared<BlendState>();
         blend->setRedWrite(false);
@@ -138,12 +126,11 @@ protected:
         increment->setPassOperation(StencilOperation::IncrementClamp);
         setStencil(portal, increment);
 
-        // The portal frame
         portalEntity->setLocalPosition(0.0f, -3.0f, 0.0f);
         portalEntity->setLocalScale(0.02f, 0.02f, 0.02f);
         _group->addChild(portalEntity);
 
-        // The statue, visible inside the portal only: drawn where the stencil is not 0
+// Visible inside the portal only.
         statue->setLocalPosition(0.0f, -1.0f, -2.0f);
         statue->setLocalScale(0.25f, 0.25f, 0.25f);
         _group->addChild(statue);
@@ -152,7 +139,7 @@ protected:
         inside->setReference(0);
         setStencil(statue, inside);
 
-        // The bitmoji, visible outside the portal only: drawn where the stencil is 0
+// Visible outside the portal only.
         bitmoji->setLocalPosition(0.0f, -1.0f, -2.0f);
         bitmoji->setLocalScale(2.5f, 2.5f, 2.5f);
         _group->addChild(bitmoji);
@@ -167,7 +154,6 @@ protected:
 
     void update(const float dt) override
     {
-        // Rotate the scene
         _time += dt;
         _group->setLocalEulerAngles(0.0f, std::sin(_time) * 40.0f, 0.0f);
 

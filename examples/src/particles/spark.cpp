@@ -5,9 +5,8 @@
 //
 // Port of upstream particles/spark.
 //
-// A fountain of sparks: each spark flies out in a random direction between two local velocity
-// curves, is pulled down by a world velocity curve that turns into increasing gravity, spins at
-// 360 degrees a second, grows and shrinks, and cools from yellow through orange to red.
+// A fountain of sparks: random directions between two local velocity curves, a world velocity
+// curve for gravity, cooling from yellow to red.
 //
 // Upstream also builds a localPosCurve that it never uses; it is left out.
 //
@@ -43,14 +42,11 @@ protected:
             return false;
         }
 
-        // Create an Entity with a camera component
         auto* camera = createCamera(Vector3(0.0f, 0.0f, 10.0f));
         camera->findComponent<CameraComponent>()->camera()->setClearColor(Color(0.0f, 0.0f, 0.05f, 1.0f));
 
-        // Create a directional light
         createDirectionalLight(Vector3(45.0f, 0.0f, 0.0f), Color(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, false);
 
-        // Create entity for particle system
         auto* entity = new Entity();
         entity->setEngine(engine());
         entity->setName("Sparks");
@@ -63,18 +59,13 @@ protected:
         o.lifetime = 2.0f;
         o.lifetime2 = 2.0f;
         o.rate = 0.01f;
-        // Gradually make sparks bigger
         o.scaleGraph = Curve(std::vector<float>{0.0f, 0.0f, 0.5f, 0.3f, 0.8f, 0.2f, 1.0f, 0.1f});
-        // Rotate sparks 360 degrees per second
         o.rotationSpeedGraph = Curve(std::vector<float>{0.0f, 360.0f});
-        // Color changes throughout lifetime
         o.colorGraph = CurveSet({{0.0f, 1.0f, 0.25f, 1.0f, 0.375f, 0.5f, 0.5f, 0.0f},
                                  {0.0f, 0.0f, 0.125f, 0.25f, 0.25f, 0.5f, 0.375f, 0.75f, 0.5f, 1.0f},
                                  {0.0f, 0.0f, 1.0f, 0.0f}});
         o.colorMap = spark;
-        // Increasing gravity
         o.velocityGraph = CurveSet({{0.0f, 0.0f}, {0.0f, 0.0f, 0.2f, 6.0f, 1.0f, -48.0f}, {0.0f, 0.0f}});
-        // Make particles move in different directions
         o.localVelocityGraph = CurveSet({{0.0f, 0.0f, 1.0f, 8.0f}, {0.0f, 0.0f, 1.0f, 6.0f}, {0.0f, 0.0f, 1.0f, 0.0f}});
         o.localVelocityGraph2 = CurveSet({{0.0f, 0.0f, 1.0f, -8.0f}, {0.0f, 0.0f, 1.0f, -6.0f}, {0.0f, 0.0f, 1.0f, 0.0f}});
         particles->apply();

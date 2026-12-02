@@ -5,16 +5,9 @@
 //
 // Port of upstream lights-and-shadows/shadow-catcher.
 //
-// A marble statue, turned 140 degrees, stands under the St Peter's Square night HDRI, which
-// is shown as a projected sky dome (scale 200, centre (0, 0.05, 0), writing depth) and
-// lights the scene through an env atlas, at exposure 0.4. Two shadow-casting directional
-// lights, a yellow one (PCSS) and a red one, by default do not light the scene at all: they
-// only cast the statue's shadows onto a 50 x 50 shadow catcher, an invisible plane just
-// above the dome's ground that multiplies the sky behind it by the shadow it receives. The
-// camera starts at (35, 12, -17) and orbits the centre of the statue's bounds (pitch within
-// +/-90 degrees, out to a distance of 500) through a camera frame with ACES tone mapping and
-// bokeh depth of field, focused on the statue every frame; the shadow distance follows the camera distance
-// so the shadows are never clipped.
+// A statue under a projected night sky dome; two directional lights by default only cast its
+// shadows onto an invisible shadow catcher, which multiplies the sky behind it. The camera frame
+// adds bokeh DOF focused on the statue; the shadow distance follows the camera distance.
 //
 // HDRI: "St Peter's Square Night" by Poly Haven, CC BY 4.0.
 //
@@ -25,13 +18,9 @@
 //   4  DOF: depth of field on/off (default on)
 //
 // DEVIATIONS:
-// - the red light filters its shadow with PCSS (with the yellow light's penumbra), where
-//   upstream leaves it at the default PCF3. The engine picks the directional shadow filter
-//   per shader variant, so a second directional light whose shadow type differs from the
-//   first one's is left unshadowed, and the catcher would show the yellow light's shadow
-//   alone.
-// - upstream asks for an HDR display and renders untonemapped on one; there is no HDR
-//   output here, so the scene takes upstream's SDR branch, ACES.
+// - the red light uses PCSS, not upstream's PCF3: the directional filter is per shader variant, so a
+//   second light of another type would be left unshadowed.
+// - there is no HDR output, so the scene takes upstream's SDR branch, ACES.
 //
 #include <memory>
 
@@ -73,9 +62,7 @@ protected:
             return false;
         }
 
-        // Depth layer is where prepass finishes rendering. Move the depth layer to take place
-        // after World and Skydome layers, to capture both of them in depth buffer, to be used
-        // by Depth of Field
+        // Move the depth layer after World and Skydome, so DOF sees both in the depth buffer.
         if (const auto layers = scene()->layers()) {
             if (const auto depthLayer = layers->getLayerById(LAYERID_DEPTH)) {
                 layers->remove(depthLayer);
@@ -83,7 +70,6 @@ protected:
             }
         }
 
-        // Add an instance of the statue
         _statue = statue->instantiateRenderEntity();
         _statue->setEngine(engine());
         for (auto* render : _statue->findComponents<RenderComponent>()) {
@@ -92,7 +78,6 @@ protected:
         _statue->rotate(0.0f, 140.0f, 0.0f);
         root()->addChild(_statue);
 
-        // Create an Entity with a camera component
         _camera = createCamera(Vector3(35.0f, 12.0f, -17.0f));
         _camera->lookAt(0.0f, 0.0f, 1.0f);
         _cameraComp = _camera->findComponent<CameraComponent>();
@@ -100,14 +85,11 @@ protected:
         _cameraComp->camera()->setFov(60.0f);
         _cameraComp->setToneMapping(TONEMAP_ACES);
 
-        // Orbit the statue
         CameraControls* controls = addOrbitControls(_camera, entityBounds(_statue).center());
         controls->setPitchRange(Vector2(-90.0f, 90.0f));
         controls->setZoomRange(Vector2(0.01f, 500.0f));
         controls->storeResetState();
 
-        // Convert the HDRI to a high resolution cubemap for the skybox, and generate an
-        // env-atlas texture for the lighting
         _skybox.reset(EnvLighting::generateSkyboxCubemap(device().get(), hdr));
         _envAtlas.reset(EnvLighting::generateAtlas(device().get(), hdr));
         scene()->setSkybox(_skybox.get());
@@ -122,7 +104,6 @@ protected:
         // Enable depth writing for the sky, for DOF to work on it
         scene()->sky()->setDepthWrite(true);
 
-        // Create two directional lights which cast shadows
         _light1 = createDirectionalLight(Vector3(55.0f, -90.0f, 0.0f), Color::YELLOW, 1.0f, true);
         _light1->setName("Light1");
         _light1Comp = _light1->findComponent<LightComponent>();
@@ -145,26 +126,21 @@ protected:
         _light2Comp->setShadowDistance(50.0f);
         _light2Comp->setShadowResolution(1024);
         _light2Comp->setShadowIntensity(0.5f);
-        // See the DEVIATION in the header for why this is PCSS.
+        // PCSS: see the DEVIATION in the header.
         _light2Comp->setShadowType(SHADOW_PCSS_32F);
         _light2Comp->setPenumbraSize(0.05f);
         _light2Comp->setPenumbraFalloff(4.0f);
 
-        // Create an entity with a shadow catcher script, which creates a shadow catcher
-        // geometry plane with a specified scale
         _shadowCatcher = new Entity();
         _shadowCatcher->setEngine(engine());
         _shadowCatcher->setName("ShadowCatcher");
         _shadowCatcher->addComponent<ScriptComponent>();
         _shadowCatcher->script()->create<ShadowCatcher>()->setPlaneScale(50.0f);
 
-        // Offset it slightly above the ground (skydome) - this is needed when DOF is enabled
-        // and the skydome writes depth to the depth buffer, to avoid depth conflicts with the
-        // shadow catcher plane
+        // Just above the dome's ground: with DOF the dome writes depth, which would fight the catcher.
         _shadowCatcher->setLocalPosition(0.0f, 0.01f, 0.0f);
         root()->addChild(_shadowCatcher);
 
-        // Camera frame rendering, to give us access to Depth of Field
         auto rendering = _cameraComp->rendering();
         _cameraComp->setRendering(rendering);
 
@@ -197,7 +173,6 @@ protected:
             }
         }
 
-        // DOF distance - distance between the camera and the entity
         const float distance = _camera->position().distance(_statue->position());
         auto dof = _cameraComp->dof();
         dof.enabled = _dof;
@@ -208,16 +183,13 @@ protected:
         _light1Comp->setShadowDistance(distance + 15.0f);
         _light2Comp->setShadowDistance(distance + 15.0f);
 
-        // Enable the shadow catcher
         _shadowCatcher->setEnabled(_catcher);
 
-        // Rotate the light
         if (_rotate) {
             _light1->rotate(0.0f, 20.0f * dt, 0.0f);
             _light2->rotate(0.0f, -30.0f * dt, 0.0f);
         }
 
-        // If lights should not affect the scene, they only cast shadows
         const float intensity = _affectScene ? 1.0f : 0.0f;
         _light1Comp->setIntensity(intensity);
         _light2Comp->setIntensity(intensity);

@@ -3,14 +3,8 @@
 //
 // Created by Arnis Lektauers on 04.10.2026
 //
-// The performance HUD on a stub device: the graph rows' averaging and history (whose
-// oracle is upstream's Graph), the history texture ring, and the panel itself — row order,
-// panel height, size cycling, collapsing, the pointer, resource counts and the one draw.
-//
-// Nothing here is visible as an error in a render: an average taken over the wrong
-// window reads as a plausible figure, a count row whose scale grows without rescaling
-// what it holds reads as resources being freed, and a history ring of one texture tears
-// on Metal only under load.
+// The performance HUD on a stub device: the graph rows' averaging and history (oracle: upstream's
+// Graph), the history texture ring, and the panel's rows, height, sizes, pointer, counts and draw.
 
 #include <algorithm>
 #include <chrono>
@@ -102,8 +96,7 @@ namespace
 
     std::vector<std::string> visibleLabels(const MiniStats& stats)
     {
-        // A row a rebuild placed on screen has its heading rectangle or its quad... the
-        // simplest outside view is the display order, filtered as the panel filters it.
+        // The rows in display order.
         std::vector<std::string> out;
         for (const auto& g : stats.graphs()) {
             out.push_back(g->label);
@@ -128,7 +121,6 @@ namespace
         return graph && graph->sampler ? graph->sampler() : -1.0f;
     }
 
-    /// A panel on a stub engine with its own GPU pass timings, in the size `size`.
     /// A stub that answers that it runs compute.
     class ComputeStubDevice final : public StubGraphicsDevice
     {
@@ -339,8 +331,7 @@ int main()
                 textures = std::stoi(g->timingText);
             }
         }
-        // At least the two fonts' two pages each (the history ring exists only once graphs
-        // have been shown).
+        // At least the two fonts' two pages each (the history ring exists once graphs are shown).
         check(textures >= 4, "the Textures row counts the device's live textures (" + std::to_string(textures) + ")");
 
         // Larger size: graphs.
@@ -369,8 +360,7 @@ int main()
         check(texturesWithGraphs == textures + 3, "showing graphs adds the history ring's three textures");
         check(stats->renderer().material()->params()[0] > 0.0f, "the cursor has moved");
 
-        // Back to compact: within one text window nothing it shows changes, and nothing
-        // is rebuilt.
+        // Back to compact: within one text window nothing changes and nothing is rebuilt.
         clickAt(20.0f, 20.0f);
         frame();
         const int base = stats->renderer().meshInstance()->mesh()->getPrimitive().base;

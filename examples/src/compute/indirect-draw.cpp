@@ -5,17 +5,9 @@
 //
 // Port of upstream compute/indirect-draw.
 //
-// A compute shader writes the arguments of an indirect draw every frame. A golden flower of beads:
-// a sphere hardware-instanced along a golden spiral (each point turned by the golden angle from the
-// last and a little further out, filling a disc evenly), keeping only the points inside the
-// outline of five petals, curving up into a bowl, the beads growing toward the petal tips. The
-// beads are stored from the centre out, so drawing the first N draws the flower up to a radius:
-// the kernel sets that N, rising from none to all and falling back, easing in and out, with the
-// sphere's index range, into a slot of the device's indirect draw buffer taken every frame, which
-// the mesh instance draws from (MeshInstance::setIndirect). Polished gold under the product
-// studio's environment, the camera rendering no skybox against a dark clear colour; a warm key
-// light and two coloured rim lights. The camera frame (4x MSAA, neutral tone mapping) adds bloom
-// and a vignette; the HUD shows the frame's compute dispatches and passes.
+// A compute shader writes an indirect draw's arguments every frame: a golden flower of instanced
+// beads stored from the centre out, so the instance count the kernel sets grows and shrinks it
+// from the centre (MeshInstance::setIndirect on a per-frame slot).
 //
 // Keys stand in for upstream's controls panel:
 //   , / .        the speed -/+ 0.25 (0 - 3)
@@ -147,8 +139,7 @@ protected:
         _instances = device()->createVertexBuffer(VertexFormat::defaultInstancingFormat(), _instanceCount, options);
         _meshInstance->setInstancing(_instances, _instanceCount);
 
-        // The camera renders no skybox: the background is the clear colour (linear, as the
-        // camera frame reads it).
+        // No skybox: the background is the clear colour (linear, as the camera frame reads it).
         Entity* camera = createCamera(Vector3(0.0f, 8.5f, 12.0f));
         auto* cameraComponent = camera->findComponent<CameraComponent>();
         Color clear;
@@ -215,8 +206,7 @@ protected:
         if (!_compute) {
             return;
         }
-        // A slot in the indirect draw buffer, taken again every frame, which the mesh instance
-        // draws from for every camera (null).
+        // A slot taken every frame, which the mesh instance draws from for every camera (null).
         const int slot = device()->getIndirectDrawSlot();
         if (slot < 0) {
             return;

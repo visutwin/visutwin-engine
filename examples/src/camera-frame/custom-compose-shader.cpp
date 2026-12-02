@@ -5,15 +5,9 @@
 //
 // Port of upstream camera-frame/custom-compose-shader.
 //
-// A custom post effect added to the camera frame with a CameraFrameEffect: a pixelation, written
-// as a compose chunk whose entry function the single compose pass calls at the LDR slot (after
-// tone mapping, the colour LUT and the vignette, before gamma), so no full-screen pass of its own
-// is needed. Its parameters are uniforms set in update(), every frame.
-//
-// The apartment (scaled 30x) under the helipad env atlas (exposure 1.2), with the neon "love"
-// sign lit yellow at emissive intensity 200 so it blooms; the camera frame renders 4x MSAA,
-// neutral tone mapping, bloom 0.03 over 7 levels and a vignette (0.5, 1, 0.5, 0.8). The camera
-// orbits the origin from (-50, 100, 220), out to 500.
+// A custom post effect through a CameraFrameEffect: a pixelation compose chunk at the LDR slot
+// (after tone mapping, the LUT and the vignette, before gamma), so it needs no pass of its own.
+// Its uniforms are set every frame in update().
 //
 // Keys stand in for upstream's controls panel, over the same parameters:
 //   [ / ]  tile size -/+ 2 pixels (2..32)
@@ -21,8 +15,8 @@
 //   T      tone mapping, cycled through linear, filmic, ACES, ACES2, neutral, AgX, AgX punchy, none
 //
 // DEVIATIONS:
-// - the chunk is Slang, reads its uniforms by name without declaring them, and measures the
-//   tiles from the bottom-left corner of the frame, where upstream's uv starts.
+// DEVIATION: the chunk is Slang, reads its uniforms by name without declaring them, and measures
+// the tiles from the frame's bottom-left corner, where upstream's uv starts.
 //
 #include <algorithm>
 #include <array>
@@ -40,8 +34,7 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // The pixelation, a compose chunk at the LDR slot: dots on a grid of tiles, each the colour
-    // under its centre, blended with the image by the intensity.
+    // The pixelation: dots on a tile grid, each the colour under its centre, blended by intensity.
     const char* const kPixelationSlang = R"slang(
 float3 applyPixelation(float3 color, float2 uv)
 {
@@ -71,7 +64,7 @@ float3 applyPixelation(float3 color, float2 uv)
         // Blend between the original image (0) and the pixelated result (1)
         float intensity = 0.5f;
 
-        // At zero intensity the effect would leave the image untouched, so it is left out of the shader
+        // At zero intensity the effect is left out of the shader
         bool active() const override { return enabled() && intensity > 0.0f; }
 
         void update() override
@@ -180,8 +173,8 @@ protected:
         rendering.vignetteIntensity = 0.8f;
         _cameraComp->setRendering(rendering);
 
-        // Register the effect. Effects sharing a slot run in registration order, after the
-        // frame's own effects there, so the pixelation is applied after the vignette.
+        // Effects sharing a slot run in registration order after the frame's own, so the
+        // pixelation follows the vignette.
         _pixelation = std::make_shared<PixelationEffect>();
         _cameraComp->addFrameEffect(_pixelation);
 

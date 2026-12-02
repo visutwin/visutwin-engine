@@ -5,16 +5,12 @@
 //
 // Port of upstream user-interface/screen-scaling.
 //
-// A mobile game's HUD designed at a 1280 x 720 reference resolution: health and coins along
-// the top, a joystick and a minimap along the bottom, each 24 units in from its corner, and
-// an outline showing the reference area. Buttons on a second screen, drawn over the HUD's
-// with a higher priority and always scaled with Blend, change how the HUD's screen scales:
-// Blend fits the reference to the canvas where None keeps its units in pixels, and Scale
-// Blend picks the axis to follow (Fit follows whichever has less room).
+// A HUD designed at 1280 x 720, with buttons on a second, always-Blend screen that change how the
+// HUD's screen scales: Blend fits the reference to the canvas, None keeps units in pixels, and
+// Scale Blend picks the axis to follow.
 //
-// DEVIATION:
-// - the readout's canvas size is the drawable's pixels, which is upstream's `device.width` at
-//   the device's pixel ratio.
+// DEVIATION: the readout's canvas size is the drawable's pixels, upstream's `device.width` at the
+// device's pixel ratio.
 //
 #include <algorithm>
 #include <functional>
@@ -144,8 +140,7 @@ protected:
         createElement(map->entity(), {.sprite = icons, .spriteFrame = 0, .color = ORANGE, .anchor = CENTRE_ANCHOR,
             .pivot = CENTRE_PIVOT, .width = 20.0f, .height = 20.0f});
 
-        // The controls are on a second screen, drawn over the HUD's with a higher priority and
-        // always scaled with Blend, so they stay usable whatever the HUD's screen does
+        // The controls: a second screen drawn over the HUD's, always scaled with Blend
         _controls = createScreen({.priority = 10});
         Entity* controlsEntity = _controls->entity();
         _readout = createElement(controlsEntity, {.type = ElementType::Text, .anchor = CENTRE_ANCHOR,
@@ -162,8 +157,8 @@ protected:
             {"0.5", [this] { _blend = 0.5f; fitReference(); }},
             {"1 (height)", [this] { _blend = 1.0f; fitReference(); }},
         }));
-        // The device's pixel ratio (capped at 2, as the examples cap it) or 1x: the canvas keeps its
-        // size in points, and the back buffer has fewer pixels, scaled up to the window
+        // The device's pixel ratio (capped at 2) or 1x: the canvas keeps its size in points and
+        // the back buffer is scaled up to the window
         const float devicePixelRatio = std::min(device()->devicePixelRatio(), 2.0f);
         _toggles.push_back(createToggle(controlsEntity, "Pixel ratio", {
             {"Device", [this, devicePixelRatio] { device()->setMaxPixelRatio(devicePixelRatio); }},

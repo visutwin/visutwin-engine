@@ -3,18 +3,11 @@
 //
 // Created by Arnis Lektauers on 14.07.2026
 //
-// Clustered lighting example — port of upstream lights-and-shadows/clustered-lighting.
-//
-// A high-polycount cylinder stands on a large normal-mapped ground plane. 30 omni
-// lights ride a sine wave around the cylinder and 16 spot lights orbit at its base,
-// all with emissive marker geometry, plus one rotating shadow-casting directional
-// light. With Scene::setClusteredLightingEnabled(true) the unshadowed local lights
-// are bucketed into a 3D world-space grid (WorldClusters) so all 46 are evaluated
-// in a single forward pass. The camera starts at (140, 140, 140) and orbits the centre
-// of the whole scene's bounds.
+// Port of upstream lights-and-shadows/clustered-lighting: 30 omni and 16 spot lights with emissive
+// markers around a cylinder, plus a shadow-casting directional light.
 //
 // Key standing in for upstream's control panel:
-//   L  light shapes on / off (off to begin with): each light's extent drawn in its own colour
+//   L  light shapes on / off: each light's extent drawn in its own colour
 //
 #include <algorithm>
 #include <cmath>
@@ -37,10 +30,8 @@
 
 using namespace visutwin::canvas;
 
-// DEVIATION: RenderComponent's built-in "cylinder" primitive is fixed at 20 sides.
-// Upstream builds the cylinder from CylinderGeometry({ capSegments: 200 }), so the
-// high-poly mesh is generated here instead (a 20-sided cylinder at this scale reads
-// as a faceted prism under 30 moving lights).
+// DEVIATION: the built-in "cylinder" primitive has 20 sides; upstream's has 200 cap segments, so the
+// mesh is generated here (20 sides read as a faceted prism).
 std::shared_ptr<Mesh> createHighPolyCylinder(const std::shared_ptr<GraphicsDevice>& device, int sides)
 {
     constexpr float PI_F = 3.14159265358979323846f;
@@ -145,18 +136,11 @@ public:
 protected:
     bool create() override
     {
-        // Enable clustered lighting: the unshadowed local lights are bucketed into a 3D
-        // world-space grid so many of them can be evaluated cheaply in one pass.
         scene()->setClusteredLightingEnabled(true);
         _wire.emplace(scene().get());
-        // The cluster grid defaults already suit this scene
-        // (ClusterConfig: 12x16x12 cells, 48 lights per cell).
         scene()->setToneMapping(TONEMAP_ACES);
 
-        // Tiling normal map shared by the ground plane and the cylinder (one material
-        // for both).
-        // NOTE: AssetData::mipmaps defaults to false here — without
-        // mips the tiled normal map aliases into per-pixel noise across the 150-unit ground.
+        // Shared by the ground and the cylinder; mipmapped, or the tiled map aliases across the ground.
         _normalMapAsset = std::make_unique<Asset>(
             "normal-map",
             AssetType::TEXTURE,
@@ -280,7 +264,6 @@ protected:
             lc->setShadowNormalBias(0.05f);
         }
 
-        // --- Camera ---
         auto* camera = createCamera(Vector3(140.0f, 140.0f, 140.0f));
         if (auto* cameraComp = camera->findComponent<CameraComponent>();
             cameraComp && cameraComp->camera()) {
@@ -289,7 +272,6 @@ protected:
             cameraComp->camera()->setFarClip(500.0f);
         }
 
-        // The orbit focuses the whole scene's bounds, aimed at from the authored position;
         // addOrbitControls derives the distance and angles from where the camera stands.
         const Vector3 focusPoint = entityBounds(root()).center();
         auto* cameraControls = addOrbitControls(camera, focusPoint);
@@ -311,7 +293,6 @@ protected:
         _time += dt;
         const float time = _time;
 
-        // Move the omni lights along sine-based waves around the cylinder.
         for (size_t i = 0; i < _pointLights.size(); ++i) {
             const float angle = static_cast<float>(i) / static_cast<float>(_pointLights.size()) *
                                 2.0f * 3.14159265358979323846f;
@@ -330,7 +311,6 @@ protected:
             _spotLights[i]->rotateLocal(90.0f, 0.0f, 0.0f);
         }
 
-        // Rotate the directional light.
         _dirLight->setLocalEulerAngles(25.0f, -30.0f * time, 0.0f);
 
         // The shape and extent of every light, each drawn in the light's own colour
@@ -359,7 +339,6 @@ private:
     std::unique_ptr<Asset> _normalMapAsset;
     std::shared_ptr<StandardMaterial> _material;
     std::shared_ptr<Mesh> _cylinderMesh;
-    // Materials are kept alive for the lifetime of the app.
     std::vector<std::shared_ptr<StandardMaterial>> _markerMaterials;
 
     std::vector<Entity*> _pointLights;

@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// SSAO showcase (mirrors upstream camera-frame/ambient-occlusion): the laboratory
-// interior lit by the helipad env atlas, torch omni lights and a shadow-casting
-// directional light, with screen-space ambient occlusion applied through the
-// camera frame. Every SSAO parameter is bound to a key so its effect can be
-// isolated at runtime. The camera orbits the laboratory's bounds centre (the origin)
-// from (-233.33, 116.67, 233.33), out to 350.
+// SSAO showcase, port of upstream camera-frame/ambient-occlusion: the laboratory under the helipad
+// env atlas, torch omni lights and a shadowed directional light, SSAO through the camera frame;
+// every SSAO parameter is on a key (ssaoKeys.h).
 //
 #include <algorithm>
 #include <cmath>
@@ -90,10 +87,8 @@ protected:
                 if (!mat) continue;
                 // disable baked AO map — we want SSAO only
                 mat->setAoMap(nullptr);
-                // disable blending / enable depth writes. Half the lab's glTF materials
-                // are alphaMode BLEND: left blending in the opaque pass, they defeat the
-                // GPU's hidden-surface removal and every overlapping fragment is shaded
-                // (the forward pass ran 3.5x slower on Metal).
+                // disable blending / enable depth writes: blended opaque materials defeat the
+                // GPU's hidden-surface removal (AGENTS.md, opaque layers must not blend).
                 mat->setTransparent(false);
                 mat->setBlendState(BlendState::noBlend());
                 mat->setDepthState(std::make_shared<DepthState>());
@@ -117,14 +112,11 @@ protected:
                     torchLightComp->setCastShadows(true);
                     torchLightComp->setShadowBias(0.2f);
                     torchLightComp->setShadowNormalBias(0.2f);
-                    // Static torches in a static room: render each cubemap once. Measured
-                    // on Metal, this and the directional light's mode below take the
-                    // frame from 852 draw calls to about 124.
+                    // Static torches in a static room: render each cubemap once.
                     torchLightComp->setShadowUpdateMode(ShadowUpdateType::SHADOWUPDATE_THISFRAME);
                 }
                 // Position at the torch's first child mesh center
                 if (!torch->children().empty()) {
-                    // GraphNode owns its children by unique_ptr in this engine.
                     auto* firstChild = torch->children()[0].get();
                     auto* childRender = static_cast<Entity*>(firstChild)->findComponent<RenderComponent>();
                     if (childRender && !childRender->meshInstances().empty()) {
@@ -169,12 +161,9 @@ protected:
         if (_cameraComp) {
             auto ssao = _cameraComp->ssao();
             ssao.enabled = true;
-            // Opens on SSAOTYPE_LIGHTING: the occlusion is folded
-            // into the ambient term as the scene shades, rather than multiplied over
-            // the finished image by compose. The two look different — lighting mode
-            // cannot darken what was never lit by ambient light, so an emissive or
-            // fully lit surface keeps its brightness — and only lighting mode needs
-            // the depth prepass, which is why the type is worth switching at runtime.
+            // Opens on SSAOTYPE_LIGHTING: occlusion folded into the ambient term (it cannot darken
+            // what ambient never lit) rather than multiplied over the image by compose; only
+            // lighting mode needs the depth prepass.
             ssao.type = SSAOTYPE_LIGHTING;
             ssao.blurEnabled = true;
             ssao.radius = 30.0f;
@@ -186,8 +175,7 @@ protected:
             ssao.randomize = false;
             _cameraComp->setSsao(ssao);
 
-            // tone mapping, and 4x MSAA on the scene target. The camera
-            // frame's scene target is RGBA16F, as upstream asks.
+            // tone mapping, and 4x MSAA on an RGBA16F scene target, as upstream asks.
             auto rendering = _cameraComp->rendering();
             rendering.renderFormats = {PixelFormat::PIXELFORMAT_RGBA16F};
             rendering.samples = 4;
@@ -198,9 +186,7 @@ protected:
         const auto labBbox = entityBounds(labEntity);
         _focusPoint = labBbox.center();
         const float sceneRadius = std::max(labBbox.halfExtents().length(), 1.0f);
-        // Frame the focus entity at
-        // 1.5 * (largest half extent) / sin(fov / 2), clamped to a distanceMax of 350,
-        // which is where the clamp lands for this model.
+        // Frame at 1.5 * (largest half extent) / sin(fov / 2), clamped to 350.
         const auto& he = labBbox.halfExtents();
         const float frameRadius = std::max({he.getX(), he.getY(), he.getZ()});
         const float fovDeg = (_cameraComp && _cameraComp->camera()) ? _cameraComp->camera()->fov() : 45.0f;

@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 01.10.2026
 //
-// ProgramLibrary::getForwardShader remembers, ON THE MATERIAL, the shader it resolved,
-// against everything the resolution reads: the material as of its uniformsVersion(), the
-// draw's flags, the library's frame switches and the chunk registry. A repeat is then a
-// compare instead of a rebuilt option set, a program name, a variant key and a cache
-// lookup on every material switch.
-//
-// A memo that is too generous — one input missing from its key — hands a material the
-// shader of its previous state: a normal map that never appears, a shadow that stays on.
-// So what is checked is that each input moves the answer, and that an unchanged input
-// set does not build anything.
+// ProgramLibrary::getForwardShader's memo on the material: each of its inputs (the material's
+// uniformsVersion(), the draw's flags, the frame switches, the chunk registry) must move the
+// answer, and an unchanged set must build nothing.
 
 #include <iostream>
 #include <memory>
@@ -43,8 +36,7 @@ int main()
 {
     std::cout << std::unitbuf;
 
-    // The base device's createShader makes a plain Shader per call, which is all the
-    // library needs to tell one variant from another.
+    // The base createShader makes a plain Shader per call, enough to tell variants apart.
     auto device = std::make_shared<StubGraphicsDevice>();
     ProgramLibrary library(device);
     Texture texture(device.get());
@@ -110,9 +102,8 @@ int main()
         check(library.forwardFrameBits() != frameBits, "and the colour attachment count of the pass");
         library.setColorOutputCount(1);
 
-        // The chunk registry.
-        // An override is compiled, so it is the chunk's own source with a change that alters
-        // nothing but the text.
+        // The chunk registry. An override is compiled, so it is the chunk's own source with a
+        // text-only change.
         const std::string chunk = library.chunks().names().empty() ? std::string() : library.chunks().names().front();
         check(!chunk.empty(), "the forward chunks are found");
         if (!chunk.empty()) {

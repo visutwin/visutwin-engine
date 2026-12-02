@@ -3,22 +3,13 @@
 //
 // Created by Arnis Lektauers on 07.11.2026
 //
-// GraphicsDevice::multiDraw on a real device of this build's backend: one call over a sub-draw
-// list, which Vulkan issues as one indirect draw call (supportsMultiDrawIndirect) and Metal as a
-// draw call per sub-draw with the state bound once. A 64x16 target is eight cells of 8x16; a
-// quad covers one cell and the vertex stage moves each instance a cell to the right per instance
-// index, which counts from the sub-draw's first instance. The list's sub-draws differ in every
-// field of the record: the first index (the first six indices are a degenerate quad, so a
-// sub-draw that ignored its first index would draw nothing), the base vertex (the second quad of
-// the buffer starts one cell further), the instance count and the first instance; the cells they
-// cover are 0, 3, 4 and 6, and the others must stay clear. Indexed and non-indexed lists both,
-// and a list of one.
+// GraphicsDevice::multiDraw on the real device (Vulkan: one indirect call; Metal: a draw per
+// sub-draw). A 64x16 target of eight cells; each instance moves one cell right, counted from the
+// sub-draw's first instance. The sub-draws differ in every record field (first index past a
+// degenerate quad, base vertex, instance count, first instance) and cover cells 0, 3, 4 and 6;
+// the rest stay clear. Indexed, non-indexed and a list of one. Label `gpu`.
 //
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION

@@ -3,13 +3,10 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// The stage the overlay gizmo examples (camera, light, shape, icon, bounding box) share: ambient
-// 0.2, a camera clearing to 0.1 grey with a far clip of 1000, starting at a multiple of its aspect
-// on each axis and orbiting the origin (damping 0.95, pitch +/-89.999, no fly), a default
-// directional light at euler (0, 0, -60), the default infinite Grid, a gizmo layer that keeps the
-// scene depth, and the gizmos' labels (gizmoLabels.h). The camera stops orbiting while a gizmo
-// holds the pointer; the example harness re-enables the controls at the top of every frame, so
-// the hold is re-applied in updateStage().
+// The stage the overlay gizmo examples (camera, light, shape, icon, bounding box) share: an orbit
+// camera, a directional light, the Grid, a gizmo layer that keeps the scene depth and the labels
+// (gizmoLabels.h). The harness re-enables the camera controls every frame, so updateStage()
+// re-applies the gizmo's pointer hold.
 //
 #pragma once
 

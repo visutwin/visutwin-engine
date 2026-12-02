@@ -3,26 +3,10 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The transform gizmo (framework/gizmo) on the CPU side:
-//
-// - TriData picking: the ray is carried into the triangles' space through the shape's
-//   world matrix times the TriData transform, and the hit distance is measured back in
-//   world units.
-// - Shape geometry: the arc (a torus SECTOR of the ring in the shape's XZ plane), the
-//   box-line's pick volumes, and the plane's quadrant offset.
-// - The viewport scale that keeps the gizmo a constant size on screen.
-// - Translate, rotate and scale drags through the gizmo's own pointer entry points,
-//   against closed-form answers: a camera on +Z looking down -Z, a 100 x 100 canvas,
-//   the attached box at the origin. Nothing renders (a stub device); the drags read
-//   only the CPU state the gizmo keeps.
-// - The handle gizmos (bounding box, shape, camera, light) and the icon gizmo: their handles
-//   placed once large on screen, drags that edit the values, snapping, labels, icons picked,
-//   a press claimed by the first gizmo it hits, and a cancelled press.
-// - The transform gizmos' glancing fade and translucent planes; the overlay's line pieces, the
-//   line batch's instance records, and the icon glyphs' coverage.
-// - Lifetime: an engine destroyed before the gizmo, and an attached node destroyed
-//   under it (run it under the sanitize preset).
-//
+// The gizmos on the CPU side, on a stub device: TriData picking, shape geometry, the constant
+// screen size, translate / rotate / scale drags against closed-form answers (camera on +Z, a
+// 100 x 100 canvas), the handle and icon gizmos, fades, line pieces, and lifetime (run under the
+// sanitize preset).
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -341,9 +325,8 @@ namespace
         check(std::abs(std::abs(box->rotation().dot(snapped)) - 1.0f) < 1e-4f, "snapped: 12 degrees round to 10");
         gizmo->pointerUp(to.getX(), to.getY(), 0);
 
-        // absolute mode (the default): a ring facing the camera turns by the mouse
-        // displacement projected on (+-1, +-1) / sqrt 2, picked by the quadrant of the press
-        // (here right of and above the centre: (-1, -1)), one degree per point
+        // absolute mode: a ring facing the camera turns by the mouse displacement projected on
+        // the press quadrant's diagonal ((-1, -1) / sqrt 2 here), one degree per point
         gizmo->snap = false;
         gizmo->rotationMode = RotateGizmo::RotationMode::Absolute;
         box->setRotation(Quaternion());
@@ -394,9 +377,8 @@ namespace
         gizmo->pointerUp(to.getX(), to.getY(), 0);
     }
 
-    // The drag, snapping, layer and enabled-state behaviours a single drag of each gizmo
-    // does not show.
-    // The transform readout and the rotate gizmo's angle sector.
+    // What a single drag of each gizmo does not show: snapping, layers, enabled state, the
+    // transform readout and the rotate sector.
     void boundingBox()
     {
         std::cout << "bounding box gizmo\n";
@@ -421,7 +403,7 @@ namespace
             check(near(gizmo->root()->localScale(), Vector3(1.0f), 1e-6f), "the root keeps a unit scale");
             gizmo->attach(boxEntity);
             gizmo->prerender();
-            // the box spans x 1..3, y -0.5..0.5, z -0.5..0.5; the child (scale 2, 1, 1) x 1..3, y 2.5..3.5,
+            // box x 1..3, y -0.5..0.5, z -0.5..0.5; the child (scale 2, 1, 1) x 1..3, y 2.5..3.5;
             // padded by 0.01
             check(gizmo->hasBounds() && near(gizmo->center(), Vector3(2.0f, 1.5f, 0.0f), 1e-4f) &&
                     near(gizmo->halfExtents(), Vector3(1.01f, 2.01f, 0.51f), 1e-4f),
@@ -967,8 +949,8 @@ namespace
     {
         std::cout << "lifetime\n";
         {
-            // the engine is destroyed while the gizmo lives on: its
-            // destroy event tears the gizmo down, and the later destructor touches nothing
+            // the engine destroyed while the gizmo lives: its destroy event tears the gizmo
+            // down, and the later destructor touches nothing
             GizmoScene scene = makeScene();
             Entity* box = addEntity(*scene.engine);
             auto gizmo = std::make_unique<RotateGizmo>(scene.camera, scene.layer);

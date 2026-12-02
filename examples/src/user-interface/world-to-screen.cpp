@@ -5,22 +5,15 @@
 //
 // Port of upstream user-interface/world-to-screen.
 //
-// Four capsule "fighters" walk circles of their own radius and speed over a dark floor
-// under a shadow-casting directional light, seen from a 45-degree camera at (0, 7, 12)
-// looking at the origin. Each fighter carries a screen-space tag that follows a point
-// 1.4 above it: its name in Roboto Bold with a dark outline, over a 9-sliced health bar
-// (a dark track and a coloured fill whose right anchor is the fraction of health left).
-// A tag fades with its fighter's distance and hides when the fighter is behind the camera
-// or off the canvas. Clicking a tag takes a quarter of that fighter's health, colouring
-// the bar from green toward red, and refills it when it runs low. On a portrait window
-// the camera keeps the arena's width in view and the tags use a portrait reference
-// resolution.
+// Capsule fighters walk circles, each with a screen-space name tag and health bar following a
+// point above it, faded with distance and hidden behind the camera or off the canvas. Clicking a
+// tag takes a quarter of that fighter's health.
 //
 // DEVIATIONS:
-// - worldToScreen answers in window points (the canvas here), so the tag's screen units are
-//   points over the screen's scale, where upstream converts CSS pixels by the pixel ratio.
-// - the name is a text element as wide as its tag, centred in it; upstream's is
-//   auto-sized to the text, which centres it the same way.
+// - worldToScreen answers in window points, so the tag's screen units are points over the
+//   screen's scale, where upstream converts CSS pixels by the pixel ratio.
+// - The name is a text element as wide as its tag, centred in it; upstream auto-sizes it, which
+//   centres it the same way.
 //
 #include <algorithm>
 #include <array>
@@ -158,8 +151,8 @@ protected:
             const Vector3 head = fighter.body->position() + overHead;
             const Vector3 onCanvas = _camera->worldToScreen(head);
 
-            // Hide the tag when its fighter is behind the camera, which the depth in view
-            // space tells, or off the canvas
+            // Hide the tag when its fighter is behind the camera (view-space depth) or off the
+            // canvas
             const Vector3 view = _camera->entity()->worldTransform().inverse().transformPoint(head);
             const auto [canvasWidth, canvasHeight] = engine()->canvasSize();
             const bool visible = view.getZ() < 0.0f &&
@@ -217,9 +210,8 @@ private:
                                        Vector3(0.8f, 1.0f, 0.8f));
         fighter.body->setName(def.name);
 
-        // The tag is anchored to the bottom-left corner of the screen, and its pivot is the
-        // middle of its bottom edge, so it sits over the point it is placed at. Tapping it
-        // hits the fighter
+        // Anchored to the screen's bottom-left, pivoted at the middle of its bottom edge, so it
+        // sits over the point it is placed at
         ElementComponent* tag = createElement(screen, std::string(def.name) + " tag",
             {.type = ElementType::Group, .anchor = Vector4(0.0f, 0.0f, 0.0f, 0.0f), .pivot = Vector2(0.5f, 0.0f),
              .width = 140.0f, .height = 56.0f, .useInput = true});
@@ -236,8 +228,7 @@ private:
         label->setOutlineThickness(0.5f);
         label->entity()->setLocalPosition(0.0f, 10.0f, 0.0f);
 
-        // The health bar: a dark track, and a fill whose right anchor is the fraction of
-        // health left
+        // The health bar: a track, and a fill whose right anchor is the health fraction left
         ElementComponent* bar = createElement(fighter.tag, "bar",
             {.type = ElementType::Image, .width = 120.0f, .height = 12.0f});
         bar->setSprite(_track);
@@ -262,8 +253,8 @@ private:
         });
     }
 
-    // On portrait canvases, fit the arena to the width of the view rather than its height,
-    // and use a portrait reference resolution for the tags
+    // On portrait canvases, fit the arena to the view's width and use a portrait reference
+    // resolution
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

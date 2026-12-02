@@ -5,23 +5,11 @@
 //
 // Port of upstream particles/impact-effects.
 //
-// Bullet impacts, explosions and magic bursts in the planar-reflection room, each effect built
-// from several one-shot particle emitters, an optional light flash, optional decals left on the
-// surface and an optional camera shake. Click the room to hit it, or let auto fire do it: a shot
-// is a physics raycast from the camera against static mesh colliders of the room, the statue,
-// the chrome sphere and the gold torus, and a bullet plays a different effect on metal (the room,
-// the sphere, the torus) and on stone (the statue), told by the tag of the collider it hit. Each
-// effect faces along the normal of the surface it hit.
-//
-// An effect is data (createImpactEffects): emitters with their particle options and delays, a
-// light, decals. ParticleEffectPool plays them by name, reusing the instances that have finished,
-// up to each effect's instance limit, after which the instance that has played the longest
-// restarts at the new place. The sprites are the lens-flare textures, the smoke and the fireball
-// 8x8 WebP flipbooks played once over each particle's life; the chips and debris are lit box
-// mesh particles. The soft particles fade where they meet the room, through the camera's scene
-// depth map. The polished floor reflects everything, the effects included, through a planar
-// reflection rendered by a second camera; the camera frame (4x MSAA, ACES) adds bloom and a
-// vignette.
+// Bullet impacts, explosions and magic bursts in the planar-reflection room, each effect several
+// one-shot emitters with an optional light flash, decals and camera shake. A shot is a physics
+// raycast from the camera; a bullet plays a different effect on metal and on stone, told by the
+// tag of the collider it hit. ParticleEffectPool plays effects by name, reusing finished instances
+// up to each effect's limit, then restarting the oldest.
 //
 // Keys stand in for upstream's controls panel:
 //   1 / 2 / 3 / 4   effect: mixed / bullets / explosions / magic
@@ -29,31 +17,22 @@
 //   - / =           shots per second -/+ (0.5 - 30)
 //   X               soft particles on / off
 //   I               log the effects playing and the instances created (upstream's Stats panel)
-// A left click that moves the pointer no more than 5 points fires at the point under it; a
-// drag orbits the camera.
+// A left click that moves the pointer no more than 5 points fires at the point under it; a drag
+// orbits the camera.
 //
-// A decal's texture alpha is its coverage. A lit decal reads it through its diffuse map alone:
-// here a base colour map's alpha already multiplies the opacity, and setting the same texture
-// as the opacity map too would square it. A glowing decal, which has no diffuse map, takes it
-// through its opacity map, as upstream's both do.
+// A decal's texture alpha is its coverage: a lit decal reads it through its diffuse map alone (as
+// the opacity map too it would be squared), a glowing one through its opacity map.
 //
 // DEVIATIONS:
-// - Upstream shoots through the Ammo physics engine; the port supplies the Jolt world. The torus
-//   collider is built from the torus's own render mesh rather than a separate model.
-// - The magic burst's orbs spawn anywhere inside their 0.15 sphere: the particle system here has
-//   no inner emitter radius (upstream spawns them on a shell from 0.12 to 0.15).
-// - Upstream clamps a non-looping flipbook at its last frame; the particle program here wraps.
-//   At an animation speed of 1, which every flipbook here plays at, a frame never wraps within a
-//   particle's life, so the two agree.
-// - The glTF materials are gathered from the instantiated meshes rather than the container's
-//   material list, and our glTF materials keep gloss as 1 - roughness (upstream's loader stores
-//   the roughness in gloss), so the floor's roughness 0.1 is written as gloss 0.9.
-// - The camera shake and the reflection camera's update run after the engine update (in
-//   preRender), where the camera controls have set the camera's transform for the frame: the
-//   example's update runs before them here.
-// - The random numbers come from a seeded generator, so a run is repeatable.
-// - The stats panel is a log line on a key; the examples render at one pixel per point, where
-//   upstream renders at up to two.
+// - Jolt instead of Ammo; the torus collider is built from the torus's own render mesh.
+// - The magic orbs spawn anywhere inside their sphere: there is no inner emitter radius.
+// - A non-looping flipbook wraps rather than clamping at its last frame; at animation speed 1 a
+//   frame never wraps within a particle's life, so the two agree.
+// - glTF materials keep gloss as 1 - roughness, so the floor's roughness 0.1 is gloss 0.9.
+// - The camera shake and the reflection camera run in preRender, after the camera controls have set
+//   the camera's transform (the example's update runs before them here).
+// - The random numbers are seeded, so a run is repeatable.
+// - The stats panel is a log line on a key.
 //
 #include <algorithm>
 #include <array>
@@ -97,8 +76,7 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // The layer of the floor, rendered only by the main camera: a surface cannot be in the
-    // reflection it displays.
+    // The floor's layer, rendered by the main camera only: a surface cannot be in its own reflection.
     constexpr int LAYERID_FLOOR = 100;
 
     // ----- Curves -----
@@ -141,8 +119,7 @@ namespace
         return curves({0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, -acceleration * lifetime}, {0.0f, 0.0f});
     }
 
-    // The options every layer starts from: the pool, its lifetime and the seconds between births
-    // (0, a burst). The lifetime has no random range here, as upstream's has none.
+    // The options every layer starts from; a rate of 0 is a burst.
     ParticleEmitterOptions emitter(const uint32_t count, const float lifetime, const float rate)
     {
         ParticleEmitterOptions o;
@@ -170,9 +147,8 @@ namespace
     {
         std::string name;
         ParticleEmitterOptions options;
-        // The seconds from the start of the effect until this layer emits.
         float delay = 0.0f;
-        // The position in the effect's space, where +Y points along the surface normal.
+        // In the effect's space, +Y along the surface normal.
         Vector3 position = Vector3(0.0f, 0.0f, 0.0f);
     };
 
@@ -214,8 +190,7 @@ namespace
     {
         auto material = std::make_shared<StandardMaterial>();
         material->setTransparent(true);
-        // Pulled toward the camera in the depth test, so the surface does not hide it, even
-        // at a grazing angle.
+        // Pulled toward the camera in the depth test, so the surface does not hide it at grazing angles.
         auto depth = std::make_shared<DepthState>();
         depth->setDepthTest(true);
         depth->setDepthWrite(false);
@@ -279,12 +254,11 @@ namespace
                     ps->options().depthSoftening = 0.0f;
                 }
                 ps->apply();
-                // A layer waiting for its delay stays disabled, so the previous play does not show.
+                // Disabled while waiting for its delay, so the previous play does not show.
                 entity->setEnabled(false);
                 _layers.push_back({entity, ps, layer.delay, false});
 
-                // A one-shot emits for rate * numParticles seconds, and the last particle then
-                // lives for the lifetime.
+                // A one-shot emits for rate * numParticles seconds; the last particle then lives for the lifetime.
                 const auto& o = layer.options;
                 const float emitDuration = std::max(o.rate, o.rate2.value_or(o.rate)) * static_cast<float>(o.numParticles);
                 _duration = std::max(_duration, layer.delay + emitDuration + o.lifetime);
@@ -312,8 +286,7 @@ namespace
                 auto* entity = new Entity();
                 entity->setEngine(engine);
                 entity->setName("Decal");
-                // Lifted off the surface, so it does not fight with it in the depth buffer, and
-                // each decal a little higher than the one before.
+                // Lifted off the surface against depth fighting, each decal a little higher than the one before.
                 entity->setLocalPosition(0.0f, 0.02f + static_cast<float>(i) * 0.005f, 0.0f);
                 _entity->addChild(entity);
                 auto* render = static_cast<RenderComponent*>(entity->addComponent<RenderComponent>());
@@ -339,7 +312,6 @@ namespace
                 layer.started = false;
             }
 
-            // Every decal is a little different.
             std::uniform_real_distribution<float> unit(0.0f, 1.0f);
             for (auto& decal : _decals) {
                 const float size = decal.definition->sizeMin + unit(rng) * (decal.definition->sizeMax - decal.definition->sizeMin);
@@ -353,7 +325,6 @@ namespace
             update(0.0f, rng);
         }
 
-        // Starts the layers whose delay has passed, fades the light and the decals.
         void update(const float dt, std::mt19937& rng)
         {
             if (!_playing) {
@@ -394,7 +365,6 @@ namespace
             }
         }
 
-        // Applies the soft-particle setting to the existing emitters.
         void setSoftParticles(const bool soft)
         {
             for (size_t i = 0; i < _layers.size(); ++i) {
@@ -433,8 +403,7 @@ namespace
         bool _playing = false;
     };
 
-    // Plays effects by name, reusing the instances that have finished. Instances are created on
-    // demand, up to each effect's maxInstances.
+    // Plays effects by name, reusing finished instances; creates new ones up to maxInstances.
     class ParticleEffectPool
     {
     public:
@@ -455,7 +424,6 @@ namespace
             const EffectDefinition& definition = it->second;
             auto& instances = _instances[name];
 
-            // Reuse a finished instance, create a new one, or restart the one that played longest.
             ParticleEffect* effect = nullptr;
             for (const auto& instance : instances) {
                 if (!instance->playing()) {
@@ -486,7 +454,6 @@ namespace
             }
         }
 
-        // The instances still to be created and the existing ones.
         void setSoftParticles(const bool soft)
         {
             _softParticles = soft;
@@ -526,7 +493,6 @@ namespace
         bool _softParticles = true;
     };
 
-    // The textures and meshes of the effects.
     struct EffectResources
     {
         Texture* smoke = nullptr;       // 8x8 flipbook of a billowing smoke puff, baked lighting
@@ -544,13 +510,10 @@ namespace
         std::shared_ptr<Mesh> quad;     // a unit plane facing +Y, for decals
     };
 
-    // The effects: bullet hits on metal and stone, an explosion and a magic burst. Each faces
-    // along the surface normal: +Y of the emitters points away from the surface, so local
-    // velocities push particles out of it, while gravity and rising smoke are world velocities.
-    // Sizes are in metres (the room is 16 wide); a sprite's scale is half its width.
+    // +Y of the emitters points out of the surface, so local velocities push particles away from it,
+    // while gravity and rising smoke are world velocities. A sprite's scale is half its width.
     std::map<std::string, EffectDefinition> createImpactEffects(const EffectResources& res)
     {
-        // A single short flash, at a random angle.
         const auto flash = [](Texture* texture, const std::array<float, 3>& color, const float size,
                                const float lifetime, const float intensity, const bool rotate = true) {
             EffectLayer layer{.name = "Flash", .options = emitter(1, lifetime, 0.0f)};
@@ -567,7 +530,6 @@ namespace
             return layer;
         };
 
-        // Hot sparks thrown out of the surface, stretched along their motion and falling.
         const auto sparks = [&res](const uint32_t count, const std::array<float, 2>& speed, const float spread,
                                 const float lifetime, const float size, const float intensity) {
             EffectLayer layer{.name = "Sparks", .options = emitter(count, lifetime, 0.0f)};
@@ -588,8 +550,6 @@ namespace
             return layer;
         };
 
-        // A puff of smoke or dust from the smoke flipbook, bursting out of the surface and
-        // slowing down as it grows.
         struct Puff
         {
             const char* name;
@@ -630,7 +590,6 @@ namespace
             return layer;
         };
 
-        // Solid mesh pieces thrown out of the surface, tumbling as they fall.
         const auto debris = [&res](const char* name, const uint32_t count, const std::array<float, 3>& color,
                                 const float size, const std::array<float, 2>& speed, const float spread,
                                 const float lifetime) {
@@ -655,17 +614,15 @@ namespace
             return layer;
         };
 
-        // A ring expanding across the surface.
         const auto shockwave = [&res](const std::array<float, 3>& color, const float size, const float lifetime,
                                    const float intensity, const float delay = 0.0f) {
-            // Lifted off the surface, so it does not intersect it.
             EffectLayer layer{.name = "Shockwave", .options = emitter(1, lifetime, 0.0f), .delay = delay,
                 .position = Vector3(0.0f, 0.05f, 0.0f)};
             auto& o = layer.options;
             o.colorMap = res.halo;
             o.blendType = ParticleBlendType::BLEND_ADDITIVE;
             o.depthWrite = false;
-            // Lies flat on the surface: the particle normal is +Y of the emitter.
+            // The particle normal is +Y of the emitter.
             o.orientation = ParticleOrientation::EMITTER;
             o.particleNormal = Vector3(0.0f, 1.0f, 0.0f);
             o.scaleGraph = curve({0.0f, size * 0.1f, 0.4f, size * 0.75f, 1.0f, size});
@@ -675,7 +632,6 @@ namespace
             return layer;
         };
 
-        // Small glowing motes that drift up and twinkle.
         struct Motes
         {
             const char* name;
@@ -763,8 +719,7 @@ namespace
             e.layers.push_back(flash(res.glow, {1.0f, 0.85f, 0.6f}, 3.0f, 0.15f, 6.0f));
             e.layers.push_back(flash(res.streak, {1.0f, 0.7f, 0.4f}, 4.0f, 0.25f, 3.0f, false));
             {
-                // The fireball flipbook cools from fire into dark smoke. The intensity above 1
-                // makes its fire bloom.
+                // An intensity above 1 makes the fire bloom.
                 EffectLayer layer{.name = "Fireball", .options = emitter(7, 1.7f, 0.0f)};
                 auto& o = layer.options;
                 flipbook(o, res.explosion);
@@ -873,8 +828,7 @@ namespace
             {
                 EffectLayer layer{.name = "Orbs", .options = emitter(40, 1.5f, 0.0f)};
                 auto& o = layer.options;
-                // Upstream spawns on a thin shell (inner radius 0.12), so all orbs start at the
-                // same distance and burst out evenly; see the DEVIATION in the header.
+                // See the DEVIATION in the header: upstream spawns on a shell.
                 o.emitterShape = ParticleEmitterShape::EMITTERSHAPE_SPHERE;
                 o.emitterRadius = 0.15f;
                 o.colorMap = res.glow;
@@ -918,7 +872,6 @@ protected:
         options.registerComponentSystem<ParticleSystemComponentSystem>();
         options.registerComponentSystem<CollisionComponentSystem>();
         options.registerComponentSystem<RigidBodyComponentSystem>();
-        // The shots are raycast against the room through the physics world.
         options.physicsWorld = createJoltPhysicsWorld();
     }
 
@@ -927,16 +880,13 @@ protected:
         _helipad = std::make_unique<Asset>("helipad-env-atlas", AssetType::TEXTURE,
             assetPath("cubemaps/helipad-env-atlas.png"),
             AssetData{.type = TextureType::TEXTURETYPE_RGBP, .mipmaps = false});
-        // The empty room rendered into a cubemap from its centre, prefiltered into an
-        // environment atlas.
         _roomEnvAtlas = std::make_unique<Asset>("room-env-atlas", AssetType::TEXTURE,
             assetPath("cubemaps/area-lights-room-env-atlas.png"),
             AssetData{.type = TextureType::TEXTURETYPE_RGBP, .mipmaps = false});
         _room = std::make_unique<Asset>("room", AssetType::CONTAINER, assetPath("models/area-lights-room.glb"));
         _statue = std::make_unique<Asset>("statue", AssetType::CONTAINER, assetPath("models/statue.glb"));
 
-        // The textures of the effects. The flipbooks and decals are generated, see
-        // textures/vfx/vfx-textures.txt.
+        // The flipbooks and decals are generated, see textures/vfx/vfx-textures.txt.
         const auto texture = [this](const char* name, const char* path) -> Texture* {
             _textureAssets.push_back(std::make_unique<Asset>(name, AssetType::TEXTURE, assetPath(path)));
             Texture* result = _textureAssets.back()->resourceAs<Texture>();
@@ -963,7 +913,7 @@ protected:
             }
         }
 
-        // A plain white texture for the mesh particles, which need a colour map.
+        // Mesh particles need a colour map.
         {
             TextureOptions options;
             options.name = "White";
@@ -979,7 +929,6 @@ protected:
             _white->upload();
             res.white = _white.get();
         }
-        // A small box, for the stone chips and the debris, and a unit plane for the decals.
         {
             RoundedBoxGeometryOptions chip;
             chip.halfExtents[0] = 0.5f;
@@ -998,19 +947,16 @@ protected:
 
         // ----- The room -----
 
-        // The layers: World (the room, everything in it and the effects) and Skybox, rendered by
-        // both cameras, and the floor's own, rendered by the main camera alone.
+        // World and Skybox are rendered by both cameras, the floor's layer by the main camera alone.
         scene()->layers()->insert(std::make_shared<Layer>("Floor", LAYERID_FLOOR), 1);
         const std::vector<int> lightLayers = {LAYERID_WORLD, LAYERID_FLOOR};
 
-        // The sky shows through the windows and the skylight of the room.
         if (Texture* helipad = _helipad->resourceAs<Texture>()) {
             scene()->setEnvAtlas(helipad);
         }
         scene()->setSkyboxMip(0);
         scene()->setExposure(0.6f);
-        // The mesh particles, such as the debris, are lit by the ambient light and the
-        // directional lights only.
+        // Mesh particles are lit by the ambient and the directional lights only.
         scene()->setAmbientLight(0.25f, 0.25f, 0.28f);
 
         auto* roomContainer = _room->resourceAs<ContainerResource>();
@@ -1020,7 +966,6 @@ protected:
             return false;
         }
 
-        // The metal room, with the stone statue on the pedestal in the middle.
         Entity* room = roomContainer->instantiateRenderEntity();
         room->setEngine(engine());
         root()->addChild(room);
@@ -1032,7 +977,6 @@ protected:
         statue->setLocalEulerAngles(0.0f, 30.0f, 0.0f);
         root()->addChild(statue);
 
-        // Every glTF material reflects the room, box projected onto it.
         std::vector<StandardMaterial*> gltfMaterials;
         for (Entity* model : {room, statue}) {
             for (auto* render : model->findComponents<RenderComponent>()) {
@@ -1053,17 +997,15 @@ protected:
             }
         }
 
-        // Static mesh colliders, which the shots hit; the tag names the surface, which picks the
-        // bullet effect. Added once the models are placed: a collider takes its entity's scale.
+        // The tag picks the bullet effect. Added once the models are placed: a collider takes its entity's
+        // scale.
         addMeshColliders(room, "metal");
         addMeshColliders(statue, "stone");
 
-        // A chrome sphere on the left pedestal, and a gold torus standing on the right one.
         _chrome = makeMetal(Color(0.95f, 0.95f, 0.95f, 1.0f), 0.95f);
         Entity* sphere = createPrimitive("sphere", _chrome.get(), Vector3(-4.0f, 1.15f, 0.8f), Vector3(1.2f, 1.2f, 1.2f),
             {LAYERID_WORLD});
         sphere->setName("Sphere");
-        // A primitive collision shape does not take the scale of its entity.
         addCollider(sphere, "sphere", "metal", 0.6f);
 
         _gold = makeMetal(Color(1.0f, 0.77f, 0.34f, 1.0f), 0.75f);
@@ -1071,10 +1013,9 @@ protected:
             {LAYERID_WORLD});
         torus->setName("Torus");
         torus->setLocalEulerAngles(90.0f, -20.0f, 0.0f);
-        // A mesh collider made of the torus's own mesh, so the decals land on its surface.
+        // Made of the torus's own mesh, so the decals land on its surface.
         addCollider(torus, "mesh", "metal");
 
-        // The glowing doors in the back wall, each with a spot light shining into the room.
         const struct
         {
             float x;
@@ -1094,7 +1035,7 @@ protected:
             createPrimitive("box", material.get(), Vector3(door.x, 1.7f, -9.45f), Vector3(1.7f, 3.3f, 0.02f),
                 {LAYERID_WORLD});
 
-            // A spot light shines down its -Y axis, so it is turned to face the room.
+            // A spot shines down its -Y axis, so it is turned to face the room.
             auto* light = new Entity();
             light->setName("Door Light");
             light->setEngine(engine());
@@ -1112,7 +1053,6 @@ protected:
             root()->addChild(light);
         }
 
-        // The light of the room, shining on the statue from the front.
         auto* roomLight = new Entity();
         roomLight->setName("Light");
         roomLight->setEngine(engine());
@@ -1129,7 +1069,6 @@ protected:
         roomLight->setLocalPosition(1.0f, 5.5f, 4.0f);
         root()->addChild(roomLight);
 
-        // The floor, on its own layer.
         if (auto* floorEntity = dynamic_cast<Entity*>(room->findByName("RoomFloor"))) {
             for (auto* render : floorEntity->findComponents<RenderComponent>()) {
                 render->setLayers({LAYERID_FLOOR});
@@ -1139,14 +1078,12 @@ protected:
             spdlog::error("impact-effects: the room has no 'Floor' material");
             return false;
         }
-        // Mostly metallic, so the reflection shows over its diffuse lighting; a glTF material:
-        // gloss = 1 - roughness.
+        // Mostly metallic, so the reflection shows; a glTF material: gloss = 1 - roughness.
         _floorMaterial->setMetalness(0.7f);
         _floorMaterial->setGloss(0.9f);
 
         // ----- The cameras -----
 
-        // The main camera, low in the room, where the floor reflects the most.
         _camera = createCamera(Vector3(1.5f, 1.8f, 6.8f));
         _camera->setName("Camera");
         _cameraComponent = _camera->findComponent<CameraComponent>();
@@ -1163,8 +1100,6 @@ protected:
             controls->storeResetState();
         }
 
-        // Bloom makes the doors, the fire and the sparks glow, and their reflections. The soft
-        // particles fade where they meet the room, through the scene depth map.
         auto rendering = _cameraComponent->rendering();
         rendering.samples = 4;
         rendering.bloomIntensity = 0.03f;
@@ -1174,8 +1109,7 @@ protected:
         _cameraComponent->setRendering(rendering);
         _cameraComponent->requestSceneDepthMap(true);
 
-        // The reflection camera renders the World and Skybox layers, with the effects, into the
-        // floor's reflection texture, first (its priority is lower).
+        // Renders into the floor's reflection texture first (lower priority).
         _reflectionCamera = createCamera(Vector3(0.0f, 0.0f, 0.0f));
         _reflectionCamera->setName("ReflectionCamera");
         if (auto* reflectionComponent = _reflectionCamera->findComponent<CameraComponent>()) {
@@ -1193,7 +1127,6 @@ protected:
 
         // ----- The effects -----
 
-        // The lights of the effects light the floor as well.
         _pool = std::make_unique<ParticleEffectPool>(engine(), root(), createImpactEffects(res), lightLayers);
 
         spdlog::info("impact-effects: click to fire; 1-4 effect, F auto fire, - = rate, X soft particles, I stats");
@@ -1233,7 +1166,7 @@ protected:
         _time += dt;
         _frameDt = dt;
 
-        // Fire on a click, but not at the end of a drag that orbits the camera.
+        // Fire on a click, not at the end of a drag that orbits the camera.
         if (const Mouse* mouse = engine()->mouse()) {
             if (mouse->wasPressed(MouseButton::Left)) {
                 _pointerDown = Vector2(mouse->x(), mouse->y());
@@ -1248,7 +1181,6 @@ protected:
             }
         }
 
-        // Auto fire aims at random points in the back half of the room, and shoots on past them.
         if (_autoFire) {
             _autoFireTime += dt;
             const float interval = 1.0f / _rate;
@@ -1271,8 +1203,7 @@ protected:
 
     void preRender() override
     {
-        // The camera controls have set the camera's transform for this frame by now, so the
-        // shake does not add up.
+        // The camera controls have set the camera's transform for this frame, so the shake does not add up.
         if (_shake > 0.0f) {
             const float angle = _shake * _shake * 2.0f;
             _camera->rotateLocal(std::sin(_time * 47.0f) * angle, std::sin(_time * 39.0f + 1.0f) * angle,
@@ -1280,7 +1211,6 @@ protected:
             _shake = std::max(0.0f, _shake - _frameDt * 1.5f);
         }
 
-        // The reflection camera, after the main camera moved and shook this frame.
         updateReflection();
     }
 
@@ -1295,16 +1225,13 @@ protected:
 private:
     enum class Effect { Mixed, Bullet, Explosion, Magic };
 
-    // Mirrors the main camera by the floor; the floor reflects the texture through its
-    // view-projection.
     void updateReflection()
     {
         _floorMaterial->setPlanarReflectionMap(_planarRenderer->frameUpdate());
         _floorMaterial->setPlanarReflectionMatrix(_planarRenderer->viewProjectionMatrix());
     }
 
-    // A material reflects the room, box projected onto its inside (the cubemap was rendered
-    // from the centre of the room), and is lit by it.
+    // Box projected onto the room's inside (the cubemap was rendered from its centre).
     void addReflections(StandardMaterial* material) const
     {
         if (Texture* atlas = _roomEnvAtlas->resourceAs<Texture>()) {
@@ -1349,8 +1276,7 @@ private:
         }
     }
 
-    // Plays the selected effect where a shot from the camera hits the room, facing out of the
-    // surface; `end` is the end of the shot, which starts at the camera.
+    // Plays the selected effect where a shot from the camera hits the room; `end` is the shot's end.
     void fire(const Vector3& end)
     {
         const auto hit = _rigidBodies->raycastFirst(_camera->position(), end);
@@ -1364,7 +1290,6 @@ private:
             effect = unit(_rng) < 0.7f ? Effect::Bullet : (unit(_rng) < 0.5f ? Effect::Explosion : Effect::Magic);
         }
 
-        // A bullet plays the effect of the surface it hits, which the collider's tag names.
         std::string name;
         switch (effect) {
         case Effect::Bullet:
@@ -1375,7 +1300,6 @@ private:
         default: name = "magic"; break;
         }
         if (const float strength = _pool->spawn(name, hit->point, hit->normal.normalized(), _rng); strength > 0.0f) {
-            // An explosion shakes the camera, less when it is further away.
             const float falloff = std::max(0.0f, 1.0f - _camera->position().distance(hit->point) / 20.0f);
             _shake = std::min(1.0f, _shake + strength * falloff);
         }

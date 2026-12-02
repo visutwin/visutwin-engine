@@ -5,18 +5,10 @@
 //
 // Port of upstream particles/anim-index.
 //
-// Four particle systems at the corners of the view, all sharing one 4x4 sprite
-// sheet of numbered tiles. Each declares four frames per animation and a different
-// `animIndex`, so the four play the four rows of the sheet: 1-2-3-4, 5-6-7-8, and
-// so on. It is the demonstration of animIndex, which is why every other setting is
-// identical between them.
+// Four particle systems sharing one 4x4 sprite sheet, each playing a different row through its
+// `animIndex`.
 //
-// This is also the first example of ParticleSystemComponent since the campfire
-// scene was replaced, and a component system only ticks if the APPLICATION
-// registers it, hence the registerComponentSystem call in configure().
-//
-// DEVIATION: upstream also draws the whole sprite sheet on a screen-space UI panel
-// for reference. That is left out here.
+// DEVIATION: upstream also draws the whole sheet on a screen-space panel; left out here.
 //
 #include <memory>
 
@@ -37,7 +29,7 @@ public:
 protected:
     void configure(AppOptions& options) override
     {
-        // Without this the component is inert: nothing else ticks it.
+        // The application registers the component system, or nothing ticks it.
         options.registerComponentSystem<ParticleSystemComponentSystem>();
     }
 
@@ -86,7 +78,6 @@ protected:
             // Four frames per animation, and one animation each.
             o.animNumFrames = 4;
             o.animIndex = i;
-            // Gradually make the sprites bigger over their life.
             o.scaleGraph = Curve();
             o.scaleGraph.add(0.0f, 0.0f);
             o.scaleGraph.add(1.0f, 1.0f);

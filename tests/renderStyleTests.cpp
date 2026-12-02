@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 30.10.2026
 //
-// A mesh drawn in the wireframe style draws a line list holding every edge of its triangles
-// once. Nothing on screen tells a missing edge from a doubled one, so the line list is held
-// here against a brute-force edge set of the solid triangles:
-//
-//  - Mesh::generateWireframe writes render style 1: lines, indexed, each edge once, every
-//    edge of every triangle present, in the source's index format;
-//  - a mesh without an index buffer gets each triangle's three edges;
-//  - a style the mesh has no geometry for draws solid (Mesh::drawStyle);
-//  - MeshInstance::setRenderStyle builds the line list, and a render component hands its
-//    style to the instances it has and the ones it gets later.
+// The wireframe style's line list against a brute-force edge set of the solid triangles: each
+// edge once, in the source's index format, unindexed meshes included; a style with no geometry
+// draws solid; MeshInstance::setRenderStyle and a render component's style reach every instance.
 
 #include <algorithm>
 #include <cstring>

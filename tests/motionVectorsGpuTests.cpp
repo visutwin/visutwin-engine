@@ -3,22 +3,11 @@
 //
 // Created by Arnis Lektauers on 29.11.2026
 //
-// The motion program on a real device of this build's backend, through the draw the
-// motion-vector pass makes (drawMotionVectors). A box is drawn into an RGBA16F map over a
-// cleared depth, frame after frame, under a view-projection written by hand so the answer is
-// closed-form: the world's x and y are NDC scaled by a half.
-//   - the frame a box is first seen in draws nothing, and so does one in which it stands still;
-//   - moved by (0.4, 0.2) in the world, it writes (0.1, -0.05) on its pixels: half of that in
-//     NDC, half again in UV, v down; alpha 1 there and 0 on the pixels it does not cover;
-//   - the previous frame's jitter and this frame's, folded into the previous matrix, shift the
-//     value by their difference;
-//   - behind a nearer depth already in the map's depth buffer, it writes nothing.
+// The motion program on the real device through drawMotionVectors, under a hand-written
+// view-projection so the answer is closed-form (world x, y are NDC scaled by a half): nothing when
+// first seen or still, the value and coverage of a move, jitter, and a nearer depth. Label `gpu`.
 //
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION

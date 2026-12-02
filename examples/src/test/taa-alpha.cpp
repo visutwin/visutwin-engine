@@ -5,27 +5,19 @@
 //
 // Port of upstream test/taa-alpha.
 //
-// Checks that a camera frame with TAA keeps the alpha of a render target: a scene camera
-// (priority -1, on a layer of its own) renders eight towers of eleven grey boxes (scale 12,
-// diffuse 0.52, metalness 0.35, gloss 0.5, each at a random rotation) into an RGBA8 texture
-// cleared to a fully TRANSPARENT green, through a camera frame with TAA (jitter 1, sharpness 1),
-// ACES and no bloom. A white directional light at (50, 30, 0) (intensity 1.2, 2048 shadows out to
-// 800) lights that layer, under an ambient of (0.25, 0.25, 0.28). The display camera, clearing
-// to a dull red, shows the texture three times: its colour and its alpha as opaque previews
-// across the top, and in the middle the texture blended over the red by its own alpha. Where
-// alpha is right the composite shows the towers on red with no green at all; the alpha
-// preview is white on the towers and black elsewhere. The scene camera starts at
-// (300 sin 0.3, 150, 300 cos 0.3) and orbits the origin, out to 1200.
+// A camera frame with TAA must keep a render target's alpha: a scene camera renders towers of
+// boxes into an RGBA8 texture cleared to TRANSPARENT green, shown as colour and alpha previews
+// and as a composite over red. Where alpha is right the composite shows no green at all and the
+// alpha preview is white on the towers, black elsewhere.
 //
 // Controls:
 //   T      TAA on / off (sharpness 1 with it, 0 without)
 //   - / =  the camera frame's resolution scale, 0.2 to 1
 //
 // DEVIATIONS:
-// - The previews and the composite are one Slang ShaderMaterial on plane primitives placed in
-//   clip space, standing in for upstream's TextureRenderer and its composite shader; the RGB
-//   preview writes the texture's bytes as they are (upstream decodes them from gamma and
-//   encodes them again, which is the identity).
+// - The previews and the composite are one Slang ShaderMaterial on clip-space planes, standing
+//   in for upstream's TextureRenderer; the RGB preview writes the bytes as they are (upstream's
+//   decode and re-encode is the identity).
 // - The rotations come from a fixed-seed generator instead of Math.random().
 //
 #include <algorithm>
@@ -59,10 +51,9 @@ namespace
     // The layer the scene camera renders, which the display camera does not.
     constexpr int LAYERID_SCENE_RT = 100;
 
-    // A textured quad placed straight in clip space by its node: a plane primitive's x and -z are
-    // the quad's x and y, the node's transform puts it on the screen, and uv = xy + 0.5.
-    // Mode 0 shows the texture's colour, mode 1 its alpha, both opaque; mode 2 writes the texel
-    // as it is, for the material's blend to composite.
+    // A textured quad placed in clip space by its node (a plane's x and -z are its x and y,
+    // uv = xy + 0.5). Mode 0 shows colour, mode 1 alpha, both opaque; mode 2 writes the texel for
+    // the blend to composite.
     const char* const kQuadSlang = R"slang(
 import vtdraw;
 #include "bindings.slang"
@@ -164,8 +155,7 @@ protected:
         constexpr float radius = 200.0f;
         constexpr int numCubes = 12;
         for (int i = 0; i < numTowers; ++i) {
-            // Upstream lowers the scale after each tower, but declares it inside the loop, so
-            // every cube is 12.
+            // Upstream's scale reduction is declared inside the loop, so every cube is 12.
             constexpr float scale = 12.0f;
             const float fraction = static_cast<float>(i) / numTowers * 2.0f * 3.14159265358979f;
             for (int y = 0; y <= 10; ++y) {
@@ -216,8 +206,7 @@ protected:
         targetOptions.name = "TaaAlphaReproRT";
         _sceneTarget = device()->createRenderTarget(targetOptions);
 
-        // The scene camera: a fully transparent green clear, so green shows only where alpha is
-        // lost
+        // A fully transparent green clear, so green shows only where alpha is lost
         const Vector3 focus(0.0f, 0.0f, 0.0f);
         _sceneCamera = createCamera(Vector3(300.0f * std::sin(0.3f), 150.0f, 300.0f * std::cos(0.3f)));
         _sceneCamera->setName("SceneCamera");
@@ -325,8 +314,8 @@ private:
         return entity;
     }
 
-    // The placement, in clip space: a preview at (x, y, width, height) in viewport
-    // fractions from the top left, and the composite half the window wide, a little above centre.
+    // Previews at (x, y, width, height) in viewport fractions from the top left; the composite
+    // half the window wide, a little above centre.
     void layoutQuads()
     {
         const auto [width, height] = device()->size();

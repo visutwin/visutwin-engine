@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// The Slang program lookup, with no device: the bundle the build compiled holds the pilot
-// program with the stages and the targets this build's backends take, and the runtime
-// path (what VISUTWIN_SLANG_RUNTIME selects) compiles the same program from the source
-// tree for the same backend, serving the generated bindings.slang from the bundle's copy.
-// Driven on a stub device, which has a language but no GPU, so it holds the plumbing
-// rather than a pixel; tests/slangGpuTests.cpp draws through createShaderFromCode.
-//
-// In a build with SPIR-V the bundle also carries each entry's reflected layout, and the
-// blocks the C++ side fills are held against their structs here: a field added on one side
-// only shifts everything after it, which no render shows as an error.
+// The Slang program lookup on a stub device: the bundle holds the program with the stages and
+// targets this build's backends take, and the runtime path compiles it from the source tree. In a
+// SPIR-V build the reflected blocks the C++ side fills are held against their structs.
 #include <cstdint>
 #include <iostream>
 #include <optional>
@@ -127,9 +120,8 @@ int main()
     checkBlock("grid", "gridVertex", "grid", 144);
     checkBlock("grid", "gridFragment", "grid", 144);
 
-    // A depth-only shadow pass keeps a fragment stage only when it writes nothing: the splat
-    // shadow variant's discard is what shapes the footprint, its moments variant and the
-    // colour variant write a target.
+    // A depth-only shadow pass keeps a fragment stage only when it writes nothing: the splat shadow
+    // variant discards, its moments and colour variants write a target.
     {
         const auto fragmentOf = [](const char* variant) {
             SlangBundledProgram found;

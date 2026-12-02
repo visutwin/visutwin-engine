@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 11.09.2026
 //
-// Batching merges many mesh instances into one draw, which means one vertex
-// layout, one primitive type, one pair of shadow flags and one bounding box. A
-// batcher that applies none of those rules reinterprets any vertex buffer as the
-// 56-byte packed layout and ignores BatchGroup::maxAabbSize, so a mesh with a
-// different stride merges as garbage and one batch can span the whole scene.
-// These hold the splitting rules that prevent that.
+// The batch splitting rules (batchSplit.h): one vertex layout, primitive type, pair of shadow
+// flags, mask, stencil and bucket per batch, the maxAabbSize cap, and the packed-layout check the
+// merge's reinterpret_cast depends on.
 
 #include <cstdint>
 #include <iostream>
@@ -25,8 +22,7 @@ using namespace visutwin::canvas::test;
 
 namespace
 {
-    // A unit cube centred at x, so a run of them along X grows the batch's bounds
-    // by exactly one unit each.
+    // A unit cube centred at x: each one along X grows the bounds by one unit.
     BatchCandidate cubeAt(const float x, const uint32_t formatHash = 1u)
     {
         BatchCandidate candidate;
@@ -74,8 +70,7 @@ int main()
         check(lists[0] == std::vector<size_t>({0, 1, 2}), "input order is preserved");
     }
 
-    // A different vertex layout cannot share the merged buffer; merged anyway, it
-    // would be read through a reinterpret_cast as the wrong layout.
+    // A different vertex layout cannot share the merged buffer.
     {
         std::vector<BatchCandidate> candidates = {cubeAt(0.0f, 1u), cubeAt(1.0f, 2u), cubeAt(2.0f, 1u)};
         const auto lists = splitBatchLists(candidates, 0.0f, false);
@@ -84,8 +79,7 @@ int main()
         check(lists[1] == std::vector<size_t>({1}), "the odd layout gets its own list");
     }
 
-    // The batch MeshInstance carries ONE castShadow flag, so mixing casters with
-    // non-casters would silently give the whole batch the first one's shadow.
+    // The batch carries ONE castShadow flag.
     {
         std::vector<BatchCandidate> candidates = {cubeAt(0.0f), cubeAt(1.0f), cubeAt(2.0f)};
         candidates[0].castShadow = true;
@@ -111,8 +105,7 @@ int main()
         check(lists.size() == 2, "primitive type splits the bucket");
     }
 
-    // maxAabbSize: five unit cubes spanning 5 units of X, capped at 2. A list may
-    // reach a full extent of 2, which is two cubes.
+    // maxAabbSize: five unit cubes over 5 units of X, capped at 2: two cubes a list.
     {
         std::vector<BatchCandidate> candidates;
         for (int i = 0; i < 5; ++i) {
@@ -124,7 +117,7 @@ int main()
         check(listsCovering(lists) == 5, "no instance is dropped by the split");
     }
 
-    // 0 means no limit — BatchGroup's default, and what every existing scene uses.
+    // 0 means no limit (the default).
     {
         std::vector<BatchCandidate> candidates;
         for (int i = 0; i < 50; ++i) {
@@ -150,8 +143,7 @@ int main()
 
     check(splitBatchLists({}, 0.0f, false).empty(), "an empty bucket produces no lists");
 
-    // Everything else a batch draws with once: the mask (which lights reach it), the
-    // stencil and the draw bucket. A source that differs goes to another batch.
+    // The mask, stencil and draw bucket are one per batch: a differing source goes elsewhere.
     {
         std::vector<BatchCandidate> candidates = {cubeAt(0.0f), cubeAt(1.0f), cubeAt(2.0f), cubeAt(3.0f)};
         candidates[1].mask = 2u;
@@ -169,8 +161,8 @@ int main()
             "two sources with the same mask still meet");
     }
 
-    // A blended bucket: taken in draw order, and a source is not merged past a skipped
-    // one it overlaps unless the two share a draw order.
+    // A blended bucket: taken in draw order, never merged past a skipped overlapping source
+    // unless they share a draw order.
     {
         std::vector<BatchCandidate> candidates = {cubeAt(0.0f), cubeAt(5.0f), cubeAt(5.5f)};
         candidates[0].drawOrder = 1.0;
@@ -200,8 +192,7 @@ int main()
 
     std::cout << "\nMerged triangle indices\n";
 
-    // A mirrored source's winding is reversed as it is merged, for every index width
-    // and for a source with no index buffer at all.
+    // A mirrored source is re-wound as merged, for every index width and without indices.
     {
         const uint8_t bytes8[] = {0, 1, 2, 2, 1, 3};
         std::vector<uint32_t> merged;
@@ -226,9 +217,8 @@ int main()
 
     std::cout << "\nVertex format batching hash\n";
 
-    // The batching hash is the attribute SET: layout-independent, so two formats
-    // that describe the same attributes at different offsets still batch together,
-    // while a different attribute set does not.
+    // The batching hash is the attribute SET, independent of offsets: same attributes batch
+    // together, a different set does not.
     {
         const VertexFormat packed(56, VertexFormat::standardElements(), true, false);
         const VertexFormat skinned(88, VertexFormat::skinnedElements(), true, false);
@@ -247,16 +237,14 @@ int main()
         check(packed.renderingHash() != reordered.renderingHash(),
             "the rendering hash still distinguishes the two declarations");
 
-        // The merge paths cast straight to the packed struct, so this is the
-        // predicate that has to reject everything else.
+        // The merge paths cast to the packed struct, so this predicate must reject the rest.
         check(formatIsPackedVertexLayout(packed), "the packed layout is mergeable");
         check(!formatIsPackedVertexLayout(skinned), "a skinned layout is not mergeable");
         check(!formatIsPackedVertexLayout(points), "a point layout is not mergeable");
         check(!formatIsPackedVertexLayout(reordered),
             "the same attributes at different offsets are not mergeable");
 
-        // Same attributes and offsets, padded stride: the cast would step over the
-        // padding and read every vertex but the first from the wrong address.
+        // Padded stride: the cast would read every vertex but the first from the wrong address.
         const VertexFormat padded(64, VertexFormat::standardElements(), true, false);
         check(!formatIsPackedVertexLayout(padded), "a padded stride is not mergeable");
     }

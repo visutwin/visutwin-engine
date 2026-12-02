@@ -4,27 +4,15 @@
 // Created by Arnis Lektauers on 25.09.2026
 //
 // Small contracts, each invisible in a render:
-//
-//  - N6   StandardMaterial::setDiffuseMap(nullptr) (and the normal, metalness and
-//         emissive siblings) clears a map a glTF material bound on the BASE slot. A
-//         setter that stores only its own pointer clears nothing.
-//  - N11.2 ScriptComponent::setExecutionOrder moves the component in its system's update
-//         order, rather than storing the value and changing nothing.
-//  - N10.4 ResourceLoader::shutdown hands every undelivered completion back as an error,
-//         and a load after shutdown fails at once; otherwise the caller waits for good
-//         (an Asset stays `_loading`).
-//  - N11.1 a button's image entity reads null once that entity is destroyed, rather
-//         than a dangling raw pointer.
-//  - N10.2 two glTF animations with the same name are both kept; the later one must not
-//         overwrite the earlier in silence.
-//  - A gsplat component given a new resource, or none, removes the splat instance it
-//    attached; otherwise the old cloud goes on drawing beside the new one.
-//  - A volume's mip chain halves its depth too, so a deep volume has more levels than
-//    its width and height alone allow.
-//  - GraphicsDevice::resizeCanvas keeps the current resolution at a zero size (a
-//    minimised window), rather than asking the backend for an empty drawable.
-//  - A StandardMaterial's gloss map tiling reaches the material block (the gloss map
-//    was sampled untransformed, so a tiled ground repeated its other maps alone).
+//  - N6    setDiffuseMap(nullptr) and its siblings clear a map a glTF material bound on the BASE slot.
+//  - N11.2 ScriptComponent::setExecutionOrder moves the component in its system's update order.
+//  - N10.4 ResourceLoader::shutdown fails every undelivered completion, and later loads at once.
+//  - N11.1 a button's image entity reads null once that entity is destroyed.
+//  - N10.2 two glTF animations with one name are both kept.
+//  - a gsplat component given a new resource, or none, removes the splat instance it attached.
+//  - a volume's mip chain halves its depth too.
+//  - resizeCanvas keeps the current resolution at a zero size (a minimised window).
+//  - a StandardMaterial's gloss map tiling reaches the material block.
 
 #include <tiny_gltf.h>
 

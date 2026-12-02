@@ -5,18 +5,12 @@
 //
 // Port of upstream shaders/shader-wobble.
 //
-// The statue, every mesh instance of it drawn with one ShaderMaterial that wobbles it: the vertex
-// stage moves each world-space position by sin(time + y * 4) * 0.1 along x and then by
-// cos(time + x * 4) * 0.1 along y, and the fragment stage writes the statue's own diffuse map
-// (the first mesh instance's) unlit, decoded and gamma-encoded again, so it shows as authored.
-// The camera at (0, 7, 25) looks down -Z and clears to (0.4, 0.45, 0.5); an ambient of 0.2 and a
-// white omni light of range 10 at (0, 1, 0) are in the scene, though the shader does no lighting.
-// No controls.
+// The statue wobbles: a ShaderMaterial moves each world-space vertex by sines of time and
+// position and draws its own diffuse map unlit.
 //
-// DEVIATION: the shader is Slang (one source for both backends), a ShaderMaterial over
-// getOrCreateSlangShaderFromSource; the diffuse map is the material's base colour map and the
-// time travels in the material's own uniform block. The map is stored raw and decoded in the
-// shader with the sRGB curve, where upstream samples an sRGB texture.
+// DEVIATION: the shader is Slang, a ShaderMaterial over getOrCreateSlangShaderFromSource; the
+// diffuse map is the base colour map, the time in the material's own block. The map is stored raw
+// and decoded in the shader, where upstream samples an sRGB texture.
 //
 #include <memory>
 
@@ -153,8 +147,7 @@ protected:
         }
         _material = std::make_shared<WobbleMaterial>("wobble", shader);
 
-        // The statue, every mesh instance taking the new material, which uses the original
-        // texture of the first one
+        // The statue: every mesh instance takes the new material, with the first one's texture
         auto* entity = statue->instantiateRenderEntity();
         root()->addChild(entity);
         Texture* originalTexture = nullptr;

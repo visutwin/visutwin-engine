@@ -5,18 +5,13 @@
 //
 // Port of upstream camera/fly.
 //
-// The statue under the helipad environment atlas (ambient 0.4, skybox mip 1 at intensity
-// 0.4) and one default directional light at euler (45, 30, 0). The camera starts at
-// (0, 20, 30) looking at the centre of the statue's bounding box, with CameraControls in
-// fly mode only (orbit and pan off), its move speeds scaled by the statue's size: 2S, 4S
-// fast and S slow, S the length of the box's half extents.
+// The statue under the helipad environment, seen by CameraControls in fly mode only, its move
+// speeds scaled by the statue's size.
 //
 // WASDQE move, hold Shift to move fast, hold Ctrl to move slow, LMB / RMB fly.
 //
-// DEVIATION: upstream's controls panel (rotate speed and joystick sensitivity, move speeds,
-// damping, pitch and yaw ranges, gamepad dead zone, mobile input layout) has no counterpart;
-// the camera runs with CameraControls' defaults, which are upstream's, and the move speeds
-// above. Upstream's touch joystick overlay is drawn with page elements and is not ported.
+// DEVIATION: upstream's controls panel and touch joystick overlay are not ported; the camera
+// runs with CameraControls' defaults (upstream's).
 //
 #include <memory>
 
@@ -81,7 +76,7 @@ protected:
         if (!controls) {
             return false;
         }
-        // Fly is turned on before orbit goes off, so the controls switch straight to fly
+        // Fly on before orbit goes off, so the controls switch straight to fly
         controls->setEnableFly(true);
         controls->setEnableOrbit(false);
         controls->setEnablePan(false);

@@ -5,23 +5,14 @@
 //
 // Port of upstream shaders/shader-burn.
 //
-// The statue burns away and back again. Every mesh instance of it is drawn with one
-// ShaderMaterial: the fragment stage reads a height from the red channel of the clouds texture
-// at the mesh's uv, discards the fragment where the height is below a threshold, paints a band
-// just above it a glowing (5, 0.02, 0) and otherwise shows the statue's own diffuse map (the
-// first mesh instance's), unlit, decoded and gamma-encoded again. The threshold climbs from 0 to
-// 1 at 0.2 a second and comes back down, a ten-second cycle. The camera at (0, 7, 24) looks down
-// -Z and clears to (0.4, 0.45, 0.5); an ambient of 0.2 and a white omni light of range 10 at
-// (0, 1, 0) are in the scene, though the shader does no lighting. No controls.
+// The statue burns away and back in a ten-second cycle: a ShaderMaterial discards fragments whose
+// clouds-texture height is below a rising threshold and paints a glowing band above it.
 //
-// DEVIATION: the shader is Slang (one source for both backends), a ShaderMaterial over
-// getOrCreateSlangShaderFromSource; the diffuse map is the material's base colour map, the
-// height map its normal map slot, and the threshold travels in the material's own uniform
-// block. The diffuse map is stored raw and decoded in the shader with the sRGB curve, where
-// upstream samples an sRGB texture.
-// DEVIATION: upstream asks for an HDR display format, so on an HDR display its burning band
-// (red 5 before the gamma encode) shows brighter than white. The back buffer here is SDR, and
-// the band clips.
+// DEVIATION: the shader is Slang, a ShaderMaterial over getOrCreateSlangShaderFromSource; the
+// diffuse map is the base colour map, the height map the normal map slot. The diffuse map is
+// stored raw and decoded in the shader, where upstream samples an sRGB texture.
+// DEVIATION: upstream asks for an HDR display, where its band (red 5) shows brighter than white;
+// the back buffer here is SDR and the band clips.
 //
 #include <cmath>
 #include <memory>
@@ -168,8 +159,7 @@ protected:
         _material = std::make_shared<BurnMaterial>("burn", shader);
         _material->setNormalTexture(clouds);
 
-        // The statue, every mesh instance taking the new material, which uses the original
-        // texture of the first one
+        // The statue: every mesh instance takes the new material, with the first one's texture
         auto* entity = statue->instantiateRenderEntity();
         root()->addChild(entity);
         Texture* originalTexture = nullptr;

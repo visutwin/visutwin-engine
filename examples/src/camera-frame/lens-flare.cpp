@@ -5,15 +5,9 @@
 //
 // Port of upstream camera-frame/lens-flare.
 //
-// The lens flare effect of a camera frame: a LensFlare follows a light. The sun of the dynamic
-// sky (low above the horizon, elevation 6, azimuth 160) gets a large flare with a diffraction
-// burst and a train of ghosts, three lamps on poles (omni lights with emissive bulbs) a small
-// glow, and two stage spot lights on masts flare only while the camera is inside their cone; the
-// first sweeps slowly, so its cone crosses the camera from time to time. The flares fade as the
-// walls cover their light, measured against the scene depth. The shapes of all flares are 15
-// textures of one shape library, which the effect copies into a texture array. The camera frame
-// renders with 4x MSAA, neutral tone mapping and a bloom of 0.02 over 6 levels. The camera orbits
-// the origin from (2, 4, 22), at a distance of 2 to 60.
+// The camera frame's lens flare effect: a LensFlare per light (the dynamic sky's sun, lamps, and
+// stage spots that flare only while the camera is in their cone), fading as walls cover the light
+// by the scene depth. All shapes come from one texture library the effect copies into an array.
 //
 // Keys stand in for upstream's controls panel:
 //   [ / ]  flare intensity -/+ 0.05, 0..3 (0.25 to begin with)
@@ -138,10 +132,9 @@ protected:
             controls->storeResetState();
         }
 
-        // The looks: the elements each kind of light places along the axis from the light through
-        // the centre of the screen. Offsets of 0 sit on the light, 1 at the centre, 2 mirrored
-        // across it; sizes are fractions of the screen height, and intensities are relative to the
-        // light, as a flare is scaled by the intensity of its light.
+        // The looks: elements along the axis from the light through the screen centre (0 on the
+        // light, 1 at the centre, 2 mirrored across it), sized in screen heights, intensities
+        // relative to the light.
         auto sunLook = std::make_shared<LensFlareLook>();
         {
             auto& e = sunLook->elements;
@@ -208,7 +201,7 @@ protected:
         _lensFlare->add(_sunFlare);
         for (const auto& lamp : _lamps) {
             auto flare = std::make_shared<LensFlare>(lampLook, LensFlareSource{.light = lamp.light});
-            // The bulb is half a unit across, so test the visibility in front of it.
+            // The bulb is half a unit across: test the visibility in front of it.
             flare->occlusionOffset = 0.3f;
             flare->fadeStart = 30.0f;
             flare->fadeEnd = 50.0f;

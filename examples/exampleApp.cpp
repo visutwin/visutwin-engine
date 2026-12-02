@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 22.08.2026
 //
-// This is the metal-cpp *_PRIVATE_IMPLEMENTATION translation unit for every
-// example. metal-cpp declares its class and selector constants `extern` unless a
-// TU defines these macros before including the headers, and the engine library
-// deliberately has no such TU — so exactly one file per executable must, and for
-// the examples that file is this one.
+// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit for every example: exactly one per
+// executable must define it, and the engine library has none.
 //
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
@@ -63,8 +60,7 @@ namespace visutwin::canvas
 {
     namespace
     {
-        /// Keyboard, text, mouse, joystick, gamepad, touch, pinch and pen events: what a
-        /// person at the machine produces. Window, display and quit events are not input.
+        /// Events a person at the machine produces (not window, display or quit events).
         bool isUserInputEvent(const Uint32 type)
         {
             return (type >= SDL_EVENT_KEY_DOWN && type < SDL_EVENT_CLIPBOARD_UPDATE)
@@ -79,8 +75,7 @@ namespace visutwin::canvas
 
     ExampleApp::~ExampleApp()
     {
-        // Normally a no-op: run() has already torn everything down. This only
-        // matters if an example is constructed and never run.
+        // Normally a no-op: run() has already torn everything down.
         shutdown();
     }
 
@@ -99,27 +94,21 @@ namespace visutwin::canvas
 
         if (!create()) {
             spdlog::error("{}: create() failed", exampleId());
-            // Whatever create() managed to build before it gave up still has to be
-            // released while the engine is alive, so the failure path runs destroy()
-            // too — hooks must therefore tolerate a partially built scene.
+            // Release what create() built before failing, while the engine is alive.
             destroy();
             shutdown();
             return -1;
         }
 
-        // The HUD draws on the UI layer: give that layer a camera in the examples that have
-        // none drawing it. After create(), which builds the example's own cameras.
+        // The HUD draws on the UI layer: give it a camera where the example has none (after
+        // create(), which builds the example's cameras).
         if (_miniStats) {
             createUiCamera();
         }
 
 
-        // VISUTWIN_AMBIENT_SH=r,g,b puts a UNIFORM SH light probe of that radiance on
-        // the scene, which switches every forward variant to VT_FEATURE_LIGHT_PROBES
-        // without touching the example. A uniform probe is the one whose diffuse is
-        // known exactly (a flat ambient of r,g,b — the SH constants are folded in),
-        // so what it isolates is everything ELSE the probe path changes (the
-        // environment specular must survive it). No example in the tree sets probes.
+        // VISUTWIN_AMBIENT_SH=r,g,b: a uniform SH probe on the scene (AGENTS.md, measuring a
+        // backend divergence).
         if (const char* sh = std::getenv("VISUTWIN_AMBIENT_SH"); sh && *sh) {
             float r = 0.0f, g = 0.0f, b = 0.0f;
             if (std::sscanf(sh, "%f,%f,%f", &r, &g, &b) == 3) {
@@ -132,30 +121,20 @@ namespace visutwin::canvas
             }
         }
 
-        // VISUTWIN_SSR_FLOOR=y,size[,ssr[,pole[,gloss]]] lays a mirror-like metal plane of that size at
-        // height y under any example and asks every camera for the scene colour and
-        // depth grabs, with screen-space reflections on the plane unless the third
-        // field is 0. No example drives SSR, so this is how the path is
-        // exercised: the same scene with the third field 0 is the control, and the
-        // difference between the two frames is the reflection alone.
+        // VISUTWIN_SSR_FLOOR=y,size[,ssr[,pole[,gloss]]]: a mirror floor with SSR and both grabs
+        // requested on every camera; ssr 0 is the control.
         if (const char* floor = std::getenv("VISUTWIN_SSR_FLOOR"); floor && *floor) {
             float y = 0.0f, size = 100.0f;
             int ssr = 1;
-            // Optional fourth field: a magenta pole standing on the floor at x = pole,
-            // z = 0, height size / 10, 0.3 x height wide. Its reflection must be collinear with it on
-            // screen — a vertical world line and its mirror image share one world
-            // line — so any sideways offset in the reflection is a march error.
+            // Fourth field: a magenta pole at x = pole; its reflection must be collinear with it.
             float pole = 0.0f;
-            // Optional fifth field: the floor's gloss (default 0.98, a mirror). Lower it
-            // to see the roughness cone blur the reflection while the pillar stays sharp.
+            // Fifth field: the floor's gloss (default 0.98).
             float gloss = 0.98f;
             const int fields = std::sscanf(floor, "%f,%f,%d,%f,%f", &y, &size, &ssr, &pole, &gloss);
             if (fields >= 2) {
                 auto* material = new StandardMaterial();
                 material->setName("ssr-floor");
-                // A MIRROR: a metal's reflectance is its base colour, so a dark metal
-                // reflects at a tenth and hides anything but the brightest emitters
-                // (a test pillar the march does hit can look "lost" on a dark floor).
+                // A mirror: a metal reflects its base colour, so a dark one hides the reflection.
                 material->setDiffuse(Color(0.95f, 0.95f, 0.95f));
                 material->setGloss(std::clamp(gloss, 0.0f, 1.0f));
                 material->setMetalness(1.0f);
@@ -187,10 +166,7 @@ namespace visutwin::canvas
             }
         }
 
-        // VISUTWIN_BLOOM_THRESHOLD=t sets the bloom threshold (soft knee t/2) on every
-        // camera. The examples never set one, so this is how the high pass is
-        // exercised: t=0 must be bit-identical to not setting it (no high-pass variant
-        // is compiled), and a threshold above the scene's peak removes the bloom.
+        // VISUTWIN_BLOOM_THRESHOLD=t on every camera; t = 0 must be bit-identical to unset.
         if (const char* bloom = std::getenv("VISUTWIN_BLOOM_THRESHOLD"); bloom && *bloom) {
             float threshold = 0.0f;
             if (std::sscanf(bloom, "%f", &threshold) == 1) {
@@ -207,12 +183,9 @@ namespace visutwin::canvas
             }
         }
 
-        // VISUTWIN_MOTION_VECTORS=1 renders a motion-vector map for every camera (through a
-        // camera frame, which a camera without one then gets); 2 also shows the first camera's
-        // map over the window; 0 turns it off everywhere. A camera with TAA renders one by default.
+        // VISUTWIN_MOTION_VECTORS=1 renders a motion-vector map for every camera, 2 also shows the
+        // first camera's, 0 turns it off everywhere (TAA's request included).
         if (const char* motion = std::getenv("VISUTWIN_MOTION_VECTORS"); motion && *motion == '0') {
-            // 0: no camera renders one, TAA's own request included, which is how a scene with
-            // moving objects is compared against upstream's depth-only reprojection.
             for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
                     auto* e = dynamic_cast<Entity*>(n);
                     return e && e->findComponent<CameraComponent>() != nullptr; })) {
@@ -241,9 +214,7 @@ namespace visutwin::canvas
                 *motion == '2' ? ", shown over the window" : "");
         }
 
-        // VISUTWIN_TAA=1 turns temporal anti-aliasing on for every camera, for an example that
-        // does not use it: with VISUTWIN_MOTION_VECTORS, how a moving object resolves. 2 also
-        // renders the scene at half resolution and has TAA upscale it.
+        // VISUTWIN_TAA=1 turns TAA on for every camera, 2 with upscaling from half resolution.
         if (const char* taa = std::getenv("VISUTWIN_TAA"); taa && (*taa == '1' || *taa == '2')) {
             int cameras = 0;
             for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
@@ -261,9 +232,7 @@ namespace visutwin::canvas
                 cameras);
         }
 
-        // VISUTWIN_ATLAS_IMPORTANCE=1 sizes the clustered shadow atlas's slots by each light's
-        // coverage of the view (LightingParams::atlasImportanceSizing), dropping any split the
-        // example gave.
+        // VISUTWIN_ATLAS_IMPORTANCE=1: importance-sized clustered atlas slots, any split dropped.
         if (const char* importance = std::getenv("VISUTWIN_ATLAS_IMPORTANCE"); importance && *importance == '1') {
             auto& lighting = _engine->scene()->lighting();
             lighting.atlasImportanceSizing = true;
@@ -271,10 +240,7 @@ namespace visutwin::canvas
             spdlog::info("Importance-sized shadow atlas from VISUTWIN_ATLAS_IMPORTANCE");
         }
 
-        // VISUTWIN_SSR_HIZ=1 has every camera trace its screen-space reflections through its
-        // Hi-Z pyramid (CameraComponent::setSsrHiZ), which a camera frame builds from this
-        // frame's depth. With VISUTWIN_SSR_FLOOR, on an example with a
-        // camera frame.
+        // VISUTWIN_SSR_HIZ=1 traces every camera's SSR through its Hi-Z pyramid.
         if (const char* hiZ = std::getenv("VISUTWIN_SSR_HIZ"); hiZ && *hiZ == '1') {
             int cameras = 0;
             for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
@@ -286,8 +252,7 @@ namespace visutwin::canvas
             spdlog::info("Hi-Z screen-space reflections on {} camera(s) from VISUTWIN_SSR_HIZ", cameras);
         }
 
-        // VISUTWIN_GSPLAT_GPU_SORT=1 sorts and culls every gaussian splat component on the GPU
-        // (GSplatComponent::setGpuSort) instead of on its sorting thread.
+        // VISUTWIN_GSPLAT_GPU_SORT=1 sorts and culls every splat component on the GPU.
         if (const char* gpuSort = std::getenv("VISUTWIN_GSPLAT_GPU_SORT"); gpuSort && *gpuSort == '1') {
             int components = 0;
             for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
@@ -299,9 +264,7 @@ namespace visutwin::canvas
             spdlog::info("GPU splat sorting on {} component(s) from VISUTWIN_GSPLAT_GPU_SORT", components);
         }
 
-        // VISUTWIN_CONTACT_SHADOWS=<length>[,thickness[,steps]] turns screen-space contact
-        // shadows on for every camera, marching that many world units toward its directional
-        // lights (0 or unset: off).
+        // VISUTWIN_CONTACT_SHADOWS=<length>[,thickness[,steps]] on every camera (world units).
         if (const char* contact = std::getenv("VISUTWIN_CONTACT_SHADOWS"); contact && *contact) {
             float length = 0.0f;
             float thickness = 0.0f;
@@ -327,8 +290,7 @@ namespace visutwin::canvas
             spdlog::info("Contact shadows (length {}) on {} camera(s) from VISUTWIN_CONTACT_SHADOWS", length, cameras);
         }
 
-        // VISUTWIN_MOTION_BLUR=<shutter>[,samples] gives every camera a MotionBlurEffect with
-        // that shutter (0.5 is the usual; 0 or unset adds none) and, when given, sample count.
+        // VISUTWIN_MOTION_BLUR=<shutter>[,samples] gives every camera a MotionBlurEffect.
         if (const char* blur = std::getenv("VISUTWIN_MOTION_BLUR"); blur && *blur) {
             float shutter = 0.0f;
             int samples = 0;
@@ -352,7 +314,6 @@ namespace visutwin::canvas
         }
 
         // VISUTWIN_BLOOM_HIGH_QUALITY=1 blooms every camera from its full-resolution scene.
-        // No ported example turns it on; 0 or unset must be bit-identical to today.
         if (const char* hq = std::getenv("VISUTWIN_BLOOM_HIGH_QUALITY"); hq && *hq == '1') {
             int cameras = 0;
             for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
@@ -364,11 +325,7 @@ namespace visutwin::canvas
             spdlog::info("High-quality bloom on {} camera(s) from VISUTWIN_BLOOM_HIGH_QUALITY", cameras);
         }
 
-        // VISUTWIN_DEBUG_PASS=n renders every camera with DebugShaderPass n (the enum
-        // value; ALBEDO and LIGHTING are the ones "Measuring a backend divergence"
-        // splits with). Frames that agree in ALBEDO and differ in the lit result put a
-        // divergence in the lighting; frames that differ in ALBEDO too put it in the
-        // geometry or the material frontend.
+        // VISUTWIN_DEBUG_PASS=n renders every camera with DebugShaderPass n.
         if (const char* pass = std::getenv("VISUTWIN_DEBUG_PASS"); pass && *pass) {
             int value = -1;
             if (std::sscanf(pass, "%d", &value) == 1 && value >= 0) {
@@ -387,9 +344,8 @@ namespace visutwin::canvas
             }
         }
 
-        // VISUTWIN_TONE_MAPPING=n sets Tonemap n (the enum value) on the scene and every
-        // camera, reaching both the forward tail and a camera frame's compose. An example
-        // that sets its tone mapping again later (from a key, or every frame) overrides it.
+        // VISUTWIN_TONE_MAPPING=n sets Tonemap n on the scene and every camera; an example setting
+        // its own later wins.
         if (const char* mode = std::getenv("VISUTWIN_TONE_MAPPING"); mode && *mode) {
             int value = -2;
             if (std::sscanf(mode, "%d", &value) == 1 && value >= TONEMAP_LINEAR && value <= TONEMAP_AGX_PUNCHY) {
@@ -407,9 +363,7 @@ namespace visutwin::canvas
             }
         }
 
-        // VISUTWIN_HIZ=1 requests the Hi-Z pyramid on every camera (CameraComponent::requestHiZ,
-        // which requests the scene depth map too). Nothing reads the pyramid, so the frame is
-        // the one without it unless the depth request changes it; GPU_PASSES times its passes.
+        // VISUTWIN_HIZ=1 requests the Hi-Z pyramid (and the scene depth map) on every camera.
         if (const char* hiZ = std::getenv("VISUTWIN_HIZ"); hiZ && *hiZ == '1') {
             int cameras = 0;
             for (auto* camera : _engine->components().instances<CameraComponent>()) {
@@ -421,9 +375,7 @@ namespace visutwin::canvas
             spdlog::info("Hi-Z pyramid requested on {} camera(s) from VISUTWIN_HIZ", cameras);
         }
 
-        // VISUTWIN_CAMERA_FRAME=1 renders every camera through a camera frame (an offscreen
-        // scene target and compose, RenderingSettings::useCameraFrame), which is what runs the
-        // GPU occlusion cull against the frame's own depth (VISUTWIN_GPU_CULL=2).
+        // VISUTWIN_CAMERA_FRAME=1 renders every camera through a camera frame.
         if (const char* frame = std::getenv("VISUTWIN_CAMERA_FRAME"); frame && *frame == '1') {
             int cameras = 0;
             for (auto* camera : _engine->components().instances<CameraComponent>()) {
@@ -435,10 +387,8 @@ namespace visutwin::canvas
             spdlog::info("Camera frame on {} camera(s) from VISUTWIN_CAMERA_FRAME", cameras);
         }
 
-        // VISUTWIN_GPU_CULL=1 turns GPU instance culling on for every instanced mesh instance
-        // (the bounding sphere from the mesh bounds and the largest instance scale), 2 adds the
-        // occlusion test against the Hi-Z pyramid, which it requests on every camera. The frames
-        // must match the ones without it; GPU_PASSES times the passes it saves.
+        // VISUTWIN_GPU_CULL=1 GPU-culls every instanced mesh instance, 2 adds occlusion (and
+        // requests the Hi-Z pyramid). The frames must match the ones without it.
         if (const char* gpuCull = std::getenv("VISUTWIN_GPU_CULL"); gpuCull && (*gpuCull == '1' || *gpuCull == '2')) {
             const bool occlusion = *gpuCull == '2';
             int culled = 0;
@@ -448,8 +398,7 @@ namespace visutwin::canvas
                     if (!meshInstance || !meshInstance->mesh() || !instancing.vertexBuffer || instancing.count <= 0) {
                         continue;
                     }
-                    // The cull compacts 80-byte records (matrix and colour): a 64-byte buffer is
-                    // carried over with a white colour, which leaves the frame as it was.
+                    // The cull compacts 80-byte records: a 64-byte buffer gets a white colour.
                     if (instancing.vertexBuffer->format() && instancing.vertexBuffer->format()->size() == 64 &&
                         !instancing.vertexBuffer->storage().empty()) {
                         const auto& source = instancing.vertexBuffer->storage();
@@ -500,11 +449,8 @@ namespace visutwin::canvas
                 occlusion ? std::format(", occlusion against the Hi-Z pyramid of {} camera(s)", cameras) : "");
         }
 
-        // VISUTWIN_CLIP_PLANE=nx,ny,nz,d[,camera] clips the scene by one world-space plane
-        // (what is behind it, dot(n, p) + d < 0, is discarded): through every render
-        // component's mesh instances, or with camera = 1 through every camera. The frame
-        // with it against one without is the clipping alone; shadows follow the mesh planes
-        // but not the camera's.
+        // VISUTWIN_CLIP_PLANE=nx,ny,nz,d[,camera]: one clipping plane on every render component's
+        // mesh instances, or with camera = 1 on every camera (no shadow clipping then).
         if (const char* clip = std::getenv("VISUTWIN_CLIP_PLANE"); clip && *clip) {
             float nx = 0.0f, ny = 0.0f, nz = 0.0f, d = 0.0f;
             int onCamera = 0;
@@ -533,12 +479,8 @@ namespace visutwin::canvas
             }
         }
 
-        // VISUTWIN_SET_PROPERTY="path:type.property=value[;...]" sets properties of the
-        // example's entities through the property table (path as Entity::path, the value as
-        // its text form: "Light:light.intensity=2;Box:render.castShadows=false"; a material,
-        // carried by no entity, is not reached this way).
-        // VISUTWIN_DUMP_PROPERTIES=1 then logs every entity's properties, or with a path only
-        // that entity's subtree's. Both act once, after create().
+        // VISUTWIN_SET_PROPERTY="path:type.property=value[;...]" sets entity properties through the
+        // property table; VISUTWIN_DUMP_PROPERTIES=1 (or a path) logs them. Both once, after create().
         if (const char* assignments = std::getenv("VISUTWIN_SET_PROPERTY"); assignments && *assignments) {
             std::string_view rest(assignments);
             while (!rest.empty()) {
@@ -574,10 +516,7 @@ namespace visutwin::canvas
             }
         }
 
-        // VISUTWIN_SHADOW_TYPE=n sets ShadowType n (the enum value) on every directional
-        // light that casts shadows. The PCSS and VSM directional paths are otherwise
-        // reached only through a key press in shadow-cascades, which a screenshot run
-        // cannot make; this is how a change to them is compared before and after.
+        // VISUTWIN_SHADOW_TYPE=n on every shadow-casting directional light.
         if (const char* type = std::getenv("VISUTWIN_SHADOW_TYPE"); type && *type) {
             int value = -1;
             if (std::sscanf(type, "%d", &value) == 1 && value >= 0) {
@@ -594,9 +533,7 @@ namespace visutwin::canvas
             }
         }
 
-        // VISUTWIN_LOCAL_SHADOW_TYPE=n does the same for every shadow-casting SPOT and
-        // OMNI light. No example shadows a spot with VSM; this is how that path
-        // is driven (an omni light asking for VSM falls back to PCF3).
+        // VISUTWIN_LOCAL_SHADOW_TYPE=n on every shadow-casting spot and omni light.
         if (const char* type = std::getenv("VISUTWIN_LOCAL_SHADOW_TYPE"); type && *type) {
             int value = -1;
             if (std::sscanf(type, "%d", &value) == 1 && value >= 0) {
@@ -614,17 +551,8 @@ namespace visutwin::canvas
             }
         }
 
-        // VISUTWIN_FILL_LIGHT=pitch,yaw,intensity[,shadows] adds a second, white
-        // directional light aimed by those Euler angles (degrees). Aim it like the key
-        // light and the difference from a run without it is the fill alone:
-        //   - shadows=0: it must be as bright inside the key light's shadow as outside
-        //     it (a shadowless fill must never be shadowed with the key light's map);
-        //   - shadows=1: it takes the second directional shadow slot and casts its
-        //     OWN shadow. It copies the shadow settings of the scene's shadowed
-        //     directional light (distance, resolution, type, cascades, biases): the
-        //     default 40-unit shadow distance would leave it unshadowed past 40 units,
-        //     and a different shadow type is refused by design.
-        // No example has two directional lights.
+        // VISUTWIN_FILL_LIGHT=pitch,yaw,intensity[,shadows]: a second white directional light;
+        // casting, it takes the second shadow slot with the key light's shadow settings.
         if (const char* fill = std::getenv("VISUTWIN_FILL_LIGHT"); fill && *fill) {
             float pitch = 0.0f, yaw = 0.0f, intensity = 1.0f;
             int shadows = 0;
@@ -656,16 +584,8 @@ namespace visutwin::canvas
             }
         }
 
-        // VISUTWIN_LOCAL_LIGHT=x,y,z,intensity,range[,shadows[,spotAngle[,clustered]]] adds a
-        // white OMNI light, which under the default clustered lighting goes through the cluster
-        // loop rather than the main light array. No example puts a local light on a clearcoat,
-        // sheen, iridescent or Oren-Nayar material, so this is how that loop's material terms
-        // are driven; a run without it is the control, and the difference between the two
-        // frames is the light's contribution alone. `shadows` 1 makes it cast; `spotAngle` > 0
-        // makes it a SPOT aimed straight down with that outer half-angle in degrees; `clustered`
-        // 0 switches the scene to the non-clustered path (the light then takes a main-array
-        // slot and, casting, a shadow map of its own). Together they reach all four local
-        // shadow paths: omni and spot, atlas and own map.
+        // VISUTWIN_LOCAL_LIGHT=x,y,z,intensity,range[,shadows[,spotAngle[,clustered]]]: a white
+        // omni light, a spot aimed down when spotAngle > 0, non-clustered when clustered is 0.
         if (const char* local = std::getenv("VISUTWIN_LOCAL_LIGHT"); local && *local) {
             float x = 0.0f, y = 0.0f, z = 0.0f, intensity = 1.0f, range = 10.0f;
             int shadows = 0, clustered = 1;
@@ -681,7 +601,6 @@ namespace visutwin::canvas
                 const bool spot = spotAngle > 0.0f;
                 light->setType(spot ? LightType::LIGHTTYPE_SPOT : LightType::LIGHTTYPE_OMNI);
                 if (spot) {
-                    // A spot shines down its -Y, which is already straight down.
                     light->setOuterConeAngle(spotAngle);
                     light->setInnerConeAngle(spotAngle * 0.8f);
                 }
@@ -701,27 +620,20 @@ namespace visutwin::canvas
             }
         }
 
-        // The scene exists now, so the initialize phase has something to initialize. start()
-        // renders a frame once the scripts have initialized; the example's own update runs
-        // before it, as before every frame of the loop, so that frame shows the example's state
-        // (an effect's settings, a material a script swaps in) rather than its defaults.
+        // start() renders a frame: run the example's update and preRender first, as before every
+        // frame of the loop, so that frame shows the example's state, not its defaults.
         _engine->once("postinitialize", [this]() { update(0.0f); });
-        // ... and its preRender, as the loop calls it before every render: the frame start()
-        // renders would otherwise miss what an example sets up there (a planar reflection's
-        // target), and differ from the next one, which a precompile of it would then miss.
         _engine->once("prerender", [this]() {
             preRender();
             syncUiCamera();
         });
 
-        // VISUTWIN_PRECOMPILE=1 builds any example's first frame's pipelines in parallel before
-        // it renders (Engine::precompile), as an example that asks for it does.
+        // VISUTWIN_PRECOMPILE=1 precompiles the first frame's pipelines (Engine::precompile).
         if (const char* precompile = std::getenv("VISUTWIN_PRECOMPILE"); precompile && *precompile == '1' &&
             !_engine->precompiling()) {
             _engine->precompile();
         }
-        // The wall time from here to the first frame that renders, logged once: the cost of a
-        // cold start (with a precompile, the frames that only build pipelines included).
+        // Wall time to the first frame that renders, logged once: the cold-start cost.
         const auto runStart = std::chrono::steady_clock::now();
         bool firstFrameLogged = false;
         const auto logFirstFrame = [&] {
@@ -738,27 +650,17 @@ namespace visutwin::canvas
         const uint64_t perfFrequency = SDL_GetPerformanceFrequency();
         uint64_t previousCounter = SDL_GetPerformanceCounter();
 
-        // VISUTWIN_FIXED_DT=seconds replaces the measured frame time with a constant,
-        // so an animated example reaches the SAME state at the same frame in every
-        // run and two builds can be screenshot-diffed (VISUTWIN_SCREENSHOT_FRAME).
-        // Without it, frame N lands wherever the wall clock put it.
+        // VISUTWIN_FIXED_DT=seconds replaces the measured frame time, for repeatable runs.
         float fixedDt = 0.0f;
         if (const char* value = std::getenv("VISUTWIN_FIXED_DT"); value && *value) {
             fixedDt = std::max(std::strtof(value, nullptr), 0.0f);
             spdlog::info("Fixed frame time {} s from VISUTWIN_FIXED_DT", fixedDt);
-            // A large fixed step is deliberate (it magnifies a timing difference), so the
-            // engine's per-frame clamp must not cut it back to its default 0.1 s.
+            // The engine's clamp must not cut a deliberately large step back to 0.1 s.
             _engine->setMaxDeltaTime(std::max(_engine->maxDeltaTime(), fixedDt));
         }
 
-        // VISUTWIN_CPU_STATS=first,last collects the CPU side of frames [first, last] and
-        // prints the MEDIAN of each phase when the window closes: the engine's update, its
-        // render (less the display wait), and the per-phase frame statistics the renderer
-        // counts (cull, sort, forward, shadow, skin, cluster). Medians, not means: a window
-        // always holds a few frames the OS descheduled. Run with vsync off
-        // (VISUTWIN_NO_VSYNC=1) so the render time is not the pacing wait. A second line,
-        // GPU_PASSES, gives each pass's median GPU time from the device profiler (a pass
-        // that runs twice a frame is listed twice, the second as name#2).
+        // VISUTWIN_CPU_STATS=first,last prints the median of each CPU phase over those frames, and
+        // GPU_PASSES each pass's median GPU time (a repeated pass as name#2).
         int cpuStatsFirst = -1;
         int cpuStatsLast = -1;
         if (const char* value = std::getenv("VISUTWIN_CPU_STATS"); value && *value) {
@@ -766,11 +668,8 @@ namespace visutwin::canvas
                 cpuStatsFirst = cpuStatsLast = -1;
             }
         }
-        // VISUTWIN_GPU_CAPTURE=<file.gputrace> writes ONE frame's GPU work, frame
-        // VISUTWIN_GPU_CAPTURE_FRAME (60 by default; with VISUTWIN_FIXED_DT the same state every
-        // run), to a GPU trace document Xcode opens: its shader profiler times each pipeline and
-        // each line of its shaders, which no command-line tool reports. Metal only; the file
-        // must not exist yet. The run carries on after the capture.
+        // VISUTWIN_GPU_CAPTURE=<file.gputrace>: one frame (VISUTWIN_GPU_CAPTURE_FRAME, 60) as an
+        // Xcode GPU trace. Metal only; the file must not exist yet.
         const char* gpuCapturePath = std::getenv("VISUTWIN_GPU_CAPTURE");
         int gpuCaptureFrame = -1;
         if (gpuCapturePath && *gpuCapturePath) {
@@ -783,16 +682,12 @@ namespace visutwin::canvas
         std::vector<std::array<double, 12>> cpuSamples;
         // Per-pass GPU times of the same frames, by pass name in first-seen order.
         std::vector<std::pair<std::string, std::vector<double>>> gpuPassSamples;
-        // The frame the last pass timings collected describe: the profiler resolves a frame a
-        // few frames late and not necessarily once a CPU frame, so each is counted once.
+        // The frame the last pass timings describe: they resolve late and not once per CPU frame.
         int gpuPassVersion = -1;
         int frameIndex = 0;
 
-        // A scripted capture (VISUTWIN_SCREENSHOT) ignores the person at the machine: a drag
-        // across the window while a golden image renders orbits the camera and fails the
-        // case for nothing, and a stray key can switch a mode. User input is dropped before
-        // anything sees it (the devices, UI, camera controls, the example); window and quit
-        // events still arrive. VISUTWIN_ISOLATE_INPUT=0/1 overrides it either way.
+        // A scripted capture (VISUTWIN_SCREENSHOT) drops user input before anything sees it;
+        // window and quit events still arrive. VISUTWIN_ISOLATE_INPUT=0/1 overrides it.
         const char* screenshotPath = std::getenv("VISUTWIN_SCREENSHOT");
         bool isolateInput = screenshotPath && *screenshotPath;
         if (const char* value = std::getenv("VISUTWIN_ISOLATE_INPUT"); value && *value) {
@@ -803,8 +698,7 @@ namespace visutwin::canvas
         }
 
         while (_running) {
-            // Wait for the frame slot and the display BEFORE polling input, so the frame
-            // shows input as fresh as it can be.
+            // Wait for the frame BEFORE polling input, so the frame shows the freshest input.
             _engine->waitForNextFrame();
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
@@ -818,19 +712,16 @@ namespace visutwin::canvas
             const auto dt = fixedDt > 0.0f ? fixedDt : static_cast<float>(
                 static_cast<double>(nowCounter - previousCounter) / static_cast<double>(perfFrequency));
             previousCounter = nowCounter;
-            // The example's own hook advances on the engine's clock: clamped and scaled as
-            // Engine::update will clamp it, so a stall does not reach one and not the other.
+            // Clamped and scaled as Engine::update will, so both see the same time.
             const float frameDt = _engine->effectiveDeltaTime(dt);
             _elapsed += frameDt;
 
-            // A click on the HUD is the HUD's (it changes its size) and must not also orbit
-            // the camera, which reads the mouse device that saw the click first.
+            // A click on the HUD must not also orbit the camera.
             if (_cameraControls) {
                 _cameraControls->setInputBlocked(_miniStats && _miniStats->capturesPointer());
             }
 
-            // The capture spans this frame's update (compute dispatches are encoded there) and
-            // its render, which commits the frame.
+            // The capture spans the update (compute dispatches) and the render.
             if (frameIndex == gpuCaptureFrame) {
                 gpuCapturing = _engine->graphicsDevice()->beginGpuCapture(gpuCapturePath);
                 if (!gpuCapturing) {
@@ -858,8 +749,7 @@ namespace visutwin::canvas
             if (cpuStatsFirst >= 0 && frameIndex >= cpuStatsFirst && frameIndex <= cpuStatsLast) {
                 const auto& stats = _engine->stats();
                 const auto& f = stats->frame();
-                // The GPU time of the most recently RESOLVED frame (a frame or two behind),
-                // from the device's profiler, which this report switches on.
+                // The GPU time of the last resolved frame (a frame or two behind).
                 const auto& profiler = _engine->graphicsDevice()->gpuProfiler();
                 if (profiler && !profiler->enabled()) {
                     profiler->setEnabled(true);
@@ -867,8 +757,7 @@ namespace visutwin::canvas
                 const double gpuMs = profiler ? profiler->frameMilliseconds() : 0.0;
                 if (profiler && profiler->renderVersion() >= 0 && profiler->renderVersion() != gpuPassVersion) {
                     gpuPassVersion = profiler->renderVersion();
-                    // A pass name can occur several times a frame (the two blur directions):
-                    // each occurrence is its own column.
+                    // A pass name may repeat in a frame: each occurrence is its own column.
                     std::vector<std::string> seen;
                     for (const auto& pass : profiler->passTimings()) {
                         const auto occurrence = std::count(seen.begin(), seen.end(), pass.name);
@@ -923,8 +812,7 @@ namespace visutwin::canvas
             ++frameIndex;
         }
 
-        // While the engine and device are still alive — a derived destructor
-        // would run too late for anything holding a borrowed pointer to either.
+        // Here, not in a derived destructor: the engine and device must still be alive.
         destroy();
 
         shutdown();
@@ -933,16 +821,14 @@ namespace visutwin::canvas
 
     bool ExampleApp::initWindow()
     {
-        // The backend has to be resolved BEFORE the window exists: Vulkan needs
-        // its flag at creation time, and Metal needs a CAMetalLayer off an SDL
-        // renderer created for the same window.
+        // Resolved before the window exists: Vulkan needs its window flag, Metal a CAMetalLayer
+        // off an SDL renderer of the same window.
         _backend = defaultBackend();
 
         if (_backend == Backend::Metal) {
             SDL_SetHint(SDL_HINT_RENDER_DRIVER, "metal");
-            // VISUTWIN_GPU_CAPTURE (see run()): Metal writes a GPU trace document only when
-            // MTL_CAPTURE_ENABLED is set before the FIRST Metal device exists, which is SDL's
-            // renderer's, created below.
+            // Metal writes a GPU trace only when MTL_CAPTURE_ENABLED is set before the FIRST Metal
+            // device exists (SDL's renderer's, below).
             if (const char* capture = std::getenv("VISUTWIN_GPU_CAPTURE"); capture && *capture) {
                 setenv("MTL_CAPTURE_ENABLED", "1", 0);
             }
@@ -952,8 +838,7 @@ namespace visutwin::canvas
             spdlog::error("SDL_Init failed: {}", SDL_GetError());
             return false;
         }
-        // Without the gamepad subsystem SDL sends no gamepad events, so the engine's GamePads
-        // never sees a pad. An example still runs without it.
+        // Without the gamepad subsystem SDL sends no gamepad events.
         if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
             spdlog::warn("SDL gamepad subsystem unavailable: {}", SDL_GetError());
         }
@@ -961,9 +846,7 @@ namespace visutwin::canvas
         SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE;
         flags |= (_backend == Backend::Vulkan) ? SDL_WINDOW_VULKAN : SDL_WINDOW_METAL;
 
-        // VISUTWIN_DISPLAY=n opens the window centred on display n (SDL's order, logged with each
-        // display's pixel density) instead of the main one: a golden-image set per density is
-        // captured on a display of that density without rearranging the displays.
+        // VISUTWIN_DISPLAY=n opens the window centred on display n (SDL's order).
         SDL_WindowFlags createFlags = flags;
         int displayIndex = -1;
         if (const char* value = std::getenv("VISUTWIN_DISPLAY"); value && *value) {
@@ -995,9 +878,8 @@ namespace visutwin::canvas
             SDL_SyncWindow(_window);
         }
 
-        // The SDL renderer exists only to hand back a CAMetalLayer — the Vulkan
-        // device builds its own swap chain from the window, and an SDL renderer
-        // over a Vulkan window would be a second, competing presenter.
+        // The SDL renderer only supplies Metal's CAMetalLayer; over a Vulkan window it would be a
+        // second, competing presenter.
         if (_backend == Backend::Metal) {
             _renderer = SDL_CreateRenderer(_window, nullptr);
             if (!_renderer) {
@@ -1036,7 +918,7 @@ namespace visutwin::canvas
             parts.emplace_back(kebab.substr(start, dash - start));
             start = dash + 1;
         }
-        // A run of single letters is one acronym split apart ("lights-baked-a-o").
+        // A run of single letters is one acronym ("lights-baked-a-o").
         const auto singleLetter = [](const std::string& part) {
             return part.size() == 1 && part[0] >= 'a' && part[0] <= 'z';
         };
@@ -1072,11 +954,9 @@ namespace visutwin::canvas
         deviceOptions.backend = _backend;
         deviceOptions.window = _window;
         deviceOptions.antialias = _options.antialias;
-        // One Vulkan pipeline cache per example, named by category as well: two categories
-        // may hold examples of the same name (test/text-markup, user-interface/text-markup).
+        // One Vulkan pipeline cache per example, named with its category (names repeat).
         deviceOptions.pipelineCacheName = std::string(VISUTWIN_EXAMPLE_CATEGORY) + "-" + VISUTWIN_EXAMPLE_NAME;
-        // VISUTWIN_ANTIALIAS=0/1 overrides the example's choice: the same scene with and
-        // without the multisampled back buffer, for a parity or cost comparison.
+        // VISUTWIN_ANTIALIAS=0/1 overrides the example's choice.
         if (const char* env = std::getenv("VISUTWIN_ANTIALIAS"); env && *env) {
             deviceOptions.antialias = *env != '0';
             spdlog::info("Back-buffer antialiasing {} from VISUTWIN_ANTIALIAS",
@@ -1084,12 +964,8 @@ namespace visutwin::canvas
         }
 
         if (_backend == Backend::Metal) {
-            // SDL hands back the layer as void*, which is what the device takes —
-            // no metal-cpp type is needed at the call site.
             deviceOptions.swapChain = SDL_GetRenderMetalLayer(_renderer);
-            // VISUTWIN_NO_VSYNC=1 (Metal; Vulkan always presents FIFO): render as fast as the
-            // frames complete, for CPU timing
-            // (VISUTWIN_CPU_STATS).
+            // VISUTWIN_NO_VSYNC=1 (Metal only; Vulkan always presents FIFO), for CPU timing.
             if (const char* noVsync = std::getenv("VISUTWIN_NO_VSYNC"); noVsync && *noVsync == '1') {
                 deviceOptions.vsync = false;
             }
@@ -1110,17 +986,13 @@ namespace visutwin::canvas
         AppOptions appOptions;
         appOptions.graphicsDevice = _device;
 
-        // Real input devices, which the engine then feeds from the event loop and
-        // ends the frame for. Every example gets them: the camera controls read the
-        // keyboard and mouse through the engine rather than polling SDL from here,
-        // and an example wanting a gamepad or a named action already has one.
+        // Real input devices for every example; the camera controls read them through the engine.
         appOptions.keyboard = std::make_shared<Keyboard>();
         appOptions.mouse = std::make_shared<Mouse>();
         appOptions.touch = std::make_shared<TouchDevice>();
         appOptions.gamepads = std::make_shared<GamePads>();
 
-        // The four systems every example uses. Registering an unused one costs a
-        // single allocation, which is a better trade than 41 copies of the list.
+        // The four systems every example uses.
         appOptions.registerComponentSystem<RenderComponentSystem>();
         appOptions.registerComponentSystem<CameraComponentSystem>();
         appOptions.registerComponentSystem<LightComponentSystem>();
@@ -1132,10 +1004,7 @@ namespace visutwin::canvas
         _engine->init(appOptions);
         _engine->setCanvasFillMode(FillMode::FILLMODE_FILL_WINDOW);
         _engine->setCanvasResolution(ResolutionMode::RESOLUTION_AUTO);
-        // The examples render at ONE pixel per point on every display, as upstream's do by
-        // default: a Retina window is drawn at 900x700 and scaled up by the system, not at
-        // 1800x1400, which is four times the shading. Antialiasing is the back buffer's
-        // MSAA (ExampleOptions::antialias), on every display. VISUTWIN_MAX_PIXEL_RATIO
+        // One pixel per point on every display, as upstream's examples; VISUTWIN_MAX_PIXEL_RATIO
         // raises the cap.
         if (auto* gd = _engine->graphicsDevice().get()) {
             float cap = 1.0f;
@@ -1155,15 +1024,9 @@ namespace visutwin::canvas
                 gd->samples());
         }
 
-        // The performance HUD. It is on every example, so it belongs to the host here
-        // rather than to any one scene. It draws on the UI layer (run() gives that layer a
-        // camera where the example has none) with the two Roboto MSDF fonts.
-        //
-        // Suppressed while VISUTWIN_SCREENSHOT is armed, so parity screenshots and golden
-        // images carry no panel. VISUTWIN_MINISTATS=0/1 overrides that either way — which
-        // is also the only way to capture a screenshot WITH the HUD in it, since the
-        // capture and the suppression key off the same variable. VISUTWIN_MINISTATS=detailed
-        // opens it in the size with graphs, the one a screenshot cannot click its way to.
+        // The performance HUD, on the UI layer with the Roboto MSDF fonts. Off while
+        // VISUTWIN_SCREENSHOT is armed; VISUTWIN_MINISTATS=0/1 overrides that, =detailed opens
+        // it with graphs.
         const char* screenshotPath = std::getenv("VISUTWIN_SCREENSHOT");
         const bool screenshotArmed = screenshotPath && *screenshotPath;
         const char* hudOverride = std::getenv("VISUTWIN_MINISTATS");
@@ -1191,32 +1054,24 @@ namespace visutwin::canvas
             }
         }
 
-        // NOT start() here: the engine's initialize phase runs from start(), and
-        // create() has not built the scene yet, so anything it registers would be
-        // initialized before it exists — and the first tick would render an empty
-        // frame. run() starts the engine once create() has returned: build the
-        // scene, then start.
+        // NOT start() here: run() starts the engine after create() has built the scene, or the
+        // initialize phase runs on an empty world.
         return true;
     }
 
     void ExampleApp::handleEvent(const SDL_Event& event)
     {
-        // Devices first, and unconditionally: an example that consumes an event
-        // must not leave the keyboard believing a key is still held. They record
-        // state and fire their own events; they do not consume anything.
+        // Devices first, unconditionally: a consumed event must not leave a key held.
         if (_engine) {
             _engine->handleInputEvent(event);
         }
 
-        // The HUD next. It takes only a press on the panel, its release and a wheel step
-        // it scrolls with: the example does not see those (a click on the panel must not
-        // also pick in the scene). Everything else passes through.
+        // The HUD next: it consumes a press on the panel, its release and its wheel steps.
         if (_miniStats && _miniStats->handleEvent(event)) {
             return;
         }
 
-        // The example sees every event next, so it can override a default
-        // binding (several bind R to something of their own).
+        // The example next, so it can override a default binding.
         if (onEvent(event)) {
             return;
         }
@@ -1232,8 +1087,7 @@ namespace visutwin::canvas
             } else if (event.key.key == SDLK_R && _cameraControls) {
                 _cameraControls->reset();
             } else if (event.key.key == SDLK_F1 && _miniStats) {
-                // F1 rather than a letter: every letter worth having is already an
-                // example's own binding somewhere in the set.
+                // F1: every useful letter is some example's binding.
                 _miniStats->setEnabled(!_miniStats->enabled());
             }
             break;
@@ -1245,21 +1099,18 @@ namespace visutwin::canvas
 
     void ExampleApp::shutdown()
     {
-        // Ordered teardown: the engine owns entities that borrow the device, so
-        // it goes first and SDL last.
+        // Ordered teardown: the engine first (its entities borrow the device), SDL last.
         _cameraControls = nullptr;
         // Holds the device: released while the engine is alive.
         _motionVectorPreview.reset();
 
-        // The HUD first: it unhooks itself from the engine's "postrender" event and takes
-        // its quads off the UI layer. Its fonts after it, which it draws with.
+        // The HUD first (it unhooks from "postrender" and the UI layer), then its fonts.
         _miniStats.reset();
         _hudRegularFont.reset();
         _hudBoldFont.reset();
 
-        // destroy() and not only the reset: the engine's script registry, element input and tick
-        // hold the engine itself, so the reset alone frees nothing, and the device would then
-        // live until process exit, past the window and SDL.
+        // destroy(), not only the reset: the engine holds itself through cycles (AGENTS.md,
+        // engine lifetime).
         const std::weak_ptr<GraphicsDevice> device = _device;
         if (_engine) {
             _engine->destroy();
@@ -1310,8 +1161,7 @@ namespace visutwin::canvas
         _uiCamera->setName("HUD UI camera");
         auto* component = static_cast<CameraComponent*>(_uiCamera->addComponent<CameraComponent>());
         component->setLayers({LAYERID_UI});
-        // Last, over whatever the example drew, and keeping it: no colour, depth or
-        // stencil clear (the UI layer clears depth for itself).
+        // Last, over the example's frame: no clears (the UI layer clears depth itself).
         component->setPriority(1000000);
         if (Camera* camera = component->camera()) {
             camera->setClearColorBuffer(false);
@@ -1327,8 +1177,8 @@ namespace visutwin::canvas
         if (!_uiCamera) {
             return;
         }
-        // Covered when an active camera of the example renders the UI layer over the whole
-        // back buffer. Checked every frame because examples switch cameras at runtime.
+        // Covered when an active camera renders the UI layer over the whole back buffer; checked
+        // every frame because examples switch cameras.
         bool covered = false;
         for (const auto* candidate : instancesOf<CameraComponent>(&_engine->components())) {
             if (!candidate || candidate->entity() == _uiCamera || !candidate->active()) {
@@ -1434,9 +1284,7 @@ namespace visutwin::canvas
                 if (!meshInstance) {
                     continue;
                 }
-                // The first box seeds the union: unioned onto the empty box at the origin,
-                // every bounds would reach the origin, and a pivot taken from it would
-                // aim away from a model standing anywhere else.
+                // The first box seeds the union, or every bounds would reach the origin.
                 if (hasAny) {
                     bounds.add(meshInstance->aabb());
                 } else {

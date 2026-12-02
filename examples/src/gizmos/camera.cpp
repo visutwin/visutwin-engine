@@ -5,12 +5,7 @@
 //
 // Port of upstream gizmos/camera.
 //
-// The frustum of a second camera, faint where the scene hides it: a CameraGizmo on a subject
-// camera at (-1.5, 1, 2.5) looking at a default box (near 0.5, far 4, fov 45, ortho height 1),
-// which renders after the main camera into the bottom-right corner of the window (rect 0.7, 0.02,
-// 0.28, 0.28, cleared to 0.2, 0.2, 0.25), framed and labelled "Subject camera". The handles drag
-// its near and far clip and its field of view (or orthographic height); the camera stops orbiting
-// while one is dragged (zoom 2..20).
+// A CameraGizmo on a subject camera that renders into the bottom-right corner of the window.
 //
 // Keys stand in for upstream's controls panel:
 //   P      main camera projection, perspective / orthographic
@@ -24,9 +19,9 @@
 //
 // DEVIATIONS:
 // - No controls panel: keys toggle the settings, and the theme keeps its defaults.
-// - The frame and label around the subject's view are UI elements, where upstream's are HTML;
-//   the subject camera draws no UI layer, so the gizmo labels stay off its view.
-// - The camera controls have no `sceneSize` here; with fly off it changes nothing upstream shows.
+// - The frame and label around the subject's view are UI elements, not HTML; the subject camera
+//   draws no UI layer, so the gizmo labels stay off its view.
+// - The camera controls have no `sceneSize`; with fly off it changes nothing.
 //
 #include <algorithm>
 #include <memory>
@@ -52,7 +47,6 @@ protected:
         _boxMaterial = std::make_shared<StandardMaterial>();
         createPrimitive("box", _boxMaterial.get());
 
-        // the second camera looking at the box, rendered after the main one into the corner
         _subject = new Entity();
         _subject->setEngine(engine());
         _subject->setName("subject");

@@ -3,16 +3,10 @@
 //
 // Created by Arnis Lektauers on 11.11.2026
 //
-// A bounding box in the node's space can replace the bounds a mesh instance derives
-// (MeshInstance::setLocalCustomAabb, RenderComponent::setCustomAabb). Nothing on screen tells a
-// custom box from the mesh's own while both contain what is drawn, so the numbers are checked:
-//
-//  - the box replaces the mesh's bounds and is carried to the world through the node;
-//  - it follows the node when the node moves;
-//  - cleared, the instance derives its bounds from the mesh again;
-//  - a world box (setCustomAabb) still wins over it;
-//  - the render component gives it to the mesh instances it has, to one built later (a new
-//    type), and a clone copies it.
+// A custom bounding box in the node's space (MeshInstance::setLocalCustomAabb,
+// RenderComponent::setCustomAabb): it replaces the mesh's bounds and follows the node, clears back
+// to them, loses to a world box, and the render component hands it to every instance, later ones
+// and clones included.
 
 #include <iostream>
 #include <memory>

@@ -3,15 +3,10 @@
 //
 // Created by Arnis Lektauers on 01.10.2026
 //
-// Script lifecycle events (`enable` / `disable` / `state` / `destroy`) and
-// the AnnotationManager built on them: registration, hover, the click that shows a tooltip
-// and the press elsewhere that hides it, a hotspot behind the camera, an annotation disabled
-// or destroyed, and the manager's own teardown.
-//
-// Input is invisible in a screenshot and the example never clicks, so this is the test that
-// says the annotations work. A real engine on a stub device: with no window the canvas is the
-// device's 300x150, y down. Under the sanitize preset it is also what catches the manager
-// touching an annotation, an entity or a material after it has gone.
+// Script lifecycle events (`enable` / `disable` / `state` / `destroy`) and the AnnotationManager
+// on them: registration, hover, the click that shows a tooltip and the press that hides it, a
+// hotspot behind the camera, disabled and destroyed annotations, and teardown (run under the
+// sanitize preset). A stub device: the canvas is 300x150, y down.
 
 #include <algorithm>
 #include <iostream>
@@ -71,8 +66,7 @@ namespace
         return log;
     }
 
-    /// A mouse button event at canvas (x, y), y down, through the engine as an application
-    /// feeds it: elements first, then the devices.
+    /// A mouse button event at canvas (x, y), y down, fed through the engine.
     void press(const float x, const float y, const bool down)
     {
         SDL_Event event{};
@@ -99,8 +93,8 @@ namespace
         press(x, y, false);
     }
 
-    /// One frame as far as the annotations see it: update, then prerender. The steps here
-    /// reach 0.25 s, past the engine's default 0.1 s clamp; main() raises the clamp.
+    /// One frame as the annotations see it: update, then prerender. Steps reach 0.25 s, past the
+    /// default clamp, which main() raises.
     void frame(const float dt = 0.0f)
     {
         engine->update(dt);
@@ -171,8 +165,8 @@ int main()
         (void)parent->remove();
     }
 
-    // The camera looks down -Z from z = 10 at the annotation, at the origin; the canvas is
-    // 300x150, so the hotspot is at its centre.
+    // The camera looks down -Z from z = 10 at the annotation at the origin: the hotspot is at
+    // the canvas centre.
     Entity* cameraEntity = newEntity(engine.get(), "camera");
     cameraEntity->setLocalPosition(0.0f, 0.0f, 10.0f);
     engine->root()->addChild(std::unique_ptr<GraphNode>(cameraEntity));

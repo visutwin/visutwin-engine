@@ -3,11 +3,9 @@
 //
 // Created by Arnis Lektauers on 09.11.2026
 //
-// The shared WebP decoder (framework/parsers/texture/webpDecoder.h), which the glTF parser, texture
-// assets and the async texture loader all go through: a WebP image is told by its bytes, decoded to
-// RGBA8 with row 0 at the TOP, and any other file is left to the caller's own decoder. The oracle is
-// an independent decode of the same files (Pillow): the image mean, and the means of its top and
-// bottom eighths, which differ, so a flipped image fails.
+// The shared WebP decoder: a WebP image is told by its bytes and decoded to RGBA8, row 0 at the
+// top; any other file is left to the caller. Oracle: Pillow's decode of the same files (the mean
+// and the top and bottom eighths' means, which differ, so a flipped image fails).
 
 #include <cstdint>
 #include <iostream>

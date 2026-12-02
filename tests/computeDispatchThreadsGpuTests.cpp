@@ -3,29 +3,13 @@
 //
 // Created by Arnis Lektauers on 21.10.2026
 //
-// Compute::setupDispatchThreads on a real device of this build's backend. A Slang kernel
-// handed over as a string adds index + 1 into slot `index` of a buffer for every thread the
-// `vtdispatch` module says is in range, and the buffer is read back: each requested thread
-// must have run exactly once (an atomic add, so a duplicate shows as a wrong value) and no
-// slot past them must have been touched. The workgroup size is never given to the Compute:
-// the dispatch must take it from the shader, which Metal knows from Slang's reflection and
-// Vulkan from the SPIR-V. Run for a 1D count that is not a multiple of the workgroup, a 2D
-// and a 3D grid, and a 1D dispatch spread over rows of workgroups as one that needs more of
-// them than a dimension holds is (both backends allow 2^30 a dimension, so the spread is
-// the one setupDispatchThreads makes under a small limit, dispatched as it is).
+// Compute::setupDispatchThreads on the real device: a Slang kernel adds index + 1 (atomically)
+// into its slot for every thread `vtdispatch` says is in range, so each requested thread must run
+// exactly once and nothing past them be touched; the workgroup size comes from the shader, never
+// the Compute. 1D, 2D, 3D and a 1D dispatch spread over rows; an indirect dispatch; the bundle's
+// kernels' declared sizes; the compute pass counters. Label `gpu`.
 //
-// An indirect dispatch takes the workgroup counts a kernel wrote into a slot of the device's
-// indirect dispatch buffer: five at one slot, none at the next.
-//
-// Also the bundle's own kernels report the size their source declares, and each
-// computeDispatch call is counted into the frame counters as one compute pass of its
-// dispatches.
-//
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -96,9 +80,9 @@ void writeIndices(uint3 id : SV_DispatchThreadID)
         return "[" + std::to_string(v[0]) + ", " + std::to_string(v[1]) + ", " + std::to_string(v[2]) + "]";
     }
 
-    /// Dispatches `threads` through a kernel of workgroup `size` and checks the buffer.
-    /// With `spread`, the dispatch is set up by hand as setupDispatchThreads spreads it under a
-    /// small limit: `expectedGroups` workgroups and that uint4.
+    /// Dispatches `threads` through a kernel of workgroup `size` and checks the buffer. With
+    /// `spread`, the dispatch is set up by hand as setupDispatchThreads spreads it under a small
+    /// limit: `expectedGroups` workgroups and that uint4.
     void run(GraphicsDevice* device, const std::array<uint32_t, 3>& size, const std::array<uint32_t, 3>& threads,
         const std::array<uint32_t, 3>& expectedGroups, const std::optional<std::array<uint32_t, 4>>& spread = {})
     {
@@ -210,10 +194,8 @@ int main()
         run(device.get(), {4, 4, 4}, {9, 5, 3}, {3, 2, 1});
 
         std::cout << "\na one-dimensional dispatch past the per-dimension limit, spread over rows\n";
-        // Both backends allow 2^30 workgroups a dimension, too many to reach with a test
-        // buffer, so the spread setupDispatchThreads makes under a limit of 4 (641 threads of
-        // 64 as 3 rows of 4 workgroups, rows of 256 threads: computeDispatchThreadsTests) is
-        // dispatched as it is, and the kernel must index those rows.
+        // Both backends allow 2^30 workgroups a dimension, beyond a test buffer, so the spread
+        // made under a limit of 4 (see computeDispatchThreadsTests) is dispatched as it is.
         run(device.get(), {64, 1, 1}, {641, 1, 1}, {4, 3, 1}, std::array<uint32_t, 4>{641, 1, 1, 256});
         // And past the device's own limit where that is small enough to reach.
         if (maxGroups <= 65535u * 2u) {
@@ -249,10 +231,8 @@ int main()
 
         std::cout << "\nan indirect dispatch: workgroup counts a kernel wrote\n";
         {
-            // The first kernel writes (5, 1, 1) at one slot of the device's indirect dispatch
-            // buffer and (0, 1, 1) at the next; the second, dispatched from each slot in turn,
-            // counts its threads. Workgroups of 64, so the first slot runs 320 threads and the
-            // second none.
+            // The writer puts (5, 1, 1) at one slot and (0, 1, 1) at the next; the counter,
+            // dispatched from each in turn with groups of 64, runs 320 threads, then none.
             const auto writer = getOrCreateSlangShaderFromSource(device.get(), "indirect-dispatch-writer", R"(
 struct Params
 {
@@ -317,8 +297,7 @@ void countThreads(uint3 id : SV_DispatchThreadID)
                 check(countsOther->read(0, 8, otherValues.data()) && otherValues[0] == 0u,
                     "indirect: the second slot ran none (" + std::to_string(otherValues[0]) + ")");
 
-                // The device's indirect buffer reads back like any storage buffer: the
-                // arguments the kernel wrote, at the two slots.
+                // The indirect buffer reads back like any storage buffer.
                 std::vector<uint32_t> args(6, 0xffffffffu);
                 const bool argsRead = device->indirectDispatchBuffer()->read(
                     static_cast<size_t>(slot) * GraphicsDevice::kIndirectDispatchArgsSize,

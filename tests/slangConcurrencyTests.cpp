@@ -3,15 +3,10 @@
 //
 // Created by Arnis Lektauers on 17.11.2026
 //
-// Slang compiles running at once on several threads (Engine::precompile compiles a scene's
-// run-time programs side by side). SlangCompiler gives each concurrent compile a global session
-// of its own; Slang documents a session as unsafe to share between threads, so a race shows as a
-// crash or as code that differs from a serial compile. The first half compiles distinct modules
-// serially and then many times at once, for MSL and SPIR-V, and requires byte-identical code.
-// The second goes through ProgramLibrary::requestSlangPrograms on the null device: two materials
-// with chunk overrides of their own compile the forward program side by side, a second request
-// starts nothing, a variant asked for while skipping (setSkipCompilingPrograms) is left unbuilt,
-// and what a variant then resolves from is the code a serial compile produces.
+// Concurrent Slang compiles: each borrows a global session of its own, so many compiles at once
+// must produce the serial bytes. Then ProgramLibrary::requestSlangPrograms on the null device: two
+// materials' overridden forward programs compile side by side, a repeat request starts nothing,
+// and a variant skipped while compiling is built later from the serial code.
 
 #include <atomic>
 #include <chrono>
@@ -50,8 +45,7 @@ namespace visutwin::canvas
 
 namespace
 {
-    // A small module whose output depends on its define, so each request compiles to code of
-    // its own.
+    // A small module whose output depends on its define, so each request compiles distinct code.
     constexpr const char* kModule = R"slang(
 struct VOut { float4 pos : SV_Position; float3 color : COLOR0; };
 [shader("vertex")]
@@ -87,8 +81,7 @@ float4 psMain(VOut input) : SV_Target0
         return a.ok && b.ok && a.programCode == b.programCode && a.entryPointCode == b.entryPointCode;
     }
 
-    // The forward program's user hook scaling the written colour by `scale`, so two materials
-    // carrying it with different scales compile two programs.
+    // The forward program's user hook scaling the written colour by `scale`: two scales, two programs.
     std::string userChunk(const std::string& scale)
     {
         return "float3 forwardUserLitColor(float3 color, float3 albedo, float3 worldNormal, float3 worldPos)\n"
@@ -167,8 +160,8 @@ int main()
     // 2. The program library: two materials' forward programs compiled side by side.
     auto device = std::make_shared<NullGraphicsDevice>(64, 64);
     auto library = std::make_shared<ProgramLibrary>(device);
-    // A is alpha-tested, so its shadow draw runs its opacity frontend under its overrides; B is
-    // an opaque caster, whose shadow draws with the shared material-less variants.
+    // A is alpha-tested, so its shadow runs its opacity frontend under its overrides; B is opaque
+    // and casts with the shared material-less variants.
     StandardMaterial a;
     StandardMaterial b;
     a.setAlphaMode(AlphaMode::MASK);
@@ -184,8 +177,8 @@ int main()
     check(library->requestSlangPrograms(&bundled, true) == 0 || slangRuntimeCompileWanted(),
         "a material without overrides needs no compile (its programs are bundled)");
 
-    // While skipping, a variant of a program still compiling resolves to nothing, and is not
-    // remembered: resolved again once skipping is off, it is built (waiting for its program).
+    // While skipping, a variant of a program still compiling resolves to nothing and is not cached;
+    // resolved again once skipping is off, it is built.
     library->setSkipCompilingPrograms(true);
     const auto skippedShader = library->getForwardShader(&b, false, false, false, false, false, false, false, false, 0);
     const int skipped = library->skippedVariants();

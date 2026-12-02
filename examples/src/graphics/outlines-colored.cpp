@@ -5,17 +5,8 @@
 //
 // Port of upstream graphics/outlines-colored.
 //
-// The draco-compressed laboratory (scaled 100) under the helipad env atlas (skybox mip 2,
-// exposure 2.5), every material made opaque with depth writes and its baked AO map removed,
-// so the occlusion comes from SSAO alone. A directional light at (70, 135, 0) casts the
-// shadows (4096 map, bias 0.4, normal offset bias 0.06, distance 600). The camera (clear
-// (0.4, 0.45, 0.5), near 1, far 600, NEUTRAL tone mapping) starts at (-200, 100, 200) and
-// orbits the laboratory's centre at the origin (pitch +/-90 degrees, zoom up to 300),
-// through a camera frame with 4x MSAA and lighting-mode SSAO (radius 30, 12 samples,
-// intensity 0.4, power 6, min angle 10, blurred, not randomized). Volumetric fog lit by the directional light (tint
-// (1, 0.92, 0.8), density 0.01 below height -30, falloff 0.05, ambient 0.005, 600 units,
-// 32 steps) is available but off. Three objects carry coloured outlines: the globe
-// "Weltkugel" red, the chair "Stuhl" white and the telescope "Teleskop" green.
+// The laboratory with SSAO from a camera frame and optional volumetric fog, three objects
+// carrying coloured outlines (the globe red, the chair white, the telescope green).
 //
 // Keys stand in for upstream's control panel:
 //   1  SSAO on/off (default on)
@@ -24,10 +15,8 @@
 //
 // @credit Laboratory by Sketchfab, CC BY 4.0
 //
-// DEVIATION: upstream composites the outlines before the UI layer, so the camera frame's
-// tone mapping and fog do not touch them. The engine's OutlineRenderer blends its outline
-// texture over the back buffer after the whole frame, which keeps them out of the tone
-// mapping and the fog as well, but draws them over the UI layer too.
+// DEVIATION: the OutlineRenderer blends its outlines over the back buffer after the whole frame,
+// which keeps them out of tone mapping and fog as upstream's do, but draws them over the UI too.
 //
 #include <algorithm>
 #include <cmath>
@@ -70,18 +59,15 @@ protected:
             return false;
         }
 
-        // Setup skydome
         scene()->setEnvAtlas(helipad);
         scene()->setSkyboxMip(2);
         scene()->setExposure(2.5f);
 
-        // Get the instance of the laboratory
         _laboratory = laboratory->instantiateRenderEntity();
         _laboratory->setEngine(engine());
         _laboratory->setLocalScale(100.0f, 100.0f, 100.0f);
         root()->addChild(_laboratory);
 
-        // Set up materials
         for (auto* render : _laboratory->findComponents<RenderComponent>()) {
             render->setCastShadows(true);
             render->setReceiveShadows(true);
@@ -91,19 +77,16 @@ protected:
                     continue;
                 }
 
-                // Disable blending / enable depth writes
                 material->setTransparent(false);
                 material->setBlendState(BlendState::noBlend());
                 material->setDepthState(std::make_shared<DepthState>());
 
-                // Disable baked AO map as we want to use SSAO only
+// SSAO only.
                 material->setAoMap(nullptr);
             }
         }
 
-        // Create a directional light casting shadows, which also lights the volumetric fog. It
-        // is low behind the laboratory, shining towards the camera, so the walls cast shafts of
-        // light through the fog.
+// Low behind the laboratory, so the walls cast shafts of light through the fog.
         auto* light = createDirectionalLight(Vector3(70.0f, 135.0f, 0.0f), Color(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, true);
         light->setName("DirectionalLight");
         if (auto* lightComponent = light->findComponent<LightComponent>()) {
@@ -113,7 +96,6 @@ protected:
             lightComponent->setShadowDistance(600.0f);
         }
 
-        // Create an Entity with a camera component
         auto* camera = createCamera(Vector3(-60.0f, 30.0f, 60.0f));
         camera->setName("SceneCamera");
         _cameraComponent = camera->findComponent<CameraComponent>();
@@ -126,8 +108,7 @@ protected:
         _cameraComponent->camera()->setFarClip(600.0f);
         _cameraComponent->setToneMapping(TONEMAP_NEUTRAL);
 
-        // Orbit the laboratory's bounds centre from 1.5 x its largest half extent over
-        // sin(fov / 2), at most 300: (-200, 100, 200) around the origin
+// From 1.5 x the largest half extent over sin(fov / 2), at most 300.
         const BoundingBox bounds = entityBounds(_laboratory);
         const Vector3 focusPoint = bounds.center();
         const Vector3& halfExtents = bounds.halfExtents();
@@ -142,8 +123,6 @@ protected:
             controls->storeResetState();
         }
 
-        // Set up the camera frame rendering, using the settings of the ambient occlusion
-        // example. The scene target is RGBA16F.
         auto ssao = _cameraComponent->ssao();
         ssao.type = SSAOTYPE_LIGHTING;
         ssao.blurEnabled = true;
@@ -156,9 +135,7 @@ protected:
         ssao.randomize = false;
         _cameraComponent->setSsao(ssao);
 
-        // Volumetric fog lit by the directional light, denser near the floor of the
-        // laboratory. A low ambient term keeps the fog in the shadows dark, for a strong
-        // contrast with the shafts of light.
+// A low ambient term keeps the fog in the shadows dark, against the shafts of light.
         auto& fog = _cameraComponent->volumetricFog();
         fog.tint[0] = 1.0f;
         fog.tint[1] = 0.92f;
@@ -169,12 +146,11 @@ protected:
         fog.ambientIntensity = 0.005f;
         fog.maxDistance = 600.0f;
 
-        // without TAA to resolve the noise of the raymarch, more steps keep it low
+// Without TAA to resolve the raymarch noise, more steps keep it low.
         fog.steps = 32;
 
         applySettings();
 
-        // Create the outline renderer, and add entities to it
         _outlineRenderer = std::make_unique<OutlineRenderer>(engine());
         addOutline("Weltkugel", Color(1.0f, 0.0f, 0.0f, 1.0f));
         addOutline("Stuhl", Color(1.0f, 1.0f, 1.0f, 1.0f));
@@ -188,7 +164,6 @@ protected:
     {
         handleKeys();
 
-        // Update the outline renderer each frame
         if (_outlineRenderer && _cameraComponent) {
             _outlineRenderer->frameUpdate(_cameraComponent->entity());
         }
@@ -196,7 +171,7 @@ protected:
 
     void destroy() override
     {
-        // It owns a camera entity and renderer passes, released while the engine is alive
+// It owns a camera entity and renderer passes, released while the engine is alive.
         _outlineRenderer.reset();
         if (scene()) {
             scene()->setEnvAtlas(nullptr);
@@ -243,8 +218,8 @@ private:
         _cameraComponent->setSsao(ssao);
         _cameraComponent->volumetricFog().enabled = _volumetricFog;
 
-        // With neither effect enabled, the camera renders the scene directly: the frame's 4x
-        // MSAA scene target would otherwise keep the camera frame alive on its own
+// With neither effect, render directly: the 4x MSAA scene target would otherwise keep the
+// camera frame alive on its own.
         auto rendering = _cameraComponent->rendering();
         rendering.renderFormats = {PixelFormat::PIXELFORMAT_RGBA16F};
         rendering.samples = (_ssao || _volumetricFog) ? 4 : 1;
@@ -257,7 +232,6 @@ private:
     Entity* _laboratory = nullptr;
     CameraComponent* _cameraComponent = nullptr;
 
-    // Initial settings
     bool _ssao = true;
     bool _volumetricFog = false;
 };

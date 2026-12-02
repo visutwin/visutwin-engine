@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 11.09.2026
 //
-// A component contributes to a frame only when it is enabled AND its entity is
-// enabled in the hierarchy. Component::enabled() answers only the first half; a
-// light-gathering loop that tests it alone keeps a light on a disabled entity, or
-// under a disabled parent, lighting the scene while mesh instances on the same
-// entity correctly disappear. These hold the predicate those loops share, and the
-// state it writes into the scene Light.
+// A component contributes to a frame only while active(): enabled AND its entity enabled in the
+// hierarchy. Holds the predicate the gathering loops share, the Light state it writes, scripts,
+// and a camera's render actions.
 
 #include <iostream>
 #include <memory>
@@ -89,8 +86,7 @@ int main()
 
     std::cout << "\nlight component\n";
 
-    // The case the loops got wrong, and the scene Light that three shadow and
-    // cookie paths read through.
+    // The case the loops got wrong, and the scene Light the shadow and cookie paths read.
     {
         auto root = makeRoot();
         auto* light = static_cast<LightComponent*>(
@@ -119,9 +115,7 @@ int main()
 
     std::cout << "\nscript component\n";
 
-    // Scripts run their update phases only while the component is active. Phases
-    // gated on the component's own flag would keep a script on a disabled entity
-    // initializing and updating every frame.
+    // Scripts run their phases only while the component is active.
     {
         auto root = makeRoot();
         auto* scripts = static_cast<ScriptComponent*>(
@@ -140,10 +134,8 @@ int main()
 
     std::cout << "\ncamera component\n";
 
-    // A camera on a disabled entity must render nothing. A composition that builds
-    // its render actions from Component::enabled() leaves the camera rendering every
-    // frame when the ENTITY is switched off, and a change fingerprint on the same
-    // flag does not see the switch to rebuild either.
+    // A camera on a disabled entity renders nothing, and the composition's fingerprint sees the
+    // entity switch.
     {
         auto root = makeRoot();
         auto* camera = static_cast<CameraComponent*>(
@@ -176,8 +168,7 @@ int main()
         root->setEnabled(true);
         check(actionsFor() == 1, "re-enabling the entity brings its render action back");
 
-        // The actions COPY the camera's clear flags, so a runtime change must
-        // rebuild them or the old clears stay in force.
+        // The actions COPY the camera's clear flags, so a runtime change must rebuild them.
         camera->camera()->setClearColorBuffer(true);
         const auto clearColorOf = [&composition, camera]() {
             for (const auto* action : composition.renderActions()) {

@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 23.09.2026
 //
-// A morph moves vertices past the rest pose, so the bounds that culling, light
-// culling and the shadow fit read must grow by how far its targets reach — or a
-// mesh whose targets push it outward is culled while still on screen; the same holds
-// for GLB bone boxes that ignore morph targets. Nothing in a render shows it unless a
-// morph carries a mesh across a frustum edge, so these pin the numbers:
-//   - Morph::aabb is the union of every target's DELTA bounds and the origin;
-//   - a morphed mesh instance's local bounds grow by it, and
-//     attaching the morph invalidates bounds cached before it;
-//   - a skinned, morphed glTF's bone box takes each vertex's reach under all of its
-//     targets at once.
+// A morphed mesh's bounds grow by how far its targets reach, or it is culled while on screen:
+// Morph::aabb (the union of the target delta bounds and the origin), a morphed instance's local
+// bounds and their invalidation, and a skinned, morphed glTF's bone box.
 
 #include <tiny_gltf.h>
 
@@ -89,9 +82,8 @@ namespace
         return static_cast<int>(model.accessors.size()) - 1;
     }
 
-    // Node 0 "Body" carries the mesh and skin 0; node 1 "Bone" is its only joint.
-    // Every vertex is fully weighted to that joint, so its bone box is the box of
-    // every vertex's reach.
+    // Node 0 "Body" carries the mesh and skin 0; node 1 "Bone" is its only joint and weights every
+    // vertex fully, so its bone box is the box of every vertex's reach.
     tinygltf::Model skinnedMorphedModel()
     {
         tinygltf::Model model;
@@ -186,8 +178,7 @@ int main()
 
     std::cout << "\nskinned + morphed glTF bone bounds\n";
     {
-        // Creates no GPU objects: the parser gets null buffers back and keeps going,
-        // and the bone bounds are computed from the glTF data before any of that.
+        // A stub device: the parser gets null buffers; the bone bounds come from the glTF data.
         auto device = std::make_shared<StubGraphicsDevice>();
         tinygltf::Model model = skinnedMorphedModel();
         auto container = GlbParser::createFromModel(model, device, "morphBoundsTests");

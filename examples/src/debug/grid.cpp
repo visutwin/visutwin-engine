@@ -5,12 +5,8 @@
 //
 // Port of upstream debug/grid.
 //
-// A reference grid with every setting of the Grid. A box, a sphere, a dark plane and a capsule
-// stand half through it on a 2 x 2 layout, lit by a default directional light at euler
-// (0, 0, -60) with ambient 0.2. Lower the depth offset to see the dark plane hide the grid, and
-// pick the SuperSplat preset to see it hide a sphere of gaussian splats with depth write. The
-// camera starts at 4 x its aspect on each axis, orbiting the origin (zoom 0.5..500, pitch
-// +/-89.999, damping 0.95, no fly), far clip 1000.
+// A reference grid with every setting of the Grid, over shapes standing half through it; a dark
+// plane (and, with the SuperSplat preset, a splat sphere) hides it unless the depth offset helps.
 //
 // Keys stand in for upstream's controls panel:
 //   1 2 3  preset: default, editor, SuperSplat (splats in place of the sphere)
@@ -25,16 +21,13 @@
 //   T / W / D  depth test / depth write / depth dither on / off
 //   P      projection, perspective / orthographic
 //   F      far clip, cycled 1000 / 100 / 2000
-// VISUTWIN_GRID_STATE=preset[,plane[,ortho[,contrast]]] starts there (preset 0-2, plane 0 XZ,
-// 1 XY, 2 YZ), for a capture.
+// VISUTWIN_GRID_STATE=preset[,plane[,ortho[,contrast]]] starts there, for a capture.
 //
 // DEVIATIONS:
 // - upstream's Grid script is the Grid extra used directly (Grid::attach).
-// - the splat sphere is built as activated splats (GSplatData::fromActivated): 6000 isotropic
-//   splats of scale 0.025 on a Fibonacci sphere, coloured by direction and shaded from one side,
-//   as upstream fills its simple-format container.
-// - no colour pickers, fade sliders or thickness sliders; the presets set them.
-// - the camera controls have no `sceneSize` here; with fly off it changes nothing upstream shows.
+// - the splat sphere is built with GSplatData::fromActivated (a Fibonacci sphere of splats).
+// - no colour pickers, fade or thickness sliders; the presets set them.
+// - the camera controls have no `sceneSize`; with fly off it changes nothing.
 //
 #include <algorithm>
 #include <array>

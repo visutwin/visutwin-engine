@@ -129,8 +129,8 @@ protected:
             _gearSlots.push_back(slot);
         }
 
-        // The items are drawn over both panels, in a group of their own. Each is in a slot, where it
-        // goes back to whenever it is not dropped in another one. The sword starts out equipped
+        // The items are drawn over both panels, in a group of their own; each goes back to its slot
+        // unless dropped in another. The sword starts out equipped
         _layer = createElement(screenEntity, {.type = ElementType::Group, .anchor = Vector4(0.0f, 0.0f, 1.0f, 1.0f),
                                               .margin = Vector4(0.0f, 0.0f, 0.0f, 0.0f)})->entity();
         for (size_t i = 0; i < ITEMS.size(); ++i) {
@@ -145,8 +145,7 @@ protected:
 
         for (const auto& owned : _items) {
             Item* item = owned.get();
-            // While an item is dragged, it is drawn over the other items, and the slots that take it
-            // light up
+            // A dragged item is drawn over the others, and the slots that take it light up
             item->drag->on("drag:start", [this, item]() {
                 _layer->addChild(item->element->entity());
                 for (ElementComponent* slot : _gearSlots) {
@@ -154,8 +153,8 @@ protected:
                 }
             });
 
-            // Dropped on a slot that takes it, the item moves in, and an item already there swaps to
-            // the slot it came from, if that slot takes it. Anywhere else, it goes back
+            // Dropped on a slot that takes it, the item moves in (swapping with an item there when
+            // its own slot takes that one); anywhere else, it goes back
             item->drag->on("drag:end", [this, item]() {
                 ElementComponent* target = nullptr;
                 for (ElementComponent* slot : allSlots()) {
@@ -241,8 +240,7 @@ private:
         return p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
     }
 
-    // The panels side by side on landscape canvases, and stacked on portrait ones. The items follow
-    // their slots
+    // The panels side by side on landscape canvases, stacked on portrait ones
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

@@ -5,34 +5,19 @@
 //
 // Port of upstream shaders/ground-fog.
 //
-// A layer of soft white ground fog drifting over the low-poly terrain (scaled 30x). The fog is a
-// 20 x 20 segment plane of 500 x 500 at height 25, drawn blended without depth writes by a
-// ShaderMaterial: its vertex stage lifts each vertex by up to 25 units by the clouds texture,
-// read at a slowly scrolling uv, and its fragment stage averages three samples of the same
-// texture scrolling in different directions and speeds into an opacity, which it fades out where
-// the fog comes close to the terrain behind it: the difference between the fog's linear depth and
-// the scene's, both over the far clip, times a softening of 50 (or 1000 with the softness off),
-// through a smoothstep. The scene depth comes from the camera's depth map, copied at the depth
-// layer before the fog draws, which is also shown, linearised over the far clip, in the
-// bottom-right quarter of the window. The helipad environment (mip 3, turned -70 degrees) lights
-// the terrain but the sky is not drawn: the camera clears to (150, 213, 63) / 255, with a far clip
-// of 1000 and ACES tone mapping. A directional light at euler (45, 350, 20) casts PCF3 shadows
-// (resolution 2048, distance 1000, bias 0.3, normal offset 0.2). The camera starts at
-// (-220.29, 128.6, 245.48) and orbits the bounds centre of the tree "Arbol 2.002",
-// (-4.47, 37.15, 27.63), 320 units away, pitch held to +/-90 degrees and zoom capped at 600.
+// Soft ground fog over a low-poly terrain: a blended plane lifted by a clouds texture, its
+// opacity faded where it nears the scene depth behind it. The depth map is shown in the
+// bottom-right corner.
 //
 // Keys stand in for upstream's controls panel:
 //   S  softness on / off (on to begin with)
 //
 // DEVIATIONS:
-// - The shaders are Slang (one source for both backends): the fog is a ShaderMaterial over
-//   getOrCreateSlangShaderFromSource, the clouds texture bound twice, as the material's base
-//   colour map for the fragment stage and as its displacement map, the one vertex-stage texture
-//   slot. The time, the softening and the camera's clip planes travel in the material's own
-//   uniform block, and the fog's linear depth is its clip w, which is the view depth for a
-//   perspective camera.
-// - The depth preview is a quad pass of its own appended to the frame, with the viewport upstream's
-//   texture renderer draws its quad into (0.725, 0.725, 0.25, 0.25 of the window).
+// - The shaders are Slang, the fog a ShaderMaterial over getOrCreateSlangShaderFromSource: the
+//   clouds texture is bound twice, as the base colour map and as the displacement map (the one
+//   vertex-stage texture); the time, softening and clip planes are in the material's own block.
+// - The depth preview is a quad pass appended to the frame, in the viewport of upstream's
+//   texture renderer.
 //
 // @credit Terrain Low Poly by Sketchfab, CC BY 4.0
 //
@@ -238,8 +223,7 @@ float4 depthPreviewFragment(QuadVarying input) : SV_Target0
             _data.cameraParams[3] = camera->projection() == ProjectionType::Orthographic ? 1.0f : 0.0f;
         }
 
-        // The fog texture, read by the fragment stage at the base colour slot and by the vertex
-        // stage at the displacement map slot.
+        // Bound at the base colour slot (fragment) and the displacement map slot (vertex).
         void setFogTexture(Texture* texture)
         {
             _fogTexture = texture;
@@ -311,8 +295,7 @@ float4 depthPreviewFragment(QuadVarying input) : SV_Target0
         const Camera* _camera;
     };
 
-    // The fog plane: a unit plane with 20 segments along each axis, its UVs running
-    // as the 'plane' primitive's do (v = 0 at -Z).
+    // A subdivided unit plane, its UVs as the 'plane' primitive's (v = 0 at -Z).
     PrimitiveGeometry createSubdividedPlane(const int widthSegments, const int lengthSegments)
     {
         PrimitiveGeometry geometry;

@@ -5,31 +5,19 @@
 //
 // Port of upstream test/independent-blending (a hidden test example).
 //
-// Independent blending: each colour attachment of a render target takes its own blend state and
-// colour write mask (BlendState::setAttachment). A dark grey base quad (0.25, 1.8 across) is drawn
-// into both attachments of a 512 x 512 two-attachment target, and a semi-transparent light grey
-// overlay (0.6, alpha 0.5, 1.2 across) is blended over it. Attachment 0 alpha-blends and writes
-// every channel, so its overlay stays grey (0.425); attachment 1 adds and writes red alone, so its
-// overlay turns red (0.85, 0.25, 0.25). The two attachments are shown side by side, attachment 0
-// on the left, each 1.6 across with 0.1 between them.
+// Independent blending (BlendState::setAttachment): a grey overlay is blended over a base quad
+// in a two-attachment target. Attachment 0 alpha-blends every channel (the overlay stays grey),
+// attachment 1 adds and writes red alone (the overlay turns red); they are shown side by side,
+// each bordered by its own clear colour (RenderPass::setClearColor with an attachment index).
+// Below them an indicator reads an R32U target cleared to a marker value by texel: green when it
+// holds it. An integer format's clear colour components are the raw integer values.
 //
-// An unsigned integer target (PIXELFORMAT_R32U, 4 x 4) is cleared to a marker value, 12648430,
-// by a clear-only pass every frame, and a small indicator panel below the two (0.25 across)
-// reads it by texel: green when it holds the marker, red otherwise. For an integer format the
-// clear colour's components are the raw integer values.
-//
-// The attachments are cleared to colours of their own (RenderPass::setClearColor with an
-// attachment index) by a clear-only pass at the start of every frame: attachment 0 dark blue, 1
-// dark green, visible as the border around each panel. The camera drawing the quads into the
-// target (priority -1, orthographic, height 1, on a layer of its own) does not clear colour. The
-// materials write both attachments through a chunk override of forward-fragment-output, the
-// forward program's output hook. The display camera, orthographic, clears to (0.02, 0.02, 0.02)
-// and is fitted to the panels at any aspect ratio.
+// The materials write both attachments through a chunk override of forward-fragment-output.
 //
 // DEVIATIONS:
-// - The clear-only passes is a prepend pass of the frame graph (Renderer::addPrependPass), where
-//   upstream renders them from the "prerender" event; the MRT one clears the depth as well, so
-//   the camera pass after it starts from a cleared depth whether or not the two merge.
+// - The clear-only passes are prepend passes of the frame graph (Renderer::addPrependPass),
+//   where upstream renders them from "prerender"; the MRT one clears the depth too, so the
+//   camera pass after it starts from a cleared depth whether or not the two merge.
 // - One pixel per point (upstream allows a pixel ratio of up to 2).
 //
 #include <algorithm>
@@ -110,8 +98,7 @@ float4 indicatorFragment(Varyings input) : SV_Target0
 }
 )slang";
 
-    // A material writing the same colour to both attachments. A material drawing into the
-    // target writes all of them; the forward program's default copies its colour to each.
+    // A material writing the same colour to every attachment of its target.
     std::string writingOutput(const float r, const float g, const float b, const float a)
     {
         const std::string color = "float4(" + std::to_string(r) + ", " + std::to_string(g) + ", " +
@@ -150,8 +137,7 @@ protected:
         _renderTarget = device()->createRenderTarget(options);
 
         // ------ Scene rendered into the MRT ------
-        // The quads rendered into the MRT are on their own layer, so that the camera rendering
-        // them does not also pick up the quads which display the results.
+        // On a layer of their own, so the camera rendering them does not pick up the displays.
         scene()->layers()->insert(std::make_shared<Layer>("Offscreen", LAYERID_OFFSCREEN), 1);
 
         // Opaque grey base, identical in both attachments
@@ -161,8 +147,7 @@ protected:
         base->setName("Base");
         base->setLocalEulerAngles(90.0f, 0.0f, 0.0f);
 
-        // Semi-transparent light grey overlay, blended differently into each attachment. A
-        // neutral colour makes the write mask plain: the attachment writing only red turns red.
+        // A neutral overlay colour makes the write mask plain: the red-only attachment turns red.
         auto overlayMaterial = createWritingMaterial(0.6f, 0.6f, 0.6f, 0.5f);
         // Attachment 0: alpha blending, writing every channel: 0.5 * 0.6 + 0.5 * 0.25 = 0.425
         auto blendState = std::make_shared<BlendState>(BlendState::alphaBlend());
@@ -190,8 +175,7 @@ protected:
         overlay->setName("Overlay");
         overlay->setLocalEulerAngles(90.0f, 0.0f, 0.0f);
 
-        // The attachments are cleared by a clear-only pass, each to a colour of its own. The
-        // colours stay visible around each panel, as the quads do not cover the attachments.
+        // Each attachment cleared to its own colour, which stays visible around each panel.
         _clearPass = std::make_shared<RenderPass>(device());
         _clearPass->init(_renderTarget);
         _clearPass->setClearColor(Color(0.0f, 0.0f, 0.25f, 1.0f), 0);
@@ -221,8 +205,7 @@ protected:
         _uintClearPass->setClearColor(Color(static_cast<float>(kUintClearValue), 0.0f, 0.0f, 0.0f), 0);
         engine()->renderer()->addPrependPass(_uintClearPass);
 
-        // The camera renders over the cleared attachments without clearing colour, before the
-        // main camera, so the displayed attachments hold this frame's result.
+        // Renders over the cleared attachments without clearing colour, before the main camera.
         Entity* offscreenCamera = createCamera(Vector3(0.0f, 0.0f, 5.0f));
         offscreenCamera->setName("Offscreen Camera");
         auto* offscreen = offscreenCamera->findComponent<CameraComponent>();
@@ -323,9 +306,8 @@ private:
         entity->setLocalEulerAngles(90.0f, 0.0f, 0.0f);
     }
 
-    // Keeps the panels and the indicator fully visible at any aspect ratio: an orthographic camera sees
-    // 2 * orthoHeight high and 2 * orthoHeight * aspect wide, so the height is whichever of the
-    // two constraints is tighter, with a small margin.
+    // Keeps the panels and the indicator visible at any aspect ratio: the ortho height is the
+    // tighter of the two constraints, with a margin.
     void fitCamera()
     {
         constexpr float contentWidth = kPanelSize * 2.0f + kPanelGap;

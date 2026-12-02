@@ -3,22 +3,9 @@
 //
 // Created by Arnis Lektauers on 05.09.2026
 //
-// The one-pass omni shadow caster classification
-// (scene/renderer/omniShadowCasterClassification.cpp) tests a caster's AABB against
-// all six cube faces at once, using the fact that each face looks straight down a
-// world axis in the fixed order +X, -X, +Y, -Y, +Z, -Z. That is a property of
-// LightCamera::pointLightRotations, not of the classification, so it cannot be
-// checked where it is relied on. Nothing about the rotation table announces the
-// order either: it is six Euler triples, and reordering them or changing a sign
-// would leave every shadow map still rendering, just with casters assigned to the
-// wrong faces — a silent, partial loss of shadows.
-//
-// The faces are also rendered upside down against hardware cube addressing, which the
-// shaders' cube shadow reads undo (omniShadowCubeDir); checkCubeAddressing holds the two.
-//
-// So it is checked here. If this test fails, do NOT adjust it to match: either put
-// the rotation table back, or rewrite the classification's six blocks to the new
-// order.
+// The omni caster classification relies on LightCamera::pointLightRotations looking down +X, -X,
+// +Y, -Y, +Z, -Z in that order, and the shaders' omniShadowCubeDir undoes the faces' upside-down
+// rendering. If this fails, fix the table or the classification, never the test.
 
 #include <cmath>
 #include <memory>
@@ -71,9 +58,8 @@ namespace
         return ok;
     }
 
-    // The classification also assumes the faces cover the sphere without a gap, which
-    // needs a field of view of at least 90 degrees. A narrower one would leave wedges
-    // between the faces that a caster could sit in and be dropped from all six lists.
+    // The classification also needs a field of view of at least 90 degrees, or a caster in a
+    // gap between faces is dropped from all six lists.
     bool checkFaceFov()
     {
         const std::unique_ptr<Camera> camera =
@@ -129,12 +115,9 @@ namespace
         return Vector3(d.getX(), -d.getY(), d.getZ());
     }
 
-    // Where a direction lands in its face as the face camera RENDERS it (row 0 the top of the
-    // image, as every target here) against where the hardware looks it up. The faces come out
-    // upside down against the hardware's t axis (u = s, v = 1 - t); the reflected lookup reads
-    // the texel the direction was rendered at. A face table changed without the reflection
-    // following it would leave every non-clustered omni shadow mirrored, which no frame of a
-    // symmetric scene shows.
+    // Where a direction lands as the face camera RENDERS it (row 0 at the top) against the
+    // hardware lookup: the faces are upside down (u = s, v = 1 - t), and the reflected lookup must
+    // read the texel the direction was rendered at, or every non-clustered omni shadow mirrors.
     bool checkCubeAddressing()
     {
         const std::unique_ptr<Camera> camera =

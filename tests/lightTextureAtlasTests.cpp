@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 16.09.2026
 //
-// The clustered shadow atlas is one packed texture: a slot per light, an omni
-// light's six faces in a 3x2 grid of tiles inside its slot, and a shader that picks
-// the face and UV from the light-to-fragment direction. A layout error here does
-// not read as an error in a render — a face sampled from its neighbour's tile is
-// still a plausible shadow, just the wrong one — so the pure parts are held here:
-// the split, the tile layout, and the face lookup against the six face cameras'
-// REAL projection, which is the only oracle that cannot share a convention bug
-// with the shader it mirrors.
+// The clustered shadow atlas's pure parts: the split, the tile layout of an omni's six faces,
+// and the face lookup held against the face cameras' REAL projection, the one oracle that cannot
+// share a convention bug with the shader. A wrong tile still looks like a plausible shadow.
 //
 #include <cmath>
 #include <cstdio>
@@ -71,8 +66,7 @@ namespace
             }
         }
 
-        // A nested split: the first cell of a 2x2 grid split again into 3x3 gives
-        // 3 large slots and 9 small ones, largest first.
+        // A 2x2 grid whose first cell is split again into 3x3: 3 large slots and 9 small, largest first.
         std::vector<int> nested{2, 3, 1, 1, 1};
         const auto mixed = LightTextureAtlas::subdivide(nested);
         check(mixed.size() == 12, "2x2 with one cell split 3x3 has twelve slots");
@@ -114,11 +108,8 @@ namespace
             "a spot viewport is its slot inset by the edge pixels");
     }
 
-    // The face lookup the shader performs, held against what the face cameras
-    // actually render: for a direction d, the face whose camera sees d in front and
-    // inside its 90-degree frustum must be the face the lookup names, and the
-    // camera's projected NDC, mapped to a top-left-origin UV the way the viewport
-    // bias maps it, must be the lookup's UV.
+    // The shader's face lookup against what the face cameras render: the face whose camera sees d
+    // inside its 90-degree frustum, and its NDC mapped to a top-left-origin UV as the viewport bias does.
     void checkFaceLookupAgainstCameras()
     {
         const Matrix4 projection = Matrix4::perspective(90.0f, 1.0f, 0.01f, 100.0f);
@@ -138,13 +129,11 @@ namespace
                 continue;
             }
 
-            // The face camera: world -> camera space is the inverse of the camera's
-            // rotation; it looks down -Z.
+            // World -> camera space is the inverse of the face camera's rotation; it looks down -Z.
             const Quaternion rotation = LightCamera::pointLightRotations[face];
             const Vector3 view = rotation.invert() * d;
-            // Second oracle for the same transform, through the matrix path the
-            // scene graph uses: a quaternion product that rotated the other way would
-            // agree with itself and still be wrong.
+            // Second oracle through the scene graph's matrix path: a quaternion product rotating
+            // the other way would agree with itself and still be wrong.
             const Matrix4 worldToView = Matrix4::trs(Vector3(0.0f, 0.0f, 0.0f), rotation, Vector3(1.0f, 1.0f, 1.0f)).inverse();
             const Vector3 viewByMatrix = worldToView.transformPoint(d);
             check((viewByMatrix - view).lengthSquared() < 1e-6f, "quaternion and matrix view transforms agree");

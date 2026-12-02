@@ -3,18 +3,11 @@
 //
 // Created by Arnis Lektauers on 01.12.2026
 //
-// Projected decals in the cluster grid (DecalComponent, WorldClusters::ClusterDecalData).
-//
-// The grid half: a decal is an entry after the lights, packed with a NEGATIVE range and mask bits
-// 0 (the light loop skips it), the inverse of its box's transform, its colour and opacity, and its
-// bindless lanes as the bits of two floats; the grid's bounds and cells cover every corner of a
-// rotated, scaled box; lights and decals share the 255 entries a cell's byte indices can name,
-// lights first.
-//
-// The renderer half, through the real engine on a stub device: a layer's forward variants take
-// VT_FEATURE_CLUSTER_DECALS only while a decal reaches it (active, on the layer, in the view
-// frustum) and the material receives decals; the decals go into the layer's grid in priority
-// order, then creation order, after its lights.
+// Projected decals in the cluster grid. Grid: a decal entry follows the lights with a NEGATIVE
+// range and mask bits 0, its box's inverse transform, colour and bindless lanes; the bounds and
+// cells cover every corner of a rotated box; lights and decals share 255 entries, lights first.
+// Renderer (real engine, stub device): VT_FEATURE_CLUSTER_DECALS only while a decal reaches the
+// layer and the material receives decals; decals in priority, then creation, order.
 
 #include <array>
 #include <cmath>
@@ -125,8 +118,8 @@ namespace
                 nearStrict(packed.areaHalfWidth[2], across.getZ(), 1e-6f),
             "the image's u axis is the box's unit +X");
 
-        // Every corner of the box (pulled in a hair) maps into the unit cube, sits inside the
-        // grid's bounds and lies in a cell that lists the decal.
+        // Every corner of the box (pulled in a hair) maps into the unit cube, inside the grid's
+        // bounds, in a cell that lists the decal.
         const Matrix4 toBox = Matrix4::load(packed.shadowMatrix);
         bool unit = true;
         bool listed = true;

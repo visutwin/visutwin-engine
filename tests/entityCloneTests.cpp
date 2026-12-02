@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 24.09.2026
 //
-// Entity::clone copies an entity, its components and its Entity descendants, then
-// remaps every reference the source subtree held into itself onto the copy. The failures these
-// catch: a component without a cloneFrom comes back default-constructed, a reference
-// left unremapped still points into the source, components cloned in hash-map order
-// vary per run, and a cloned primitive that borrows its mesh from the source loses it
-// when the source is destroyed (the sanitizer build aborts there).
+// Entity::clone: every component comes back with its settings (not default-constructed), in
+// creation order, references into the source subtree remapped to the copy, and a cloned primitive
+// co-owning its mesh, which survives the source's destruction (run under the sanitize preset).
 
 #include <cmath>
 #include <iostream>

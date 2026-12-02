@@ -5,16 +5,12 @@
 //
 // Port of upstream xr/vr-basic.
 //
-// The gallery model under the table-mountain environment (exposure 0.5, sky at mip 0) and a
-// spot light 10 units up, seen from a camera at (1.35, 2.45, 3) looking at (0, 1.25, 0).
-// Starting the session hands the camera to the headset: it renders one view per eye, in the
-// local-floor space, and the window mirrors the left eye.
+// The gallery model in a VR session; the window mirrors the left eye.
 //
-// DEVIATION: upstream starts the session on a click or a touch and ends it on Escape; here X
-// starts and ends it (a click drives nothing else in this window, and Escape closes it).
-// DEVIATION: the session runs on OpenXR when a runtime with a headset is there, and otherwise
-// on the engine's simulated headset, so the example shows stereo rendering on any machine: the
-// arrow keys turn the simulated head, W and S move it. Upstream reports "not available".
+// DEVIATION: X starts and ends the session (upstream: a click or touch, and Escape, which closes
+// this window).
+// DEVIATION: without an OpenXR headset the session runs on the simulated one, so stereo shows on
+// any machine: the arrow keys turn the head, W and S move it. Upstream reports "not available".
 //
 #include <cmath>
 #include <cstdlib>
@@ -106,7 +102,6 @@ protected:
             SimulatedXrOptions simulated;
             simulated.viewWidth = 900;
             simulated.viewHeight = 700;
-            // The window mirrors one eye: give the eye the window's shape.
             const float halfVertical = 0.6f;
             const float halfHorizontal = std::atan(std::tan(halfVertical) * 900.0f / 700.0f);
             simulated.fov = {-halfHorizontal, halfHorizontal, halfVertical, -halfVertical};

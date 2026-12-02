@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 31.10.2026
 //
-// DdsParser on DDS files built in memory: a DXT1 image with a mip chain (level sizes in whole
-// blocks, at least one), a cubemap of six faces, 24-bit BGR widened to RGBA8 in the right channel
-// order, 32-bit BGRA reordered, half-float RGBA, and the refusals (a truncated file, an unknown
-// FourCC, not a DDS file). The BC decode is checked against blocks whose texels are known:
-// DXT1's opaque four-colour and punch-through modes, DXT3's explicit alpha and DXT5's interpolated
-// alpha.
+// DdsParser on files built in memory: DXT1 with mips (levels in whole blocks), a cubemap, 24-bit
+// BGR and 32-bit BGRA reordered to RGBA8, half-float RGBA, and the refusals; the BC decode against
+// blocks of known texels (DXT1's two modes, DXT3, DXT5).
 
 #include <array>
 #include <cstdint>

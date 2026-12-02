@@ -5,15 +5,8 @@
 //
 // Port of upstream graphics/sky.
 //
-// A marble statue at the origin, lit only by the environment, inside a sky projected from an
-// HDRI. Each HDRI is turned into a high-resolution skybox cube map for the sky and an env
-// atlas for the lighting. Three presets: "Street Dome" (the default), the wide-street HDRI on
-// a dome (scale 200, tripod at height 0.05); "Street Infinite", the same HDRI at infinity;
-// and "Room", the small-empty-room HDRI on a box (scale 44 x 24 x 28, tripod 0.6, turned 50
-// degrees). All of them at exposure 0.7. The camera (far 500, fov 60, ACES) starts at
-// (-4, 5, 22) and orbits the statue's bounds centre, (0.17, 7.52, 0.02), pitch held to +/-90
-// degrees and zoom capped at 500. The camera frame's colour enhance (shadows, highlights,
-// midtones, vibrance, dehaze) is available, off and at zero by default.
+// A marble statue lit only by the environment, inside a sky projected from an HDRI, with three
+// presets (Street Dome, Street Infinite, Room) and the camera frame's colour enhance.
 //
 // Keys stand in for upstream's control panel:
 //   1 / 2 / 3   Preset: Street Dome / Street Infinite / Room
@@ -32,13 +25,10 @@
 //
 // HDRIs: "Wide Street 02" and "Small Empty Room 2" by Poly Haven, CC BY 4.0.
 //
-// DEVIATION: upstream's Scale and Position vector fields have no keys here; the sky's scale
-// and position are the presets' own.
-// DEVIATION: upstream asks for an HDR display and renders untonemapped on one; there is no
-// HDR output here, so the scene takes upstream's SDR branch, ACES.
-// DEVIATION: upstream renders through a camera frame whose effects are all off; here the
-// camera renders directly until colour enhance changes the image, which the camera frame
-// then applies. The two images agree.
+// DEVIATION: upstream's Scale and Position fields have no keys; the presets set them.
+// DEVIATION: there is no HDR output here, so the scene takes upstream's SDR branch, ACES.
+// DEVIATION: the camera renders directly until colour enhance changes the image, where upstream
+// always renders through a camera frame; the two images agree.
 //
 #include <algorithm>
 #include <array>
@@ -71,7 +61,6 @@ namespace
         float rotation;
     };
 
-    // Skydome presets
     const std::array<SkyPreset, 3> kPresets = {{
         {"Street Dome", Hdri::Street, SKYTYPE_DOME, Vector3(200.0f, 200.0f, 200.0f), Vector3(0.0f, 0.0f, 0.0f),
             0.05f, 0.7f, 0.0f},
@@ -85,8 +74,7 @@ namespace
 class SkyExample final: public ExampleApp
 {
 public:
-    // The camera frame renders the scene single-sampled; the back buffer's multisampling
-    // would only antialias the direct path, so the two would differ.
+// Single-sampled, so the direct path matches the camera frame's.
     SkyExample(): ExampleApp({.antialias = false}) {}
 
 protected:
@@ -103,12 +91,10 @@ protected:
             return false;
         }
 
-        // Add an instance of the statue
         _statue = statue->instantiateRenderEntity();
         _statue->setEngine(engine());
         root()->addChild(_statue);
 
-        // Create an Entity with a camera component
         auto* camera = createCamera(Vector3(-4.0f, 5.0f, 22.0f));
         camera->lookAt(0.0f, 0.0f, 1.0f);
         _cameraComponent = camera->findComponent<CameraComponent>();
@@ -120,14 +106,12 @@ protected:
         _cameraComponent->camera()->setFov(60.0f);
         _cameraComponent->setToneMapping(TONEMAP_ACES);
 
-        // Orbit the statue
         if (auto* controls = addOrbitControls(camera, entityBounds(_statue).center())) {
             controls->setPitchRange(Vector2(-90.0f, 90.0f));
             controls->setZoomRange(Vector2(0.01f, 500.0f));
             controls->storeResetState();
         }
 
-        // Apply initial preset
         applyPreset(0);
         applyColorEnhance();
 
@@ -151,18 +135,16 @@ protected:
     }
 
 private:
-    // Apply hdri texture. Each HDRI is converted once and kept, so switching presets never
-    // frees a texture a frame in flight may still sample.
+// Each HDRI is converted once and kept, so a preset switch never frees a texture a frame in
+// flight may still sample.
     void applyHdri(const Hdri hdri)
     {
         const auto index = static_cast<size_t>(hdri);
         if (!_skyboxes[index]) {
             Texture* source = _hdriAssets[index]->resourceAs<Texture>();
 
-            // Convert it to high resolution cubemap for the skybox
             _skyboxes[index].reset(EnvLighting::generateSkyboxCubemap(device().get(), source));
 
-            // Generate env-atlas texture for the lighting
             _envAtlases[index].reset(EnvLighting::generateAtlas(device().get(), source));
         }
         scene()->setSkybox(_skyboxes[index].get());
@@ -293,7 +275,6 @@ private:
     Entity* _statue = nullptr;
     CameraComponent* _cameraComponent = nullptr;
 
-    // Sky settings, from the preset
     int _type = SKYTYPE_DOME;
     Vector3 _scale = Vector3(1.0f, 1.0f, 1.0f);
     Vector3 _position = Vector3(0.0f, 0.0f, 0.0f);
@@ -301,7 +282,6 @@ private:
     float _exposure = 0.7f;
     float _rotation = 0.0f;
 
-    // Initial colorEnhance values
     bool _enhance = false;
     float _shadows = 0.0f;
     float _highlights = 0.0f;

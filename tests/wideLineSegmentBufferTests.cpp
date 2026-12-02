@@ -3,28 +3,10 @@
 //
 // Created by Arnis Lektauers on 15.09.2026
 //
-// The WideLineRenderer's segment buffer across growing, shrinking and empty sets.
-//
-// A renderer that uploads exactly the live records into a buffer sized for the
-// largest set so far fails: VertexBuffer::setData refuses any payload that is not the
-// buffer's full size, so the first frame with FEWER segments logs an error and
-// every frame after it draws stale lines. Nothing visual shows this unless a line
-// set shrinks while the example is being watched, which is why it is pinned here
-// against a stub device instead.
-//
-// What is pinned:
-//   - the control: setData really does refuse a short payload (the contract the
-//     defect ran into; if it ever stops refusing, this test says so);
-//   - grow, shrink, zero and grow-past-capacity all upload successfully, put the
-//     live records at the front, and reallocate only when the buffer is too small;
-//   - the capacity never shrinks and grows geometrically;
-//   - the renderer's ring: one buffer per frame in flight, a new frame writes the next one, a
-//     second write in the same frame rewrites the frame's own buffer, and the ring comes back
-//     round only after every other frame in flight has had its own. On Metal an upload is a
-//     copy into memory the GPU reads directly, so rewriting the buffer a frame in flight draws
-//     tears its lines; no render shows it reliably, hence the test;
-//   - a line's channels can be replaced one at a time (an animated line rewrites its
-//     positions every frame) but never change its point count.
+// The WideLineRenderer's segment buffer across growing, shrinking and empty sets
+// (VertexBuffer::setData refuses a short payload, so a shrinking set must upload in place),
+// the capacity never shrinking and growing geometrically, the per-frame-in-flight ring, and
+// a line's channels replaced one at a time without changing its point count.
 
 #include <algorithm>
 #include <cstdint>
@@ -131,7 +113,7 @@ namespace
         check(buffer && holds(*buffer, 5, records, 5), "first upload holds its records");
         const VertexBuffer* allocated = buffer.get();
 
-        // SHRINK: the defect. Must upload in place, not be refused.
+        // SHRINK: must upload in place, not be refused.
         records = makeRecords(2, 40);
         check(wideline::uploadSegmentRecords(device, buffer, capacity, records.data(), 2, kRecordSize),
             "shrinking upload succeeds");

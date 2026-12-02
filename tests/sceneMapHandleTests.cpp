@@ -3,20 +3,10 @@
 //
 // Created by Arnis Lektauers on 21.10.2026
 //
-// A camera's scene-map handles and what a Compute reads from them.
-//
-// What is pinned here:
-//   - publishing a depth records the texture, the render version, the storage flags (packed and
-//     reciprocal only with linear), the camera parameters, the inverse view-projection the
-//     shaders were given and the viewport in texels with row 0 at the top, placed from the
-//     camera's bottom-left rect as the renderer places it;
-//   - a handle is the same object for the camera's life, and marked destroyed with it;
-//   - Compute::prepareDispatch binds the published textures and fills its block from the
-//     handles; a map never published, or one whose texture its producer has freed, binds a 1x1
-//     substitute whose viewport is that one texel, and a detached map binds nothing.
-//
-// No example shows the substitutes or a camera rect that is not the whole target, so the
-// numbers are held here.
+// A camera's scene-map handles and what a Compute reads from them: a published depth's texture,
+// version, storage flags, camera parameters, inverse view-projection and top-row-first viewport;
+// one handle for the camera's life; and Compute::prepareDispatch binding the maps, a 1x1
+// substitute for one never published or freed, nothing for a detached one.
 
 #include <algorithm>
 #include <iterator>

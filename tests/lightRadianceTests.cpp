@@ -3,17 +3,9 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// What a light shades with (platform/graphics/lightRadiance.h), and that the main light
-// array (deriveLighting, both backends) and the clustered lights (WorldClusters) take it
-// from that one function.
-//
-// The oracle is the rule the upstream engine keeps for backwards compatibility in
-// Light._updateLinearColor: the colour takes the exact sRGB decode, then is multiplied by
-// the intensity at 1 or more, and by the intensity's 2.2 power below 1. A light at 0.5
-// therefore shades at 0.5^2.2 of its decoded colour.
-//
-// It also holds the clustered-light accept bit deriveLighting derives from the draw's
-// mesh-instance mask.
+// What a light shades with (lightRadiance.h), shared by deriveLighting and WorldClusters, and the
+// clustered-light accept bit. Oracle: upstream's rule, the exact sRGB decode times the intensity
+// at 1 or more, times intensity^2.2 below 1.
 
 #include <algorithm>
 #include <cmath>
@@ -101,8 +93,8 @@ namespace
         }
         check(roundTrips, "intensityForLinearScale is the inverse, through lightRadiance too");
 
-        // The lightmapper's soft directional copies, upstream's split: 15 copies of a light at
-        // 1.6 sum to 1.6^2.2 through lightRadiance, 1.76 times the live light.
+        // 15 split copies of a light at 1.6 sum to 1.6^2.2 (1.76x the live light), as the
+        // lightmapper's soft directional copies do.
         constexpr int kCopies = 15;
         const float copy = bakeCopyIntensity(1.6f, kCopies);
         check(copy < 1.0f, "a 1.6 light split 15 ways is below 1 per copy");

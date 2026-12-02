@@ -5,17 +5,9 @@
 //
 // Port of upstream graphics/probe-volume.
 //
-// A concrete pavilion lit by a probe volume, with three lighting presets loaded from a baked file
-// (concrete-pavilion-probes.bin, upstream's bytes). Apart from the sun there are no lights: the
-// glowing objects are emissive meshes (their emission scaled by 0.25), which light the scene only
-// through the probes. The pavilion's meshes are batched by material on the world layer; four
-// bitmoji characters (made non-metallic, as their glTF leaves metalness at 1) walk around the
-// plinth on a layer of their own, lit by the probes and not captured by them. The dynamic sky of
-// the camera frame follows the preset (sun elevation and rotation, sun intensity, luminance) and
-// drives the sun light (PCF3, 2048, bias 0.2, normal offset 0.05, shadow bounds the pavilion's
-// box); the volume's own intensity and the bloom are per preset too. Neutral tone mapping, the
-// camera (fov 60, near 0.05, far 2000) at (-14.35, 9.04, 27.3) looking 25 units along
-// (0.453, -0.239, -0.859). The probes' blend distance is 0.2. The sunset preset shows at start.
+// A concrete pavilion lit by a probe volume with three baked lighting presets (upstream's
+// concrete-pavilion-probes.bin); the glowing objects are emissive meshes that light the scene
+// only through the probes, and four characters walk on a layer the probes do not capture.
 //
 // Keys stand in for upstream's controls panel:
 //   1 / 2 / 3  the preset: day, sunset, night
@@ -29,21 +21,18 @@
 //   G          show the probes: each sphere shows its probe as stored, invalid probes red, a line
 //              from each moved probe to where it was captured
 //   C          the characters on / off
-//   B          bake the lighting of the preset again from the captured geometry (capturing it
-//              first if it was not), 2 bounces
+//   B          bake the preset again from the captured geometry (capturing it first), 2 bounces
 //   K          capture the geometry again and bake every preset
 //   S          the source of a bake, the captured geometry / the scene rendered from each probe
-//   D          save the probes of every preset (upstream's Download) to concrete-pavilion-probes.bin
-//              in the working directory
-// VISUTWIN_PROBE_PRESET=n starts at preset n, VISUTWIN_PROBE_BAKE=1 bakes every preset at start
-// instead of showing the loaded ones (as upstream does when the file cannot be loaded), with
-// VISUTWIN_PROBE_SOURCE=scene from the scene rendered from each probe, VISUTWIN_PROBE_SAVE=<file>
-// saves the probes when a bake ends, VISUTWIN_PROBE_BOUNCES=n bakes n bounces (2 by default), VISUTWIN_PROBES=0 starts with the probes off and
-// VISUTWIN_PROBE_SHOW=1 with the probes shown.
+//   D          save every preset's probes to concrete-pavilion-probes.bin in the working directory
+// VISUTWIN_PROBE_PRESET=n starts at preset n; VISUTWIN_PROBE_BAKE=1 bakes every preset at start
+// (VISUTWIN_PROBE_SOURCE=scene from the rendered scene); VISUTWIN_PROBE_SAVE=<file> saves when a
+// bake ends; VISUTWIN_PROBE_BOUNCES=n; VISUTWIN_PROBES=0 starts with the probes off;
+// VISUTWIN_PROBE_SHOW=1 with them shown.
 //
 // DEVIATIONS:
-// - the volume's box gizmo, its probe preview, the probe spacing, face size and the other capture
-//   settings of upstream's Baking panel are not ported; the box and the spacing are the file's.
+// - upstream's box gizmo, probe preview and Baking panel settings are not ported; the box and the
+//   spacing are the file's.
 // - the camera is the examples' orbit controls around upstream's focus point.
 //
 #include <algorithm>
@@ -83,14 +72,12 @@ namespace
 
     constexpr int kPavilionBatchGroup = 1;
 
-    // The emissive lights of the pavilion, dimmed so that the tone mapping keeps their colour
-    // instead of showing them almost white. The probes captured them at this brightness.
+// Dimmed so tone mapping keeps their colour; the probes captured them at this brightness.
     constexpr float kEmissiveScale = 0.25f;
 
     constexpr float kWalkSpeed = 1.0f;
 
-    // A lighting preset, baked into a lighting of the volume: the dynamic sky's settings it is
-    // baked with, and the probes' intensity and the bloom, which are not baked.
+// A preset's dynamic sky settings it is baked with, plus its unbaked probe intensity and bloom.
     struct Preset
     {
         float elevation;
@@ -158,14 +145,13 @@ protected:
             _savePath = save;
         }
 
-        // The characters and the other dynamic objects on a layer of their own, between the
-        // world's opaque and transparent sublayers.
+// Between the world's opaque and transparent sublayers.
         const auto layers = scene()->layers();
         const auto worldLayer = layers->getLayerById(LAYERID_WORLD);
         auto dynamicLayer = std::make_shared<Layer>("Dynamic", LAYERID_DYNAMIC);
         layers->insert(dynamicLayer, layers->getTransparentIndex(worldLayer));
 
-        // The sun, whose direction, colour and intensity the dynamic sky sets.
+// Its direction, colour and intensity come from the dynamic sky.
         _sun = createDirectionalLight(Vector3(0.0f, 0.0f, 0.0f), Color(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, true);
         _sun->setName("Sun");
         auto* sunLight = _sun->findComponent<LightComponent>();
@@ -175,8 +161,7 @@ protected:
         sunLight->setShadowNormalBias(0.05f);
         sunLight->setLayers({LAYERID_WORLD, LAYERID_DYNAMIC});
 
-        // The pavilion, its meshes batched by material, so that the probes capture it with few
-        // draw calls.
+// Batched by material, so the probes capture it with few draw calls.
         engine()->batcher()->addGroup(BatchGroup(kPavilionBatchGroup, "Pavilion", false, 100.0f, {LAYERID_WORLD}));
         Entity* pavilion = pavilionContainer->instantiateRenderEntity();
         std::set<StandardMaterial*> emissive;
@@ -200,8 +185,8 @@ protected:
         }
         root()->addChild(pavilion);
 
-        // The box of the volume: the pavilion, its planters and trees, a metre around and above
-        // them, so that their outside faces have probes in front of them, but not the ground.
+// A metre around and above the pavilion so outside faces have probes in front, but not the
+// ground.
         for (auto* render : pavilion->findComponents<RenderComponent>()) {
             for (auto* meshInstance : render->meshInstances()) {
                 if (render->entity()->name() != "Ground") {
@@ -223,7 +208,6 @@ protected:
         // The sun's shadow covers the pavilion for any camera, so it does not fade with distance.
         sunLight->setShadowBounds(_volumeBox);
 
-        // The camera.
         const Vector3 cameraPosition(-14.35f, 9.04f, 27.3f);
         Entity* camera = createCamera(cameraPosition);
         _cameraComp = camera->findComponent<CameraComponent>();
@@ -235,16 +219,13 @@ protected:
             controls->storeResetState();
         }
 
-        // The dynamic sky, rendered by the camera frame: it keeps the sun light in step with the
-        // sun and the moon, and generates the environment's lighting, which lights the scene
-        // outside the volume and which the probes see when they are baked.
+// The dynamic sky drives the sun light and the environment lighting the probes see when baked.
         _cameraComp->setToneMapping(TONEMAP_NEUTRAL);
         _sky = std::make_shared<DynamicSkyEffect>();
         _sky->setLight(sunLight);
         _sky->moonIntensity = 0.4f;
         _cameraComp->addFrameEffect(_sky);
 
-        // The characters, walking along the path around the plinth, spread out along it.
         _path = {Vector3(-11.8f, 0.0f, -9.8f), Vector3(9.5f, 0.0f, -9.8f), Vector3(9.5f, 0.0f, 13.9f),
             Vector3(-11.8f, 0.0f, 13.9f), Vector3(-11.8f, 0.0f, -9.8f)};
         _pathDistances = {0.0f};
@@ -276,7 +257,6 @@ protected:
             _characters.push_back({entity, static_cast<float>(index) * pathLength / 4.0f});
         }
 
-        // The probe spheres: each shows its probe as stored, the invalid probes red.
         _probeMaterial = std::make_shared<StandardMaterial>();
         _probeMaterial->setUseLighting(false);
         _probeMaterial->setUseSkybox(false);
@@ -304,7 +284,6 @@ protected:
 
         applyLighting(kPresets[_preset]);
 
-        // The probes baked ahead of time, showing the initial preset, or baked now.
         const char* bake = std::getenv("VISUTWIN_PROBE_BAKE");
         const std::vector<uint8_t> bytes = readFile(assetPath("models/concrete-pavilion-probes.bin"));
         std::unique_ptr<ProbeVolume> loaded = bake && std::atoi(bake) != 0 ? nullptr
@@ -452,7 +431,6 @@ private:
         _cameraComp->setRendering(rendering);
     }
 
-    // The volume shown, with the display settings, applied to the materials.
     void setVolume(std::unique_ptr<ProbeVolume> volume)
     {
         _baker.reset();
@@ -509,7 +487,6 @@ private:
 
     bool baking() const { return _baker && _baker->baking(); }
 
-    // The probes of every preset, as loaded at start.
     void save(const std::string& path) const
     {
         const std::vector<uint8_t> bytes = _volume->serialize();
@@ -530,8 +507,7 @@ private:
         }
     }
 
-    // Advances the bakes queued, one step a frame: the baker works over several frames, and
-    // the sky follows the preset baked for a few frames before its bake starts.
+// One step a frame; the sky follows the preset for a few frames before its bake starts.
     void stepBake()
     {
         if (_baker && _baker->baking()) {
@@ -539,7 +515,6 @@ private:
         }
         if (!_captureQueued && _bakeQueue.empty()) {
             if (_bakeActive) {
-                // The preset selected now, which may have changed during the bake.
                 _bakeActive = false;
                 applyLighting(kPresets[_preset]);
                 if (static_cast<uint32_t>(_preset) < _volume->lightingCount()) {
@@ -567,8 +542,7 @@ private:
             options.layers = {LAYERID_WORLD, LAYERID_SKYBOX};
             _baker = std::make_unique<ProbeVolumeBaker>(engine(), _volume.get(), options);
         }
-        // The dynamic objects are not part of the baked lighting, so they are hidden, which also
-        // keeps them from casting shadows into it.
+// Hidden during a bake: not part of the baked lighting, and must not cast shadows into it.
         _bakeActive = true;
         _dynamic->setEnabled(false);
         _probeSpheres->setEnabled(false);
@@ -584,8 +558,6 @@ private:
             return;
         }
 
-        // Each preset baked into its lighting under its real-time lighting, a few frames after
-        // the sky has followed it.
         const int index = _bakeQueue.front();
         if (_settleFrames == 0) {
             applyLighting(kPresets[index]);

@@ -5,20 +5,12 @@
 //
 // Port of upstream materials/material-physical.
 //
-// A 5 x 5 grid of spheres (scale 0.9, one unit apart, centred on the origin), each with a
-// metalness-workflow material of its own: the gloss rises from 0 to 1 left to right and the
-// metalness from 0 to 1 bottom to top. Two world-space text labels, "Glossiness" below the
-// grid and "Metalness" turned 90 degrees down its left side, name the axes. The scene is lit
-// by the helipad environment atlas alone (no light), drawn as the skybox at mip 1, and seen
-// by a fixed camera at (0, 0, 9) with ACES tone mapping.
-//
-// Dragging with the left mouse button held rotates the skybox, and with it the environment
-// lighting: 0.2 degrees of pitch per point moved down and 0.2 degrees of yaw per point moved
-// right.
+// A 5 x 5 grid of spheres, gloss 0 -> 1 left to right and metalness 0 -> 1 bottom to top, lit by
+// the helipad environment atlas alone.
 //   F1 HUD | Esc quit | LMB drag rotate the skybox
 //
-// DEVIATION: ElementComponent::setFontSize takes an int, so upstream's font size of 0.5 is
-// font size 64 on an entity scaled by 0.5 / 64: the same size in world units.
+// DEVIATION: setFontSize takes an int, so upstream's 0.5 is font size 64 on an entity scaled by
+// 0.5 / 64.
 //
 #include <memory>
 #include <string>
@@ -73,7 +65,6 @@ protected:
         scene()->setEnvAtlas(helipad);
         scene()->setSkyboxMip(1);
 
-        // Create an entity with a camera component
         Entity* camera = createCamera(Vector3(0.0f, 0.0f, 9.0f));
         if (auto* cameraComponent = camera->findComponent<CameraComponent>()) {
             cameraComponent->setToneMapping(TONEMAP_ACES);
@@ -127,7 +118,6 @@ private:
 
     void createText(const std::string& message, const float x, const float y, const float z, const float rot)
     {
-        // Create a text element-based entity
         ElementComponent* element = createElement(engine(), root(), {
             .type = ElementType::Text,
             .anchor = Vector4(0.5f, 0.5f, 0.5f, 0.5f),

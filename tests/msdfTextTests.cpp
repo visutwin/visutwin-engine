@@ -3,15 +3,10 @@
 //
 // Created by Arnis Lektauers on 29.09.2026
 //
-// MSDF text, below the shader: the font loader's pages, pixel range and intensity, the
-// text visual's split into one mesh instance and material per atlas page, and the
-// material values the MSDF shader path reads — the editor-unit scaling of the
-// outline (x 0.2) and shadow (x 0.005 of the page, y by minus the page's aspect), colours
-// uploaded linear, and the page size (textureSize() does not survive MoltenVK).
-//
-// The two pages are deliberately DIFFERENT sizes, so a per-page value that is taken from
-// page 0 for every page is caught. A render cannot show that: every shipped font but
-// roboto is a single page.
+// MSDF text below the shader: the font loader's pages, range and intensity, one mesh instance and
+// material per page, and the material values (outline x 0.2, shadow x 0.005 with y by minus the
+// page aspect, linear colours, page size). The two pages differ in size, so a value taken from
+// page 0 for every page is caught.
 
 #include <algorithm>
 #include <cmath>
@@ -116,17 +111,14 @@ int main()
     check(near(msdf->pxRange, 6.0f, kTolerance), "pxrange is scale x range (1.5 x 4)");
     check(near(msdf->intensity, 0.25f, kTolerance), "intensity is read");
     check(msdf->glyphs[65].page == 0 && msdf->glyphs[66].page == 1, "each glyph keeps its page");
-    // Every pair of a row, not just its first: the value lookup searched from the key's
-    // closing quote and missed the key itself, so no font's kerning ever loaded.
+    // Every kerning pair of a row loads, not just its first.
     check(near(msdf->kerningValue(65, 66), -2.5f, kTolerance) && near(msdf->kerningValue(65, 65), 0.75f, kTolerance) &&
           near(msdf->kerningValue(66, 65), -1.0f, kTolerance), "every kerning pair loads");
     check(near(msdf->minY, -5.0f, kTolerance) && near(msdf->maxY, 24.0f, kTolerance),
           "the font's vertical extent is the union of the glyph bounds (upstream _fontMinY / _fontMaxY)");
 
     {
-        // Format version 3 (roboto's) keys glyphs by the LETTER, escaped where JSON
-        // needs it; the code point is the glyph's `id`. Reading the key as the code point
-        // lost every letter and put the digits on codes 0-9.
+        // Format version 3 keys glyphs by the LETTER (JSON-escaped); the code point is the glyph's `id`.
         writePng(dir / "v3.png", 64, 32);
         const auto json = dir / "v3.json";
         {
@@ -223,9 +215,8 @@ int main()
 
     std::cout << "text bounds\n";
     {
-        // A world-space text is culled by its parts' bounds, so they must be where the glyphs
-        // are: about the pivot, not centred on the element's origin. With pivot (1, 1) the
-        // text lies left of and below the origin (a glyph's quad may still reach past it).
+        // A world-space text is culled by its parts' bounds, which must lie about the pivot: with
+        // pivot (1, 1) the text lies left of and below the origin.
         ElementComponent* text = addText(msdf);
         text->setHorizontalAlign(ElementHorizontalAlign::Left);
         text->setPivot(Vector2(1.0f, 1.0f));
@@ -359,8 +350,7 @@ int main()
                   wrappedLong.lines[2].begin == 3,
               "a wrapped word too long for its new line breaks before the symbol that overflows it");
         msdf->glyphs.erase(87);
-        // Symbols are code points: a glyph keyed 8230 (U+2026, three bytes in UTF-8) is one
-        // symbol with its own advance, where a byte loop drew three missing glyphs.
+        // Symbols are code points: a glyph keyed 8230 (U+2026, three UTF-8 bytes) is one symbol.
         FontGlyph ellipsis = msdf->glyphs[65];
         ellipsis.id = 0x2026;
         msdf->glyphs[0x2026] = ellipsis;

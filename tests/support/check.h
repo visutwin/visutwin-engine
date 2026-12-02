@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The unit tests' one check, their tolerance comparisons and their exit code.
-//
-// check() counts every call and prints "  ok   <what>" or "  FAIL <what>"; a suite whose
-// checks run in loops of thousands calls quietPasses() first, and then only failures
-// print. finish() prints one summary line ("<suite>: <n> passed, <m> failed") and returns
-// the process exit code, so every suite reports the same way.
-//
-// Each tolerance is passed EXPLICITLY, and the comparison is in the name: near() accepts
-// a difference EQUAL to the tolerance (<=), nearStrict() does not (<). A suite keeps the
-// epsilon and the comparison it was written with.
+// The unit tests' check, tolerance comparisons and exit code. check() prints "  ok" / "  FAIL"
+// per call (failures only after quietPasses()); finish() prints the summary and returns the exit
+// code. Tolerances are explicit: near() accepts a difference EQUAL to eps, nearStrict() does not.
 
 #pragma once
 
@@ -34,8 +27,7 @@ namespace visutwin::canvas::test
     /// Print failures only, from here on.
     inline void quietPasses() { detail::printPasses = false; }
 
-    /// Counts the check; prints it (passes only unless quietPasses() was called).
-    /// Returns `condition`, so a caller can stop when what follows depends on it.
+    /// Counts and prints the check. Returns `condition`, so a caller can stop on failure.
     inline bool check(const bool condition, const std::string_view what)
     {
         ++detail::checks;
@@ -48,15 +40,13 @@ namespace visutwin::canvas::test
         return condition;
     }
 
-    /// A check that failed: for a site that only ever reported failures (a loop that
-    /// names the offending element), so the pass count stays what it was.
+    /// A failed check, for a site that only reports failures (the pass count stays unchanged).
     inline void fail(const std::string_view what) { check(false, what); }
 
     /// Checks failed so far.
     [[nodiscard]] inline int failureCount() { return detail::failures; }
 
-    /// Prints "<suite>: <n> passed, <m> failed" and returns the exit code (0 when nothing
-    /// failed, 1 otherwise).
+    /// Prints "<suite>: <n> passed, <m> failed" and returns the exit code.
     inline int finish(const std::string_view suite)
     {
         std::cout << suite << ": " << (detail::checks - detail::failures) << " passed, " << detail::failures

@@ -3,25 +3,16 @@
 //
 // Created by Arnis Lektauers on 06.11.2026
 //
-// EXPERIMENTAL bindless table (platform/graphics/bindlessTable.h) on a real device of this
-// build's backend: 64 two-by-two textures and 4 samplers in ONE table, read by a Slang
-// program that picks texture k and sampler k % 4 by a run-time index — per PIXEL (each
-// 8x8 cell of the target reads its own entry, a divergent index) and per DRAW (a uniform
-// index over the whole target). On Metal the table is an argument buffer of GPU resource
-// ids at buffer slot 13; on Vulkan an update-after-bind descriptor set 7. Every cell must
-// come back with its texture's red and the quadrant its sampler's wrap mode selects:
+// The bindless table (bindlessTable.h) on the real device: 64 two-by-two textures and 4 samplers,
+// texture k read through sampler k % 4 by a run-time index, per PIXEL (divergent) and per DRAW.
+// Each cell must return its texture's red and the quadrant its sampler's wrap selects:
 //   sampler 0 clamp   at uv (1.25, 2.25) -> texel (1, 1): green 255, blue 255
 //   sampler 1 repeat  at uv (1.25, 2.25) -> texel (0, 0): green 0,   blue 0
 //   sampler 2 mirror  at uv (1.25, 2.25) -> texel (1, 0): green 255, blue 0
 //   sampler 3 linear  at uv (0.5, 0.5)   -> the mean of the four texels: 127 or 128
-// A wrong texture index shows in red, a wrong sampler index in green and blue. The device
-// reports the limits it found at creation (the spdlog lines), which the report in
-// ARCHITECTURE.md (design directions, item 2) is written from. Without support the test
-// says so and passes: the point is the report, and a device without descriptor indexing
-// or argument buffers tier 2 is a finding, not a failure.
+// A device without support says so and passes (a finding, not a failure). Label `gpu`.
 //
-// It needs a GPU and a window, so it carries the `gpu` label. The metal-cpp
-// *_PRIVATE_IMPLEMENTATION translation unit of this executable, as slangGpuTests.cpp.
+// This executable's metal-cpp implementation unit, as slangGpuTests.cpp.
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -56,8 +47,7 @@ using namespace visutwin::canvas::test;
 
 namespace
 {
-    // The table's declaration is the contract in bindlessTable.h: samplers first, sized
-    // arrays, VT_NONUNIFORM at the indexing expression. TEXN / SAMN come from the device.
+    // The table's declaration per bindlessTable.h's contract; TEXN / SAMN come from the device.
     constexpr const char* kModule = R"(
 #if defined(VT_TARGET_METAL)
 #define VT_NONUNIFORM(k) (k)

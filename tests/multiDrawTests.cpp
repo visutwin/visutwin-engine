@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 31.10.2026
 //
-// A mesh instance's multi-draw list (MeshInstance::setMultiDraw, DrawCommands) and how it is
-// issued (drawWithCommands), on a stub device recording each draw: the live count is clamped to
-// the slots and a slot outside them is ignored; a list for a camera wins over one for every
-// camera, and setting a camera's list again replaces it (0 slots removes it). Each live sub-draw
-// is one draw of its own range, base vertex, first instance and instance count, the others of
-// the primitive kept; empty sub-draws are skipped, only the last drawn one clears the vertex
-// buffer list, and with nothing to draw nothing is drawn. Without a list the primitive is drawn
-// whole.
+// MeshInstance::setMultiDraw and drawWithCommands on a stub device recording each draw: slot
+// clamping, a camera's list over the every-camera one, one draw per live sub-draw with its own
+// range, base vertex, instances and first instance, empty ones skipped, a whole draw without a list.
 
 #include <iostream>
 #include <string>

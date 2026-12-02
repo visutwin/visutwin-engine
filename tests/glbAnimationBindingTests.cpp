@@ -3,24 +3,10 @@
 //
 // Created by Arnis Lektauers on 19.09.2026
 //
-// glTF animation binding: node IDENTITY has to survive from the parser to the
-// instantiated entity and into the evaluator.
-//
-// Two holes this pins:
-//   - an UNNAMED animated node. A parser that skips its channels ("can't bind
-//     unnamed nodes"), or a container that instantiates it with an empty name,
-//     leaves it never moving. Such a node is named `node_<index>` in both places.
-//   - two nodes with the SAME name in different branches (a left and a right
-//     "Wheel"). Bound by bare name, both channels resolve to whichever
-//     findByName meets first, so one entity takes both animations and the other
-//     none. The binder walks a PATH of names from the root down.
-//   - SIBLINGS with the same name. A path cannot tell them apart, so the parser
-//     makes them unique in the order their parent lists them ("Wheel", "Wheel1",
-//     "Wheel2"), and the entity, the channel targets and the skin's bone list all
-//     carry the unique names.
-//
-// The models are built in memory with tinygltf: no meshes, so the stub device
-// creates nothing, and the only outputs are node payloads, a skin and one animation.
+// glTF animation binding: node identity survives from the parser to the entity and the evaluator.
+// An UNNAMED animated node is `node_<index>` everywhere; two same-named nodes in different branches
+// bind by PATH, not bare name; same-named SIBLINGS are made unique in child order ("Wheel",
+// "Wheel1", ...) across the entity, the channels and the skin. Models built in memory, no meshes.
 
 #define TINYGLTF_NO_STB_IMAGE
 #define TINYGLTF_NO_STB_IMAGE_WRITE
@@ -259,7 +245,7 @@ namespace
 int main()
 {
     quietPasses();
-    // Creates nothing; the model has no meshes or images, so nothing asks it to.
+    // The model has no meshes or images, so the stub device creates nothing.
     auto device = std::make_shared<StubGraphicsDevice>();
 
     // ── Parser: every channel survives, as a path ─────────────────────────

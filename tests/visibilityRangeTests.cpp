@@ -3,13 +3,10 @@
 //
 // Created by Arnis Lektauers on 08.11.2026
 //
-// Visibility ranges (MeshInstance::setVisibilityRange): levels of detail chosen by the camera
-// distance, crossfaded by complementary dithers. What a render cannot show is held here: two
-// levels meeting at a band split every pixel between them exactly once (no hole, no pixel
-// drawn twice), the cull drops a level outside its range, only a draw inside a band takes the
-// dithered variant and carries its fade in its block, the shadow of each camera's level is the
-// only one cast, and changing a range moves the cull version (a reused cull set would keep the
-// old level otherwise).
+// Visibility ranges (MeshInstance::setVisibilityRange): two levels meeting at a band split every
+// pixel exactly once, the cull drops a level outside its range, only a draw inside a band takes the
+// dithered variant with its fade in its block, each camera's level alone casts, and changing a
+// range moves the cull version.
 
 #include <cmath>
 #include <iostream>
@@ -42,9 +39,8 @@ using namespace visutwin::canvas::test;
 
 namespace
 {
-    // Whether a draw with this fade keeps the fragment with this noise: the shader's test
-    // (applyLodFade in forward/common-clip-planes.slang) for a fraction, everything for a draw
-    // whole (which takes no dithered variant) and nothing for one hidden (which is culled).
+    // The shader's keep test (applyLodFade in forward/common-clip-planes.slang); a whole draw keeps
+    // everything, a hidden one (culled) nothing.
     bool kept(const float fade, const float noise)
     {
         if (!visibilityFadePartial(fade)) {
@@ -119,8 +115,7 @@ int main()
                   hardNear.fadeAt(10.0f) == 0.0f && hardFar.fadeAt(10.0f) == 1.0f,
             "a band of zero width switches at one distance, with neither gap nor overlap");
 
-        // Every noise value the shader can read, at distances across the band: each is kept by
-        // exactly one of the two levels.
+        // Every noise value at distances across the band is kept by exactly one of the two levels.
         int doubled = 0;
         int missing = 0;
         for (int step = 0; step <= 2000; ++step) {

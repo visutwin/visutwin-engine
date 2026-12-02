@@ -4,13 +4,9 @@
  *
  * Created by Arnis Lektauers on 09.11.2026
  *
- * The C API, driven from C99 on the null backend (no window, no GPU): the header must stay C,
- * and every call a frontend makes must answer as documented. Lifecycle and the loop, entities
- * and their hierarchy, components by type name, the schema (including a caller whose structs
- * are OLDER than the library's), typed and text property access with every error status, the
- * two-call buffers, a destroyed entity's id, two engines, and the thread check; then the
- * resources: the scene's settings, materials, meshes and textures from arrays, what releasing
- * them leaves alive, and the offscreen camera, whose pixels the null backend cannot read.
+ * The C API from C99 on the null backend: the header stays C, and every call answers as
+ * documented, from lifecycle, entities, components and the schema (an OLDER caller's structs
+ * included) through property access, buffers, two engines, the thread check and resources.
  */
 #define _POSIX_C_SOURCE 200809L
 

@@ -3,18 +3,10 @@
 //
 // Created by Arnis Lektauers on 01.05.2026
 //
-// Mesh decals demo — port of upstream graphics/mesh-decals.
+// Port of upstream graphics/mesh-decals.
 //
-// There is no dedicated decal subsystem; "mesh decals" is a *technique*
-// using StandardMaterial primitives:
-//   • dynamic flat-quad mesh built incrementally as decals are stamped
-//   • additive-alpha blend so overlapping stamps brighten
-//   • depthBias / slopeDepthBias polygon offset to avoid z-fighting with the host surface
-//   • depthWrite disabled (the host surface owns depth)
-//   • per-vertex color tinting + diffuse texture cutout (heart silhouette)
-//
-// The bouncing ball drops one decal each time it crosses the ground plane; older decals
-// gradually fade as their vertex colors are scaled toward zero.
+// Decals as a technique: a dynamic quad mesh stamped where a bouncing ball crosses the ground,
+// additively blended and depth-biased over it; older decals fade through their vertex colours.
 //
 #include <algorithm>
 #include <cmath>
@@ -38,8 +30,7 @@
 
 using namespace visutwin::canvas;
 
-// 500 decals × 4 verts/quad. Position+normal+uv0+tangent+uv1+color = 18 floats = 72 bytes
-// (matches the STRIDE_WITH_COLOR layout in metalRenderPipeline.cpp).
+// 72-byte vertices: the coloured layout (STRIDE_WITH_COLOR in metalRenderPipeline.cpp).
 constexpr int NUM_DECALS = 500;
 constexpr int VERTS_PER_DECAL = 4;
 constexpr int FLOATS_PER_VERTEX = 18;
@@ -50,13 +41,7 @@ constexpr int TOTAL_INDICES = NUM_DECALS * INDICES_PER_DECAL;
 
 namespace
 {
-    // Layout of one vertex (matches the engine's STRIDE_WITH_COLOR=72 pipeline path):
-    //   [0..2]   position    (float3)
-    //   [3..5]   normal      (float3)   — points up for ground decals
-    //   [6..7]   uv0         (float2)
-    //   [8..11]  tangent     (float4)   — unused by unlit path; filled with sane defaults
-    //   [12..13] uv1         (float2)   — unused; mirrored from uv0
-    //   [14..17] color       (float4)   — per-vertex tint, alpha = 1
+// position(3) normal(3) uv0(2) tangent(4) uv1(2) color(4).
     constexpr int OFF_POS = 0;
     constexpr int OFF_NORMAL = 3;
     constexpr int OFF_UV0 = 6;
@@ -72,12 +57,9 @@ namespace
         float r = 1, g = 1, b = 1, a = 1;
     };
 
-    // Write the 4 corner vertices for decal `i` into the interleaved float buffer.
-    // Quad is laid flat on the y=0 plane, oriented by `angleRad`, scaled by `size`.
+// The quad lies flat on y = 0, turned by `angleRad`.
     void writeDecal(std::vector<float>& vertices, int decalIndex, const DecalQuad& d)
     {
-        // 4 corners, rotated 90° apart:
-        // start at angleRad and step π/2 between each corner; uv pattern is (0,0)(0,1)(1,1)(1,0).
         constexpr float kQuarter = 1.5707963267948966f;
         const float uvs[4][2] = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
 
@@ -100,7 +82,6 @@ namespace
             v[OFF_UV0 + 0] = uvs[corner][0];
             v[OFF_UV0 + 1] = uvs[corner][1];
 
-            // Tangent: harmless default along +X, w = 1 (handedness).
             v[OFF_TANGENT + 0] = 1.0f;
             v[OFF_TANGENT + 1] = 0.0f;
             v[OFF_TANGENT + 2] = 0.0f;
@@ -112,9 +93,7 @@ namespace
             v[OFF_COLOR + 0] = d.r;
             v[OFF_COLOR + 1] = d.g;
             v[OFF_COLOR + 2] = d.b;
-            // Alpha must be 1 in this engine: VT_FEATURE_VERTEX_COLORS multiplies the
-            // running fragment alpha by saturate(vertexColor.a), even when the colour
-            // tints only the emissive.
+// Vertex alpha multiplies the fragment alpha even when the colour tints only the emissive.
             v[OFF_COLOR + 3] = d.a;
         }
     }
@@ -130,8 +109,7 @@ protected:
     {
         spdlog::info("*** Mesh-Decals Example ***");
 
-        // Ambient plus one dim omni (below) and nothing else; the near-black ground is
-        // what makes the emissive decals read as glowing.
+// The near-black ground is what makes the emissive decals read as glowing.
         scene()->setAmbientLight(0.2f, 0.2f, 0.2f);
 
         _heart = std::make_unique<Asset>(
@@ -143,7 +121,7 @@ protected:
             return false;
         }
 
-        // ── Ground plane ────────────────────────────────────────────────────
+// ── Ground plane ────────────────────────────────────────────────────
         _planeMaterial = std::make_shared<StandardMaterial>();
         _planeMaterial->setGloss(0.6f);
         _planeMaterial->setMetalness(0.5f);
@@ -152,12 +130,11 @@ protected:
         createPrimitive("plane", _planeMaterial.get(), Vector3(0.0f, 0.0f, 0.0f),
             Vector3(20.0f, 1.0f, 20.0f));
 
-        // ── Bouncing ball ───────────────────────────────────────────────────
+// ── Bouncing ball ───────────────────────────────────────────────────
         _ballMaterial = std::make_shared<StandardMaterial>();
         _ballMaterial->setDiffuse(Color(1.0f, 1.0f, 1.0f, 1.0f));
         _ball = createPrimitive("sphere", _ballMaterial.get());
 
-        // ── Omni light to make the ball pop a little ────────────────────────
         auto* light = new Entity();
         light->setEngine(engine());
         if (auto* lc = static_cast<LightComponent*>(light->addComponent<LightComponent>())) {
@@ -172,12 +149,9 @@ protected:
         light->setLocalPosition(0.0f, 8.0f, 0.0f);
         root()->addChild(light);
 
-        // ── Decal mesh: dynamic vertex buffer + static index buffer ─────────
-        // Build CPU-side storage; we re-upload positions/colors via setData() each frame
-        // a decal is added or fades. Static indices never change after init.
+// ── Decal mesh ──────────────────────────────────────────────────────
         _decalVertices.assign(static_cast<size_t>(TOTAL_VERTS) * FLOATS_PER_VERTEX, 0.0f);
 
-        // Indices: two triangles per quad (0,1,2)(2,3,0).
         std::vector<uint16_t> decalIndices(TOTAL_INDICES);
         for (int i = 0; i < NUM_DECALS; ++i) {
             const uint16_t base = static_cast<uint16_t>(i * VERTS_PER_DECAL);
@@ -214,13 +188,9 @@ protected:
         prim.base = 0;
         prim.count = TOTAL_INDICES;
         _decalMesh->setPrimitive(prim);
-        // Loose AABB covering the 20×20 plane area; decals stay within.
         _decalMesh->setAabb(BoundingBox(Vector3(0, 0.05f, 0), Vector3(12, 0.5f, 12)));
 
-        // ── Decal material ──────────────────────────────────────────────────
-        // Black diffuse plus a bright emissive heart, tinted per vertex — the decals
-        // are pure emission, which is what makes them glow against the dark ground.
-        // The cutout is the heart's alpha, through the opacity map.
+// ── Decal material: pure emission, the heart's alpha as the cutout ─
         _decalMaterial = std::make_shared<StandardMaterial>();
         _decalMaterial->setUseLighting(false);                  // no lights; black diffuse takes no ambient
         _decalMaterial->setDiffuse(Color(0.0f, 0.0f, 0.0f, 1.0f));
@@ -230,8 +200,7 @@ protected:
         _decalMaterial->setEmissiveIntensity(10.0f);            // bright enough to bloom on HDR displays
         _decalMaterial->setDiffuseVertexColor(false);
         _decalMaterial->setEmissiveVertexColor(true);
-        // DEVIATION: the random decal colours are decoded as gamma, as this port has
-        // always drawn them; upstream reads the same values as linear.
+// DEVIATION: the random decal colours are decoded as gamma; upstream reads them as linear.
         _decalMaterial->setVertexColorGamma(true);
         _decalMaterial->setTransparent(true);                   // route through transparent sublayer
 
@@ -241,13 +210,10 @@ protected:
         auto decalDepth = std::make_shared<DepthState>();
         decalDepth->setDepthTest(true);
         decalDepth->setDepthWrite(false);  // host plane already wrote depth; don't double-up
-        // Polygon offset to keep decals visually on top of the plane. With standard [0,1]
-        // depth and a LESS_EQUAL test, a negative bias pulls fragments toward the camera.
         decalDepth->setDepthBias(-0.1f);
         decalDepth->setSlopeDepthBias(-0.1f);
         _decalMaterial->setDepthState(decalDepth);
 
-        // Wrap the dynamic mesh in a MeshInstance hosted by an empty entity.
         auto* decalEntity = new Entity();
         decalEntity->setEngine(engine());
 
@@ -264,7 +230,7 @@ protected:
         }
         root()->addChild(decalEntity);
 
-        // ── Camera ──────────────────────────────────────────────────────────
+// ── Camera ──────────────────────────────────────────────────────────
         _camera = createCamera(Vector3(20.0f, 10.0f, 20.0f));
         if (auto* cc = _camera->findComponent<CameraComponent>()) {
             if (cc->camera()) {
@@ -285,7 +251,6 @@ protected:
         _t += dt;
         const float t = _t;
 
-        // Bouncing ball: orbit with varying radius, sin-vertical bounce.
         const float radius = std::abs(std::sin(t * 0.55f) * 9.0f);
         const float prevElev = 2.0f * std::cos(prevT * 7.0f);
         const float elev = 2.0f * std::cos(t * 7.0f);
@@ -294,7 +259,6 @@ protected:
             0.5f + std::abs(elev),
             radius * std::cos(t));
 
-        // Stamp a decal each time the ball crosses y=0 (sign change of elev).
         bool dirty = false;
         if ((prevElev < 0.0f && elev >= 0.0f) || (elev < 0.0f && prevElev >= 0.0f)) {
             stampDecal(_decalSlot, _ball->localPosition());
@@ -302,9 +266,7 @@ protected:
             dirty = true;
         }
 
-        // Fade all existing decals once per second by reducing vertex color magnitude.
-        // A byte colour stepped by 2 each second (out of 255) is a normalized
-        // 2/255 ≈ 0.0078 step on float colors.
+// Byte colour steps of 2 per second, as 2/255 on float colours.
         _fadeAccumulator += dt;
         if (_fadeAccumulator >= 1.0f) {
             _fadeAccumulator -= 1.0f;
@@ -323,7 +285,6 @@ protected:
             uploadVertexBuffer();
         }
 
-        // Orbit camera around the origin, on the same clock as the ball.
         _camera->setLocalPosition(
             20.0f * std::sin(t * 0.3f),
             10.0f,

@@ -5,17 +5,14 @@
 //
 // Port of upstream test/texture-formats (a hidden test example).
 //
-// One texture per file format, to exercise each texture reader: the PlayCanvas logo as PNG, DDS
-// (DXT1) and KTX2 (Basis Universal, ETC1S) in the top row, and the seaside rocks colour texture
-// (Basis) and the St Peter's Square HDRI in the bottom row, each shown in a tile of a fifth of the
-// window's width and three tenths of its height over a camera clearing to (0.1, 0.1, 0.1). The three
-// logos must look alike. A DDS block format the device cannot sample is decoded to RGBA8 as it loads.
+// One texture per file format: the logo as PNG, DDS (DXT1) and KTX2 (Basis ETC1S), which must look
+// alike, then a Basis colour texture and an HDRI.
 //
 // DEVIATIONS:
-// - The Basis tile reads the KTX2 re-encode of seaside-rocks01-color.basis: .basis files do not load
-//   here (libktx reads KTX2 only), as for texture-basis.
-// - The previews are TexturePreviewPasses (examples/texturePreview.h), upstream's TextureRenderer;
-//   the HDR tile, a float texture, is gamma-encoded as that renderer does.
+// - The Basis tile reads the KTX2 re-encode of seaside-rocks01-color.basis: .basis files do not
+//   load here (libktx reads KTX2 only).
+// - The previews are TexturePreviewPasses (examples/texturePreview.h); the HDR tile is
+//   gamma-encoded as upstream's TextureRenderer does.
 // - One pixel per point (upstream allows a pixel ratio of up to 2).
 //
 #include <array>

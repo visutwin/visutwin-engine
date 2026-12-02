@@ -3,23 +3,14 @@
 //
 // Created by Arnis Lektauers on 07.11.2026
 //
-// The Gaussian mipmap chain (GaussianMipmapGenerator, the Slang program `mipmap-gaussian`) on a
-// real device of this build's backend. Each level is rendered from the level above into a
-// scratch texture and copied back into the chain; the copy must read only the corner of the
-// scratch the level was rendered into. A horizontal ramp (value = u at every texel centre) is
-// the probe: a symmetric blur of a linear ramp is the same ramp, so away from the edges, where
-// the taps are clamped, every level must read u = (x + 0.5) / width again. A copy that read the
-// whole scratch would stretch the level and show the level above around it.
+// The Gaussian mipmap chain (GaussianMipmapGenerator, `mipmap-gaussian`) on the real device. Each
+// level is rendered into a scratch and copied back from the scratch's CORNER. A symmetric blur
+// leaves a linear ramp unchanged, so away from the clamped edges every level reads
+// u = (x + 0.5) / width. Cases: a texture larger than any before (the scratch is its level 1's
+// size), and a smaller one through the same generator (even level 1 fills only a corner).
+// Label `gpu`.
 //
-// Two cases: a texture larger than any served before (the scratch is its level 1's size), and a
-// smaller texture through the SAME generator afterwards (the scratch kept the larger size, so
-// even level 1 fills only a corner of it).
-//
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION

@@ -3,22 +3,9 @@
 //
 // Created by Arnis Lektauers on 12.09.2026
 //
-// The forward sort key decides what order opaque draws go out in, and every defect it
-// can have is invisible: the frame still renders, just with more state changes than it
-// needed, or with two materials' draws interleaved.
-//
-// A key that XORs overlapping bit ranges — say the depth-state key and the
-// emissive-texture bit both at bit 4 — lets materials differing in one of those hash
-// equal; a caller that shifts the result left by 32 discards whichever half it drops.
-//
-// What is checked here is that each field owns its own bits and that they rank in the
-// documented order. A collision sweep stands in for "no field overlaps another",
-// because that is the property, not any particular numeric value.
-//
-// The mesh field is Mesh::id(), a creation-order counter. Ordering one material's draws
-// by the mesh's ADDRESS instead makes the order — and with it which of two coplanar
-// surfaces is drawn last and wins the depth test — follow the heap, so the same scene
-// renders different pixels from run to run. The last block holds the id.
+// The forward sort key: each field owns its bits (a collision sweep stands in for "no overlap"),
+// the fields rank in the documented order, and the mesh field is Mesh::id(), never an address,
+// so coplanar draws keep one order from run to run.
 //
 #include <cstdint>
 #include <cstdio>
@@ -46,16 +33,12 @@ int main()
 {
     // ── The documented priority order ────────────────────────────────────────
     {
-        // A higher bucket sorts after everything in a lower one, whatever else
-        // differs. This is the field that exists so a caller can force a block of
-        // draws to precede the rest without giving it a layer of its own.
+        // A higher bucket sorts after everything in a lower one, whatever else differs.
         check(makeForwardSortKey(0, true, 0x7FFFFF, meshB)
             < makeForwardSortKey(1, false, 0, meshA),
             "the draw bucket outranks every other field");
 
-        // Within a bucket, a masked material goes after a plain opaque one — it
-        // disables the early depth test, so it must not run first and cost that for
-        // everything behind it.
+        // A masked material goes after plain opaque: it disables early depth for what is behind it.
         check(makeForwardSortKey(0, false, 0x7FFFFF, meshB)
             < makeForwardSortKey(0, true, 0, meshA),
             "alpha test outranks the material, so masked draws follow opaque ones");
@@ -73,9 +56,7 @@ int main()
 
     // ── Grouping, which is the whole point ───────────────────────────────────
     {
-        // Two draws of one material produce keys that no third material's key can
-        // fall between — that is what "consecutive draws skip binding" requires, and
-        // it is exactly what an overlapping field breaks.
+        // No third material's key may fall between two keys of one material.
         const uint64_t sameA = makeForwardSortKey(0, false, 5, meshA);
         const uint64_t sameB = makeForwardSortKey(0, false, 5, meshB);
         const uint64_t other = makeForwardSortKey(0, false, 6, meshA);
@@ -103,9 +84,8 @@ int main()
 
     // ── The mask is a graceful limit, not a wrap into someone else's field ───
     {
-        // 23 bits of material id. An id past that wraps and shares a key with
-        // another material, which costs a state change — but it must NOT bleed into
-        // the alpha-test or bucket bits above it.
+        // 23 bits of material id: an id past that wraps onto another material but must not bleed
+        // into the alpha-test or bucket bits.
         const uint64_t wrapped = makeForwardSortKey(0, false, 0x800000, meshA);
         const uint64_t zero = makeForwardSortKey(0, false, 0, meshA);
         check(wrapped == zero, "a material id past 23 bits wraps within its own field");
@@ -119,9 +99,7 @@ int main()
         check(makeForwardSortKey(0, false, 7, 0xFFFFFFFFu) < makeForwardSortKey(0, false, 8, 0),
             "the largest mesh id stays inside the mesh field");
 
-        // Meshes get ids in the order they are built, wherever the heap puts them: one
-        // is freed in between, so a later mesh may well take its address — which a key
-        // made from the address would follow, and the id does not.
+        // Ids follow build order; with one mesh freed in between a later mesh may reuse its address.
         const auto first = std::make_unique<Mesh>();
         auto scratch = std::make_unique<Mesh>();
         const uint32_t scratchId = scratch->id();
@@ -161,8 +139,7 @@ int main()
               !distanceSortsBefore(sameLater, 3.0f, same, 3.0f, true),
             "and an exact tie falls back to the forward key");
 
-        // Every mesh instance starts in the middle bucket, so moving one either way
-        // reorders it against all the rest.
+        // Every mesh instance starts in the middle bucket.
         const MeshInstance instance(static_cast<Mesh*>(nullptr), static_cast<Material*>(nullptr));
         check(instance.drawBucket() == 127, "a mesh instance's draw bucket defaults to 127");
     }

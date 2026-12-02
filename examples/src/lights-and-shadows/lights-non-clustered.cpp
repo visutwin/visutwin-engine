@@ -3,24 +3,9 @@
 //
 // Created by Arnis Lektauers on 10.10.2026
 //
-// Port of upstream lights-and-shadows/lights-non-clustered. The lights example with clustered
-// lighting OFF, so every light, omni and spot included, goes through the forward light
-// array with its own uniforms, shadow map and cookie slot instead of the cluster grid.
-// A statue on a large grey metallic ground box, lit by animated lights of three types,
-// one of each to begin with and at most two of each:
-//   * SPOT (white, then orange)        — orbit high above the statue, aimed at it, each
-//                                        projecting the alpha of heart.png as a COOKIE
-//                                        and casting a 2048 shadow; an emissive cone
-//                                        marks each one.
-//   * OMNI (yellow, then green)        — orbit low and fast the other way, spinning, each
-//                                        projecting the christmas cubemap COOKIE and
-//                                        casting a 256 cubemap shadow; an emissive
-//                                        sphere marks each one.
-//   * DIRECTIONAL (cyan, then orange)  — sweep their yaw at different elevations, two
-//                                        cascades over 300 m.
-// The lights of a type share a turn round the statue equally, and the shape and extent
-// of every light (range sphere, cone, direction arrow) is drawn as thin lines in the
-// light's own colour.
+// Port of upstream lights-and-shadows/lights-non-clustered: the lights example with clustered
+// lighting OFF, so every light goes through the forward light array with its own shadow map and
+// cookie. Spots project the heart cookie, omnis a cubemap cookie, directionals use two cascades.
 //
 // Keys, standing in for upstream's control panel:
 //   1 / 2 / 3      toggle the omni / spot / directional lights
@@ -32,12 +17,9 @@
 //   G              toggle the light shapes
 //   R reset camera | F1 HUD | Esc quit | LMB/RMB orbit, Shift/MMB pan, Wheel zoom
 //
-// DEVIATION: no flat-shading toggle (upstream's MATERIAL panel). The port has no
-// material flag that shades by the geometric normal.
-// DEVIATION: the non-clustered path has TWO local shadow slots shared by spots and
-// omnis (ShadowParams::kMaxLocalShadows), where upstream gives every light its own.
-// With more than two local lights, only the two the renderer ranks first (by screen
-// size) are shadowed; the others still light the scene, with their cookies.
+// DEVIATION: no flat-shading toggle: no material flag shades by the geometric normal.
+// DEVIATION: the non-clustered path has TWO local shadow slots shared by spots and omnis; past two,
+// only the two ranked first by screen size are shadowed.
 //
 #include <algorithm>
 #include <array>
@@ -73,16 +55,14 @@ namespace
 
     const std::array<const char*, 3> kindNames = {"omni", "spot", "directional"};
 
-    // A palette per type, so several lights of one type are told apart by colour as well
-    // as by where their light and shadows fall. The first keeps the type's usual colour.
+    // A palette per type, so lights of one type are told apart; the first is the type's usual colour.
     const std::array<std::array<Color, 3>, 3> palettes = {{
         {Color(1.0f, 1.0f, 0.0f), Color(0.4f, 1.0f, 0.5f), Color(1.0f, 0.4f, 0.5f)},   // omni
         {Color(1.0f, 1.0f, 1.0f), Color(1.0f, 0.6f, 0.3f), Color(0.5f, 0.8f, 1.0f)},   // spot
         {Color(0.0f, 1.0f, 1.0f), Color(1.0f, 0.5f, 0.2f), Color(1.0f, 0.3f, 1.0f)},   // directional
     }};
 
-    // Every light casts a shadow and every local one has a cookie, and the forward lit
-    // shader samples them all, so each type is capped at two.
+    // The forward shader samples every light's shadow and cookie, so each type is capped at two.
     constexpr size_t kMaxLights = 2;
 }
 
@@ -104,7 +84,7 @@ protected:
         // -----------------------------------------------------------------------
         // Cookie textures.
         // -----------------------------------------------------------------------
-        // Spot light cookie: the heart's ALPHA channel masks the beam.
+        // The heart's ALPHA channel masks the beam.
         _heartAsset = std::make_unique<Asset>(
             "heart", AssetType::TEXTURE, assetPath("textures/heart.png"),
             AssetData{.mipmaps = true});
@@ -113,7 +93,6 @@ protected:
             spdlog::warn("heart.png failed to load — the spot lights keep a plain beam");
         }
 
-        // The omni cookie: a 'cubemap' asset of six face images.
         AssetData xmasData{.mipmaps = true};
         for (size_t i = 0; i < xmasFaceFiles.size(); ++i) {
             xmasData.faces[i] = assetPath("cubemaps/xmas_faces/" + std::string(xmasFaceFiles[i]) + ".png");
@@ -179,7 +158,6 @@ protected:
         // -----------------------------------------------------------------------
         _wire.emplace(scene().get());
 
-        // Start with one light of each type
         addLight(Spot);
         addLight(Omni);
         addLight(Directional);
@@ -195,17 +173,14 @@ protected:
     {
         handleKeys();
 
-        // The lights of a type share a turn round the statue equally, and the directional
-        // lights differ in elevation too, so however many there are, their light and
-        // shadows are told apart.
+        // The lights of a type share a turn round the statue equally; directionals differ in elevation too.
         _angleRad += 0.3f * dt;
         constexpr float turn = 2.0f * std::numbers::pi_v<float>;
 
         const auto& spots = _lights[Spot];
         for (size_t i = 0; i < spots.size(); ++i) {
             const float angle = _angleRad + static_cast<float>(i) / static_cast<float>(spots.size()) * turn;
-            // Aim, then roll the node so its -Y (the emission axis) points down the view
-            // direction, then move it: the aim trails the position by one frame.
+            // Aim, then roll so -Y (the emission axis) follows the view; the aim trails the position by a frame.
             spots[i].entity->lookAt(Vector3(0.0f, -5.0f, 0.0f));
             spots[i].entity->rotateLocal(90.0f, 0.0f, 0.0f);
             spots[i].entity->setLocalPosition(15.0f * std::sin(angle), 25.0f, 15.0f * std::cos(angle));
@@ -255,8 +230,7 @@ private:
         float shadowIntensity = 1.0f;
     };
 
-    // A light of the given type. Its index picks its colour and, in the update loop,
-    // where it sits or points.
+    // Its index picks its colour and where it sits or points.
     void addLight(const LightKind kind)
     {
         auto& list = _lights[kind];
@@ -291,7 +265,6 @@ private:
             light->setCookieChannel(CookieChannel::COOKIE_CHANNEL_A);
             light->setCookieIntensity(settings.cookieIntensity);
 
-            // Emissive cone marking the light itself.
             entry.markerMaterial = std::make_shared<StandardMaterial>();
             entry.markerMaterial->setName("spot-marker");
             entry.markerMaterial->setEmissive(color);
@@ -342,16 +315,15 @@ private:
             light->setCastShadows(true);
             light->setShadowBias(0.1f);
             light->setShadowNormalBias(0.2f);
-            // A directional light shines from everywhere, so its position only places the
-            // arrow showing its direction: above the statue, out of the way of the shadows.
+            // A directional light's position only places its arrow, above the statue.
             entry.entity->setLocalPosition(0.0f, 22.0f, 0.0f);
             break;
         }
 
         light->setIntensity(settings.intensity);
         light->setShadowIntensity(settings.shadowIntensity);
-        // The type's 'enabled' setting reaches a new light through its component; toggling
-        // it later switches the light entities, markers included.
+        // The type's 'enabled' setting reaches a new light through its component; toggling it later
+        // switches the light entities, markers included.
         light->setEnabled(settings.enabled);
 
         root()->addChild(entry.entity);
@@ -380,7 +352,6 @@ private:
             return;
         }
 
-        // Toggle the lights of a type
         if (keyboard->wasPressed(Key::Digit1)) toggleType(Omni);
         if (keyboard->wasPressed(Key::Digit2)) toggleType(Spot);
         if (keyboard->wasPressed(Key::Digit3)) toggleType(Directional);
@@ -426,8 +397,7 @@ private:
             kindNames[kind], s.intensity, s.shadowIntensity, s.cookieIntensity, _lights[kind].size());
     }
 
-    // Steps one setting of the selected type within 0..1, the range of the sliders these
-    // keys stand in for, and applies it to every light of that type.
+    // Steps one setting of the selected type within 0..1 (the sliders' range), for every light of it.
     void adjust(float& value, const float step, const char* name)
     {
         value = std::clamp(std::round((value + step) * 10.0f) / 10.0f, 0.0f, 1.0f);
@@ -442,8 +412,6 @@ private:
         spdlog::info("{} {}: {:.1f}", kindNames[_selected], name, value);
     }
 
-    // Each enabled light's shape in its own colour: a range sphere for an omni, the cone
-    // for a spot, an arrow along the direction for a directional light.
     void updateLightShapes()
     {
         if (!_showLightShapes || !_wire) {

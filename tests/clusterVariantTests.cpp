@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 12.11.2026
 //
-// A layer with no clustered light draws without the cluster loop. Compiled in, the loop finds no
-// light in any cell and changes no pixel, yet costs every fragment the registers it keeps, so
-// the forward variants of a layer take VT_FEATURE_LIGHT_CLUSTERING only while the layer's
-// clustered light list is not empty. A render cannot see the difference, which is why this
-// records the bound shader's features per draw: off with no local light, on with an omni light
-// lighting the layer, off again once that light is disabled or lights another layer only.
-//
-// Rendered by the real engine on a stub device, under the default clustered lighting.
+// A layer's forward variants take VT_FEATURE_LIGHT_CLUSTERING only while its clustered light list
+// is not empty (the loop costs registers with no light to find). Records each draw's features: off
+// with no local light, on with an omni lighting the layer, off once it is disabled or lights
+// another layer only. The real engine on a stub device.
 
 #include <iostream>
 #include <memory>

@@ -101,8 +101,8 @@ protected:
         setText(heading, _bold, 34, INK, "The Fall of Eldermere");
         heading->entity()->setLocalPosition(0.0f, -34.0f, 0.0f);
 
-        // The chapter. Wrapping needs a width to wrap at, so auto width is off, and the text is
-        // kept at the top of the element, so that it doesn't move as the number of lines changes
+        // Wrapping needs a width, so auto width is off; the text keeps to the top so it doesn't
+        // move as the line count changes
         _chapter = createElement(_page->entity(), ElementType::Text, Vector4(0.5f, 1.0f, 0.5f, 1.0f),
                                  Vector2(0.5f, 1.0f));
         // Apply every property before laying the text out
@@ -215,8 +215,7 @@ private:
         }
     }
 
-    // A wide page on landscape canvases, and a narrow one on portrait canvases, where the lines
-    // hold fewer words and the gaps that justifying widens are larger
+    // A wide page on landscape canvases, a narrow one on portrait canvases
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

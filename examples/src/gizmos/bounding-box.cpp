@@ -5,13 +5,7 @@
 //
 // Port of upstream gizmos/bounding-box.
 //
-// Corner brackets, dashed edges and a faint volume outline the bounds of a default white box at
-// the origin, faint where the box hides them: a BoundingBoxGizmo in a layer that keeps the scene's
-// depth, over the default infinite Grid, the box lit by a default directional light at euler
-// (0, 0, -60) with ambient 0.2. Once large on screen, face and corner handles resize the box,
-// labelled with its width, height and depth, and a marker shows its origin. The camera starts at
-// 4 x its aspect on each axis, orbiting the origin (zoom 2..10, pitch +/-89.999, damping 0.95, no
-// fly), and stops orbiting while a handle is dragged.
+// A BoundingBoxGizmo on a default box; once large on screen its handles resize the box.
 //
 // Keys stand in for upstream's controls panel:
 //   [ / ]  arm length -/+ 0.05 (0.05..1)
@@ -33,7 +27,7 @@
 // DEVIATIONS:
 // - No controls panel; the occluded alpha is cycled by a key instead of the colour pickers.
 // - Upstream's Grid script is the Grid extra used directly (Grid::attach).
-// - The camera controls have no `sceneSize` here; with fly off it changes nothing upstream shows.
+// - The camera controls have no `sceneSize`; with fly off it changes nothing.
 //
 #include <algorithm>
 #include <memory>

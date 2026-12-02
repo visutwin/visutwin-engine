@@ -3,26 +3,12 @@
 //
 // Created by Arnis Lektauers on 19.11.2026
 //
-// An XR session on a real device of this build's backend, through the simulated backend:
-// the engine's own update and render drive it, and the views' images are read back.
-//
-// Stereo: a small box straight ahead of the head must land right of centre in the left
-// eye's image and left of centre in the right eye's, by the amount the eye separation, the
-// distance and the field of view give, and above centre by its height over the head. That
-// holds the per-view matrices, the per-view targets and the image's orientation at once.
-//
-// Depth slices: with the depth range cut in two, a near box must be in the near slice only
-// and a far box in the far slice only; the near slice is cleared to transparent black and
-// the far one to the camera's clear colour.
-//
-// Also: the camera's "prerender" fires once a frame however many views are drawn, input
-// sources fire their press events, and ending the session gives the camera back.
-//
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// An XR session on this build's real device through the simulated backend, views read back.
+// Stereo: a box ahead lands right of centre in the left eye and left in the right, by the
+// amount the separation, distance and fov give. Depth slices: a near box only in the near
+// slice (cleared transparent), a far box only in the far one. Also: one "prerender" a frame,
+// input press events, and the camera given back at the end.
+// Label `gpu`. This executable carries the metal-cpp implementation unit.
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -281,8 +267,8 @@ int main()
         check(physicalDeviceAsked == (backend == Backend::Vulkan ? 1 : 0),
             "a Vulkan device asks once which physical device to use, and is created with extensions it was asked for");
 
-        // A head 1.6 m up looking down -Z, eyes 0.4 m apart (wide, so the shift is many
-        // pixels), 90 degrees of view each way.
+        // A head 1.6 m up looking down -Z, eyes 0.4 m apart (a shift of many pixels), 90 degrees
+        // of view each way.
         SimulatedXrOptions simulated;
         simulated.viewWidth = kSize;
         simulated.viewHeight = kSize;

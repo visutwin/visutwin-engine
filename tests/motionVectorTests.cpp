@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 29.11.2026
 //
-// The CPU half of the motion-vector pass:
-//   - MotionHistory: what counts as "the previous frame" (a first visit, the frame after it,
-//     a second camera in the same frame, a visit after a gap, a palette or a weight that
-//     changed, a shape that changed);
-//   - motionPreviousClipFromWorld: the previous view-projection with both frames' jitter taken
-//     out, against the projection written out by hand;
-//   - motionMorphParams: one list of targets for both frames' weights;
-//   - buildMotionPalette: the layout the motion program's vertex stage reads.
+// The CPU half of the motion-vector pass: what MotionHistory counts as "the previous frame",
+// motionPreviousClipFromWorld (both jitters out, against a projection written by hand),
+// motionMorphParams and buildMotionPalette's layout.
 #include <array>
 #include <cstring>
 #include <iostream>

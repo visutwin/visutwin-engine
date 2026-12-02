@@ -5,26 +5,10 @@
 //
 // Port of upstream graphics/wide-lines-dynamic.
 //
-// A globe-scale network of thick, blooming lines with world-space widths, all drawn by one
-// WideLineRenderer in a single instanced draw. 48 cities lie on a Fibonacci sphere just
-// above a planet of radius 5 (a clearcoated, metallic blue sphere). 144 connections of 28
-// points each travel between cities: each draws the stretch from 38% behind its head to the
-// head along a great-circle arc lifted off the surface, its width swelling in the middle,
-// and on arrival launches towards a new destination with a new arc height, speed and colour
-// from a four-colour HDR palette. Every position is rewritten every frame.
+// A globe-scale network of thick, blooming world-space lines in one WideLineRenderer draw, every
+// position rewritten every frame; the routes come from upstream's own LCG and seed.
 //
-// The sky is the space panorama turned into a 1024 cubemap, drawn as an infinite sky, with
-// ambient (0.16, 0.2, 0.3) and exposure 1.05. A blue key light and a pink rim light shine
-// from two sides. The camera orbits the planet from (10.5, 6.5, 13.5) through a camera frame
-// (4x MSAA, ACES tone mapping, bloom 0.035 over 8 levels) whose HDR target lets the line
-// colours, well above 1, bloom.
-//
-// The random routes come from upstream's own LCG with its seed, so the network is
-// upstream's.
-//
-// DEVIATION: upstream's space.webp is decoded losslessly to space.png (there is no webp
-// loader). Upstream rebuilds the skybox after device loss; there is no device loss here.
-//
+// DEVIATION: upstream's space.webp is decoded losslessly to space.png.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -86,14 +70,12 @@ protected:
             return false;
         }
 
-        // The skybox, generated on the GPU from the panorama
         _skybox.reset(EnvLighting::generateSkyboxCubemap(device().get(), skyTexture, 1024));
         scene()->setSkybox(_skybox.get());
         scene()->setSkyType(SKYTYPE_INFINITE);
         scene()->setAmbientLight(0.16f, 0.2f, 0.3f);
         scene()->setExposure(1.05f);
 
-        // The planet
         _planetMaterial = std::make_shared<StandardMaterial>();
         _planetMaterial->setDiffuse(Color(0.035f, 0.18f, 0.3f, 1.0f));
         _planetMaterial->setEmissive(Color(0.002f, 0.008f, 0.018f, 1.0f));
@@ -107,13 +89,11 @@ protected:
             Vector3(kSphereRadius * 2.0f, kSphereRadius * 2.0f, kSphereRadius * 2.0f));
         planet->setName("Network Planet");
 
-        // The lights
         auto* keyLight = createDirectionalLight(Vector3(35.0f, 135.0f, 0.0f), Color(0.55f, 0.72f, 1.0f, 1.0f), 1.15f);
         keyLight->setName("Key Light");
         auto* rimLight = createDirectionalLight(Vector3(-25.0f, -55.0f, 0.0f), Color(1.0f, 0.25f, 0.5f, 1.0f), 0.65f);
         rimLight->setName("Rim Light");
 
-        // The camera
         auto* camera = createCamera(Vector3(10.5f, 6.5f, 13.5f));
         camera->setName("Camera");
         camera->lookAt(0.0f, 0.0f, 0.0f);
@@ -133,8 +113,7 @@ protected:
             controls->storeResetState();
         }
 
-        // The camera frame: an RGBA16F scene target, multisampled, with bloom; tone mapping
-        // is the camera's ACES
+// HDR target, so the line colours above 1 bloom.
         RenderingSettings rendering = cameraComponent->rendering();
         rendering.renderFormats = {PixelFormat::PIXELFORMAT_RGBA16F};
         rendering.samples = 4;
@@ -142,7 +121,6 @@ protected:
         rendering.bloomBlurLevel = 8;
         cameraComponent->setRendering(rendering);
 
-        // The cities, on a Fibonacci sphere of unit radius
         const double goldenAngle = std::numbers::pi * (3.0 - std::sqrt(5.0));
         for (int i = 0; i < kCityCount; ++i) {
             const double y = 1.0 - ((i + 0.5) * 2.0) / kCityCount;
@@ -151,7 +129,6 @@ protected:
             _cities[i] = {std::cos(angle) * radial, y, std::sin(angle) * radial};
         }
 
-        // The lines
         _renderer = std::make_unique<WideLineRenderer>(engine(), device());
         _renderer->setLayers({LAYERID_IMMEDIATE});
         _renderer->setWidthUnits(LineWidthUnits::World);
@@ -189,7 +166,6 @@ protected:
             configureRoute(connection, source, destination);
         }
 
-        // Positions for the first frame
         writeConnections(0.0f);
         _renderer->update();
         return true;
@@ -257,7 +233,6 @@ private:
         connection.height = 0.55 + connection.angle * 0.55 + random() * 0.45;
         connection.speed = 0.16 + random() * 0.14;
 
-        // Dim at the tail, full brightness at the head
         const Vec3d& color = kPalette[destination % kPalette.size()];
         for (int point = 0; point < kPointCount; ++point) {
             const double t = static_cast<double>(point) / (kPointCount - 1);
@@ -296,8 +271,7 @@ private:
         connection.positions[offset + 2] = static_cast<float>(z * radius);
     }
 
-    // Advances every connection by dt and rewrites its points: from 0.38 behind the head to
-    // the head, relaunching a connection that arrived towards a new destination
+// Draws from 0.38 behind the head to the head, relaunching a connection that arrived.
     void writeConnections(const float dt)
     {
         for (auto& connection : _connections) {
@@ -320,8 +294,7 @@ private:
         }
     }
 
-    // The renderer is told the back buffer size only when it changes, since telling it
-    // forces a rebuild.
+// Only on a change, since telling the renderer forces a rebuild.
     void syncScreenSize()
     {
         if (!_renderer || !device()) {

@@ -5,37 +5,11 @@
 //
 // Port of upstream demos/car-showcase.
 //
-// A car configurator in a showroom. The showroom was modelled and lit in Blender: the lighting of
-// its walls, ceiling, floor and platform is baked into their emissive textures, and the environment
-// atlas is the empty room rendered from its centre, without the ceiling strips, prefiltered into the
-// reflections and the ambient lighting. The environment lights the car at twice the studio
-// brightness (1.3), the reflections box-projected onto the room (centre (0, 2.5, 0), half extents
-// (9, 2.5, 11)) so the reflections of its lights are where the lights are; the room's meshes take
-// only the lights that affect lightmapped meshes. The floor and the platform top, mostly metallic
-// (0.7 / 0.85, diffuse (0.5, 0.5, 0.52)), sit on a Floor layer the reflection camera does not
-// render, and reflect the planar reflection of the World layer mirrored by the platform's plane
-// (height 0.12), rendered at full resolution into a mipmapped HDR texture. Four rectangular area
-// lights in place of the ceiling strips (intensity 30, range 12, inverse-squared) light the car
-// where its reflections show them. The car (the Khronos Car Concept, CC BY 4.0: see
-// assets/models/car-concept.txt) stands on the platform; its materials with an occlusion map
-// occlude the direct light too, the brakes and discs take only the lightmapped mask, the windows
-// are tinted blended glass (opacity 0.35, keeping their specular), the blacks of the cabin are
-// lifted to a few percent, the car lights are emissive many times the glTF's (headlights x5,
-// brake and signal lights x12) over the look they have when off, and the indicators blink as
-// hazard lights. Two spot lights in the headlights (intensity 10, range 16, cones 12 / 28, set
-// back 0.3 into the body, scattering in the haze) light the room and the car. The butterfly doors
-// and the clamshells swing open on their hinges over 1.3 s. The paint sweeps over the car from its
-// front to its back with a warm glowing front, the trim of the interior with a cool one: the
-// materials exist in two banks, and copies of the mesh instances keep the old materials ahead of
-// the front. Three looks of the paint (candy, pearl, graphite) come from the glTF's material
-// variants, the other paints tint the candy or re-film the pearl; the wheels, calipers and the trim
-// recolour their materials. The camera orbits the car (pitch -24 to -8 degrees, 2 to 8 away), moves
-// smoothly to the paint and wheels views, flies into the cabin through a door (the doors open for
-// it) along a cubic spline, orbits a point just in front of the seat there on a circle through it,
-// and after 3 s without input slowly orbits the car. The camera frame renders with neutral tone
-// mapping, bloom (blur level 7), a vignette, and volumetric fog as the haze the headlights scatter
-// in (density 0.04, no height falloff, no ambient, 16 local steps, anisotropy 0.5), with TAA and
-// sharpening or 4x MSAA.
+// A car configurator in a showroom baked in Blender (lighting in the emissive textures, the
+// environment atlas the empty room, box-projected). A planar reflection on the floor, area lights
+// in place of the ceiling strips, headlight spots scattering in volumetric fog, butterfly doors,
+// and paint and trim changes sweeping over the car behind a glowing front. The car is the Khronos
+// Car Concept, CC BY 4.0 (assets/models/car-concept.txt).
 //
 // Keys stand in for upstream's configurator panel:
 //   1 / 2 / 3 / 4   Paint / Wheels / Calipers / Interior (the camera moves to the view)
@@ -45,15 +19,13 @@
 //   T               TAA (else 4x MSAA)                 B       bloom
 //   V               the headlight beams (the volumetric fog)
 //   Mouse           orbit (the camera controls); any input wakes the idle orbit
-//   VISUTWIN_CAR_KEYS=<keys> presses one of those keys a second from the second second on, for
-//   a capture (which ignores the keyboard): `VISUTWIN_CAR_KEYS=']D4'` changes the paint, opens the
-//   doors and flies into the cabin.
+//   VISUTWIN_CAR_KEYS=<keys> presses one of those keys a second from the second second on, for a
+//   capture (which ignores the keyboard): `VISUTWIN_CAR_KEYS=']D4'`.
 //
-// DEVIATIONS: the sweep's front is a chunk override of the `forward-fragment-user` hook, one
-// source per bank and side with the glow baked in, and the front's position rides in the scene's
-// user shader data (lane x the paint, y the trim) where upstream sets per-material uniforms; the
-// HTML overlay is a few text elements and the keys above; the first camera reset glides from the
-// start pose rather than snapping (the controls take over at the first frame).
+// DEVIATIONS: the sweep's front is a chunk override of the `forward-fragment-user` hook (one source
+// per bank and side), its position in the scene's user shader data, where upstream sets
+// per-material uniforms; the HTML overlay is a few text elements and the keys above; the first
+// camera reset glides from the start pose rather than snapping.
 //
 #include <algorithm>
 #include <array>
@@ -140,9 +112,8 @@ namespace
         float pace = 1.0f;   // how many times slower the camera moves to this pose than the average
     };
 
-    // A smooth flight of the camera through a few poses. The positions, as well as the points the
-    // camera looks at, follow a cubic spline through the poses. It is timed by the distances between
-    // the positions, so the camera moves at an even speed, easing in and out over the whole flight.
+    // A camera flight through poses: positions and look-at points on a cubic spline, timed by
+    // distance for an even speed, easing in and out over the whole flight.
     class CameraPath
     {
     public:
@@ -192,8 +163,7 @@ namespace
         }
 
     private:
-        // The tangents of a spline through points, by the progress, so its speed does not change
-        // at the points.
+        // Spline tangents by progress, so the speed does not jump at the points.
         std::vector<Vector3> tangents(const std::vector<Vector3>& points) const
         {
             std::vector<Vector3> result;
@@ -221,10 +191,9 @@ namespace
         std::vector<Vector3> _focusTangents;
     };
 
-    // The lit-colour hook of the standard material, extended by the sweep: a front moving along the
-    // world Z axis, ragged by a noise. The new materials keep the part of the car the front has
-    // passed, the old materials the part it has not reached, and the front glows. The side and the
-    // glow are baked into the source; the front's position is the scene's user data (lane `%LANE%`).
+    // The lit-colour hook extended by the sweep: a noisy front along world Z; new materials behind
+    // it, old ahead, the front glowing. Side and glow are baked in; the front's position is the
+    // scene's user data (lane `%LANE%`).
     const char* const kSweepChunk = R"slang(
 float sweepHash(float3 p)
 {
@@ -278,7 +247,7 @@ float3 forwardUserFragmentEnd(float3 color, float3 worldPos, float3 worldNormal)
 
     using MaterialPtr = std::shared_ptr<StandardMaterial>;
 
-    // A material of the container by its glTF name; "Untitled" is the file's unnamed material, which the parser names "glTF-material".
+    // A material of the container by glTF name; the unnamed "Untitled" is the parser's "glTF-material".
     MaterialPtr findMaterial(const GlbContainerResource* container, const std::string& name)
     {
         const std::string wanted = name == "Untitled" ? "glTF-material" : name;
@@ -296,12 +265,9 @@ float3 forwardUserFragmentEnd(float3 color, float3 worldPos, float3 worldNormal)
         return nullptr;
     }
 
-    // Changes materials of the car with a glowing front sweeping along it. The materials exist
-    // twice, in two banks. A change sets up the other bank with the new materials and gives it to
-    // the car, while copies of the mesh instances keep rendering the old materials, which the
-    // front then reveals the new ones under. The materials are in slots, each with a variant for
-    // each look, named `<slot> <look>` in the glTF; a change of the look swaps the variants of all
-    // slots.
+    // Material changes swept over the car. The materials exist in two banks: a change sets up the
+    // other bank and gives it to the car, while copies of the mesh instances keep the old materials
+    // ahead of the front. Slots have a variant per look, named `<slot> <look>` in the glTF.
     class MaterialSweep
     {
     public:
@@ -357,8 +323,8 @@ float3 forwardUserFragmentEnd(float3 color, float3 worldPos, float3 worldNormal)
 
         ~MaterialSweep() { finish(); }
 
-        /// Changes the materials to `look`, `configure` setting the new materials up by their
-        /// slots before the car shows them; `animate` sweeps them over the old ones.
+        /// Changes the materials to `look`, `configure` setting them up by slot first; `animate`
+        /// sweeps them over the old ones.
         void apply(const std::string& look, const std::function<void(std::map<std::string, MaterialPtr>&)>& configure,
             const bool animate)
         {
@@ -464,10 +430,8 @@ float3 forwardUserFragmentEnd(float3 color, float3 worldPos, float3 worldNormal)
         float filmIridescence = 0.0f;
     };
 
-    // The paints. Carmine Candy, Pearly Swirly and Torched Graphite are the material variants of the
-    // car. Aurora Swirly gives the pearl paint a lavender base and a thinner film, which turns its
-    // swirls blue and violet. The others tint the metallic candy paint. Each paint comes with a trim
-    // of the interior, the variants with their own, which the interior options then change.
+    // The paints: Carmine Candy, Pearly Swirly and Torched Graphite are the car's material variants,
+    // Aurora Swirly re-films the pearl, the others tint the candy. Each comes with an interior trim.
     constexpr std::array<Paint, 9> kPaints = {{
         {"Carmine Candy", "Carmine", "Carmine Red"},
         {"Pearly Swirly", "Pearl", "Ivory"},
@@ -524,8 +488,7 @@ float3 forwardUserFragmentEnd(float3 color, float3 worldPos, float3 worldNormal)
     constexpr float kHingeTime = 1.3f;
     constexpr float kPlatformHeight = 0.12f;
     constexpr float kStudioBrightness = 1.3f;
-    // The room is lit by its lightmaps, the environment lights mostly the car, brighter still so
-    // the car stands out of the dark room.
+    // The environment lights mostly the car, brighter so it stands out of the dark room.
     constexpr float kEnvIntensity = 2.0f * kStudioBrightness;
     constexpr float kStripLightIntensity = 30.0f;
     constexpr float kHeadlightIntensity = 10.0f;
@@ -543,11 +506,10 @@ float3 forwardUserFragmentEnd(float3 color, float3 worldPos, float3 worldNormal)
         Vector2 zoom;
         float zoomSpeed;
     };
-    // Orbit around the car. The ranges keep the camera inside the room and below the ceiling lights,
-    // and looking down by at least 8 degrees, as the reflection of the car stretches at lower angles.
+    // Orbit ranges keep the camera inside the room, below the ceiling lights, and looking down at
+    // least 8 degrees (the car's reflection stretches lower).
     const Ranges kOrbitRanges{Vector2(-24.0f, -8.0f), Vector2(2.0f, 8.0f), kDefaultZoomSpeed};
-    // In the seat, the camera orbits a point just in front of it, so it looks around without
-    // moving. It looks down by up to 40 degrees, as further down it sees little but the seat.
+    // In the seat the camera orbits a point just in front of it, looking down at most 40 degrees.
     const Ranges kSeatRanges{Vector2(-40.0f, 30.0f), Vector2(0.02f, 0.05f), 0.0f};
 
     const Vector3 kFocus(0.0f, 0.6f, 0.15f);
@@ -615,8 +577,7 @@ protected:
         spdlog::info("car-showcase: 1-4 paint / wheels / calipers / interior, [ ] option, L lights, S studio, "
                      "D doors, H shells, T TAA, B bloom, V beams");
 
-        // Build the render pipelines of the whole scene in parallel before its first frame,
-        // instead of one by one as it renders; the first frame renders once they are built.
+        // Precompile the scene's render pipelines in parallel before its first frame.
         engine()->precompile();
         return true;
     }
@@ -691,8 +652,7 @@ protected:
             _indicator.material->setEmissiveIntensity(_indicator.intensity * blink);
         }
 
-        // The studio lights dim to a glow, where the headlights light the room; the beams show more
-        // in the dark room.
+        // The studio lights dim to a glow; the beams show more in the dark room.
         const float studioTarget = _studio ? 1.0f : 0.1f;
         if (_studioLevel != studioTarget) {
             _studioLevel = std::clamp(_studioLevel + signOf(studioTarget - _studioLevel) * dt * 1.5f, 0.1f, 1.0f);
@@ -704,8 +664,7 @@ protected:
                 std::lerp(kBeamsLit, kBeamsDark, (1.0f - _studioLevel) / 0.9f);
         }
 
-        // the doors open for the flights of the camera, and close again when the camera is in the
-        // seat or at the view outside
+        // The doors open for the camera's flights, and close in the seat or at the view outside
         swing(_doors, _doorsOpen || _flight != nullptr, dt);
         swing(_clamshells, _clamshellsOpen, dt);
 
@@ -715,8 +674,7 @@ protected:
         updateIdleOrbit(dt);
     }
 
-    // VISUTWIN_CAR_KEYS=<keys> presses one of the keys above a second, from the second second on,
-    // for a capture of the interactions (a capture ignores the keyboard).
+    // VISUTWIN_CAR_KEYS=<keys>: one key a second from the second second on, for a capture.
     void playScriptedKeys()
     {
         if (_scriptedKeys.empty()) {
@@ -762,13 +720,11 @@ private:
 
     void createShowroom(Texture* envAtlas)
     {
-        // The environment lights the car and gives everything its reflections. The cameras do not
-        // render the skybox layer, the room surrounds them.
+        // The environment lights the car and gives the reflections; the skybox layer is not rendered.
         scene()->setEnvAtlas(envAtlas);
         scene()->setSkyboxIntensity(kEnvIntensity);
 
-        // The reflections are projected onto the box of the room, from the centre of which the
-        // environment was rendered, so the reflections of its lights are where the lights are.
+        // Reflections box-projected onto the room the environment was rendered in.
         const BoundingBox roomBox(Vector3(0.0f, 2.5f, 0.0f), Vector3(9.0f, 2.5f, 11.0f));
         for (const auto* container : {_room, _car}) {
             for (const auto& payload : container->meshPayloads()) {
@@ -785,8 +741,7 @@ private:
             }
         }
 
-        // The floor and the platform are on their own layer, rendered by the main camera but not
-        // by the reflection camera, as they cannot be in their own reflection.
+        // The floor and platform have their own layer, which the reflection camera does not render.
         const auto layers = scene()->layers();
         _worldLayer = layers->getLayerById(LAYERID_WORLD);
         _floorLayer = std::make_shared<Layer>("Floor", kFloorLayerId);
@@ -806,8 +761,8 @@ private:
                     render->setLayers({kFloorLayerId});
                 }
             }
-            // mostly metallic, so the reflection shows clearly, and not only at grazing angles. The
-            // baked lighting is emissive, the diffuse colour only takes the light of the headlights.
+            // Mostly metallic, so the reflection shows clearly. The baked lighting is emissive; the
+            // diffuse colour only takes the headlights.
             MaterialPtr material = findMaterial(_room, r.name);
             material->setDiffuse(Color(0.5f, 0.5f, 0.52f, 1.0f));
             material->setMetalness(r.metalness);
@@ -823,14 +778,13 @@ private:
             material->setEmissiveIntensity(material->emissiveIntensity() * boost);
             return LightMaterial{material, material->emissiveIntensity()};
         };
-        // The stone panels are the lights of the studio, which dim together with the baked lighting,
-        // and are brighter than they were baked, so they bloom more.
+        // The stone panels are the studio lights: they dim with the baked lighting and are boosted
+        // to bloom.
         for (const auto& [name, boost] : std::initializer_list<std::pair<const char*, float>>{
                  {"Wall", 1.0f}, {"Ceiling", 1.0f}, {"Floor", 1.0f}, {"PlatformTop", 1.0f}, {"Panel", 1.5f}}) {
             _studioMaterials.push_back(prepareRoomMaterial(name, boost * kStudioBrightness));
         }
-        // The ceiling strips stay on when the studio dims, like the light of the platform. Their
-        // light on the room is baked together with the light of the panels, and dims with it.
+        // The ceiling strips stay on when the studio dims; their baked light dims with the panels'.
         const MaterialPtr stripMaterial = prepareRoomMaterial("LightStrip", 1.3f).material;
 
         // The room is lit by its baked lighting, and only by the lights which affect lightmapped meshes.
@@ -840,12 +794,11 @@ private:
             }
         }
 
-        // Rectangular area lights in place of the strips light the car, which reflects them exactly
-        // where they are. The environment does not show the strips, so the car does not reflect
-        // them twice. None of the lights casts shadows.
+        // Area lights in place of the strips light the car, which reflects them where they are; the
+        // environment does not show the strips, so they are not reflected twice. No shadows.
         scene()->lighting().areaLightsEnabled = true;
         scene()->lighting().shadowsEnabled = false;
-        // All the area lights are rectangles, so the cluster loop carries no disk or sphere code.
+        // Rectangles only, so the cluster loop carries no disk or sphere code.
         scene()->lighting().areaLightDiskEnabled = false;
         scene()->lighting().areaLightSphereEnabled = false;
         auto* strips = static_cast<Entity*>(_roomEntity->findByName("LightStrips"));
@@ -880,9 +833,8 @@ private:
         _carEntity->setLocalPosition(0.0f, kPlatformHeight, 0.0f);
         root()->addChild(_carEntity);
 
-        // The strip lights cast no shadows. The ambient occlusion of the car darkens their light as
-        // well, so they light its interior and the insides of its wheel arches through the roof and
-        // the body much less. The brakes, deep in the wheel arches, they do not light at all.
+        // The ambient occlusion darkens the strip lights too, keeping them out of the interior and
+        // wheel arches. The brakes they do not light at all.
         for (const auto& payload : _car->meshPayloads()) {
             if (auto standard = std::dynamic_pointer_cast<StandardMaterial>(payload.material);
                 standard && standard->aoMap()) {
@@ -910,9 +862,8 @@ private:
             glass->setDepthState(std::make_shared<DepthState>(DepthState::noWrite()));
         }
 
-        // The blacks of the glTF reflect less than half a percent of the light, so in the cabin they
-        // show only their specular highlights. Real black leather, plastic and rubber reflect a few
-        // percent, which shows their shapes and the textures of their normal maps in the dim light.
+        // The glTF's blacks reflect under half a percent; real black leather, plastic and rubber a
+        // few percent, which shows their shapes in the dim cabin.
         for (const auto& [name, color] : std::initializer_list<std::pair<const char*, const char*>>{
                  // the dash, the door panels and the steering wheel, the centres of the seats and the console
                  {"Interior 1", "#2a2a2a"}, {"Interior 2", "#2a2a2a"}, {"Panel Sides", "#2a2a2a"},
@@ -923,16 +874,13 @@ private:
             }
         }
 
-        // The butterfly doors are hinged at the front of their openings, and swing up and out. The
-        // front clamshell, the bonnet, is hinged at the nose and tilts forward with the headlights.
-        // The rear one, the boot, is hinged at the tail and lifts the rear window and lights.
+        // The butterfly doors hinge at the front of their openings; the bonnet at the nose (with the
+        // headlights), the boot at the tail.
         _doors = hinged({{"BodyDoorLColor1", Vector3(62.0f, 0.0f, -16.0f)}, {"BodyDoorRColor1", Vector3(62.0f, 0.0f, 16.0f)}});
         _clamshells = hinged({{"BodyHood", Vector3(50.0f, 0.0f, 0.0f)}, {"BodyRearPanelsColor1", Vector3(-55.0f, 0.0f, 0.0f)}});
 
-        // The emissive materials of the car lights, much brighter than in the glTF, so they bloom.
-        // The glTF gives them a black base, which shows when they are off, so they look like what
-        // is behind their glass instead: the chrome reflectors of the headlights, the red and amber
-        // lenses of the rear lights, and the black glass of the dashboard display.
+        // The car lights' emissives, boosted to bloom. Off, they show what is behind their glass
+        // (chrome reflectors, red and amber lenses, black display glass) instead of the glTF's black.
         struct CarLight
         {
             const char* name;
@@ -954,10 +902,8 @@ private:
         }
         _indicator = prepareCarLight({"Signallight", 12.0f, "#6a4206", 0.0f, 0.1f});
 
-        // A spot light in each headlight, shining forward and slightly down. The car faces the +Z
-        // axis. The lights are on the bonnet, which lifts them with the headlights. They sit back
-        // inside the body, so the sharp tips of their cones in the haze hide behind it, and the beams
-        // leave the headlights wide.
+        // A spot in each headlight, on the bonnet, shining forward (+Z) and slightly down. Set back
+        // in the body, so the cones' tips in the haze hide behind it.
         GraphNode* bonnet = _clamshells.parts[0].node;
         auto* headlightsNode = static_cast<Entity*>(_carEntity->findByName("BodyHeadlights"));
         const BoundingBox headlightBounds = headlightsNode
@@ -997,14 +943,13 @@ private:
                 material->setBumpiness(0.08f);
             }
         }
-        // The paints share one shader, so a change of the paint compiles nothing. Each paint
-        // material has every feature any paint uses: the normal map of the flakes, the clear coat,
-        // and the iridescent film with its thickness texture. Where its own look has none of them,
-        // they are set to have no effect.
+        // The paints share one shader, so a paint change compiles nothing: every paint material has
+        // every feature any paint uses (flake normals, clear coat, iridescent film), neutralised
+        // where its look has none.
         {
             const MaterialPtr flakes = findMaterial(_car, "Paint 1 Carmine");
             const MaterialPtr film = findMaterial(_car, "Paint 1 Pearl");
-            // a clear coat or iridescence too faint to see, as a value of 0 leaves it out of the shader
+            // too faint to see: a value of 0 would leave it out of the shader
             constexpr float kFaint = 1e-9f;
             for (const char* look : {"Carmine", "Pearl", "Graphite"}) {
                 for (const char* slot : {"Paint 1", "Paint 2"}) {
@@ -1020,7 +965,7 @@ private:
                         material->setBumpiness(0.0f);
                     }
                     if (material->clearCoat() <= 0.0f) {
-                        // the gloss is set as the coat of the flakes sets it, which the shader reads the same way
+                        // set as the flakes' coat sets it, which the shader reads the same way
                         material->setClearCoat(kFaint);
                         material->setClearCoatGloss(flakes->clearCoatGloss());
                         material->setClearCoatGlossInvert(flakes->clearCoatGlossInvert());
@@ -1029,7 +974,7 @@ private:
                         material->setIridescenceIntensity(kFaint);
                     }
                     if (!material->iridescenceThicknessMap()) {
-                        // the texture blends between two equal thicknesses, so the film keeps its one thickness
+                        // two equal thicknesses, so the film keeps one
                         material->setIridescenceThicknessMap(film->iridescenceThicknessMap());
                         material->setIridescenceThicknessMapUv(film->iridescenceThicknessMapUv());
                         material->setIridescenceThicknessMin(material->iridescenceThicknessMax());
@@ -1038,8 +983,7 @@ private:
             }
         }
 
-        // The candy paint is tinted for the colours other than its own, and the pearl paint takes
-        // other base colours and film thicknesses for other colours of its swirls.
+        // The candy paint is tinted for other colours, the pearl re-based and re-filmed.
         _candyColor = findMaterial(_car, "Paint 1 Carmine")->diffuse();
         if (MaterialPtr pearl = findMaterial(_car, "Paint 1 Pearl")) {
             _pearlBase = pearl->diffuse();
@@ -1047,9 +991,7 @@ private:
             _pearlIridescence = pearl->iridescenceIntensity();
         }
 
-        // A new paint sweeps over the car from its front to its back, with a warm glowing front. A
-        // new trim of the interior sweeps the same way, with a cool one, so a paint and its trim
-        // change together.
+        // A new paint sweeps from front to back with a warm front, its trim with a cool one.
         const auto lane = [this](const int index) {
             return [this, index](const float value) {
                 _userData[index] = value;
@@ -1067,9 +1009,8 @@ private:
         _rimMaterial = findMaterial(_car, "Rim1");
         _caliperMaterial = findMaterial(_car, "Brake");
         _caliperRed = _caliperMaterial->diffuse();
-        // The calipers hide behind the spokes, in the dark wheel arches. Painted instead of metallic,
-        // without the ambient occlusion and with a little glow of their colour, they show through
-        // the spokes.
+        // The calipers hide in the dark wheel arches: painted, without ambient occlusion and with a
+        // little glow, they show through the spokes.
         _caliperMaterial->setMetalness(0.0f);
         _caliperMaterial->setAoMap(nullptr);
         _caliperMaterial->setEmissiveIntensity(0.3f);
@@ -1237,9 +1178,8 @@ private:
         _controls->setEnablePan(false);
         setRanges(kOrbitRanges);
 
-        // Rendering with a neutral tone mapping, bloom making the lights glow, and the volumetric fog
-        // as the haze the headlights scatter in, lit only by the spot lights: less forward scattering
-        // than the default, so looking into the headlights does not wash out the front of the car.
+        // Neutral tone mapping, bloom, and volumetric fog as the headlights' haze, lit only by the
+        // spots, with less forward scattering so looking into the headlights does not wash out.
         _cameraComp->setToneMapping(TONEMAP_NEUTRAL);
         auto& rendering = _cameraComp->rendering();
         rendering.bloomBlurLevel = 7;
@@ -1255,10 +1195,8 @@ private:
         fog.anisotropy = 0.5f;
         fog.localIntensity = kBeamsLit;
 
-        // The reflection camera renders the World layer mirrored by the plane of the platform, into
-        // a texture with mipmaps for the blurred reflections, and a high dynamic range, so the
-        // reflections of the lights are as bright as the lights. The floor around the platform uses
-        // the same reflection.
+        // The reflection camera renders the World layer mirrored by the platform plane into an HDR,
+        // mipmapped texture (blurred reflections, lights as bright as themselves); the floor shares it.
         _reflectionCamera = new Entity();
         _reflectionCamera->setEngine(engine());
         _reflectionCamera->setName("ReflectionCamera");
@@ -1270,15 +1208,14 @@ private:
         _planarRenderer->setSceneCameraEntity(_camera);
         _planarRenderer->setMipmaps(true);
         _planarRenderer->setHdr(true);
-        // at the full resolution of the screen, the sharp reflections are not pixelated
+        // full resolution, so the sharp reflections are not pixelated
         _planarRenderer->setScale(1.0f);
         _planarRenderer->setPlane(Vector3(0.0f, kPlatformHeight, 0.0f), Vector3(0.0f, 1.0f, 0.0f));
         root()->addChild(_reflectionCamera);
     }
 
-    // A horizontal field of view of 60 degrees keeps the car in view in narrow windows, limited to a
-    // vertical one of 70 degrees in portrait windows. In the cabin, it widens to 80 and 85 degrees,
-    // and the near clip plane moves closer, so it does not cut open the wings of the seat.
+    // A horizontal fov of 60 degrees (at most 70 vertical in portrait); in the cabin 80 / 85, with a
+    // closer near plane so it does not cut the seat's wings.
     void updateFov()
     {
         const auto [width, height] = device()->size();
@@ -1297,9 +1234,8 @@ private:
         _controls->setZoomSpeed(ranges.zoomSpeed);
     }
 
-    // The views of the camera passing through a door, outside of it and in its doorway. The camera
-    // passes through the doorway behind the hinge, as the bottom edge of the open door slopes down
-    // towards it.
+    // The views through a door, outside and in the doorway: behind the hinge, as the open door's
+    // bottom edge slopes toward it.
     static CameraPose doorOutside(const float side)
     {
         return {Vector3(2.3f * side, 1.0f, -0.05f), Vector3(0.0f, 0.95f, 0.1f)};
@@ -1324,8 +1260,8 @@ private:
         _controls->setEnabled(false);
     }
 
-    // The camera controls take the camera back from a flight where it is: setting their focus point
-    // moves them to the camera at once, while a reset would move them smoothly from before the flight.
+    // Setting the controls' focus point takes the camera over where it is; a reset would glide from
+    // before the flight.
     void handBack(const Vector3& focus, const Ranges& ranges)
     {
         setRanges(ranges);
@@ -1410,8 +1346,7 @@ private:
         }
     }
 
-    // Whether the camera orbiting the focus point cannot get into the car: it is above the car, or
-    // its circle around the focus point encloses the car.
+    // Whether orbiting the focus point could swing the camera into the car: above it, or circling it.
     static bool clearsCar(const Vector3& position, const Vector3& focus)
     {
         const Vector3 min = kCarClearance.center() - kCarClearance.halfExtents();
@@ -1426,9 +1361,8 @@ private:
         return x * x + z * z > cornerX * cornerX + cornerZ * cornerZ;
     }
 
-    // After a few seconds without any input, the camera slowly orbits the car, easing in, until the
-    // next input takes the control back. It orbits a position of its own, which the controls follow.
-    // It only orbits in the view of the body, and only where it cannot swing into the car.
+    // After a few idle seconds the camera slowly orbits the car (a position of its own the controls
+    // follow), only in the body view and where it cannot swing into the car.
     void updateIdleOrbit(const float dt)
     {
         const bool orbits = _pressedPointers == 0 && _bodyView && !_flight && !_seated &&
@@ -1448,10 +1382,8 @@ private:
         _controls->reset(focus, _idlePosition);
     }
 
-    // In the seat, the camera moves on a circle through the seat, to the side opposite of where it
-    // looks: it stays in the seat looking ahead, moves right and forward looking at the left door,
-    // and 0.6 m forward looking back. It sees more of the cabin that way, and past the wings of the
-    // seat beside the head instead of into them.
+    // In the seat the camera moves on a circle through the seat opposite to where it looks, seeing
+    // more of the cabin and past the seat's wings.
     void updateSeatCircle()
     {
         if (!_seated) {

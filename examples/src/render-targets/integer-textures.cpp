@@ -5,14 +5,9 @@
 //
 // Port of upstream render-targets/integer-textures.
 //
-// A falling-sand simulation kept in an UNSIGNED INTEGER texture (PIXELFORMAT_R8U, 512 x 512):
-// each texel packs a particle's element (bits 0-2: air, sand, orange sand, grey sand, wall),
-// whether it moved this step (bit 3) and its shade (bits 4-7). A quad shader steps the
-// simulation four times a frame, reading the state by texel and writing the next state as a
-// uint; a second quad shader turns the state into colour in an RGBA8 texture, with a ring for
-// the brush, which an unlit emissive plane (10 x 10 at (0, 5, 0)) shows. The camera at (0, 5, 15)
-// looks at its centre, under the helipad environment at skybox mip 2. To begin with a wall
-// crosses the middle of the lower half and 6% of the texels are sand.
+// A falling-sand simulation in an UNSIGNED INTEGER texture (R8U): each texel packs the element
+// (bits 0-2), a moved flag (bit 3) and a shade (bits 4-7). A quad shader steps it by texel four
+// times a frame; a second turns the state into colour, shown on an emissive plane.
 //
 // Keys and the mouse stand in for upstream's controls panel:
 //   Left mouse      add the brush's element (Shift-left or right mouse removes)
@@ -21,12 +16,12 @@
 //   Space           reset
 //
 // DEVIATIONS:
-// - The steps ping-pong between the two state textures (A to B, B to A, twice), where upstream
-//   renders each step into B and copies B back into A; the state after each step is the same.
-// - The passes render at the start of the frame graph (Renderer::addPrependPass), where upstream
-//   draws them from the update.
-// - The reset's random sand comes from a fixed-seed generator, so every run starts alike.
+// - The steps ping-pong between two state textures, where upstream copies B back into A after each;
+//   the state after each step is the same.
+// - The passes render at the start of the frame graph (Renderer::addPrependPass), not the update.
+// - The reset's random sand comes from a fixed seed.
 // - The shaders take the texture's size from their uniforms, where upstream queries it.
+// - One pixel per point (upstream allows a pixel ratio of up to 2).
 // - One pixel per point (upstream allows a pixel ratio of up to 2).
 //
 #include <algorithm>
@@ -272,7 +267,6 @@ protected:
             return false;
         }
 
-        // The two integer state textures and their targets, and the colour output
         for (int i = 0; i < 2; ++i) {
             _state[i] = createTexture(i == 0 ? "PixelBuffer_0" : "PixelBuffer_1", PixelFormat::PIXELFORMAT_R8U);
             _stateTargets[i] = createTarget(i == 0 ? "PixelRenderTarget_0" : "PixelRenderTarget_1", _state[i].get());
@@ -284,7 +278,7 @@ protected:
 
         resetData();
 
-        // The steps alternate between the two textures, ending in the first, which the output reads
+        // The steps alternate between the textures, ending in the first, which the output reads
         for (int i = 0; i < kStepsPerFrame; ++i) {
             auto pass = std::make_shared<SandPass>(device(), false, _state[i % 2].get());
             pass->init(_stateTargets[(i + 1) % 2]);
@@ -295,7 +289,6 @@ protected:
         _outputPass->init(_outputTarget);
         engine()->renderer()->addPrependPass(_outputPass);
 
-        // Set up the skydome
         scene()->setEnvAtlas(helipad);
         scene()->setSkyboxMip(2);
         scene()->setExposure(1.0f);
@@ -305,7 +298,6 @@ protected:
         _camera = camera->findComponent<CameraComponent>();
         _camera->camera()->setFarClip(500.0f);
 
-        // The plane showing the simulation
         _screenMaterial = std::make_shared<StandardMaterial>();
         _screenMaterial->setDiffuse(Color(0.0f, 0.0f, 0.0f, 1.0f));
         _screenMaterial->setEmissiveMap(_output.get());
@@ -416,8 +408,7 @@ private:
         return device()->createRenderTarget(options);
     }
 
-    // The initial state: a wall across the middle of the lower half, sand sprinkled on 6% of the
-    // texels with a random shade, air elsewhere. Written into the texture the first step reads.
+    // The initial state, written into the texture the first step reads.
     void resetData()
     {
         std::uniform_real_distribution<float> unit(0.0f, 1.0f);
@@ -441,8 +432,7 @@ private:
         _state[0]->upload();
     }
 
-    // The mouse in the plane's uv (v = 0 at its top), by the ray through it to the plane's
-    // depth.
+    // The mouse in the plane's uv (v = 0 at its top), by the ray through it to the plane's depth.
     void updateMousePosition(const float x, const float y)
     {
         Camera* cam = _camera->camera();

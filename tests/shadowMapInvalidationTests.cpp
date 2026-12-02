@@ -3,19 +3,9 @@
 //
 // Created by Arnis Lektauers on 11.09.2026
 //
-// A Light's shadow map is allocated lazily by the renderer and only when null, so
-// every property that changes what the map must BE — or makes it needed at all —
-// has to drop it. Four do: setNumCascades, setShadowType, setShadowResolution and
-// setCastShadows. None of that is visible
-// where it matters — the renderer simply finds a non-null map and renders into it,
-// and the frame still comes out, just wrong: the resolution case renders a cascade
-// into a fraction of a texture it is then sampled across, because the viewport and
-// the shader's texel size both follow the new value while the texture does not.
-//
-// The second half is just as easy to lose. LightComponent::syncToLight pushes EVERY
-// property onto the backing Light once per frame, so a setter that dropped the map
-// unconditionally would reallocate it every frame forever. Each setter must be a
-// no-op when the value is unchanged, and that is checked here too.
+// The renderer allocates a light's shadow map only when it is null, so every setter that changes
+// what the map must be (cascades, shadow type, resolution, castShadows) has to drop it. Each must
+// also be a no-op on an unchanged value: LightComponent::syncToLight replays every property each frame.
 
 #include <iostream>
 #include <memory>
@@ -27,9 +17,7 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // A stand-in for an allocated map. createAtlas does no device work — it
-    // wraps whatever it is given — so the test needs no GraphicsDevice, which is
-    // also how LightComponent builds its Light.
+    // A stand-in map: createAtlas does no device work, so no GraphicsDevice is needed.
     void giveShadowMap(Light& light)
     {
         light.setShadowMap(ShadowMap::createAtlas(nullptr, nullptr));
@@ -89,8 +77,7 @@ namespace
             return false;
         }
 
-        // PCF stores depth, VSM stores moments in a colour attachment — the map
-        // cannot be reinterpreted, it has to be rebuilt.
+        // PCF stores depth, VSM moments in a colour attachment: the map must be rebuilt.
         light.setShadowType(SHADOW_VSM_16F);
         return expectDropped("setShadowType", light);
     }
@@ -113,12 +100,9 @@ namespace
     bool checkCastShadows()
     {
         Light light(nullptr);
-        // castShadows() folds the mask in, and a bare Light defaults to MASK_NONE,
-        // which would make the getter false whatever setCastShadows said. A
-        // LightComponent pushes its own mask (MASK_AFFECT_DYNAMIC) every frame, so
-        // this stands in for that. NOTE: upstream's Light defaults the mask to
-        // MASK_AFFECT_DYNAMIC; this port does not, which is a defaults divergence
-        // separate from what this file is about.
+        // castShadows() folds the mask in, and a bare Light defaults to MASK_NONE; this stands in
+        // for the MASK_AFFECT_DYNAMIC a LightComponent pushes. NOTE: upstream defaults the mask to
+        // MASK_AFFECT_DYNAMIC, this port does not.
         light.setMask(MaskType::MASK_AFFECT_DYNAMIC);
         light.setCastShadows(true);
         giveShadowMap(light);
@@ -128,15 +112,13 @@ namespace
             return false;
         }
 
-        // Switching shadows off leaves nothing that reads the map, so holding it is
-        // pure waste for the life of the light.
+        // Nothing reads the map with shadows off, so it is released.
         light.setCastShadows(false);
         if (!expectDropped("setCastShadows(false)", light)) {
             return false;
         }
 
-        // And off-to-off must not keep re-dropping: syncToLight replays it every
-        // frame, and destroyShadowMap re-arms the update mode each time it runs.
+        // Off-to-off must not re-drop: destroyShadowMap re-arms the update mode each time.
         light.setShadowUpdateMode(ShadowUpdateType::SHADOWUPDATE_NONE);
         light.setCastShadows(false);
         if (light.shadowUpdateMode() != ShadowUpdateType::SHADOWUPDATE_NONE) {
@@ -146,9 +128,7 @@ namespace
             return false;
         }
 
-        // Turning them back on has to get a fresh map rather than the null it was
-        // left with — the renderer allocates only when null, so this is the path
-        // that would otherwise leave the light shadowless after a toggle.
+        // Back on must leave a null map so the renderer allocates a fresh one.
         light.setCastShadows(true);
         if (light.shadowMap() != nullptr) {
             std::cerr << "setCastShadows(true) did not leave the map null for the"
@@ -162,8 +142,7 @@ namespace
         return true;
     }
 
-    // A light whose shadow is already considered rendered would never render into
-    // the replacement map, leaving it blank for as long as the light lives.
+    // A light whose shadow counts as rendered would never fill the replacement map.
     bool checkUpdateModeRearmed()
     {
         Light light(nullptr);
@@ -188,9 +167,8 @@ namespace
         return true;
     }
 
-    // VSM renders for directional and spot lights; an omni light asking for it gets
-    // PCF3. The resolution follows the light TYPE, so changing the type
-    // re-resolves the kept request.
+    // An omni light asking for VSM gets PCF3; the resolution follows the light type, so a type
+    // change re-resolves the kept request.
     bool checkLocalVsmFallsBack()
     {
         Light light(nullptr);
@@ -234,11 +212,8 @@ namespace
         return true;
     }
 
-    // A new light's cascade rects must be the layout of its cascade COUNT. A member
-    // initialised with the four-cascade 2x2 grid while the count defaults to one stays
-    // that way, since setNumCascades(1) returns early on an unchanged count, and every
-    // default directional shadow then renders into one quadrant of its map (half
-    // the resolution).
+    // A new light's cascade rects follow its cascade COUNT: setNumCascades(1) returns early on the
+    // default count, so a 2x2 default would render every default shadow into one quadrant.
     bool checkDefaultCascadeLayout()
     {
         Light light(nullptr);

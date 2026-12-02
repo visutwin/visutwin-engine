@@ -5,15 +5,9 @@
 //
 // Port of upstream graphics/mesh-generation.
 //
-// A 60x60 grid mesh 20 units across, built on the CPU and rebuilt every frame: four coloured
-// omni lights (range 10, no shadows) circle above it at different radii and speeds, each
-// marked by a sphere glowing in the light's colour, and the grid rises under each light in a
-// smoothstep bump whose radius is that light's own. The smooth normals are recomputed from the
-// positions every frame. The grid wears the grey logo texture with gloss 0.5 and metalness 0.3
-// in the metalness workflow; an ambient of 0.1, and the camera at (0, 5, 20) looks at the origin.
-//
-// The vertex buffer is rewritten every frame, so the mesh cycles through one buffer per frame in
-// flight: a frame the GPU is still drawing never has its vertices rewritten under it.
+// A grid mesh rebuilt on the CPU every frame, raised under four circling omni lights, its normals
+// recomputed. It cycles through one vertex buffer per frame in flight, so the GPU never reads
+// vertices being rewritten.
 //
 #include <algorithm>
 #include <array>
@@ -39,7 +33,6 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // The grid: world size 20, 60 vertices along each side
     constexpr int kResolution = 60;
     constexpr float kExtent = 20.0f;
     constexpr float kScale = kExtent / kResolution;
@@ -87,7 +80,6 @@ protected:
 
         scene()->setAmbientLight(0.1f, 0.1f, 0.1f);
 
-        // Four lights that move over the scene and deform the mesh as well
         _lights = {{
             {7.0f, 1.0f, 2.5f, createLight(Color(0.3f, 0.9f, 0.6f, 1.0f), 1.0f)},
             {3.0f, 1.2f, 3.0f, createLight(Color(0.7f, 0.2f, 0.3f, 1.0f), 1.3f)},
@@ -95,14 +87,12 @@ protected:
             {4.0f, -0.3f, 5.5f, createLight(Color(0.8f, 0.9f, 0.4f, 1.0f), 1.7f)},
         }};
 
-        // The camera
         auto* camera = createCamera(Vector3(0.0f, 5.0f, 20.0f));
         if (auto* component = camera->findComponent<CameraComponent>(); component && component->camera()) {
             component->camera()->setClearColor(Color(0.2f, 0.2f, 0.2f, 1.0f));
         }
         camera->lookAt(Vector3(0.0f, 0.0f, 0.0f));
 
-        // Positions and uv coordinates of a flat grid
         _positions.resize(3 * kVertexCount);
         _uvs.resize(2 * kVertexCount);
         int index = 0;
@@ -117,7 +107,6 @@ protected:
             }
         }
 
-        // A triangle list, two triangles per grid square
         for (int x = 0; x < kResolution - 1; ++x) {
             for (int y = 0; y < kResolution - 1; ++y) {
                 const auto at = [](const int i, const int j) { return static_cast<uint32_t>(i * kResolution + j); };
@@ -127,7 +116,6 @@ protected:
             }
         }
 
-        // The vertex buffers, one per frame in flight, and the static index buffer
         _vertices.assign(static_cast<size_t>(kVertexCount) * kFloatsPerVertex, 0.0f);
         auto format = std::make_shared<VertexFormat>(kFloatsPerVertex * static_cast<int>(sizeof(float)),
             VertexFormat::standardElements());
@@ -154,14 +142,12 @@ protected:
         _mesh->setPrimitive(primitive);
         updateMesh();
 
-        // The material
         _material = std::make_shared<StandardMaterial>();
         _material->setDiffuseMap(grey);
         _material->setGloss(0.5f);
         _material->setMetalness(0.3f);
         _material->setUseMetalness(true);
 
-        // The entity drawing the mesh
         auto* entity = new Entity();
         entity->setEngine(engine());
         if (auto* render = static_cast<RenderComponent*>(entity->addComponent<RenderComponent>())) {
@@ -177,7 +163,6 @@ protected:
     {
         _time += dt;
 
-        // Move the lights along circles, keeping their positions for the deformation below
         std::array<Vector2, 4> lightPositions;
         for (size_t l = 0; l < _lights.size(); ++l) {
             const MovingLight& light = _lights[l];
@@ -186,7 +171,6 @@ protected:
             light.entity->setLocalPosition(lightPositions[l].x, 3.0f, lightPositions[l].y);
         }
 
-        // Raise each grid vertex where a light is close
         for (int index = 0; index < 3 * kVertexCount; index += 3) {
             float elevation = 0.0f;
             for (size_t l = 0; l < _lights.size(); ++l) {
@@ -204,7 +188,6 @@ protected:
     }
 
 private:
-    // An omni light, and a sphere glowing in its colour at its position
     Entity* createLight(const Color& color, const float scale)
     {
         auto* light = new Entity();
@@ -230,8 +213,7 @@ private:
         return light;
     }
 
-    // Writes the positions, freshly computed normals and the uvs into the next frame's vertex
-    // buffer, points the mesh at it, and bounds the mesh by the positions
+// Into the next frame's vertex buffer; the mesh is bounded by the positions.
     void updateMesh()
     {
         const std::vector<float> normals = calculateNormals(_positions, _indices);

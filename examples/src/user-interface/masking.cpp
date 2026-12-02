@@ -90,16 +90,14 @@ protected:
         auto circle = std::make_shared<Sprite>(atlas, std::vector<std::string>{"circle"});
         auto portrait = std::make_shared<Sprite>(atlas, std::vector<std::string>{"avatar-2"});
 
-        // The card is a mask, so its rounded shape clips everything below it. A mask is not
-        // drawn itself, so the card's color comes from an image that fills it
+        // The card is a mask, so its rounded shape clips everything below it; a mask is not drawn,
+        // so its colour comes from an image that fills it
         ElementComponent* card = createElement(screenEntity, {.sprite = rounded, .width = 360.0f, .height = 470.0f,
                                                               .mask = true});
         createElement(card->entity(), {.color = PANEL, .anchor = Vector4(0.0f, 0.0f, 1.0f, 1.0f),
                                        .margin = Vector4(0.0f, 0.0f, 0.0f, 0.0f)});
 
-        // The cover is a rectangle mask across the top of the card, over a larger photo that
-        // pans inside it. The photo is clipped by both masks, so its top corners follow the
-        // rounded card
+        // The cover: a rectangle mask over a larger panning photo, clipped by both masks
         ElementComponent* cover = createElement(card->entity(), {.anchor = Vector4(0.0f, 1.0f, 1.0f, 1.0f),
                                                                  .pivot = Vector2(0.5f, 1.0f), .mask = true});
         cover->setLeft(0.0f);
@@ -107,8 +105,8 @@ protected:
         cover->setHeight(200.0f);
         _photo = createElement(cover->entity(), {.texture = landscape, .width = 400.0f, .height = 400.0f});
 
-        // The avatar is a shaped mask: the transparent corners of the circle sprite clip the
-        // square picture below it into a circle. A ring behind it cuts it out of the cover
+        // The avatar is a shaped mask: the circle sprite's transparent corners clip the picture.
+        // A ring behind it cuts it out of the cover
         createElement(card->entity(), {.sprite = circle, .color = PANEL, .width = 132.0f, .height = 132.0f})
             ->entity()->setLocalPosition(0.0f, 35.0f, 0.0f);
         ElementComponent* avatar = createElement(card->entity(), {.sprite = circle, .width = 116.0f, .height = 116.0f,
@@ -157,8 +155,7 @@ private:
             .font = _font});
     }
 
-    // Use a portrait reference resolution on portrait canvases, and scale to whichever axis
-    // has less room, so the whole card stays on screen
+    // A portrait reference resolution on portrait canvases, scaled to the axis with less room
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

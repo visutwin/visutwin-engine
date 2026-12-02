@@ -5,43 +5,25 @@
 //
 // Port of upstream's graphics/shader-precompile example.
 //
-// Many StandardMaterial variants, each needing shaders of its own. With precompile on, the
-// shaders and render pipelines are prepared before the first frame, and again after a ring of
-// materials is added, so that they compile in parallel (Engine::precompile). The camera sits
-// inside two rings of 24 spheres (radius 7, rows 1.6 apart, the rows offset by half a step), so
-// most of them start outside its view, and turns 15 degrees a second. Each sphere's material
-// takes three to five of sixteen features at random (seeded, so every run makes the same ones):
-// a diffuse, normal, AO, metalness or gloss map, clearcoat, sheen, iridescence, an emissive map,
-// alpha test, blending, anisotropy, a detail map, two-sided lighting, opacity dither, refraction.
-// The helipad environment lights the scene (skybox mip 1, intensity 0.6), a sun (pitch 50, yaw 30)
-// casts 2048 shadows out to 30 units and a warm omni lamp (range 14, intensity 2) at (0, 4, 0)
-// casts its own; neutral tone mapping, fov 60.
-//
-// The shaders are made unique to the run: every material carries an override of the user hooks
-// (`forward-vertex-local`, `forward-fragment-user`) holding a value drawn when the example starts,
-// which the compiler cannot fold away. That forces the run-time Slang compile of the forward
-// program (and of the shadow program, for the alpha-tested and dithered materials), and every
-// pipeline, so neither Metal's nor our shader cache hides the cost of compiling them.
+// Many StandardMaterial variants on rings of spheres around the camera, their shaders and
+// pipelines prepared in parallel before the first frame and after each ring (Engine::precompile).
+// Every material overrides the user hooks with a value drawn at start, so each run compiles every
+// shader and pipeline anew and no cache hides the cost.
 //
 // Keys stand in for upstream's control panel:
 //   A   adds a ring of 24 materials (precompiled first when precompile is on)
 //   P   precompile on / off (on to begin with), for the next ring added
 //   F   precompile with frustum culling on / off (off): only what the camera sees
 //   O   camera rotation on / off
-//   I   logs the stats: shaders, render pipelines, the last precompile's time, and the stalls
-//       (the time frames that created shaders or pipelines, and the few after them, took over a
-//       usual frame, without precompile)
+//   I   logs the stats: shaders, pipelines, the last precompile's time and the stalls
 //
 // DEVIATIONS:
-// - no progress bar: nothing renders while a precompile runs (upstream draws its bar in HTML,
-//   outside the canvas), so the progress is logged.
-// - the settings apply to the next ring added rather than being stored for the next load; the
-//   first load always precompiles (VISUTWIN_PRECOMPILE_PROGRAMS=0 turns its program phase off).
-// - the diffuse detail map is a detail NORMAL map (the only detail map here), the anisotropy is a
-//   GGX lobe of strength 0.8, and refraction is transmission 0.5 at an IOR of 1.5 (upstream's
-//   refractionIndex is eta, 1 / 1.5).
-// - sheen is a colour (0.8, 0.3, 0.3) with roughness 0.5: there is no useSheen switch.
-// - the back buffer renders at the examples' one pixel per point, not min(device ratio, 2).
+// - no progress bar: nothing renders during a precompile, so the progress is logged.
+// - the settings apply to the next ring added; the first load always precompiles.
+// - the diffuse detail map is a detail NORMAL map (the only one here), anisotropy is a GGX lobe,
+//   and refraction is transmission at an IOR of 1.5 (upstream's refractionIndex is eta).
+// - sheen is a colour with roughness: there is no useSheen switch.
+// - the examples render at one pixel per point, not upstream's ratio of 2.
 //
 #include <array>
 #include <chrono>
@@ -72,7 +54,7 @@ namespace
     constexpr float kRingRadius = 7.0f;
     constexpr float kRingStep = 1.6f;
 
-    // A small seeded generator (Park-Miller, as upstream's), so every run makes the same materials.
+// Park-Miller, as upstream's, so every run makes the same materials.
     class MinStd
     {
     public:
@@ -112,7 +94,6 @@ protected:
             spdlog::error("shader-precompile: a texture failed to load");
             return false;
         }
-        // The detail map tiles.
         _normal->setAddressU(ADDRESS_REPEAT);
         _normal->setAddressV(ADDRESS_REPEAT);
 
@@ -122,7 +103,6 @@ protected:
         scene()->setSkyboxMip(1);
         scene()->setSkyboxIntensity(0.6f);
 
-        // A value unique to this run, compiled into every shader of the materials.
         std::random_device device;
         _runSeed = std::to_string(1.0 + std::uniform_real_distribution<double>(0.0, 1.0)(device)) + "e-30";
 
@@ -166,7 +146,7 @@ protected:
         lampLight->setShadowNormalBias(0.05f);
         root()->addChild(lamp);
 
-        // The progress of a precompile, logged in steps: nothing renders while it runs.
+// Logged: nothing renders while a precompile runs.
         engine()->on("precompile:start", [this]() {
             _precompiling = true;
             _loggedProgress = -1;
@@ -216,8 +196,8 @@ protected:
         }
     }
 
-    // The stalls: frames that created shaders or render pipelines outside a precompile, and the
-    // few after them, measured by how much longer than a usual frame they took.
+// Stalls: frames that created shaders or pipelines outside a precompile, and the few after, by
+// how much longer than a usual frame they took.
     void postRender() override
     {
         const auto now = std::chrono::steady_clock::now();
@@ -245,8 +225,7 @@ protected:
     }
 
 private:
-    // Makes the shaders of a material unique to this run: the user hooks of both stages carry the
-    // run's value, in a way the compiler keeps.
+// Both stages' user hooks carry the run's value, in a way the compiler cannot fold away.
     void makeShadersUnique(StandardMaterial& material) const
     {
         material.setShaderChunk("forward-vertex-local",
@@ -338,7 +317,6 @@ private:
         }
     }
 
-    // A ring of spheres around the camera, each with a material of its own combination of features.
     void addRing(const int count)
     {
         const float y = static_cast<float>(_ringIndex) * kRingStep;
@@ -357,7 +335,6 @@ private:
             }
             makeShadersUnique(*material);
 
-            // The rows are offset by half a step, so the spheres of neighbouring rows interleave.
             const double angle = (static_cast<double>(i) + (_ringIndex % 2) * 0.5) / count * std::numbers::pi * 2.0;
             Entity* sphere = createPrimitive("sphere", material.get(),
                 Vector3(static_cast<float>(std::sin(angle)) * kRingRadius, y,
@@ -372,7 +349,6 @@ private:
         ++_ringIndex;
     }
 
-    // Prepares the shaders the next frame needs, when enabled, and logs the result.
     void precompile(const std::string& step)
     {
         if (!_precompile) {
@@ -382,7 +358,6 @@ private:
         _precompileTime = "compiling";
         engine()->precompile({.frustumCulling = _frustumCulling}, [this, step](const PrecompileStats& stats) {
             _precompileTime = std::to_string(static_cast<int>(stats.time)) + " ms";
-            // The frames right after count towards the stalls.
             _precompiling = false;
             _stallFrames = 4;
             spdlog::info("Precompile {}: {} programs, {} shaders, {} pipelines, {:.0f} ms", step, stats.programs,

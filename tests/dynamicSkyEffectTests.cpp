@@ -3,17 +3,11 @@
 //
 // Created by Arnis Lektauers on 17.10.2026
 //
-// DynamicSkyEffect through the real engine on a stub device: the sun's direction from the azimuth
-// and elevation, the scattering terms and the sky's balance against the sun, the light it drives
-// (pointing at the sun by day and the moon by night, its colour and intensity, dimmed by the
-// clouds), the night and the clouds' values (the quality interpolated between its three points),
-// the sky's variant and textures for each cloud technique, its passes (the lighting before the
-// scene, the cloud buffer for a volumetric sky), its mesh on the Skybox layer drawn by its camera
-// only while the camera hides the scene's sky, and when the lighting is generated again (the sun
-// moving past the threshold, a setting changing, bakeLighting) and when not.
-//
-// A sky a few degrees off, a light pointing the wrong way or a lighting regenerated every frame
-// all render a plausible sky; only the numbers say they are wrong.
+// DynamicSkyEffect on a stub device: the sun's direction, the scattering terms and their balance,
+// the light it drives (sun by day, moon by night, dimmed by clouds), night and cloud values (the
+// quality interpolated between three points), the variant and textures per cloud technique, its
+// passes, its Skybox mesh drawn only by its camera while the scene's sky is hidden, and when the
+// lighting regenerates and when not. Only the numbers show a sky a few degrees off.
 
 #include <cmath>
 #include <iostream>

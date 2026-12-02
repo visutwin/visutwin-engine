@@ -5,25 +5,15 @@
 //
 // Port of upstream test/gsplat-shadow-orientation.
 //
-// The orientation of gaussian splat footprints in a shadow map. Six long, thin splats
-// (scale (0.5, 0.015, 0.015), opaque) float 1.5 above a 30 x 30 ground plane (diffuse 0.8,
-// casting nothing), 1.4 apart along X, each turned about the vertical axis by 0, 30, 60, 90,
-// 120 and 150 degrees and coloured from red to yellow (1, 0.3 + 0.7 i / 5, 0.1). A horizontal
-// needle casts a shadow parallel to itself for any light direction, so under the white
-// directional light at (35, 0, 0) (2048 PCF3 shadow, bias 0.1, normal bias 0.05, distance 20)
-// every shadow must lie parallel to the needle above it, on both backends. Ambient 0.4. The
-// camera (fov 45, clear (0.2, 0.2, 0.25)) looks from (0, 7.8, 6.5) at (0, 0.75, -0.55) and
-// orbits it, zooming from 2 to 20. The back buffer is not multisampled.
-//
-// No keys beyond the orbit camera's (drag to orbit, wheel to zoom, R to reset).
+// Six long, thin splats turned about the vertical by 0..150 degrees float above a ground plane.
+// A horizontal needle casts a shadow parallel to itself for any light direction, so every shadow
+// must lie parallel to its needle, on both backends.
 //
 // DEVIATIONS:
-// - upstream reads the needles through a custom splat format (centre and angle, colour) whose
-//   shader functions return the scale and rotation; here the same values are built on the CPU
-//   as activated splats (GSplatData::fromActivated).
-// - upstream's control panel picks its splat renderer (CPU or GPU sort); this engine has the
-//   one, so there is nothing to choose.
-// - upstream caps the pixel ratio at 2; the examples render at one pixel per point.
+// - Upstream reads the needles through a custom splat format; here the same values are built on
+//   the CPU as activated splats (GSplatData::fromActivated).
+// - Upstream's panel picks the splat renderer (CPU or GPU sort); this engine has the one.
+// - Upstream caps the pixel ratio at 2; the examples render at one pixel per point.
 //
 #include <cmath>
 #include <memory>

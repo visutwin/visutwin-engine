@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 24.09.2026
 //
-// With no PhysicsWorld supplied, RigidBodyComponentSystem::raycastFirst/raycastAll
-// sweep the collision bounds on the CPU. A sweep that tests the components' own
-// enabled() flags and never the entity still hits a collider on a DISABLED entity —
-// or under a disabled parent. It must answer the same question every gathering loop
-// does: Component::active().
+// Without a PhysicsWorld, raycastFirst / raycastAll sweep collision bounds on the CPU and must skip
+// colliders that are not Component::active() (a disabled entity or parent), not just !enabled().
 
 #include <iostream>
 #include <memory>

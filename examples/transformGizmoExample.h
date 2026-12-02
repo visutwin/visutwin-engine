@@ -3,18 +3,10 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The scene the three transform gizmo examples share, which differ only in the gizmo
-// they attach: a default white box at the origin, lit by a default directional light
-// at euler (0, 0, -60) with ambient 0.2, over the default infinite Grid. The gizmo, drawn in its own
-// depth-cleared layer from Gizmo::createLayer, is attached to the box; its size is
-// 1024 / the canvas height, kept up to date as the window resizes, and the orbit camera
-// (focused on the origin, zoom 2..10, pitch +/-89.999) stops responding while the gizmo
-// holds the pointer (the 'gizmo:pointer' app event).
-//
-// The example harness re-enables the camera controls at the top of every frame (for its
-// HUD), so the gizmo's pointer hold is re-applied in update().
-//
-// While dragging, the gizmo's transform readout shows below it (gizmoLabels.h).
+// The scene the three transform gizmo examples share: a box at the origin with the gizmo, a
+// directional light, the infinite Grid and an orbit camera that stops while the gizmo holds the
+// pointer. The harness re-enables the camera controls every frame, so update() re-applies the
+// hold. The drag readout is gizmoLabels.h.
 //
 #pragma once
 
@@ -51,7 +43,6 @@ namespace visutwin::canvas
         {
             scene()->setAmbientLight(0.2f, 0.2f, 0.2f);
 
-            // A box with a default StandardMaterial.
             _boxMaterial = std::make_shared<StandardMaterial>();
             auto* box = createPrimitive("box", _boxMaterial.get());
 
@@ -76,15 +67,14 @@ namespace visutwin::canvas
                 _controls->storeResetState();
             }
 
-            // Light: a default light component is directional, white, intensity 1.
+            // Light
             auto* light = new Entity();
             light->setEngine(engine());
             light->addComponent<LightComponent>();
             root()->addChild(light);
             light->setLocalEulerAngles(0.0f, 0.0f, -60.0f);
 
-            // 'gizmo:pointer' disables the camera controls while the gizmo holds
-            // the pointer.
+            // 'gizmo:pointer' disables the camera controls while the gizmo holds the pointer.
             engine()->on("gizmo:pointer", [this](const bool hasPointer) {
                 _gizmoHasPointer = hasPointer;
                 if (_controls) {
@@ -153,8 +143,7 @@ namespace visutwin::canvas
             }
         }
 
-        // Keep the gizmo size consistent to the canvas size (1024 / its height, or
-        // its width under a horizontal fov).
+        // Gizmo size 1024 / the canvas height (its width under a horizontal fov).
         void resize()
         {
             const auto [width, height] = engine()->canvasSize();

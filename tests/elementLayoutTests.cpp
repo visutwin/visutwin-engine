@@ -3,16 +3,10 @@
 //
 // Created by Arnis Lektauers on 29.09.2026
 //
-// UI element layout and screens, as upstream's element component.test.mjs has them (the
-// constructor defaults, screen binding, and every `position` case), plus the
-// screen's scale and projection and a few anchor cases that suite leaves implicit.
-//
-// An ElementComponent that stores anchor, pivot and margins without anything reading them
-// fails every placement case here.
-//
-// A real engine on a stub device. With no window, Engine::canvasSize() is the device's
-// size, which is how a test resizes a screen-space screen: change the stub's size and
-// let an engine update deliver it.
+// UI element layout and screens, as upstream's element component.test.mjs (defaults, screen
+// binding, every `position` case), plus the screen's scale and projection and a few anchor cases.
+// A stub device: Engine::canvasSize() is its size, so a test resizes a screen-space screen by
+// resizing the stub and updating.
 
 #include <cmath>
 #include <iostream>
@@ -283,8 +277,8 @@ int main()
 
     std::cout << "\ndraw order (upstream ScreenComponent._processDrawOrderSync)\n";
     {
-        // Depth-first from 1, so a child draws over its parent and a later sibling over an
-        // earlier one; the screen's priority takes the top 8 bits. Resolved on update.
+        // Depth-first from 1 (a child over its parent, a later sibling over an earlier one); the
+        // screen's priority in the top 8 bits. Resolved on update.
         Entity* orderScreen = screenSpaceScreen();
         Entity* panel = addTo(orderScreen, newEntity(engine.get(), "panel"));
         ElementComponent* panelElement = addElement(panel);

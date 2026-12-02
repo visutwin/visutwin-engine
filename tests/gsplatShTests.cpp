@@ -3,15 +3,10 @@
 //
 // Created by Arnis Lektauers on 19.10.2026
 //
-// Spherical-harmonics coefficients of a gaussian splat PLY: how many bands a file's f_rest_*
-// count means, and where each coefficient lands in the buffer the shader reads.
-//
-// The f_rest_* columns are channel-major ([R x n, G x n, B x n] for n coefficients per
-// channel) and the shader reads them coefficient-major interleaved, 45 floats a splat for
-// bands 1-3 (zero-padded) and 72 for band 4. A count read at the wrong stride mixes the
-// channels and tints every splat; a count the loader does not recognise drops the SH and
-// leaves the colour flat. Neither is plain in a render, so the values are written here
-// with an answer that names their channel and coefficient.
+// Splat PLY spherical harmonics: the bands an f_rest_* count means, and where each coefficient
+// lands. The file is channel-major, the shader reads coefficient-major interleaved (45 floats a
+// splat for bands 1-3, zero-padded, 72 for band 4); each value written names its channel and
+// coefficient.
 
 #include <cstdio>
 #include <iostream>

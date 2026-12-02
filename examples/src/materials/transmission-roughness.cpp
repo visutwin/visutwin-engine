@@ -5,10 +5,8 @@
 //
 // Port of upstream materials/transmission-roughness.
 //
-// Khronos' TransmissionRoughnessTest: transmissive spheres and slabs whose roughness rises
-// along each row, so the scene seen through them blurs more and more. Table-mountain sky
-// (turned 70 degrees, intensity 1.5), a white directional light, ACES, the scene colour grab,
-// the camera at yaw 90 and distance 2.
+// Khronos' TransmissionRoughnessTest: transmissive spheres and slabs blurring the scene more as
+// their roughness rises.
 //
 #include "gltfShowcase.h"
 

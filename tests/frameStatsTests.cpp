@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 25.09.2026
 //
-// ApplicationStats after rendering a known scene: three boxes (two materials) under one
-// camera and one shadow-casting directional light, rendered by the real engine on a
-// stub device whose draw() records what it was asked to draw, as the backends' do.
-//
-// A counter with no write site — stats.cameras, materials, shaders, triangles, cullTime,
-// shadowDrawCalls, any per-phase time — reads zero whatever was drawn, and a time
-// truncated to whole milliseconds or measured from the wrong point reads plausibly wrong.
-// Nothing on screen reads them; only a count against a known scene shows it.
+// ApplicationStats after rendering a known scene (three boxes, two materials, one camera, one
+// shadowed directional light) on a stub device whose draw() records like the backends'. A counter
+// with no writer reads zero, and nothing on screen reads them.
 
 #include <iostream>
 #include <memory>
@@ -134,8 +129,7 @@ int main()
             "the forward, cull and shadow phases each took measurable (fractional) time" + suffix);
         check(s.frame().sortTime >= 0.0 && s.frame().sortTime < s.frame().forwardTime,
             "the sort is timed on its own, inside the forward time" + suffix);
-        // Nothing moves after start() rendered the first frame, so each of these takes
-        // every (camera, layer) set from the frame before instead of sweeping again.
+        // Nothing moves after start()'s frame, so every set is reused.
         check(s.frame().cullSetsReused > 0, "the cull sets are reused from the frame before" + suffix);
     }
 
@@ -157,9 +151,8 @@ int main()
         check(s.frame().cameras == 1 && s.drawCalls().forward == 3, "disabled again: back to 1 camera, 3 draws");
     }
 
-    // The camera's layers are culled in ONE sweep of the scene, and a directional
-    // cascade's pass draws the caster list its fit kept. Each must still answer what a
-    // per-layer or per-pass sweep would; that is counted here.
+    // The camera's layers culled in ONE sweep and a cascade drawing its fit's list must answer
+    // what per-layer and per-pass sweeps would.
     std::cout << "\nlayers and the frustum\n";
     {
         auto& s = const_cast<ApplicationStats&>(stats);
@@ -198,8 +191,7 @@ int main()
         light->setNumCascades(1);
     }
 
-    // The particle systems simulate during the update, so the compute counters span the
-    // update and the render: zeroed when the update begins, not the render.
+    // The compute counters span the update and the render: zeroed when the update begins.
     std::cout << "\ncompute dispatches and passes\n";
     {
         auto& s = const_cast<ApplicationStats&>(stats);

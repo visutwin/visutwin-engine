@@ -3,14 +3,8 @@
 //
 // Created by Arnis Lektauers on 16.10.2026
 //
-// LensFlareEffect through the real engine on a stub device: what it resolves for each flare
-// every frame (its source in normalized device coordinates, the fade from the screen edge, the
-// distance and a spot light's cone, the depth the occlusion tests at, the light's colour
-// decoded), the elements built from the looks (copies spread along the axis, an unknown shape
-// skipped), the ones drawn, when it takes part, and its passes at the postResolve stage (a shape
-// copy per layer, the occlusion, the sprites), which a library of another size rebuilds.
-//
-// A flare in the wrong place or faded wrongly still looks like a lens flare; nothing in a
+// LensFlareEffect through the real engine on a stub device: each flare's resolved source, fades,
+// occlusion depth and colour, the elements built from its looks, and its postResolve passes.
 // frame compared with nothing says it is wrong.
 
 #include <cmath>

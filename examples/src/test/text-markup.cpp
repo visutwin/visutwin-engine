@@ -5,25 +5,12 @@
 //
 // Port of upstream test/text-markup (a hidden test example).
 //
-// A screen-space screen (reference 1280 x 720, blend 0.5) over a camera clearing to light
-// grey (0.85). Roboto Regular text elements, centred on the screen and pivoted at their
-// middles, size 36, render each style twice: with markup off in the left column (x -300)
-// and on in the right one (x +300). The two sides must look identical; a colour difference
-// points at the gamma handling of the markup colour path. The rows, top to bottom:
-//   - the column titles "Markup OFF" / "Markup ON", black, size 48, at y 300;
-//   - an element colour #454A53 with no tags, at y 200;
-//   - a colour #803333, as the element colour on the left and as a [color] tag on the right,
-//     at y 100;
-//   - an outline #204080, thickness 0.6, on #B0B8C4 text, as element settings and as an
-//     [outline] tag, at y 0;
-//   - a shadow #663311, offset (0.25, -0.25), on #B0B8C4 text, as element settings and as a
-//     [shadow] tag with offsetX / offsetY, at y -100;
-//   - one centred size-30 line mixing colour, outline and shadow tags over #454A53, at
-//     y -220.
+// Each text style rendered twice, with markup off (left column) and as markup tags (right): the
+// two sides must look identical, so a colour difference points at the markup colour path's
+// gamma handling.
 //
-// DEVIATION: glyphs of different markup styles are separate draws (upstream draws a page in
-// one mesh with the style in vertex attributes); overlapping neighbours' outlines can order
-// differently.
+// DEVIATION: glyphs of different markup styles are separate draws (upstream: one mesh per page,
+// the style in vertex attributes), so overlapping neighbours' outlines can order differently.
 //
 #include <memory>
 #include <optional>
@@ -82,11 +69,9 @@ protected:
             return false;
         }
 
-        // A camera.
         auto* camera = createCamera(Vector3(0.0f, 0.0f, 0.0f));
         camera->findComponent<CameraComponent>()->camera()->setClearColor(Color(0.85f, 0.85f, 0.85f, 1.0f));
 
-        // A 2D screen.
         _screen = createScreen();
 
         // What every text shares.
@@ -98,8 +83,7 @@ protected:
             .fontSize = 36,
         };
 
-        // Each row renders the same text twice: with markup disabled (left) and enabled
-        // (right).
+        // Each row: markup disabled (left) and enabled (right).
         createText(-kColumnX, 300.0f, {.color = hex("#000000"), .text = "Markup OFF", .fontSize = 48});
         createText(kColumnX, 300.0f, {.color = hex("#000000"), .text = "Markup ON", .fontSize = 48});
 

@@ -5,16 +5,9 @@
 //
 // Port of upstream camera-frame/ink-outline.
 //
-// A CameraFrameEffect with a render pass of its own. The ink outline draws lines where the depth
-// or the brightness of the opaque scene changes abruptly. Its pass runs after the opaque geometry
-// and before the transparent geometry (the postOpaque stage), reading the copy of the opaque scene
-// the camera frame takes for it, and drawing the lines into the scene. The soap bubbles and the
-// fireflies are transparent, so they render after it and are not outlined.
-//
-// The house (scaled 100x) under the helipad env atlas (skybox mip 2, exposure 1.4), a warm
-// shadow-casting directional light, 20 iridescent bubbles rising around the house and 120
-// additive fireflies; neutral tone mapping and bloom 0.02. The camera orbits the house's bounds
-// centre (0, 9.17, 0) from (28, 14, 28), out to 120.
+// A CameraFrameEffect with a render pass of its own: ink lines where the opaque scene's depth or
+// brightness changes abruptly, drawn at the postOpaque stage from the frame's copy of the opaque
+// scene, so the transparent bubbles and fireflies are not outlined.
 //
 // Keys stand in for upstream's controls panel, over the same parameters:
 //   O      outline on / off
@@ -53,9 +46,8 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // The ink pass's shader, Slang written as an engine quad program is, compiled at run time
-    // for whichever backend runs. Input 0 is the copy of the opaque scene (linear HDR, sampled at
-    // LOD 0: the copy is mipmapped), input 1 the scene depth (point sampled).
+    // The ink pass's Slang quad program, compiled at run time. Input 0 is the opaque scene copy
+    // (linear HDR, mipmapped, so read at LOD 0), input 1 the scene depth (point sampled).
     const char* const kInkOutlineSlang = R"slang(
 import vtquad;
 #include "bindings.slang"
@@ -150,8 +142,7 @@ float4 inkOutlineFragment(QuadVarying input) : SV_Target0
         float cameraParams[4];
     };
 
-    // A full screen pass drawing ink lines into the scene. Pixels without a line are discarded,
-    // so they stay as they were.
+    // A full screen pass drawing ink lines into the scene; pixels without a line are discarded.
     class RenderPassInkOutline final : public RenderPassShaderQuad
     {
     public:
@@ -216,13 +207,9 @@ float4 inkOutlineFragment(QuadVarying input) : SV_Target0
         Texture* _depth;
     };
 
-    // The effect owns the pass: it creates it in createPasses and lets go of it in destroyPasses.
-    // The resources it requires are what the camera frame provides to it:
-    // - the copy of the opaque scene colour, which the frame takes because the effect requires it,
-    // - a render target onto the scene colour, which the pass draws the lines into,
-    // - the scene depth, which at this point holds the depth of the opaque geometry.
-    // The pass is added to the postOpaque stage: after the opaque geometry, before the transparent
-    // geometry, which renders over the lines.
+    // The effect creates its pass in createPasses and releases it in destroyPasses. It requires the
+    // opaque scene colour copy, a target over the scene colour and the opaque depth, and runs at
+    // the postOpaque stage, before the transparent geometry.
     class InkOutlineEffect final : public CameraFrameEffect
     {
     public:
@@ -337,8 +324,7 @@ protected:
             lightComp->setShadowNormalBias(0.05f);
         }
 
-        // Soap bubbles rising around the house, each tinted a little differently. They are
-        // transparent, so they render after the outlines.
+        // Soap bubbles rising around the house, transparent so they render after the outlines.
         const Color bubbleTints[] = {
             Color(1.0f, 0.7f, 0.85f, 1.0f), Color(0.7f, 0.85f, 1.0f, 1.0f),
             Color(0.75f, 1.0f, 0.8f, 1.0f), Color(1.0f, 0.95f, 0.7f, 1.0f)};

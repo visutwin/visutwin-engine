@@ -5,12 +5,9 @@
 //
 // Port of upstream test/render-target-orientation (a hidden test example).
 //
-// A visual test of how images are oriented through every path that produces a texture. Each
-// tile is a plane sampling its texture with the plane's own UVs; the 'upload' tile (the channels
-// texture as loaded) is the control, so a tile that differs from it does so because of the path it
-// exercises. Here a texture's row 0 is the top of the image on both backends, for loaded images
-// and render targets alike, so every tile has ONE expectation, the same on Metal and Vulkan, which
-// its label states:
+// How images are oriented through every path that produces a texture. Each tile shows its
+// texture on a plane with the plane's own UVs; the 'upload' tile is the control. Row 0 is the top
+// on both backends for images and targets alike, so each tile has ONE expectation, its label:
 //   upload               upright (the control)
 //   camera RT            upright: a camera renders a plane showing the texture into a target
 //   cube face +X         upright: a camera renders into face +X of a cubemap, shown through the
@@ -21,15 +18,12 @@
 //   uv-space write       upright: a plane drawn in its UV space (clip y = 1 - 2 v) into a target
 //   readback camera RT   yellow: texel (32, 32) read back from the camera target, where the
 //                        yellow marker at the source's top-left lands with row 0 at the top
-// The camera targets are 256 x 256 and clear to (0.1, 0.1, 0.25); the main camera is orthographic
-// (height 6.6) and clears to (0.13, 0.13, 0.13).
 //
 // DEVIATIONS:
-// - There is one origin, so the tiles of render targets with a bottom origin, of uploads with
-//   flipY and of raw-uv quads, which upstream shows to differ between WebGL2 and WebGPU, have no
-//   counterpart; nor does the grid's second group.
-// - The cube face is first sampled into a 2D texture by a quad pass (the face mapping above), which
-//   the tile shows, where upstream samples the cube in the tile's material.
+// - There is one origin, so upstream's tiles of bottom-origin targets, flipY uploads and raw-uv
+//   quads, and the grid's second group, have no counterpart.
+// - The cube face is sampled into a 2D texture by a quad pass, where upstream samples the cube
+//   in the tile's material.
 // - The labels are laid out at font size 64 and scaled to upstream's 0.22 units.
 // - One pixel per point (upstream allows a pixel ratio of up to 2).
 //
@@ -357,8 +351,8 @@ private:
         cam->setRenderTarget(target);
     }
 
-    // A quad pass into a texture, run at the start of every frame, clearing it to the targets'
-    // colour first and drawing into the viewport rect when one is given
+    // A quad pass into a texture at the start of every frame, clearing it first, into the
+    // viewport rect when one is given
     void addQuadPass(const std::shared_ptr<QuadPass>& pass, Texture* target, const std::optional<Vector4>& rect)
     {
         pass->init(createTarget(target, false));

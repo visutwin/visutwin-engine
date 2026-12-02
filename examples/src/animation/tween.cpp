@@ -5,22 +5,11 @@
 //
 // Port of upstream animation/tween.
 //
-// The eleven easing functions of tween.js, each on a card floating in front of a wall: Linear,
-// Quadratic, Cubic, Quartic, Quintic, Sinusoidal, Exponential, Circular, Elastic, Back and Bounce,
-// in their in-out form. A card (a rounded box) shows the function's name and type, faint guides at
-// the start and end values and the curve itself as a glowing ribbon, coloured along a teal to amber
-// gradient across the cards. A playhead moves linearly over the plot carrying a dot up to the eased
-// value, so together they trace the curve, and a glossy puck slides along a track beside it to the
-// same value, raised above the card to shadow it. Every tween lasts 2 seconds and plays forwards and
-// backwards forever, holding half a second at each end. The cards are laid out in as many columns
-// as fit the window best; a VSM-shadowed key light from the upper left casts their shadows on the
-// wall, fitted to the cards. The camera (fov 30) turns a few degrees toward the pointer; the camera
-// frame (4x MSAA, neutral tone mapping) adds bloom and a vignette, the studio environment
-// (intensity 0.35) lighting the scene without being seen.
+// The eleven in-out easing functions of tween.js, each on a card plotting its curve, with a
+// playhead and a puck tracing the eased value.
 //
 // DEVIATIONS:
-// - The easing functions are tween.js's in-out curves written here, and the tweens are driven by
-//   the update, where upstream loads tween.js and an example script that drives it.
+// - The easing functions are written here and driven by the update, where upstream loads tween.js.
 // - The labels are laid out at font size 64 and scaled to upstream's 0.2 units.
 // - The layout fits the window at start (no resize handling).
 //
@@ -61,11 +50,9 @@ namespace
     constexpr float kCardHeight = 2.2f;
     constexpr float kCardDepth = 0.12f;
     constexpr float kGap = 0.3f;
-    // The cards float in front of the wall, their shadows showing the distance.
     constexpr float kCardZ = 0.5f;
     constexpr float kFaceZ = kCardZ + kCardDepth / 2.0f;
-    // The plot of the curve on a card: 0 at the bottom to 1 at the top over the tween, left to
-    // right. Some functions overshoot both ends.
+    // The plot area on a card: 0 at the bottom to 1 at the top. Some functions overshoot.
     constexpr float kPlotLeft = -1.25f;
     constexpr float kPlotRight = 0.7f;
     constexpr float kPlotBottom = -0.6f;
@@ -339,8 +326,7 @@ protected:
             _cards.push_back(card);
         }
 
-        // The key light from the upper left: soft VSM shadows of the cards on the wall and of the
-        // pucks on the cards. It shines along its -Y axis, turned to -Z, looking down and right.
+        // The key light from the upper left: VSM shadows of the cards and pucks. It shines along -Y.
         _light = new Entity();
         _light->setName("Light");
         _light->setEngine(engine());
@@ -478,8 +464,7 @@ private:
         element->entity()->setLocalScale(scale, scale, scale);
     }
 
-    // As many columns as fit the window best (the last row centred), and the camera distance that
-    // fits all of them.
+    // As many columns as fit the window best (the last row centred), and the camera distance.
     void layout()
     {
         const auto [width, height] = engine()->canvasSize();

@@ -3,14 +3,8 @@
 //
 // Created by Arnis Lektauers on 05.09.2026
 //
-// The physics seam, exercised through whatever backend the build supplies.
-//
-// These are the properties an application depends on and that a stub silently
-// fails: a dynamic body falls, it STOPS on a static one rather than passing
-// through, restitution makes it bounce, a kinematic body does not move itself,
-// and a raycast reports the nearest body with a sensible normal. A box of zero height
-// (a footprint-only ground collider) is created and hit. A shape offset from its body sits
-// where the offset puts it, and a compound body is made of its children, each at its place.
+// The physics seam through the build's backend: falling, resting on a static body, restitution,
+// kinematic bodies, raycasts, a zero-height box, offset shapes and compound bodies.
 //
 #include <cmath>
 #include <cstdio>
@@ -274,8 +268,7 @@ int main()
     }
 
     // ── Joints ──────────────────────────────────────────────────────────────
-    // A fixed joint welds two bodies: the upper one must not fall away from the
-    // lower, which is the whole point of the constraint.
+    // A fixed joint welds two bodies: the upper one must not fall away from the lower.
     {
         PhysicsBody* ground = addGround(*world);
         PhysicsBodyDesc desc;
@@ -342,8 +335,7 @@ int main()
         world->destroyBody(arm);
     }
 
-    // A slider motor drives its body along the joint's primary axis and nowhere
-    // else.
+    // A slider motor drives its body along the joint's primary axis and nowhere else.
     {
         PhysicsBodyDesc desc;
         desc.shape = PhysicsShapeType::Box;
@@ -505,9 +497,8 @@ int main()
         world->destroyBody(ground);
     }
 
-    // Worlds are created and destroyed repeatedly by anything that reloads a
-    // scene, and the backend spins up a job system per world; a teardown that
-    // races its own workers shows up here rather than as a crash on exit.
+    // The backend spins up a job system per world; a teardown racing its workers shows here
+    // rather than as a crash on exit.
     for (int i = 0; i < 8; ++i) {
         const auto scratch = createJoltPhysicsWorld();
         check(scratch != nullptr, "a second world can be created");

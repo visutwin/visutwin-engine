@@ -121,8 +121,7 @@ protected:
         }
         _icons = std::make_shared<Sprite>(atlas, iconFrames);
 
-        // The details of the chosen item: a vertical list, on its panel, that stretches each row
-        // to the width of the panel, less its padding
+        // The details: a vertical list stretching each row to the panel's width less its padding
         _details = createElement(_screenEntity, {.sprite = _panel, .color = PANEL, .width = 300.0f, .height = 400.0f});
         auto* detailsLayout = static_cast<LayoutGroupComponent*>(
             _details->entity()->addComponent<LayoutGroupComponent>());
@@ -134,8 +133,7 @@ protected:
         detailsLayout->setHeightFitting(LayoutFitting::None);
         detailsLayout->setWrap(false);
 
-        // A row for the name, and one for each line of the item with the most details. The list
-        // lays out only the rows that are enabled
+        // A row for the name and one per detail line; the list lays out only enabled rows
         for (int i = 0; i < 4; ++i) {
             ElementComponent* row = createElement(_details->entity(), {.sprite = _panel, .color = SLOT, .height = 60.0f});
             ElementComponent* text = createElement(row->entity(), {.type = ElementType::Text,
@@ -146,8 +144,8 @@ protected:
             _rowTexts.push_back(text);
         }
 
-        // The bag: a grid of 100 x 100 slots in a group 320 units wide, so three fit on each row,
-        // and an alignment that centers each row, including a last row that is not full
+        // The bag: 100 x 100 slots in a 320-wide group (three a row), each row centred, the last
+        // one included
         _bag = createElement(_screenEntity, {.sprite = _panel, .color = PANEL, .width = 360.0f, .height = 400.0f});
         createElement(_bag->entity(), {.type = ElementType::Text, .font = _bold, .text = "Backpack"})
             ->entity()->setLocalPosition(0.0f, 164.0f, 0.0f);
@@ -164,8 +162,7 @@ protected:
         gridLayout->setHeightFitting(LayoutFitting::None);
         gridLayout->setWrap(true);
 
-        // The toolbar: a row, on its panel, that shares the width of the panel between its buttons
-        // and gives them its height, less its padding
+        // The toolbar: a row sharing the panel's width and height (less padding) between buttons
         _toolbar = createElement(_screenEntity, {.sprite = _panel, .color = PANEL, .width = 690.0f, .height = 80.0f});
         auto* toolbarLayout = static_cast<LayoutGroupComponent*>(
             _toolbar->entity()->addComponent<LayoutGroupComponent>());
@@ -191,8 +188,8 @@ protected:
         }
         choose(dynamic_cast<Entity*>(_grid->children().front().get()));
 
-        // Loot adds the next kind of item. Sort adds the slots again in the order of their names,
-        // which is the order the grid follows. Drop removes the chosen item
+        // Loot adds the next kind of item, Sort re-adds the slots by name (the grid's order), Drop
+        // removes the chosen item
         _looted = _grid->children().size();
         _loot->on("click", [this]() { choose(add(ITEMS[_looted++ % ITEMS.size()].kind)); });
         sort->on("click", [this]() {
@@ -245,9 +242,8 @@ private:
         return button;
     }
 
-    // Show the chosen item's name and details, a row each. The drop button shows only while
-    // there is an item to drop, and the toolbar shares its width between the buttons that are
-    // enabled
+    // Show the chosen item's name and details; the drop button shows only while there is an
+    // item, and the toolbar shares its width between the enabled buttons
     void choose(Entity* slot)
     {
         if (_chosen) {

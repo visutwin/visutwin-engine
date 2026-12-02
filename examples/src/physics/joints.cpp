@@ -5,18 +5,12 @@
 //
 // Port of upstream physics/joints.
 //
-// Six mechanisms in a row, each built from one joint type:
-//   * a door on a limited hinge
-//   * a windmill rotor on a motorised hinge
-//   * a hanging chain of ball joints with asymmetric swing limits
-//   * a platform patrolling a rail on a motorised slider, reversed every 3 s
-//   * a crate bobbing under a six-degree-of-freedom spring
-//   * a tower of boxes welded with breakable fixed joints, tinted red as they part
+// Six mechanisms, one per joint type: a limited hinge door, a motorised hinge rotor, a ball-joint
+// chain with asymmetric swing limits, a motorised slider platform, a six-DOF spring crate and a tower
+// of breakable fixed welds.
 //
-// A joint lives on its OWN entity, and that entity's transform is the joint frame:
-// its local X axis is the primary axis. The entity is positioned and parented
-// BEFORE the component is added, so the frame is captured from the final world
-// transform.
+// A joint's entity transform is its frame (local X the primary axis): position and parent the entity
+// BEFORE adding the component.
 //
 #include <cmath>
 #include <memory>
@@ -61,7 +55,6 @@ protected:
         _green = material(Color(0.3f, 0.8f, 0.4f, 1.0f));
         _red = material(Color(1.0f, 0.3f, 0.3f, 1.0f));
 
-        // Floor, light and camera.
         Entity* floor = createBox("floor", Vector3(26.0f, 1.0f, 10.0f),
             Vector3(0.0f, 0.0f, 0.0f), _gray.get(), RigidBodyType::Static, 0.0f);
         if (auto* body = floor->findComponent<RigidBodyComponent>()) {
@@ -85,7 +78,6 @@ protected:
         }
         _camera = camera;
         auto* controls = addOrbitControls(camera, Vector3(0.0f, 2.0f, 0.0f));
-        // The authored camera at (0, 6, 18), looking at (0, 2, 0): 18.44 units away.
         controls->setOrbitDistance(Vector3(0.0f, 4.0f, 18.0f).length());
         controls->storeResetState();
 
@@ -113,9 +105,8 @@ protected:
 
     void update(const float dt) override
     {
-        // Reverse the slider motor at each end of the rail.
-        // A body only exists after its own first update, so the launch velocity is
-        // applied on the frame AFTER the ball is created.
+        // Reverse the slider motor at each end of the rail. A body exists only after its first update, so
+        // the launch velocity is applied the frame AFTER the ball is created.
         for (auto it = _pendingShots.begin(); it != _pendingShots.end();) {
             if (it->body != nullptr && it->body->physicsBody() != nullptr) {
                 it->body->setLinearVelocity(it->velocity);
@@ -133,9 +124,8 @@ protected:
     }
 
 private:
-    /// Upstream fires the ball through the cursor with Camera.screenToWorld;
-    /// this engine has no such helper, so the ball goes along the camera's forward
-    /// axis instead. DEVIATION, and it only differs for an off-centre click.
+    /// DEVIATION: the ball goes along the camera's forward axis (upstream fires through the cursor with
+    /// screenToWorld); it differs only for an off-centre click.
     void shootBall()
     {
         if (_camera == nullptr) {
@@ -186,8 +176,7 @@ private:
         return entity;
     }
 
-    /// A joint entity: positioned and parented BEFORE the component is added, so
-    /// the frame is taken from the final world transform.
+    /// A joint entity, positioned and parented BEFORE the component is added.
     JointComponent* createJoint(const char* name, const Vector3& position,
         const Vector3& eulerAngles)
     {
@@ -207,8 +196,6 @@ private:
         Entity* door = createBox("door", Vector3(1.6f, 2.4f, 0.12f),
             Vector3(-9.55f, 1.95f, 0.0f), _green.get(), RigidBodyType::Dynamic, 20.0f);
 
-        // The hinge sits at the frame with its X axis pointing up; the door swings
-        // through 110 degrees.
         auto* joint = createJoint("door-hinge", Vector3(-10.35f, 1.95f, 0.0f),
             Vector3(0.0f, 0.0f, 90.0f));
         joint->setType(PhysicsJointType::Hinge);
@@ -224,7 +211,6 @@ private:
         Entity* rotor = createBox("rotor", Vector3(3.5f, 0.35f, 0.15f),
             Vector3(-5.5f, 4.0f, 0.3f), _blue.get(), RigidBodyType::Dynamic, 10.0f);
 
-        // Hinge axis toward the camera, spun at a constant angular speed.
         auto* joint = createJoint("windmill-hinge", Vector3(-5.5f, 4.0f, 0.3f),
             Vector3(0.0f, -90.0f, 0.0f));
         joint->setType(PhysicsJointType::Hinge);
@@ -244,8 +230,7 @@ private:
                 _blue.get(), RigidBodyType::Dynamic, 2.0f);
             links.push_back(link);
 
-            // Each ball joint sits at the top of its link with X down the chain
-            // and Y along world X: wide swing left and right, almost none forward.
+            // X down the chain and Y along world X: wide swing left and right, almost none forward.
             auto* joint = createJoint(("chain-joint-" + std::to_string(i)).c_str(),
                 Vector3(-2.0f, 5.5f - static_cast<float>(i) * 0.5f, 0.0f),
                 Vector3(0.0f, 0.0f, -90.0f));
@@ -261,14 +246,13 @@ private:
 
     void buildSlider()
     {
-        // The rail is a visual guide only, with no body.
         createPrimitive("box", _wood.get(), Vector3(1.5f, 0.62f, 0.0f),
             Vector3(4.5f, 0.08f, 0.5f));
 
         Entity* platform = createBox("platform", Vector3(0.8f, 0.25f, 0.6f),
             Vector3(1.5f, 0.85f, 0.0f), _green.get(), RigidBodyType::Dynamic, 10.0f);
 
-        // Pinned to the world: the platform only translates along the frame's X.
+        // Pinned to the world: the platform translates along the frame's X only.
         _sliderJoint = createJoint("slider", Vector3(1.5f, 0.85f, 0.0f),
             Vector3(0.0f, 0.0f, 0.0f));
         _sliderJoint->setType(PhysicsJointType::Slider);
@@ -287,8 +271,7 @@ private:
             body->setLinearDamping(0.2f);
         }
 
-        // A small marker at the anchor, then the joint on the anchor entity: the
-        // crate hangs below it on a sprung vertical axis.
+        // The crate hangs below the anchor on a sprung vertical axis.
         createPrimitive("box", _gray.get(), Vector3(5.0f, 4.0f, 0.0f),
             Vector3(0.2f, 0.2f, 0.2f));
 
@@ -322,7 +305,6 @@ private:
             weld->setEntityB(lower);
             weld->setBreakImpulse(60.0f);
 
-            // Tint both halves red when the weld parts.
             auto red = _red;
             weld->setOnBreak([lower, upper, red, i] {
                 for (Entity* entity : {lower, upper}) {

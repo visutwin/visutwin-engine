@@ -5,22 +5,12 @@
 //
 // Port of upstream materials/material-translucent-specular.
 //
-// A 10 x 5 grid of alpha-blended grey spheres (scale 0.7, one unit apart, centred on the
-// origin): diffuse 0.7, white specular, metalness 0 in the metalness workflow, the gloss
-// rising from 0.5 to 1 bottom to top. Across each half of the grid the opacity rises from
-// 0.04 to 0.81 ((column / 5 + 0.2) squared). The left half fades its specular with the
-// opacity; the right half keeps its highlights and reflections at any opacity (the
-// specular's luminance is added to the opacity), as glass does. Every material blends
-// normally without writing alpha, and keeps writing depth. Two world-space text labels,
-// "Spec Fade On" and "Spec Fade Off", sit under the halves. Lit by the helipad environment
-// atlas (drawn as the skybox at mip 1, intensity 1) and three white directional lights at
-// (60 + 10 i, 30 + 90 i, 0) degrees, seen by a fixed camera at (0, 0, 8) with ACES.
-//
-// Upstream's example has no controls:
+// A grid of alpha-blended spheres, gloss rising bottom to top and opacity across each half. The
+// left half fades its specular with the opacity; the right half keeps it, as glass does.
 //   F1 HUD | Esc quit
 //
-// DEVIATION: ElementComponent::setFontSize takes an int, so upstream's font size of 0.5 is
-// font size 64 on an entity scaled by 0.5 / 64: the same size in world units.
+// DEVIATION: setFontSize takes an int, so upstream's 0.5 is font size 64 on an entity scaled by
+// 0.5 / 64.
 //
 #include <memory>
 #include <string>
@@ -76,13 +66,11 @@ protected:
         scene()->setSkyboxMip(1);
         scene()->setSkyboxIntensity(1.0f);
 
-        // Create an entity with a camera component
         Entity* camera = createCamera(Vector3(0.0f, 0.0f, 8.0f));
         if (auto* cameraComponent = camera->findComponent<CameraComponent>()) {
             cameraComponent->setToneMapping(TONEMAP_ACES);
         }
 
-        // Create entities with directional light components
         for (int i = 0; i < 3; ++i) {
             createDirectionalLight(Vector3(60.0f + 10.0f * static_cast<float>(i),
                 30.0f + 90.0f * static_cast<float>(i), 0.0f));
@@ -130,7 +118,6 @@ private:
 
     void createText(const std::string& message, const float x, const float y, const float z)
     {
-        // Create a text element-based entity
         ElementComponent* element = createElement(engine(), root(), {
             .type = ElementType::Text,
             .anchor = Vector4(0.5f, 0.5f, 0.5f, 0.5f),

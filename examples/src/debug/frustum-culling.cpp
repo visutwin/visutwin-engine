@@ -5,20 +5,14 @@
 //
 // Port of upstream debug/frustum-culling.
 //
-// Forty boxes and spheres drift inside a 24 m cube, bouncing off its walls, while an observer
-// camera (fov 45, near 2, far 26, a manual aspect of 1.6, not rendering) circles them looking at
-// the middle. Each object is tested against the observer's frustum and hidden when outside it,
-// as the renderer culls; its bounds and its direction of travel are drawn green when inside and
-// red when outside. The observer's frustum and axes are drawn yellow, the cube and the
-// observer's path grey. The main camera watches from outside, or the scene can be viewed through
-// the observer to see that nothing pops in.
+// Drifting boxes and spheres tested against an observer camera's frustum and hidden outside it,
+// their bounds drawn green inside and red outside.
 //
 // Keys standing in for upstream's controls panel:
 //   C  apply culling on / off      F  frustum on / off       B  bounds on / off
 //   V  velocity on / off           O  view through the observer on / off
 //
-// DEVIATION: the objects' colours, places and velocities come from a fixed-seed generator
-// rather than Math.random(), so every run starts the same.
+// DEVIATION: colours, places and velocities come from a fixed-seed generator, not Math.random().
 //
 #include <memory>
 #include <optional>
@@ -52,8 +46,7 @@ public:
 protected:
     bool create() override
     {
-        // Renderers for the overlay: a second set of settings is simply a second renderer, and
-        // renderers sharing a layer and depth-test mode draw into one batch.
+        // Overlay renderers: one per settings; renderers sharing a layer and depth mode share a batch.
         _wire.emplace(scene().get());
         _visibleWire.emplace(scene().get());
         _visibleWire->setColor(Color(0.2f, 1.0f, 0.4f, 1.0f));
@@ -89,8 +82,7 @@ protected:
             component->camera()->setFarClip(200.0f);
         }
 
-        // The camera whose frustum is drawn and culled against. Its aspect is set by hand so the
-        // frustum is defined while the camera is not rendering.
+        // The camera culled against. Its aspect is set by hand: it does not render.
         _observer = createCamera(Vector3(0.0f, kOrbitHeight, kOrbitRadius));
         _observerCamera = _observer->findComponent<CameraComponent>();
         if (_observerCamera && _observerCamera->camera()) {
@@ -140,7 +132,7 @@ protected:
             std::cos(_time * 0.3f) * kOrbitRadius);
         _observer->lookAt(Vector3(0.0f, 0.0f, 0.0f));
 
-        // The frustum the objects are tested against, built as the renderer builds it
+        // The frustum, built as the renderer builds it
         const Frustum frustum = buildCameraFrustum(_observerCamera->camera(), _observer);
         for (Object& object : _objects) {
             auto* render = object.entity->findComponent<RenderComponent>();

@@ -3,12 +3,8 @@
 //
 // Created by Arnis Lektauers on 06.09.2026
 //
-// ComponentSystemRegistry keeps three containers in step: an owning vector and two
-// lookup maps. An `add` that writes the maps unconditionally, on a second system
-// under an existing id, leaves the FIRST one alive and owned — and still subscribed
-// to whatever engine events it had registered for — behind an id that no longer
-// resolves to it, so `add` rejects the duplicate. A `remove` that let the list entry
-// outlive the map entry would be the same shape of bug, which is why `remove` here erases from all three or from none.
+// ComponentSystemRegistry keeps an owning vector and two maps in step: `add` rejects a duplicate
+// id or component type (keeping the first, still subscribed), and `remove` erases from all three.
 
 #include <iostream>
 #include <memory>
@@ -62,9 +58,7 @@ int main()
 
     // A duplicate id is rejected, and the system already wired up survives.
     {
-        // The flags outlive the registry: its destructor destroys the systems, which
-        // write them (declared after it, they would already be gone — the sanitizer
-        // build caught that as a stack use after scope).
+        // Declared before the registry: its destructor destroys the systems, which write them.
         bool firstAlive = false;
         bool secondAlive = false;
         ComponentSystemRegistry registry;
@@ -84,13 +78,10 @@ int main()
         check(firstAlive, "the original system is still alive");
     }
 
-    // A second system for the same component type under a DIFFERENT id is also
-    // rejected: getByComponentType has only one slot, and the loser would otherwise
-    // stay alive behind it.
+    // A second system for the same component type under a DIFFERENT id is rejected too:
+    // getByComponentType has one slot.
     {
-        // The flags outlive the registry: its destructor destroys the systems, which
-        // write them (declared after it, they would already be gone — the sanitizer
-        // build caught that as a stack use after scope).
+        // Declared before the registry (see above).
         bool firstAlive = false;
         bool secondAlive = false;
         ComponentSystemRegistry registry;
@@ -124,8 +115,7 @@ int main()
         check(registry.getById("beta") != nullptr && betaAlive,
             "an unrelated system is untouched");
 
-        // Re-registering the same id must now succeed, which only holds if remove
-        // really cleared every container.
+        // Re-registering the id succeeds only if remove cleared every container.
         registry.add(std::make_unique<ProbeSystem<AlphaComponent>>(
             nullptr, "alpha", &replacementAlive));
         check(registry.getById("alpha") != nullptr && replacementAlive,

@@ -5,19 +5,11 @@
 //
 // Port of upstream graphics/texture-basis.
 //
-// Basis Universal textures, transcoded at load to the device's compressed format (ASTC on Apple
-// GPUs, BC7 on desktop ones): a torus (tube 0.2, ring 0.3, 50 segments, 40 sides) at scale 2,
-// tumbling (its euler angles a, 2a and 4a, a growing 10 degrees a second), with a metalness
-// material (metalness 0.7, gloss 0.8) whose colour, normal and gloss maps are the seaside rocks,
-// each tiled 7 x 7. The normal map is PACKED: x in alpha, y in green, the layout a two-channel
-// block-compressed normal map keeps. Lit by the helipad environment (skybox mip 1, intensity
-// 1.4) and a white directional light at (45, 0, 45); the camera at (0, 0, 4) clears to
-// (0.4, 0.45, 0.5) with ACES.
+// Basis Universal textures transcoded at load to the device's compressed format, on a tumbling
+// torus. The normal map is PACKED: x in alpha, y in green.
 //
-// DEVIATION: the three textures are KTX2 (ETC1S, mipmapped) where upstream's are .basis files,
-// which this engine does not load: encoded from the same seaside-rocks01 JPEGs with upstream's
-// layout (sRGB colour, linear gloss, the normal map packed into green and alpha), so they match
-// upstream's up to the encoder's own rounding.
+// DEVIATION: the textures are KTX2 (ETC1S) re-encodes of the same JPEGs with upstream's layout,
+// since .basis files do not load here.
 //
 #include <cmath>
 #include <memory>
@@ -73,7 +65,6 @@ protected:
         _material->setNormalMapTiling(Vector2(7.0f, 7.0f));
         _material->setGlossMapTiling(Vector2(7.0f, 7.0f));
 
-        // The torus
         _torusMesh = createMeshFromGeometry(device(), createTorusGeometry(0.2f, 0.3f, 360.0f, 50, 40));
         _shape = new Entity();
         _shape->setEngine(engine());

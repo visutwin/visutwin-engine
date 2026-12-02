@@ -5,17 +5,9 @@
 //
 // Port of upstream render-targets/custom-msaa-resolve.
 //
-// Multisampled textures (TextureOptions::samples) a shader reads per sample. Two cameras render
-// the same scene into two 4x multisampled RGBA16F render targets: one stores its samples for a
-// custom resolve, the other resolves them in hardware into a resolve buffer
-// (RenderTargetOptions::resolveBuffer). A compose pass shows the two side by side: on the left
-// the hardware resolve (the samples averaged in linear HDR, then tone-mapped c / (1 + c)), on the
-// right a custom resolve that tone-maps every sample before averaging, which keeps the thin, very
-// bright edges smooth where the hardware average turns them into hard steps. A white line marks
-// the split. The scene is a ring of 24 thin emissive rods (intensity 30, in four colours, each
-// 0.03 x 3.5) turning at different speeds over a dark backdrop; the targets are rendered at a
-// quarter of the window's resolution and shown with no filtering, so the pixels are visible
-// blocks.
+// Multisampled textures a shader reads per sample: two cameras render bright thin rods into 4x
+// targets, one resolved in hardware (averaged, then tone-mapped), one resolved by the compose pass
+// (each sample tone-mapped, then averaged, keeping the bright edges smooth), shown side by side.
 //
 // Keys standing in for upstream's controls panel:
 //   Left / Right  split -/+ 0.05 (0 .. 1, 0.5 to begin with)
@@ -143,8 +135,7 @@ public:
 protected:
     bool create() override
     {
-        // A ring of thin, very bright emissive rods rotating over a dark backdrop - high contrast HDR
-        // edges in motion, the worst case for the hardware box resolve
+        // High-contrast HDR edges in motion, the worst case for the hardware box resolve
         const std::array<Color, 4> rodColors{Color(1.0f, 0.25f, 0.05f, 1.0f), Color(0.1f, 0.5f, 1.0f, 1.0f),
             Color(0.9f, 0.9f, 0.4f, 1.0f), Color(0.3f, 1.0f, 0.4f, 1.0f)};
         for (int i = 0; i < kRodCount; ++i) {
@@ -168,9 +159,8 @@ protected:
         backdrop->setName("backdrop");
         backdrop->setLocalEulerAngles(90.0f, 0.0f, 0.0f);
 
-        // Multisampled render targets, one per resolve technique, both rendering the same scene:
-        // msColor's samples are stored and read by the custom resolve, msColorHw's are resolved by
-        // the hardware into resolveTex at the end of the render pass
+        // msColor's samples are read by the custom resolve; msColorHw's are resolved by the hardware into
+        // resolveTex at the end of the pass
         const auto [width, height] = targetSize();
         _msColor = createTexture("msColor", width, height, 4);
         _msColorHw = createTexture("msColorHw", width, height, 4);
@@ -189,11 +179,9 @@ protected:
         hwOptions.depth = true;
         _hwRt = device()->createRenderTarget(hwOptions);
 
-        // Two identical cameras rendering the scene into the two targets
         createTargetCamera("camCustom", 0, _customRt);
         createTargetCamera("camHw", 1, _hwRt);
 
-        // The compose pass, a fullscreen shader combining the two techniques side by side
         _compose = std::make_shared<ComposePass>(device());
         _compose->init(nullptr);
         _compose->msColor = _msColor.get();
@@ -220,7 +208,6 @@ protected:
             }
         }
 
-        // Rotate the rods
         if (_animate) {
             _time += dt;
             for (int i = 0; i < kRodCount; ++i) {
@@ -229,8 +216,7 @@ protected:
             }
         }
 
-        // Keep the targets in step with the window and the pixel scale: resizing a target resizes
-        // its multisampled colour buffer and its resolve buffer
+        // Resizing a target resizes its multisampled colour buffer and its resolve buffer
         const auto [width, height] = targetSize();
         _customRt->resize(width, height);
         _hwRt->resize(width, height);

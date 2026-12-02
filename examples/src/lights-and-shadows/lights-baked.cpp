@@ -5,40 +5,19 @@
 //
 // Port of upstream lights-and-shadows/lights-baked.
 //
-// A lightmapped 20 x 20 ground plane and an 8 x 8 grid (spacing 1) of half-scale
-// primitives at height 1.5, cycling box, cone, cylinder, sphere, capsule, torus by grid
-// index, all sharing one metalness material (gloss 0.6, metalness 0.4). Three lights are
-// bake-only (they reach nothing at runtime, only the lightmaps), each casting PCF3
-// shadows into the bake (normal offset 0.05, shadow distance 50):
-//   - a green omni, range 7, at (-2.5, 4, -2.5), 512 shadow map, shown by an emissive
-//     green sphere on the same entity;
-//   - a red spot, range 15, cones 30 / 45 degrees, at (2.5, 4, 2.5) pointing straight
-//     down, 512 shadow map, shown by an emissive red cone child;
-//   - a yellow directional, intensity 0.33, at (0, 4, 0) aimed by (60, -45, 0), 2048
-//     shadow map, shown by a slim emissive yellow cylinder child.
-// The markers are unlit (emissive intensity 5) and cast no shadows. The scene ambient is
-// black and there is no sky, so the lightmaps are everything the grid and the ground show.
-// The bake is BAKE_COLOR at lightmap size multiplier 32, max resolution 2048. The camera
-// clears to (0.4, 0.45, 0.5), near 0.05, far 100, starts at (9.37, 9.28, -9.37) and orbits
-// the centre of the scene's bounds, out to a distance of 15. That start frames the whole
-// scene: from (1, 3, -1) it looks at the bounds centre, then backs off along that line to
-// 1.5 x the largest half extent / sin(22.5 degrees), clamped to 15.
+// A lightmapped ground and a grid of primitives lit only by three bake-only shadowed lights
+// (omni, spot, directional), each with an unlit marker.
 //
 // Keys stand in for upstream's control panel, each a toggle that re-bakes:
 //   1  omni light    2  spot light    3  directional light (all on at start)
-//   4  soft directional shadows (off at start): the directional light bakes as 15 copies
-//      over a 20 degree area, and the lightmap filter runs (range 5, smoothness 0.1)
+//   4  soft directional shadows (off at start): 15 copies over a 20 degree area, and the filter
 //
 // DEVIATIONS:
-// - The bake is the GpuLightmapper, which renders over several frames; upstream's bakes
-//   synchronously. Its options carry upstream's scene.lightmap* values, and the soft
-//   toggle's bakeNumSamples / bakeArea go to its directional options, which apply to
-//   every directional light (there is one).
-// - There is no `lightmapped` or `castShadowsLightmap` render component setting: the
-//   lightmapped instances take MASK_AFFECT_LIGHTMAPPED and are handed to the bake, and
-//   cast shadows only while a bake runs.
-// - The lights' shadow bias is 0.05 rather than upstream's 0.2, as in the other lightmap
-//   examples (0.2 pushes small casters out of their baked shadows).
+// - The bake is the GpuLightmapper, which renders over several frames; upstream's is synchronous.
+// - There is no `lightmapped` or `castShadowsLightmap` render setting: the instances take
+//   MASK_AFFECT_LIGHTMAPPED and are handed to the bake.
+// - The lights' shadow bias is 0.05 rather than upstream's 0.2 (0.2 pushes small casters out of
+//   their baked shadows).
 //
 #include <algorithm>
 #include <array>
@@ -81,23 +60,19 @@ public:
 protected:
     bool create() override
     {
-        // The material used on the geometry.
         _material = std::make_shared<StandardMaterial>();
         _material->setGloss(0.6f);
         _material->setMetalness(0.4f);
         _material->setUseMetalness(true);
 
-        // Ground plane.
         auto* ground = createPrimitive("plane", _material.get(), Vector3(0.0f, 0.0f, 0.0f),
             Vector3(20.0f, 20.0f, 20.0f));
         ground->setName("ground");
         addLightmapped(ground);
 
-        // Objects in an 8 x 8 grid.
         constexpr float startOffset = -(static_cast<float>(kGridSize - 1) * kSpacing) / 2.0f;
         for (int x = 0; x < kGridSize; ++x) {
             for (int z = 0; z < kGridSize; ++z) {
-                // Deterministic shape based on the grid position.
                 const char* shape = kShapes[static_cast<size_t>(x + z * kGridSize) % kShapes.size()];
                 const float posX = startOffset + static_cast<float>(x) * kSpacing;
                 const float posZ = startOffset + static_cast<float>(z) * kSpacing;
@@ -107,12 +82,10 @@ protected:
             }
         }
 
-        // Emissive materials for the light markers.
         _markerGreen = createMarkerMaterial(Color(0.0f, 1.0f, 0.0f, 1.0f));
         _markerRed = createMarkerMaterial(Color(1.0f, 0.0f, 0.0f, 1.0f));
         _markerYellow = createMarkerMaterial(Color(1.0f, 1.0f, 0.0f, 1.0f));
 
-        // An omni light configured as a baked light, with a visible sphere on its entity.
         _lightOmni = createBakeLight("omni", LightType::LIGHTTYPE_OMNI, Color(0.0f, 1.0f, 0.0f, 1.0f),
             1.0f, 512);
         if (auto* light = _lightOmni->findComponent<LightComponent>()) {
@@ -122,8 +95,7 @@ protected:
         _lightOmni->setLocalPosition(-kLightOffset, kLightHeight, -kLightOffset);
         root()->addChild(_lightOmni);
 
-        // A spot light configured as a baked light, pointing straight down (a spot shines
-        // along its -Y axis), with a visible cone child.
+        // Pointing straight down (a spot shines along its -Y axis), with a visible cone child.
         _lightSpot = createBakeLight("spot", LightType::LIGHTTYPE_SPOT, Color(1.0f, 0.0f, 0.0f, 1.0f),
             1.0f, 512);
         if (auto* light = _lightSpot->findComponent<LightComponent>()) {
@@ -136,7 +108,6 @@ protected:
         root()->addChild(_lightSpot);
         addMarkerChild(_lightSpot, "cone", _markerRed.get(), Vector3(1.0f, 1.0f, 1.0f));
 
-        // A directional light configured as a baked light, with a slim visible cylinder child.
         _lightDirectional = createBakeLight("directional", LightType::LIGHTTYPE_DIRECTIONAL,
             Color(1.0f, 1.0f, 0.0f, 1.0f), 0.33f, 2048);
         root()->addChild(_lightDirectional);
@@ -144,8 +115,7 @@ protected:
         _lightDirectional->setLocalEulerAngles(60.0f, -45.0f, 0.0f);
         addMarkerChild(_lightDirectional, "cylinder", _markerYellow.get(), Vector3(0.2f, 1.0f, 0.2f));
 
-        // The start pose (see the header): framing everything the scene renders, the
-        // light markers included.
+        // Frames everything the scene renders, the light markers included.
         BoundingBox sceneBounds = entityBounds(_sceneEntities.front());
         for (Entity* entity : _sceneEntities) {
             sceneBounds.add(entityBounds(entity));
@@ -173,7 +143,6 @@ protected:
             controls->storeResetState();
         }
 
-        // The initial bake.
         _baker = std::make_unique<GpuLightmapper>(engine());
         startBake();
 
@@ -210,8 +179,7 @@ private:
         return material;
     }
 
-    // A bake-only light: it reaches neither dynamic nor lightmapped geometry at runtime
-    // and is baked into the lightmaps, which is MASK_BAKE alone.
+    // A bake-only light (MASK_BAKE alone): it reaches no geometry at runtime.
     Entity* createBakeLight(const char* name, const LightType type, const Color& color,
         const float intensity, const int shadowResolution) const
     {
@@ -233,7 +201,6 @@ private:
         return entity;
     }
 
-    // An unlit marker render component on the light's own entity.
     static void addMarker(Entity* entity, const char* type, Material* material)
     {
         if (auto* render = static_cast<RenderComponent*>(entity->addComponent<RenderComponent>())) {
@@ -243,7 +210,6 @@ private:
         }
     }
 
-    // An unlit marker on a child entity of the light.
     void addMarkerChild(Entity* parent, const char* type, Material* material, const Vector3& scale) const
     {
         auto* child = new Entity();
@@ -253,8 +219,8 @@ private:
         parent->addChild(child);
     }
 
-    // Marks an entity's mesh instances lightmapped: they take the lightmapped mask now, as
-    // they will after the bake, and are handed to the bake.
+    // Marks an entity's mesh instances lightmapped (the mask they will have after the bake) and hands
+    // them to the bake.
     void addLightmapped(Entity* entity)
     {
         _sceneEntities.push_back(entity);
@@ -287,8 +253,6 @@ private:
         GpuLightmapper::Options options;
         options.lightmapSizeMultiplier = 32.0f;     // scene.lightmapSizeMultiplier
         options.lightmapMaxResolution = 2048;       // scene.lightmapMaxResolution
-        // The soft toggle: bakeNumSamples 15 over a bakeArea of 20 degrees, and the
-        // lightmap filter on.
         options.directionalBakeNumSamples = _soft ? 15 : 1;
         options.directionalBakeArea = _soft ? 20.0f : 0.0f;
         options.lightmapFilterEnabled = _soft;      // scene.lightmapFilterEnabled
@@ -327,7 +291,6 @@ private:
             bakeSettingChanged = true;
         }
 
-        // Re-bake when a relevant setting changed.
         if (bakeSettingChanged) {
             startBake();
         }

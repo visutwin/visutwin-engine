@@ -67,9 +67,8 @@ namespace visutwin::canvas
             device._submitResultOverride = result;
         }
 
-        /// Whether the driver refuses a descriptor set past a pool's maxSets, the failure the
-        /// device grows its per-frame pools on. Vulkan 1.1 (maintenance1) lets a driver allocate
-        /// past it instead, and lavapipe does: there the pools never fill, and never grow.
+        /// Whether the driver refuses a descriptor set past a pool's maxSets (what the device
+        /// grows its pools on). Maintenance1 lets a driver allocate past it, as lavapipe does.
         static bool descriptorPoolLimitsEnforced(const VulkanGraphicsDevice& device)
         {
             VkDescriptorSetLayoutBinding binding{};
@@ -147,12 +146,9 @@ namespace visutwin::canvas
         }
     };
 
-    // Every BlendState factor must map to the Vulkan factor that means the same thing.
-    // This is checked in isolation because the dual-source factors have no end-to-end
-    // coverage yet: nothing on the Vulkan side can emit a second colour output while
-    // ShaderMaterial remains MSL-only, so a wrong mapping would not show up in any
-    // rendered frame. An unmapped SRC1_* factor falls through to VK_BLEND_FACTOR_ONE,
-    // blending plausibly but incorrectly.
+    // Every BlendState factor maps to the Vulkan factor of the same meaning. Checked in
+    // isolation: no rendered frame covers the dual-source factors, and an unmapped SRC1_*
+    // falls through to ONE, blending plausibly but wrongly.
     bool checkBlendFactorMapping()
     {
         const std::pair<int, VkBlendFactor> expected[] = {
@@ -210,9 +206,8 @@ int main()
         return 1;
     }
 
-    // The devices below keep their compiled shaders in a directory of this run's own,
-    // so the test neither reads what an earlier run left in the user's cache nor adds
-    // to it, and still creates every pipeline through a pipeline cache under validation.
+    // The devices below keep their compiled shaders in this run's own directory, so the
+    // user's cache is neither read nor written.
     const std::filesystem::path shaderCacheDirectory = std::filesystem::temp_directory_path() /
         ("visutwin-vulkan-smoke-shader-cache-" + std::to_string(static_cast<long long>(getpid())));
     setenv("VISUTWIN_SHADER_CACHE_DIR", shaderCacheDirectory.string().c_str(), 1);
@@ -245,9 +240,8 @@ int main()
     int result = 0;
     std::shared_ptr<const std::atomic_uint32_t> validationErrors;
     try {
-        // Force a constructor exception after instance/device/VMA, swapchain,
-        // depth, and per-frame resources exist. The partial cleanup must leave
-        // the same window usable for a normal initialization immediately after.
+        // Force a constructor exception once most resources exist; the partial cleanup must
+        // leave the window usable for a normal initialization.
         bool initializationFailed = false;
         VulkanGraphicsDeviceTestAccess::failNextInitialization();
         try {
@@ -267,12 +261,8 @@ int main()
             result = 1;
         }
 
-        // createGraphicsDevice tags the window title with the backend actually
-        // used, so a running window says which one it is. The helper is tested
-        // directly rather than through createGraphicsDevice: calling that would
-        // pull the Metal backend into this Vulkan-only test, and the Metal
-        // objects need the metal-cpp *_PRIVATE_IMPLEMENTATION TU that every
-        // example provides but this test deliberately does not.
+        // The window title's backend tag, tested through the helper: createGraphicsDevice
+        // would pull in the Metal backend, whose metal-cpp unit this test does not carry.
         {
             const std::string baseTitle = "VisuTwin Vulkan validation smoke";
             SDL_SetWindowTitle(window, baseTitle.c_str());
@@ -333,8 +323,7 @@ int main()
             result = 1;
         }
 
-        // Generic compute: sampled input + storage output, dispatched through
-        // the public cross-backend Compute API.
+        // Generic compute through the public Compute API.
         {
             constexpr const char* copyCompute = R"(
 #version 450
@@ -375,20 +364,14 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             vkQueueWaitIdle(device->graphicsQueue());
         }
 
-        // The GPU particle emitter's simulation step. It runs over the same
-        // Compute seam as the block above, so what needs covering is that its
-        // bindings still line up: the kernel declares the storage buffer at 0 and
-        // the parameter block at 1, which is what Compute's name-order contract
-        // produces for one buffer plus a uniform block. A mismatch shows up as a
-        // validation error, which fails this test. ParticleSystemComponent has no
-        // example, so this is the only place the path is exercised at all.
+        // The GPU particle simulation: its kernel's bindings (buffer 0, block 1) must match
+        // Compute's name-order contract; a mismatch is a validation error.
         {
             ParticleEmitterOptions emitterOptions{};
             emitterOptions.numParticles = 512;
             emitterOptions.lifetime = 1.0f;
             emitterOptions.lifetime2 = 2.0f;
-            // Non-owning handle: the emitter lives inside this block and the
-            // device outlives it, the same aliasing the render-pass blocks below use.
+            // Non-owning handle: the emitter lives in this block, the device outlives it.
             auto emitterDevice = std::shared_ptr<GraphicsDevice>(
                 device.get(), [](GraphicsDevice*) {});
             ParticleEmitter emitter(emitterDevice, emitterOptions);
@@ -424,8 +407,7 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             }
         }
 
-        // Exercise off-frame environment rendering, cubemap face views, and
-        // asynchronous mip generation under validation.
+        // Off-frame environment rendering, cubemap face views and mip generation.
         {
             TextureOptions sourceOptions{};
             sourceOptions.name = "vulkan-smoke-equirect";
@@ -446,8 +428,6 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             cubeOptions.mipmaps = true;
             Texture cube(device.get(), cubeOptions);
             cube.upload();
-            // Now backend-agnostic: one implementation over QuadRender inside an
-            // offline-work scope (scene/graphics/envBake.h).
             bakeEquirectToCubemap(device.get(), &source, &cube, false);
 
             TextureOptions atlasOptions{};
@@ -466,13 +446,9 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             device->flushUploads();
         }
 
-        // Texture readback on the public seam. Round-tripping a known pattern is
-        // the only check that separates a working readback from one that returns
-        // plausible garbage — reading a device-private image does not fail, it
-        // answers with whatever is mapped, which is what the env-atlas tool wrote
-        // out for as long as it existed. Validation is on, so the layout
-        // transitions this performs are checked too, including that it hands the
-        // subresource back in the layout it borrowed.
+        // Texture readback on the public seam. Round-tripping a known pattern is the only
+        // check that tells a working readback from plausible garbage; validation also checks
+        // the subresource is handed back in the layout it borrowed.
         {
             TextureOptions readOptions{};
             readOptions.name = "vulkan-smoke-readback";
@@ -509,8 +485,7 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
                 result = 1;
             }
 
-            // A sub-rectangle must come back tightly packed at its own width, not
-            // at the texture's — the row stride is the easy half to get wrong.
+            // A sub-rectangle comes back tightly packed at its own width.
             std::vector<uint8_t> corner;
             if (!readable.read(corner, 1, 1, 2, 2)) {
                 spdlog::error("Vulkan smoke: sub-rectangle readback failed");
@@ -569,10 +544,9 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             }
         }
 
-        // Draw a triangle into a stencil-capable target while changing every
-        // core pipeline state represented by the cross-platform interface.
-        // This catches invalid pipeline/rendering compatibility as well as
-        // missing dynamic stencil-reference commands.
+        // A triangle into a stencil-capable target, changing every core pipeline state the
+        // interface has: catches pipeline/rendering incompatibility and missing dynamic
+        // stencil-reference commands.
         {
             TextureOptions colorOptions{};
             colorOptions.name = "vulkan-smoke-color";
@@ -623,9 +597,8 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
                 14 * sizeof(float), VertexFormat::standardElements());
             auto vertexBuffer = device->createVertexBuffer(format, 3, vertexOptions);
 
-            // A padded point record deliberately has no stride-based layout
-            // signature. Its position offset and normalized RGBA8 color must
-            // come from the declared elements.
+            // A padded point record has no stride-based layout signature: its position and
+            // RGBA8 colour must come from the declared elements.
             constexpr uint32_t pointStride = 64;
             std::array<uint8_t, pointStride> pointData{};
             constexpr std::array<float, 3> pointPosition = {0.0f, 0.0f, 0.0f};
@@ -641,8 +614,7 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             auto pointFormat = std::make_shared<VertexFormat>(
                 pointStride, std::move(pointElements));
             auto pointBuffer = device->createVertexBuffer(pointFormat, 1, pointOptions);
-            // The forward program's variant for a plain material: what the depth and caster
-            // draws below use.
+            // The forward program's variant for a plain material.
             ProgramLibrary basePrograms(sharedDevice);
             Material baseMaterial;
             auto shader = basePrograms.getForwardShader(&baseMaterial, false);
@@ -669,9 +641,8 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
                 result = 1;
             }
 
-            // More unique image tuples than the initial descriptor pool can
-            // hold. This forces fence-owned pool growth; repeating the final
-            // tuple then verifies that the frame cache does not allocate again.
+            // More unique image tuples than the initial pool holds: forces pool growth; the
+            // repeated final tuple must then not allocate again.
             constexpr size_t descriptorStressCount = 260;
             std::vector<std::unique_ptr<Texture>> descriptorStressTextures;
             descriptorStressTextures.reserve(descriptorStressCount);
@@ -691,8 +662,7 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
                 texture->upload();
                 descriptorStressTextures.push_back(std::move(texture));
             }
-            // Set 1 holds the QUAD inputs (every material's maps come from the bindless
-            // table), so the stress drives it through quad input 0, one texture a draw.
+            // Set 1 holds the quad inputs, so the stress drives it through quad input 0.
             Material descriptorStressMaterial;
 
             const std::array compressedFormats = {
@@ -772,8 +742,8 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             }
             explicitMips->upload();
 
-            // Upload every cubemap face in one batch, generate its mip chain,
-            // then render into one nonzero (face, mip) subresource.
+            // Every cubemap face in one batch, its mip chain, then a render into one nonzero
+            // (face, mip).
             TextureOptions cubeOptions{};
             cubeOptions.name = "vulkan-smoke-cube";
             cubeOptions.width = 8;
@@ -815,8 +785,7 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             point.type = PRIMITIVE_POINTS;
             point.count = 1;
 
-            // Vulkan core has no uint8 index type, so the backend widens these
-            // indices to uint16 while retaining uint8 CPU storage.
+            // Vulkan core has no uint8 index type: the backend widens to uint16.
             auto uint8IndexBuffer =
                 device->createIndexBuffer(INDEXFORMAT_UINT8, 3);
             if (uint8IndexBuffer->setData({0, 1}) ||
@@ -853,7 +822,7 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             device->frameStart();
             device->startRenderPass(&pass);
             device->setViewport(0, 0, 64, 64);
-            // Deliberately exceeds the target to verify Vulkan scissor clamping.
+            // Exceeds the target: the scissor must be clamped.
             device->setScissor(-4, -4, 80, 80);
             device->setShader(shader);
             device->setVertexBuffer(vertexBuffer);
@@ -951,8 +920,7 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             depthPass.init(depthTarget);
             depthPass.setClearDepth(&clearDepth);
 
-            // Depth-only pipelines must preserve the requested cull state
-            // instead of silently forcing double-sided rendering.
+            // Depth-only pipelines keep the requested cull state.
             device->frameStart();
             device->startRenderPass(&depthPass);
             device->setShader(shader);
@@ -988,9 +956,7 @@ void main() { imageStore(outputTexture, ivec2(0), texelFetch(inputTexture, ivec2
             cocPass.init(cocTarget);
             device->frameStart();
             device->startRenderPass(&cocPass);
-            // The CoC effect is a QuadRender pass above the device. Drive the same
-            // descriptor path (set 0 uniform block + set 1 texture) directly, which
-            // is what every QuadRender effect uses.
+            // The descriptor path every QuadRender effect uses (set 0 block + set 1 texture).
             {
                 static constexpr const char* quadSource = R"(
 #version 450
@@ -1037,8 +1003,7 @@ void main() { fragColor = texture(src, vUv) * u.a.x + u.b; }
             device->frameStart();
             device->startRenderPass(&dofPass);
             {
-                // Second quad draw in its own pass — the descriptor-pool recycling
-                // assertion below needs more than one pass to have allocated.
+                // A second pass: the pool-recycling assertion below needs more than one.
                 auto quadShader = device->getCachedShader("vulkan-smoke-quad-uniforms");
                 if (!quadShader) {
                     quadShader = device->createShader(
@@ -1086,16 +1051,10 @@ void main() { fragColor = texture(src, vUv) * u.a.x + u.b; }
             device->endRenderPass(&cubePass);
             device->frameEnd();
 
-            // A render target over a mipmapped texture must regenerate the chain
-            // when its pass ends, and hand every level back SHADER_READ_ONLY. Two
-            // defects fail this: a RenderTarget::hasMipmaps() that is false for a
-            // target built from a colour buffer, so no pass generates mips and
-            // levels 1+ sample uninitialised memory (solid magenta on MoltenVK);
-            // and a mip-0 attachment that reuses the texture's all-level view, which
-            // puts levels 1+ in COLOR_ATTACHMENT behind the layout tracker. A clear
-            // alone is enough: every generated level must read back the clear
-            // colour. Placed after the descriptor-pool recycling check, which
-            // counts frames from the stress frame.
+            // A render target over a mipmapped texture regenerates the chain when its pass
+            // ends and hands every level back SHADER_READ_ONLY: every level must read back the
+            // clear colour. Placed after the pool-recycling check, which counts frames from
+            // the stress frame.
             {
                 TextureOptions mipTargetOptions{};
                 mipTargetOptions.name = "vulkan-smoke-mip-target";
@@ -1168,10 +1127,8 @@ void main() { fragColor = texture(src, vUv) * u.a.x + u.b; }
                 }
             }
 
-            // Exercise dynamic rendering with two ordered color attachments of
-            // different formats using a fragment shader that writes both output
-            // locations. Both formats must be declared by the compatible
-            // graphics pipeline.
+            // Two colour attachments of different formats written by one fragment shader;
+            // the pipeline must declare both.
             TextureOptions mrtColor0Options = colorOptions;
             mrtColor0Options.name = "vulkan-smoke-mrt-color-0";
             auto mrtColor0 =
@@ -1235,18 +1192,9 @@ void main() {
             device->frameEnd();
 
         // ------------------------------------------------------------------
-        // Depth-convention probe.
-        //
-        // Matrix4::frustum/ortho produce OpenGL-style clip space (NDC z in
-        // [-1,1]); Vulkan clips to [0,1] and this device sets depthClampEnable
-        // = VK_FALSE with no depth-clip-control extension. The Metal shader
-        // chunks remap with clip.z = 0.5*(clip.z+clip.w), and so do this
-        // backend's gsplat.vert and particle.vert — but the whole forward*.vert
-        // family does not. If that is a real defect, a fragment at NDC z = -0.5
-        // is silently dropped here while it would survive on Metal.
-        //
-        // Draw one full-viewport triangle per z into a 1x1-sampled target and
-        // read the pixel back: black means the fragment never landed.
+        // Depth-convention probe: Vulkan clips z to [0,1] with no depth clamp, so a fragment
+        // written at NDC z = -0.5 without the GL-to-[0,1] remap is dropped. One full-viewport
+        // triangle per z, the pixel read back: black means it never landed.
         {
             const auto probeAtNdcZ = [&](const float ndcZ) -> std::array<uint8_t, 4> {
                 TextureOptions probeOptions{};
@@ -1269,8 +1217,7 @@ void main() {
                 probePass.setClearColor(&black);
                 probePass.setClearDepth(&clearDepth);
 
-                // gl_Position.z is the literal NDC z (w = 1), so this bypasses the
-                // projection entirely and tests only the clip rule.
+                // gl_Position.z is the literal NDC z (w = 1): tests only the clip rule.
                 const std::string probeSource = std::string(R"(
 #version 450
 #ifdef VT_VERTEX_SHADER
@@ -1331,8 +1278,7 @@ void main() { color0 = vec4(1.0, 1.0, 1.0, 1.0); }
                 device->flushUploads();
                 vkQueueWaitIdle(device->graphicsQueue());
                 if (hostMapped.pMappedData) {
-                    // Centre texel (2,2) of the 4x4 copy — a corner texel can fall
-                    // outside the triangle and read black for the wrong reason.
+                    // Centre texel: a corner texel can fall outside the triangle.
                     const size_t centreOffset = (2 * 4 + 2) * 4;
                     std::memcpy(pixel.data(),
                         static_cast<const uint8_t*>(hostMapped.pMappedData) + centreOffset,
@@ -1349,37 +1295,24 @@ void main() { color0 = vec4(1.0, 1.0, 1.0, 1.0); }
             spdlog::info("Vulkan smoke: depth probe ndcZ=-0.5 -> rgba({},{},{},{})",
                 negative[0], negative[1], negative[2], negative[3]);
 
-            // Positive control. Without it a black result is meaningless — the first
-            // version of this probe read a corner texel the triangle never covered
-            // and reported "clipped" for both z values.
+            // Positive control: without it a black result means nothing.
             if (inRange[0] != 255) {
                 spdlog::error("Vulkan smoke: depth probe drew nothing at ndcZ=+0.5 — "
                     "the probe or its readback is broken, not the depth range");
                 result = 1;
             }
-            // Documents the current convention rather than asserting it is correct:
-            // GL-style clip z from Matrix4::frustum/ortho loses everything below 0
-            // here, while Metal's chunks (and this backend's gsplat/particle shaders)
-            // remap first. See the depth-convention note in the Vulkan port memo.
+            // Records the clip rule rather than asserting it: this probe's own shader does
+            // not remap, unlike every engine vertex stage.
             if (negative[0] != 0) {
                 spdlog::info("Vulkan smoke: negative NDC z now survives — the forward "
                     "vertex shaders must have gained the [-1,1] -> [0,1] remap");
             }
 
             // --------------------------------------------------------------
-            // Shadow depth-contract check, in pixels.
-            //
-            // This is the invariant that the missing clip-z remap actually broke.
-            // A shadow caster is rasterized through an ORTHOGRAPHIC projection, and
-            // the depth it leaves behind (gl_FragCoord.z) is later compared against
-            // coord.z built on the CPU by shadowRendererDirectional, whose
-            // viewportMatrix bakes z*0.5 + 0.5 onto the same GL-style NDC z.
-            // So the contract is:  stored gl_FragCoord.z  ==  0.5*gl_ndc_z + 0.5.
-            //
-            // Ortho is linear, so ndc z = 0 sits at the MIDPOINT of [near, far]:
-            // a caster in the near half has negative GL ndc z. Without the remap it
-            // is clipped outright (nothing stored); with the remap it stores
-            // exactly the value the receiver side expects. Both halves are checked.
+            // Shadow depth contract: a caster's stored depth must equal 0.5 * gl_ndc_z + 0.5,
+            // what the receiver's viewportMatrix bakes. Ortho ndc z = 0 is the midpoint of
+            // [near, far], so the near half (negative ndc z, clipped without the remap) and
+            // the far half are both checked.
             const Matrix4 shadowOrtho = Matrix4::ortho(-10.0f, 10.0f, -10.0f, 10.0f, 0.1f, 100.0f);
 
             const auto storedDepthAtViewDepth = [&](const float viewDepth) -> float {
@@ -1422,8 +1355,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 auto probeShader = device->createShader(
                     ShaderDefinition{.name = "vulkan-smoke-shadow-depth"}, depthOutSource);
 
-                // Scale the centred triangle out to cover the whole ortho window and
-                // push it to `viewDepth` in front of the camera (which looks down -Z).
+                // Cover the whole ortho window, `viewDepth` in front of the camera (-Z).
                 Matrix4 model = Matrix4::identity();
                 model.setElement(0, 0, 80.0f);
                 model.setElement(1, 1, 80.0f);
@@ -1481,12 +1413,8 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 return static_cast<float>(pixel[0]) / 255.0f;
             };
 
-            // The check above validates the remap FORMULA against the receiver side,
-            // but it applies that formula in its own inline shader. This second probe
-            // closes the gap: it renders through the BUNDLED forward program (empty
-            // source + a non-"program-shadow" name resolves to kForwardVert/kForwardFrag,
-            // the same modules every mesh uses) and reads the D32_SFLOAT depth
-            // attachment back, so it fails if the forward vertex stage ever loses the remap again.
+            // The same contract through the BUNDLED forward program, reading its D32_SFLOAT
+            // depth back: fails if the forward vertex stage loses the remap.
             const auto forwardStoredDepth = [&](const float viewDepth) -> float {
                 TextureOptions depthOptions{};
                 depthOptions.name = "vulkan-smoke-forward-depth";
@@ -1574,8 +1502,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 return depthValue;
             };
 
-            // Near half (GL ndc z < 0 — the range a missing remap clips)
-            // and far half, against what the receiver side computes on the CPU.
+            // Near half (negative GL ndc z) and far half, against the CPU receiver side.
             for (const float viewDepth : {25.0f, 75.0f}) {
                 const Vector4 clip = shadowOrtho * Vector4(0.0f, 0.0f, -viewDepth, 1.0f);
                 const float glNdcZ = clip.getZ() / clip.getW();
@@ -1592,8 +1519,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                     result = 1;
                 }
 
-                // Same assertion, but through the real forward vertex shader and its
-                // D32_SFLOAT depth attachment — full float, so a tight tolerance.
+                // Through the real forward vertex shader: full float depth, tight tolerance.
                 const float forwardDepth = forwardStoredDepth(viewDepth);
                 spdlog::info("Vulkan smoke: forward program at viewDepth {}: "
                     "depth attachment {:.5f}, receiver expects {:.5f}",
@@ -1607,21 +1533,10 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             }
 
         // ── Clustered spot-shadow atlas (set 3 binding 14) ────────────────
-        //
-        // Renders an occluder into ONE SLICE of a two-layer depth array, then
-        // shades a receiver through the bundled clustered forward variant and
-        // reads the pixel back. Asserts the shadowed result is darker than the
-        // same draw with castShadows off — a positive/negative pair, so it
-        // isolates the shadow term from every other lighting contribution.
-        //
-        // The occluder goes in slice 1 with slice 0 left at the far clear: an
-        // implementation that ignores shadowData.w and always samples slice 0
-        // reads "no occluder" and fails here.
-        //
-        // Scope: this proves the atlas reaches the shader, that the array
-        // descriptor is valid, and that the depth comparison and slice index
-        // work. The occluder covers the whole slice, so it does NOT constrain
-        // shadow UV orientation — a U or V flip would still pass.
+        // An occluder rendered into slice 1 of a two-layer depth array (slice 0 left clear,
+        // so ignoring shadowData.w fails), a receiver shaded through the clustered variant,
+        // darker than with castShadows off. The occluder covers the slice, so a UV flip
+        // would still pass.
         {
             constexpr uint32_t kAtlasSize = 64;
             constexpr float kOccluderViewDepth = 20.0f;
@@ -1642,14 +1557,11 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             const Matrix4 lightOrtho =
                 Matrix4::ortho(-10.0f, 10.0f, -10.0f, 10.0f, 0.1f, 100.0f);
 
-            // world -> atlas UV + [0,1] depth, the same remap the renderer bakes
-            // into viewportMatrix (xy and z each *0.5 + 0.5). The forward vertex stage stores
-            // 0.5*z_gl + 0.5, so the z rows must agree or nothing ever compares
-            // equal.
+            // world -> atlas UV + [0,1] depth, the remap viewportMatrix bakes; the z rows
+            // must agree with the stored 0.5 * z_gl + 0.5.
             Matrix4 lightShadowMatrix = Matrix4::identity();
             {
-                // NOTE: setElement/getElement both take (col, row) — the
-                // translation column is 3, not row 3.
+                // setElement/getElement take (col, row).
                 Matrix4 remap = Matrix4::identity();
                 remap.setElement(0, 0, 0.5f);
                 remap.setElement(1, 1, 0.5f);
@@ -1660,8 +1572,8 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 lightShadowMatrix = remap * lightOrtho;
             }
 
-            // Depth-only pass into the atlas (one packed 2D texture, exactly as
-            // LightTextureAtlas holds it; this light's rect is the whole of it).
+            // Depth-only pass into the atlas (one packed 2D texture; this light's rect is all
+            // of it).
             {
                 RenderTargetOptions sliceOptions{};
                 sliceOptions.graphicsDevice = device.get();
@@ -1708,23 +1620,18 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 result = 1;
             }
 
-            // Receiver sits behind the occluder along the light axis, inside the
-            // single grid cell. A point light (params.y = 0) keeps spot-cone
-            // attenuation out of the measurement; the shadow block keys only on
-            // shadowData.x, exactly as it does on Metal.
+            // Receiver behind the occluder along the light axis, inside the one cell. A point
+            // light keeps cone attenuation out; the shadow block keys only on shadowData.x.
             const Vector3 receiverWorld(0.0f, 0.0f, -kReceiverViewDepth);
 
             const auto shadedLuminance = [&](const bool castShadows) -> float {
-                // Built through the real WorldClusters so this covers the engine's
-                // own GPU packing — including the shadow-matrix transpose, the
-                // step most likely to go wrong. Hand-packing the struct here
-                // would let a transpose bug through.
+                // Through the real WorldClusters, so the GPU packing (shadow-matrix transpose
+                // included) is covered.
                 ClusterLightData light;
                 light.position = Vector3(0.0f, 0.0f, 0.0f);
                 light.direction = Vector3(0.0f, 0.0f, -1.0f);   // toward receiver
                 light.color = Color(1.0f, 1.0f, 1.0f, 1.0f);
-                // Tuned so the unshadowed read lands mid-range: an intensity that
-                // saturates to 1.0 would hide the shadow difference entirely.
+                // Mid-range unshadowed read: a saturated one would hide the difference.
                 light.intensity = 0.8f;
                 light.range = 400.0f;
                 light.innerConeAngle = 40.0f;
@@ -1737,8 +1644,6 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 light.shadowIntensity = 1.0f;
 
                 WorldClusters clusters;
-                // The grid sizes itself from the lights alone; it takes no camera
-                // bound.
                 clusters.update({light});
 
                 TextureOptions colorOpts{};
@@ -1789,9 +1694,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 device->setClusterGridParams(boundsMin, boundsRange, cellsBySizeArr,
                     cfg.cellsX, cfg.cellsY, cfg.cellsZ, cfg.maxLightsPerCell,
                     clusters.lightCount());
-                // No ambient and no non-clustered lights: whatever reaches the
-                // pixel came from the clustered light, so the two runs differ
-                // only by the shadow term.
+                // No ambient and no non-clustered lights: the runs differ only by the shadow.
                 device->setLightingUniforms(Color(0.0f, 0.0f, 0.0f, 1.0f), {},
                     Vector3(0.0f, 0.0f, 0.0f), false, 1.0f);
                 device->setBlendState(nullptr);
@@ -1850,9 +1753,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             spdlog::info("Vulkan smoke: clustered shadow atlas, receiver luminance "
                 "castShadows=off {:.4f}, castShadows=on {:.4f}", unshadowed, shadowed);
 
-            // Positive control first: if the light never reached the receiver at
-            // all, both reads are black and the darkening assertion below would
-            // "pass" for the wrong reason (the lesson from the NDC-z probe).
+            // Positive control: a light that never reaches the receiver would "pass".
             if (unshadowed <= 0.05f) {
                 spdlog::error("Vulkan smoke: clustered light did not light the "
                     "receiver (unshadowed luminance {}); the shadow comparison "
@@ -1867,18 +1768,10 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             }
         }
 
-        // ── Nishita atmosphere (VT_FEATURE_ATMOSPHERE, bit 29) ────────────
-        //
-        // Renders the sky through the bundled skybox+atmosphere variant and
-        // asserts physical properties of the result rather than exact values:
-        // scattering is a 32x8-step ray march, so a golden RGB would be a
-        // brittle test of the arithmetic rather than of the port.
-        //
-        // Blue-dominance doubles as proof that the atmosphere branch actually
-        // ran: every other sky path here is flat (with no cubemap or env atlas
-        // bound they resolve to a neutral fallback), so only real scattering
-        // separates the channels. Verified by disabling the branch — the probe
-        // then reads a flat 1.0 in all three channels and this test fails.
+        // ── Nishita atmosphere (VT_FEATURE_ATMOSPHERE) ────────────────────
+        // The sky through the bundled skybox+atmosphere variant, checked by physical
+        // properties, not exact values. Blue dominance also proves the branch ran: every
+        // other sky path here is flat.
         {
             Material skyMaterial;
             skyMaterial.setIsSkybox(true);
@@ -1896,22 +1789,12 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 result = 1;
             }
 
-            // The VIEW RAY IS FIXED AT +Z and the planet/sun are moved instead.
-            // The sky vertex stage carries the PRE-TRANSFORM vertex position as the
-            // ray, so with an identity view-projection the screen position and the
-            // view direction are the same quantity — a quad covering the screen
-            // cannot also point somewhere specific. Rotating the world around a
-            // fixed ray decouples them:
-            //   "up" = -normalize(planetCentre), because the camera sits at the
-            //   origin and the surface is one radius away along that axis.
-            // So planetCentre (0,0,-R) means up = +Z: looking along +Z is the
-            // zenith. planetCentre (0,-R,0) means up = +Y: looking along +Z is
-            // tangent to the surface, i.e. the horizon.
+            // The view ray is fixed at +Z (the sky stage takes the pre-transform position)
+            // and the planet is moved instead: up = -normalize(planetCentre), so (0,0,-R)
+            // looks at the zenith and (0,-R,0) at the horizon.
             constexpr float kPlanetRadius = 6371000.0f;
 
-            // The shared triangle scaled by 4 (covering the whole target) at z = 1, drawn
-            // with an identity model: the sky stage reads the vertex position BEFORE the
-            // model transform, so the geometry itself must place each texel's ray.
+            // The shared triangle x4 at z = 1, identity model: the geometry places each ray.
             constexpr std::array<float, 42> skyVertices = {
                 -2.0f, -2.0f, 1.0f,  0, 0, 1,  0, 0,  1, 0, 0, 1,  0, 0,
                  2.0f, -2.0f, 1.0f,  0, 0, 1,  1, 0,  1, 0, 0, 1,  0, 0,
@@ -1924,8 +1807,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
 
             const auto skyColorWith = [&](const Vector3& planetCentre,
                                           const Vector3& sunDir) -> std::array<float, 3> {
-                // The Scene's 96-byte atmosphere block: the six vec4s of the lighting
-                // block's atmosphere span, in order, with the block's defaults.
+                // The Scene's 96-byte atmosphere block, with the block's defaults.
                 struct AtmosphereBlock
                 {
                     float planetCenterAndRadius[4];
@@ -1970,9 +1852,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 pass.setClearColor(&black);
                 pass.setClearDepth(&clearDepth);
 
-                // With an identity view-projection the sky stage leaves w = 1, so NDC
-                // xy == world xy, and the vertices' z = 1 is the fixed +Z view ray at
-                // the centre.
+                // Identity view-projection: w = 1, and z = 1 is the +Z ray at the centre.
                 const Matrix4 model = Matrix4::identity();
 
                 device->frameStart();
@@ -1981,8 +1861,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 device->setVertexBuffer(skyVertexBuffer);
                 device->setTransformUniforms(Matrix4::identity(), model);
                 device->setAtmosphereUniforms(&atmo, sizeof(atmo));
-                // Camera at the origin, exposure 1, LINEAR tonemap: the readback
-                // is then the scattering result under a plain gamma encode.
+                // Exposure 1, LINEAR tonemap: the read is the scattering under a gamma encode.
                 device->setLightingUniforms(Color(0.0f, 0.0f, 0.0f, 1.0f), {},
                     Vector3(0.0f, 0.0f, 0.0f), false, 1.0f);
                 device->setBlendState(nullptr);
@@ -2051,17 +1930,13 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 spdlog::error("Vulkan smoke: atmosphere readback failed");
                 result = 1;
             } else if (zenith[2] <= 0.02f) {
-                // Positive control: a black sky means the march produced nothing
-                // (bad uniform offsets, NaN guard tripping) and every ratio test
-                // below would pass vacuously.
+                // Positive control: a black sky would let every ratio test pass vacuously.
                 spdlog::error("Vulkan smoke: atmosphere produced no sky at the "
                     "zenith (blue {}) — VT_FEATURE_ATMOSPHERE is not reaching the "
                     "shader or the uniform block is misaligned", zenith[2]);
                 result = 1;
             } else if (zenith[2] <= zenith[0]) {
-                // Rayleigh scatters short wavelengths hardest, so an overhead-sun
-                // zenith is blue-dominant. Equal channels mean the sky fell
-                // through to a flat non-atmosphere path.
+                // Rayleigh: an overhead-sun zenith is blue-dominant.
                 spdlog::error("Vulkan smoke: zenith is not blue-dominant "
                     "(r {}, b {}) — the atmosphere branch did not run, or the "
                     "Rayleigh coefficients are mis-ordered", zenith[0], zenith[2]);
@@ -2077,19 +1952,11 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             }
         }
 
-        // ── Blurred planar reflection (bits 33/34) ────────────────────────
-        //
-        // Two independent checks:
-        //   1. The lit path picks up the reflection texture. The reflection map
-        //      is filled with saturated GREEN, so "green rises sharply when the
-        //      map is bound" is unambiguous — no other input to this draw is
-        //      green, and the comparison run differs only by the bound map.
-        //   2. The depth-pass variant writes |worldY + planeDistance| /
-        //      heightRange as grayscale, which is exact and checkable on the CPU.
+        // ── Blurred planar reflection ──────────────────────────────────────
+        //   1. The lit path picks up a saturated GREEN reflection map (green rises sharply).
+        //   2. The depth-pass variant writes |worldY + planeDistance| / heightRange, exact.
         {
-            // 4x4 pure green reflection source. Solid, so the Poisson taps all
-            // read the same value and the blur radius cannot change the result —
-            // this test is about the plumbing, not the filter kernel.
+            // Solid: the blur cannot change the result; this tests plumbing, not the kernel.
             TextureOptions reflOptions{};
             reflOptions.name = "vulkan-smoke-planar-reflection";
             reflOptions.width = 4;
@@ -2106,16 +1973,11 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             reflectionTexture.setLevelData(0, reflPixels.data(), reflPixels.size());
             reflectionTexture.upload();
 
-            // Must be a StandardMaterial: ProgramLibrary sets the
-            // PLANAR_REFLECTION feature bit from StandardMaterial::reflectionMap(),
-            // so a plain Material compiles a variant without the feature and the
-            // reflection silently never runs.
+            // Must be a StandardMaterial: the feature comes from reflectionMap().
             StandardMaterial groundMaterial;
             groundMaterial.setDiffuse(Color(0.5f, 0.0f, 0.0f, 1.0f));
-            // Mirror-smooth: the reflection is blended by gloss (1 - roughness),
-            // so the default would multiply it out to nothing. Set through
-            // setGloss, not setRoughnessFactor — StandardMaterial::updateUniforms
-            // overwrites the base-Material factors.
+            // Mirror-smooth (the reflection is blended by gloss), set with setGloss:
+            // updateUniforms overwrites the base-Material factors.
             groundMaterial.setGloss(1.0f);
             groundMaterial.setReflectionMap(&reflectionTexture);
 
@@ -2139,9 +2001,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             constexpr float kPlaneDistance = 1.0f;
             constexpr float kHeightRange = 8.0f;
 
-            // Renders a ground quad facing the camera and returns its centre
-            // pixel. `bindReflection` toggles only the reflection map, so the
-            // two runs are otherwise identical.
+            // A ground quad's centre pixel; `bindReflection` toggles only the map.
             const auto groundPixel = [&](const std::shared_ptr<Shader>& shader,
                                          const bool bindReflection) -> std::array<float, 3> {
                 TextureOptions colorOpts{};
@@ -2164,15 +2024,8 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 pass.setClearColor(&black);
                 pass.setClearDepth(&clearDepth);
 
-                // A GROUND PLANE VIEWED TOP-DOWN, so world Y is constant across
-                // every covered texel and the depth-pass expectation is exact.
-                //
-                // The model lays the quad flat: local (x, y, 0) → world
-                // (4x, kGroundWorldY, 4y), with local +Z becoming world up so the
-                // surface normal is (0, 1, 0). The view-projection then maps world
-                // XZ onto screen XY at a fixed clip z. Without this the quad's
-                // world Y would vary with screen Y — the same coupling that makes
-                // an identity view-projection useless for directional probes.
+                // A ground plane viewed top-down, so world Y is constant and the depth-pass
+                // value exact: local (x, y, 0) -> world (4x, kGroundWorldY, 4y), normal +Y.
                 Matrix4 model = Matrix4::identity();
                 model.setElement(0, 0, 4.0f); model.setElement(0, 1, 0.0f); model.setElement(0, 2, 0.0f);
                 model.setElement(1, 0, 0.0f); model.setElement(1, 1, 0.0f); model.setElement(1, 2, 4.0f);
@@ -2189,9 +2042,8 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 blur.intensity = 1.0f;
                 blur.blurAmount = 0.0f;       // sharp: the source is solid anyway
                 blur.fadeStrength = 0.0f;     // no distance fade
-                // fresnelFade = pow(|N·V|, angleFade): a grazing view plus a
-                // large exponent keeps most of the reflection. (Straight-down
-                // views fade to fadeColor for ANY exponent, since |N·V| = 1.)
+                // fresnelFade = pow(|N.V|, angleFade): a grazing view and a large exponent
+                // keep most of the reflection.
                 blur.angleFade = 1.0f;
                 blur.fadeColor = Color(0.0f, 0.0f, 0.0f, 1.0f);
                 blur.planeDistance = kPlaneDistance;
@@ -2200,8 +2052,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 device->frameStart();
                 device->startRenderPass(&pass);
                 device->setShader(shader);
-                // Without this the draw packs DEFAULT MaterialUniforms — gloss
-                // would be 0 and the reflection blend a no-op.
+                // Otherwise the draw packs default uniforms (gloss 0, no reflection).
                 device->setMaterial(&groundMaterial);
                 device->setVertexBuffer(vertexBuffer);
                 device->setTransformUniforms(viewProjection, model);
@@ -2284,8 +2135,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                     withRefl[1], withoutRefl[1]);
                 result = 1;
             } else {
-                // Depth pass: |worldY + planeDistance| / heightRange, then the
-                // grayscale goes out raw (no tonemap or gamma on this path).
+                // Depth pass: |worldY + planeDistance| / heightRange, raw grayscale.
                 const float expected =
                     std::abs(kGroundWorldY + kPlaneDistance) / kHeightRange;
                 if (std::abs(depthPass[0] - expected) > 2.0f / 255.0f) {
@@ -2298,17 +2148,9 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             }
         }
 
-        // ── Shadow catcher (bit 30) ──────────────────────────────────────
-        //
-        // The catcher replaces the shaded result with the accumulated
-        // DIRECTIONAL shadow factor as grayscale, so a ground plane can catch
-        // shadows from virtual geometry over a real backdrop.
-        //
-        // The expectation is EXACT rather than "darker than": an occluder makes
-        // the PCF visibility 0, and the shader ends with mix(1, visible,
-        // strength), so a strength of 0.75 must read exactly 0.25. That number
-        // also pins down the second half of the contract — the catcher returns
-        // RAW, with no tonemap or gamma, and 0.25 gamma-encoded would be 0.53.
+        // ── Shadow catcher ───────────────────────────────────────────────
+        // The catcher outputs the directional shadow factor as raw grayscale:
+        // mix(1, visibility 0, strength 0.75) must read exactly 0.25 (0.53 if gamma-encoded).
         {
             constexpr float kShadowStrength = 0.75f;
             constexpr float kExpectedLit = 1.0f;
@@ -2331,8 +2173,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
 
             const Matrix4 lightOrtho =
                 Matrix4::ortho(-10.0f, 10.0f, -10.0f, 10.0f, 0.1f, 100.0f);
-            // world → shadow UV + [0,1] depth, the remap the renderer bakes into
-            // viewportMatrix. NOTE setElement/getElement take (col, row).
+            // world -> shadow UV + [0,1] depth, as viewportMatrix bakes. (col, row) order.
             Matrix4 shadowMatrix = Matrix4::identity();
             {
                 Matrix4 remap = Matrix4::identity();
@@ -2378,9 +2219,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
 
             StandardMaterial catcherMaterial;
             catcherMaterial.setShadowCatcher(true);
-            // Deliberately saturated red: if the catcher did NOT override the
-            // output, the surface colour would leak into the read and the
-            // grayscale equality below would fail on the green/blue channels.
+            // Saturated red: if the catcher did not override the output it leaks into G/B.
             catcherMaterial.setDiffuse(Color(1.0f, 0.0f, 0.0f, 1.0f));
 
             ProgramLibrary catcherPrograms(sharedDevice);
@@ -2395,8 +2234,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 result = 1;
             }
 
-            // `shadowsOn` toggles only ShadowParams::enabled, so the lit and
-            // shadowed runs are otherwise identical draws.
+            // `shadowsOn` toggles only ShadowParams::enabled.
             const auto catcherPixel = [&](const bool shadowsOn) -> std::array<float, 3> {
                 TextureOptions colorOpts{};
                 colorOpts.name = "vulkan-smoke-catcher-color";
@@ -2423,16 +2261,14 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 receiverModel.setElement(1, 1, 80.0f);
                 receiverModel.setElement(3, 2, -kReceiverViewDepth);
 
-                // One directional light pointing along -Z, i.e. straight at the
-                // receiver, so it is lit and the shadow term is what varies.
+                // One directional light along -Z, straight at the receiver.
                 std::vector<GpuLightData> lights(1);
                 lights[0].type = GpuLightType::Directional;
                 lights[0].direction = Vector3(0.0f, 0.0f, -1.0f);
                 lights[0].color = Color(1.0f, 1.0f, 1.0f, 1.0f);
                 lights[0].intensity = 1.0f;
                 lights[0].castShadows = true;
-                // The renderer gives a shadowed directional light its slot; a light
-                // still at -1 is unshadowed by design.
+                // A shadowed directional light needs a slot; -1 is unshadowed.
                 lights[0].shadowMapIndex = 0;
 
                 ShadowParams shadowParams;
@@ -2445,8 +2281,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 dir.normalBias = 0.0f;
                 dir.strength = kShadowStrength;
                 shadowMatrix.store(dir.shadowMatrixPalette);
-                // Beyond the last cascade distance a fragment is lit without
-                // sampling, so the one cascade must reach it.
+                // Past the last cascade distance nothing is sampled.
                 dir.shadowCascadeDistances[0] = 1000.0f;
 
                 device->frameStart();
@@ -2527,8 +2362,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                     "overriding the shaded output", lit[0]);
                 result = 1;
             } else if (std::abs(shadowed[0] - kExpectedShadowed) > tolerance) {
-                // 0.53 here instead of 0.25 means the value went through the
-                // gamma encode that the catcher path must skip.
+                // 0.53 means the value went through the gamma encode.
                 spdlog::error("Vulkan smoke: shadow catcher wrote {} under a full "
                     "occluder but mix(1, 0, strength {}) gives {} — the shadow "
                     "factor is wrong, or the output was tonemapped/gamma-encoded "
@@ -2544,16 +2378,9 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             }
         }
 
-        // ── Debug shader passes (bit 49 + setDebugShaderPass) ─────────────
-        //
-        // Every mode replaces the shaded output with one input to the lighting
-        // equation, so each has an exactly derivable expected value from the
-        // material properties below. One compiled variant serves all modes —
-        // only the uniform changes between these draws.
-        //
-        // Unlike the opacity-dither probe, every texel here is written by the
-        // draw (no discard), which is the configuration this readback harness
-        // has been reliable in.
+        // ── Debug shader passes ──────────────────────────────────────────
+        // Each mode outputs one input of the lighting equation, exactly derivable from the
+        // material below; one variant serves every mode.
         {
             constexpr float kDiffuseR = 0.25f, kDiffuseG = 0.5f, kDiffuseB = 0.75f;
             constexpr float kMetalness = 0.25f;
@@ -2563,8 +2390,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
 
             StandardMaterial debugMaterial;
             debugMaterial.setDiffuse(Color(kDiffuseR, kDiffuseG, kDiffuseB, 1.0f));
-            // The default is the specular workflow with no specular, where
-            // metalness packs as 0 and specularity is compiled out.
+            // Default: specular workflow, no specular (metalness packs 0).
             debugMaterial.setUseMetalness(true);
             debugMaterial.setMetalness(kMetalness);
             debugMaterial.setGloss(kGloss);
@@ -2604,8 +2430,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 pass.setClearColor(&black);
                 pass.setClearDepth(&clearDepth);
 
-                // Quad facing +Z covering the target, so the world normal is a
-                // known (0, 0, 1) for the WORLDNORMAL mode.
+                // Quad facing +Z: world normal (0, 0, 1).
                 Matrix4 model = Matrix4::identity();
                 model.setElement(0, 0, 8.0f);
                 model.setElement(1, 1, 8.0f);
@@ -2617,11 +2442,8 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 device->setVertexBuffer(vertexBuffer);
                 device->setTransformUniforms(Matrix4::identity(), model);
                 device->setDebugShaderPass(static_cast<uint32_t>(mode));
-                // White ambient: DEBUGPASS_LIGHTING neutralizes albedo, so
-                // without any light reaching the surface it would render
-                // identically to DEBUGPASS_NONE and that comparison would prove
-                // nothing. The surface-quantity modes are unaffected — they
-                // return before the shaded result is used.
+                // White ambient: LIGHTING neutralises albedo, so without light it would match
+                // NONE and prove nothing.
                 device->setLightingUniforms(Color(1.0f, 1.0f, 1.0f, 1.0f), {},
                     Vector3(0.0f, 0.0f, 1.0f), false, 1.0f);
                 device->setBlendState(nullptr);
@@ -2679,13 +2501,11 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 return rgb;
             };
 
-            // setDiffuse stores its colour RAW (see the EMISSION note below), so the
-            // shader decodes it to linear before lighting — on both backends.
+            // setDiffuse stores its colour raw; the shader decodes it before lighting.
             const auto linearize = [](const float authored) {
                 return gammaToLinear(authored);
             };
-            // F0 = mix(0.04, albedo, metalness), the standard dielectric blend, over
-            // the LINEAR albedo the shader actually works with.
+            // F0 = mix(0.04, albedo, metalness) over the linear albedo.
             const auto f0 = [&](const float authored) {
                 return 0.04f * (1.0f - kMetalness) + linearize(authored) * kMetalness;
             };
@@ -2696,9 +2516,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 std::array<float, 3> expected;
             };
             const DebugExpectation expectations[] = {
-                // The shader decodes the authored colour and this mode re-encodes it,
-                // so the round trip lands back on exactly what was authored. NOT
-                // gamma(kDiffuse...), which would assume the shader never decoded.
+                // Decode then re-encode: lands exactly on the authored colour.
                 {DebugShaderPass::DEBUGPASS_ALBEDO, "ALBEDO",
                  {kDiffuseR, kDiffuseG, kDiffuseB}},
                 {DebugShaderPass::DEBUGPASS_WORLDNORMAL, "WORLDNORMAL",
@@ -2712,11 +2530,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 {DebugShaderPass::DEBUGPASS_METALNESS, "METALNESS",
                  {kMetalness, kMetalness, kMetalness}},
                 {DebugShaderPass::DEBUGPASS_AO, "AO", {1.0f, 1.0f, 1.0f}},
-                // NOT gamma(kEmissive...): StandardMaterial::updateUniforms
-                // stores emissive as pow(authored, 2.2) — it treats setEmissive
-                // as a display-space colour, unlike setDiffuse which is stored
-                // raw. The shader's gamma encode therefore round-trips back to
-                // exactly the authored value.
+                // Emissive is stored linearised, so the gamma encode returns the authored value.
                 {DebugShaderPass::DEBUGPASS_EMISSION, "EMISSION",
                  {kEmissiveR, kEmissiveG, kEmissiveB}},
             };
@@ -2744,9 +2558,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 }
             }
 
-            // UV0 writes uv in red/green and a hard 0 in blue; the interpolated
-            // uv at the centre texel is not worth pinning down exactly, but the
-            // zero blue channel is unique among the modes.
+            // UV0: zero blue is unique among the modes.
             const auto uv0 = debugPixel(DebugShaderPass::DEBUGPASS_UV0);
             spdlog::info("Vulkan smoke: debug pass UV0 -> ({:.3f}, {:.3f}, {:.3f})",
                 uv0[0], uv0[1], uv0[2]);
@@ -2756,10 +2568,8 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 result = 1;
             }
 
-            // DEBUGPASS_LIGHTING does not replace the output — it neutralizes
-            // albedo to 0.5 and falls through the lit path. With no lights the
-            // visible difference is that the diffuse tint is gone, so it must
-            // differ from a NONE render of the same tinted material.
+            // LIGHTING neutralises albedo to 0.5 and runs the lit path: it must differ from
+            // NONE on a tinted material.
             const auto none = debugPixel(DebugShaderPass::DEBUGPASS_NONE);
             const auto lightingPass = debugPixel(DebugShaderPass::DEBUGPASS_LIGHTING);
             spdlog::info("Vulkan smoke: debug pass NONE -> ({:.3f}, {:.3f}, {:.3f}), "
@@ -2783,22 +2593,18 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
         }
 
         // ── GPU profiler (VkQueryPool timestamps) ─────────────────────────
-        //
-        // Checks CPU-side state only — no pixel readback — so this is immune to
-        // the readback nondeterminism noted elsewhere in this file.
+        // CPU-side state only, no pixel readback.
         {
             const auto& profiler = device->gpuProfiler();
             if (!profiler) {
-                // A device whose queue family reports no timestamp bits legitimately
-                // has no profiler. Say so loudly rather than silently passing: on
-                // this machine it IS supported, so a null here is a regression.
+                // No timestamp bits means no profiler, but this machine has them: a null here
+                // is a regression.
                 spdlog::error("Vulkan smoke: gpuProfiler() is null — the Vulkan "
                     "backend did not create a profiler (queue timestamp support "
                     "missing, or it was never wired up)");
                 result = 1;
             } else {
-                // RenderPass::_name is protected and set by subclasses, so name
-                // the passes the same way the engine's real passes do.
+                // RenderPass::_name is protected: name passes as the engine's subclasses do.
                 struct NamedPass final : RenderPass
                 {
                     using RenderPass::RenderPass;
@@ -2825,8 +2631,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
 
                 profiler->setEnabled(true);
 
-                // Results lag GPU execution by NUM_SLOTS frames, so a handful of
-                // frames are needed before anything resolves.
+                // Results lag by NUM_SLOTS frames.
                 constexpr int kFrames = 10;
                 for (int frame = 0; frame < kFrames; ++frame) {
                     device->frameStart();
@@ -2882,9 +2687,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                             result = 1;
                         }
                     }
-                    // A resolved-but-zero timing means the query never completed
-                    // (availability bit clear), which is the failure mode that
-                    // would otherwise look like "profiling works, scene is free".
+                    // Zero means the query never completed (availability bit clear).
                     const bool anyPositive = std::any_of(timings.begin(), timings.end(),
                         [](const GpuProfiler::PassTiming& t) { return t.milliseconds > 0.0; });
                     if (!anyPositive) {
@@ -2892,8 +2695,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                             "0 ms — the timestamp queries are not completing");
                         result = 1;
                     }
-                    // Loose sanity bound: a 64x64 triangle cannot take 100 ms. A
-                    // wrong timestampPeriod or a start/end swap lands far outside.
+                    // A 64x64 triangle cannot take 100 ms: catches a wrong timestampPeriod.
                     for (const auto& timing : timings) {
                         if (timing.milliseconds < 0.0 || timing.milliseconds > 100.0) {
                             spdlog::error("Vulkan smoke: GPU pass '{}' resolved to {} ms, "
@@ -2917,12 +2719,9 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
         }
         }
 
-        // maxPixelRatio: a cap below the window's density makes a swapchain smaller than the
-        // window (built by hand, as vk-bootstrap always takes the surface's current extent),
-        // which renders and presents under validation; lifting the cap restores the window's
-        // own size. A deliberately small swapchain must not be rebuilt on every present either.
-        // Only where the surface allows it: an X11 or Windows surface fixes the swapchain at the
-        // window's size (min = max = current extent), and the cap is clamped back to it.
+        // maxPixelRatio: a cap below the window density makes a smaller swapchain that
+        // renders and presents under validation and is not rebuilt every present; lifting it
+        // restores the window's size. Only where the surface allows it (not X11 / Windows).
         {
             const auto before = device->size();
             const auto points = device->windowSizeInPoints();
@@ -2971,10 +2770,8 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             }
         }
 
-        // A zero-sized drawable must defer swapchain recreation and skip
-        // acquisition. Restoring the size recreates against oldSwapchain;
-        // subsequent frames exercise fence-aged retirement of its views,
-        // depth image, and presentation semaphores.
+        // A zero-sized drawable defers swapchain recreation; restoring the size recreates
+        // against oldSwapchain and frames exercise fence-aged retirement.
         const auto drawableSize = device->size();
         device->setResolution(0, 0);
         device->frameStart();
@@ -2988,15 +2785,8 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
 
         device->setResolution(drawableSize.first, drawableSize.second);
 
-        // Retirement is fence-aged: a bundle retired on frame N is destroyed by
-        // the frameStart of frame N + kMaxFramesInFlight, so three RENDERED frames
-        // is the exact minimum. Pump until the queue drains rather than asserting
-        // that schedule, because frameEnd early-returns without advancing the
-        // frame counter whenever a frame is skipped — an acquire that comes back
-        // out-of-date under load is enough — and a test written to the exact
-        // minimum then fails for a reason that is not a leak. The invariant worth
-        // holding is that the queue drains promptly, so the budget is generous but
-        // finite.
+        // Retirement is fence-aged (kMaxFramesInFlight rendered frames), but skipped frames
+        // do not advance the counter, so pump until the queue drains within a finite budget.
         constexpr uint32_t kRetireBudgetFrames = 12;
         uint32_t framesPumped = 0;
         for (; framesPumped < kRetireBudgetFrames; ++framesPumped) {
@@ -3023,10 +2813,8 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 framesPumped);
         }
 
-        // A failed submit must consume the acquire semaphore, release the
-        // acquired image, and leave a signaled fence for the next frame slot
-        // reuse. Before this recovery path existed, the second frameStart()
-        // blocked forever on the reset fence.
+        // A failed submit must consume the acquire semaphore, release the image and leave a
+        // signalled fence, or the next frameStart blocks forever.
         SDL_PumpEvents();
         device->frameStart();
         VulkanGraphicsDeviceTestAccess::failNextSubmit(
@@ -3051,8 +2839,7 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
             result = 1;
         }
 
-        // Destroy the device before reading the final count so teardown
-        // diagnostics emitted by the validation layer are failures too.
+        // Destroy the device first so teardown validation messages count as failures.
         device.reset();
     } catch (const std::exception& error) {
         spdlog::error("Vulkan smoke failed: {}", error.what());

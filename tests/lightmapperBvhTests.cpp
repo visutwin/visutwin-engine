@@ -3,22 +3,10 @@
 //
 // Created by Arnis Lektauers on 13.09.2026
 //
-// The CPU lightmapper's BVH answers one question per ray — is anything hit
-// within maxDist — and that answer must not depend on the tree. So the oracle is
-// brute force: the same ray/triangle test against every triangle. Any
-// disagreement is a box that rejected a ray it should not have, which reads in a
-// lightmap as light leaking through an occluder, and nothing in a bake would
-// point at the BVH as the cause.
-//
-// A BVH that stores only a node's LEFT child and assumes the right one is left + 1
-// fails here. Children are built depth-first, so that holds only when the left child
-// is a leaf: every right subtree below an internal left child is silently skipped.
-// The architectural scene below is a shape that exposes it.
-//
-// The slab test is also checked directly against its scalar form, bit for bit, on
-// the inputs that break a naive SIMD port: zero direction components (0 * inf =
-// NaN, which std::min / std::max ignore and NEON's vminq / vmaxq propagate),
-// origins exactly on a box face, and zero-thickness boxes.
+// The CPU lightmapper's BVH any-hit answer must not depend on the tree, so the oracle is brute
+// force over every triangle. A BVH assuming the right child is left + 1 fails on the
+// architectural scene. The SIMD slab test is checked bit for bit against its scalar form on zero
+// direction components (0 * inf = NaN), origins on a face and zero-thickness boxes.
 
 #include <algorithm>
 #include <cmath>
@@ -212,8 +200,7 @@ int main()
         compareScene("soup", tris, rng, 4000, 12.0f, true);
     }
 
-    // Degenerate: hundreds of identical triangles and one far outlier, which makes
-    // the median split fall back to halving and builds a lopsided, deep tree.
+    // Degenerate: identical triangles and one far outlier force a lopsided, deep tree.
     {
         std::vector<BvhTriangle> tris(600, BvhTriangle{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}});
         tris.push_back({{900, 900, 900}, {901, 900, 900}, {900, 901, 900}});

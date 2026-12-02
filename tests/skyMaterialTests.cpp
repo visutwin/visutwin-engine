@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 12.10.2026
 //
-// Scene::setSkyMaterial: the sky mesh is built for a scene's sky material with no skybox
-// or environment set, draws with exactly that material (render state included: the sky's
-// depth-write setting must not replace the material's depth state), sits on the skybox
-// layer, and is gone again once the material is cleared.
+// Scene::setSkyMaterial: the sky mesh draws with exactly the material (its depth state included),
+// sits on the skybox layer, and is gone once the material is cleared.
 
 #include <algorithm>
 #include <memory>

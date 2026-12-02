@@ -3,25 +3,10 @@
 //
 // Created by Arnis Lektauers on 01.12.2026
 //
-// An original scene: upstream's decals are meshes (mesh-decals), with no projected decals in its
-// cluster grid, so there is no example to port. It shows DecalComponent: images projected onto
-// whatever surfaces lie inside each decal's box, applied to their base colour and normal before
-// they are lit, so the decals take the lights, the shadows and the reflections of the surface.
-//
-// A grey floor, a brick wall (colour and normal maps) behind it, a sphere, a box and a capsule
-// on the floor, lit by the helipad environment, a shadow-casting directional light of 1.5 (shadow
-// distance 16, 2048 texels) and a
-// warm omni light of 3 circling the objects through the cluster grid. The decals, all made here
-// on the CPU (their images, and the scorch's normal map):
-//   - a paint splat 3 units across, projected straight down, sweeping along x over the sphere and
-//     the box and back every 12 seconds: it wraps over their tops and fades down their sides
-//     (angle fade 0.3), and is cut off where they leave its box (edge fade 0.1);
-//   - three overlapping floor splats in red, green and blue at priorities 0, 1 and 2 (the higher
-//     on top);
-//   - two scorch marks on the wall, each with a crater normal map that bends the bricks' own
-//     shading, and one on the floor;
-//   - a heart (textures/heart.png) projected from the front onto the sphere, turning slowly about
-//     its projection axis.
+// An original scene (upstream's decals are meshes, so there is nothing to port): DecalComponent
+// projects images onto the surfaces in each decal's box, applied to base colour and normal before
+// lighting. A sweeping paint splat wraps over the objects, three overlapping floor splats show
+// priority, scorch marks carry crater normal maps, and a heart turns on the sphere.
 //
 // Keys:
 //   1  decals on / off
@@ -59,7 +44,7 @@ namespace
         return t * t * (3.0f - 2.0f * t);
     }
 
-    // A small deterministic generator, so the images are the same every run.
+// Deterministic, so the images are the same every run.
     struct Random
     {
         uint32_t state;
@@ -91,8 +76,7 @@ namespace
         return texture;
     }
 
-    // A white paint splat: a blob with droplets around it, the coverage in alpha (a decal
-    // tints it with its colour).
+// The coverage in alpha; a decal tints it with its colour.
     std::vector<uint8_t> splatImage(const uint32_t seed)
     {
         struct Circle
@@ -129,8 +113,7 @@ namespace
         return pixels;
     }
 
-    // A scorch mark: soot fading out from the centre, and the crater's normal map, a bowl with a
-    // raised rim, in tangent space with +y toward the image's top row.
+// The crater's normal map is in tangent space with +y toward the image's top row.
     void scorchImages(std::vector<uint8_t>& color, std::vector<uint8_t>& normal)
     {
         color.assign(static_cast<size_t>(kImageSize * kImageSize * 4), 0);
@@ -226,7 +209,7 @@ protected:
         _scorch = makeTexture(graphics, "scorch", scorchColor, true);
         _crater = makeTexture(graphics, "crater", scorchNormal, false);
 
-        // ------ The scene ------
+// ------ The scene ------
         const auto material = [](const Color& color, const float gloss) {
             auto m = std::make_shared<StandardMaterial>();
             m->setDiffuse(color);
@@ -274,7 +257,7 @@ protected:
         omni->setRange(7.0f);
         root()->addChild(_omniEntity);
 
-        // ------ The decals ------
+// ------ The decals ------
         _sweep = addDecal("Sweep", _splat[0].get(), Color(1.0f, 0.55f, 0.1f, 1.0f), Vector3(0.0f, 1.4f, 0.15f),
             Vector3(0.0f, 0.0f, 0.0f), Vector3(3.0f, 3.2f, 3.0f));
         _sweep->setAngleFade(0.3f);
@@ -297,7 +280,6 @@ protected:
             Vector3(3.3f, 0.0f, 2.6f), Vector3(0.0f, 0.0f, 0.0f), Vector3(1.4f, 0.6f, 1.4f));
         floorScorch->setNormalMap(_crater.get());
 
-        // The heart, projected from the front (+Z) onto the sphere.
         _heartDecal = addDecal("Heart", heart, Color(1.0f, 1.0f, 1.0f, 1.0f), Vector3(-1.8f, 1.1f, 0.6f),
             Vector3(90.0f, 0.0f, 0.0f), Vector3(0.9f, 1.4f, 0.9f));
         _heartDecal->setAngleFade(0.2f);

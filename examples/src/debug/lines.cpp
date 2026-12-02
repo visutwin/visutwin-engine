@@ -5,13 +5,9 @@
 //
 // Port of upstream debug/lines.
 //
-// The WireRenderer's line forms at scale. A 40 x 40 wave field is one linesPacked submission
-// a frame (3,120 segments, coloured trough to crest); six orbiting markers are tied together by
-// a loop, spokes fading to the hub (lines with a colour per point) and a mast (line); ten comets
-// weave through them, each trailing a 200-point polyline whose alpha fades along it. Trails are
-// sampled on a fixed time step, so they cover the same span of motion at any frame rate, and are
-// seeded from the path already travelled so they are whole on the first frame. The markers and
-// comets are emissive, so the scene needs no lights.
+// The WireRenderer's line forms at scale: a packed wave field, markers tied by a loop, spokes and
+// a mast, and comets trailing fading polylines sampled on a fixed time step (so the trails cover
+// the same motion at any frame rate). Everything is emissive: no lights needed.
 //
 #include <algorithm>
 #include <array>
@@ -118,8 +114,7 @@ protected:
         _ringPoints.resize(kMarkers);
         _spokePoints.resize(kMarkers * 2);
 
-        // The comets, each on a path of its own: frequencies that do not divide evenly, and
-        // amplitudes that keep them on different shells
+        // Comets on paths of their own: frequencies that do not divide evenly, distinct shells
         for (int i = 0; i < kComets; ++i) {
             const float hue = static_cast<float>(i) / kComets;
             const Color color(0.5f + 0.5f * std::sin(hue * kPi * 2.0f), 0.5f + 0.5f * std::sin(hue * kPi * 2.0f + 2.1f),
@@ -204,7 +199,7 @@ protected:
         _trailTimer += dt;
         int steps = static_cast<int>(std::floor(_trailTimer / kTrailInterval));
         _trailTimer -= static_cast<float>(steps) * kTrailInterval;
-        // After a long stall there is no point replacing the buffer more than once over
+        // After a long stall, replace the buffer at most once over
         steps = std::min(steps, kTrail);
         for (int s = steps - 1; s >= 0; --s) {
             const float sampleTime = _time - _trailTimer - static_cast<float>(s) * kTrailInterval;

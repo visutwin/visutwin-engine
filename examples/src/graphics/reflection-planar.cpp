@@ -5,18 +5,9 @@
 //
 // Port of upstream graphics/reflection-planar.
 //
-// The polished floor of a room reflects it with a planar reflection. A camera mirrored by the
-// floor (the PlanarRenderer script) renders the room into a mipmapped, high dynamic range texture
-// each frame, and the floor material reflects it (StandardMaterial::setPlanarReflectionMap) in
-// place of its environment reflection: unlike the box-projected cubemap baked from the empty
-// room, it reflects the statue, the drone circling it and the spinning gold torus exactly, also
-// where they touch the floor. A rougher floor reads a smaller mip, blurring the reflection (the
-// mips Gaussian-filtered and the blurred levels sampled bicubically, so the blur stays smooth; the
-// reflection camera takes the scene camera's jitter, so TAA antialiases the reflection too). The
-// room, the statue and the drone reflect the room's own environment atlas, box projected onto
-// the room; the helipad sky shows through the windows. Three glowing doors with spot lights and
-// an omni light over the statue light it; the camera frame (4x MSAA, ACES) adds bloom and a
-// vignette.
+// The polished floor of a room reflects it through a mirrored camera (the PlanarRenderer script)
+// rendering a mipmapped HDR texture (StandardMaterial::setPlanarReflectionMap); a rougher floor
+// reads a blurrier mip. The P key falls back to the box-projected cubemap of the empty room.
 //
 // Keys stand in for upstream's controls panel:
 //   P            planar reflection / the cubemap (the reflection camera off)
@@ -26,12 +17,9 @@
 //   , / .        the animation speed -/+ 0.5 (0 - 3)
 //
 // DEVIATIONS:
-// - The texture preview is a TexturePreviewPass (examples/texturePreview.h), upstream's
-//   TextureRenderer, at the same place in the corner.
-// - The glTF materials are gathered from the instantiated meshes rather than the container's
-//   material list.
-// - Our glTF materials keep gloss as 1 - roughness (upstream's loader sets glossInvert and stores the
-//   roughness), so the floor's roughness is written as 1 - roughness.
+// - The texture preview is a TexturePreviewPass (examples/texturePreview.h).
+// - The glTF materials are gathered from the instantiated meshes, not the container's list.
+// - glTF gloss is 1 - roughness here, so the floor's roughness is written as 1 - roughness.
 //
 #include <algorithm>
 #include <cmath>
@@ -59,8 +47,7 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // The layer of the floor, rendered only by the main camera: a surface cannot be in the
-    // reflection it displays.
+// Rendered only by the main camera: a surface cannot be in the reflection it displays.
     constexpr int LAYERID_FLOOR = 100;
 }
 
@@ -75,8 +62,7 @@ protected:
         _helipad = std::make_unique<Asset>("helipad-env-atlas", AssetType::TEXTURE,
             assetPath("cubemaps/helipad-env-atlas.png"),
             AssetData{.type = TextureType::TEXTURETYPE_RGBP, .mipmaps = false});
-        // The empty room rendered into a cubemap from its centre, prefiltered into an
-        // environment atlas: the reflection for each level of roughness.
+// The empty room's cubemap prefiltered into an atlas: the fallback reflection.
         _roomEnvAtlas = std::make_unique<Asset>("room-env-atlas", AssetType::TEXTURE,
             assetPath("cubemaps/area-lights-room-env-atlas.png"),
             AssetData{.type = TextureType::TEXTURETYPE_RGBP, .mipmaps = false});
@@ -84,19 +70,16 @@ protected:
         _statue = std::make_unique<Asset>("statue", AssetType::CONTAINER, assetPath("models/statue.glb"));
         _drone = std::make_unique<Asset>("drone", AssetType::CONTAINER, assetPath("models/drone.glb"));
 
-        // The layers: World and Skybox, rendered by both cameras, and the floor's own.
         const auto layers = scene()->layers();
         layers->insert(std::make_shared<Layer>("Floor", LAYERID_FLOOR), 1);
         const std::vector<int> lightLayers = {LAYERID_WORLD, LAYERID_FLOOR};
 
-        // The sky, at the full resolution of its atlas, through the windows and the skylight.
         if (Texture* helipad = _helipad->resourceAs<Texture>()) {
             scene()->setEnvAtlas(helipad);
         }
         scene()->setSkyboxMip(0);
         scene()->setExposure(0.6f);
 
-        // The room, with the statue on the pedestal in the middle.
         auto* roomContainer = _room->resourceAs<ContainerResource>();
         auto* statueContainer = _statue->resourceAs<ContainerResource>();
         auto* droneContainer = _drone->resourceAs<ContainerResource>();
@@ -115,7 +98,7 @@ protected:
         statue->setLocalEulerAngles(0.0f, 30.0f, 0.0f);
         root()->addChild(statue);
 
-        // The drone, flying around the statue; it casts but does not receive shadows.
+// Casts but does not receive shadows.
         _droneEntity = droneContainer->instantiateRenderEntity();
         _droneEntity->setEngine(engine());
         root()->addChild(_droneEntity);
@@ -127,7 +110,6 @@ protected:
             }
         }
 
-        // The rotors spin, the ones on opposite corners the same way, and the LED blinks.
         for (GraphNode* node : _droneEntity->find([](GraphNode* n) { return n && n->name().rfind("Rotor", 0) == 0; })) {
             const Vector3 p = node->localPosition();
             const float product = p.getX() * p.getZ();
@@ -135,7 +117,6 @@ protected:
         }
         _led = dynamic_cast<Entity*>(_droneEntity->findByName("LED"));
 
-        // Every glTF material reflects the room, box projected onto it.
         std::vector<StandardMaterial*> gltfMaterials;
         for (Entity* model : {room, statue, _droneEntity}) {
             for (auto* render : model->findComponents<RenderComponent>()) {
@@ -154,7 +135,6 @@ protected:
             }
         }
 
-        // A chrome sphere on the left pedestal, and a gold torus spinning on the right one.
         _chrome = makeMetal(Color(0.95f, 0.95f, 0.95f, 1.0f), 0.95f);
         createPrimitive("sphere", _chrome.get(), Vector3(-4.0f, 1.15f, 0.8f), Vector3(1.2f, 1.2f, 1.2f), {LAYERID_WORLD});
         _gold = makeMetal(Color(1.0f, 0.77f, 0.34f, 1.0f), 0.75f);
@@ -169,7 +149,6 @@ protected:
         torus->setLocalPosition(0.0f, 0.0f, 0.0f);
         torus->setLocalEulerAngles(90.0f, 0.0f, 0.0f);
 
-        // The glowing doors in the back wall, each with a spot light shining into the room.
         const struct
         {
             float x;
@@ -189,7 +168,7 @@ protected:
             createPrimitive("box", material.get(), Vector3(door.x, 1.7f, -9.45f), Vector3(1.7f, 3.3f, 0.02f),
                 {LAYERID_WORLD});
 
-            // A spot light shines down its -Y axis, so it is turned to face the room.
+// A spot light shines down its -Y axis.
             auto* light = new Entity();
             light->setEngine(engine());
             if (auto* lc = static_cast<LightComponent*>(light->addComponent<LightComponent>())) {
@@ -206,7 +185,6 @@ protected:
             root()->addChild(light);
         }
 
-        // The light of the room, shining on the statue from the front.
         auto* roomLight = new Entity();
         roomLight->setName("Light");
         roomLight->setEngine(engine());
@@ -223,7 +201,6 @@ protected:
         roomLight->setLocalPosition(1.0f, 5.5f, 4.0f);
         root()->addChild(roomLight);
 
-        // The floor, on its own layer.
         if (auto* floorEntity = dynamic_cast<Entity*>(room->findByName("RoomFloor"))) {
             for (auto* render : floorEntity->findComponents<RenderComponent>()) {
                 render->setLayers({LAYERID_FLOOR});
@@ -233,10 +210,8 @@ protected:
             spdlog::error("reflection-planar: the room has no 'Floor' material");
             return false;
         }
-        // Mostly metallic, so the reflection shows over its diffuse lighting.
         _floorMaterial->setMetalness(0.7f);
 
-        // The main camera, low in the room, where the floor reflects the most.
         Entity* camera = createCamera(Vector3(1.5f, 1.8f, 6.8f));
         camera->setName("MainCamera");
         _cameraComponent = camera->findComponent<CameraComponent>();
@@ -246,7 +221,7 @@ protected:
         _cameraComponent->camera()->setFarClip(100.0f);
         _cameraComponent->setToneMapping(TONEMAP_ACES);
 
-        // It orbits all the way round; the pitch and zoom ranges keep it inside the room.
+// The pitch and zoom ranges keep it inside the room.
         if (auto* controls = addOrbitControls(camera, Vector3(0.0f, 1.2f, 0.0f))) {
             controls->setEnableFly(false);
             controls->setPitchRange(Vector2(-45.0f, 5.0f));
@@ -254,7 +229,6 @@ protected:
             controls->storeResetState();
         }
 
-        // Bloom makes the doors glow, and their reflections.
         auto rendering = _cameraComponent->rendering();
         rendering.samples = 4;
         rendering.bloomIntensity = 0.03f;
@@ -263,10 +237,7 @@ protected:
         rendering.vignetteIntensity = 0.35f;
         _cameraComponent->setRendering(rendering);
 
-        // The reflection camera, rendering World and Skybox into the reflection texture first
-        // (its priority is lower). The script mirrors the main camera by the floor's plane, and
-        // makes the texture mipmapped, for the blurred reflections of rough floors, and of high
-        // dynamic range, so the doors' reflections are as bright as the doors.
+// Lower priority, so it renders first; HDR so the doors' reflections are as bright as the doors.
         _reflectionCamera = createCamera(Vector3(0.0f, 0.0f, 0.0f));
         _reflectionCamera->setName("ReflectionCamera");
         if (auto* reflectionComponent = _reflectionCamera->findComponent<CameraComponent>()) {
@@ -279,8 +250,7 @@ protected:
         _planarRenderer->setSceneCameraEntity(camera);
         _planarRenderer->setMipmaps(true);
         _planarRenderer->setHdr(true);
-        // The mips are Gaussian by default (the blurred reflection of a rough floor stays smooth);
-        // VISUTWIN_MIPMAP_FILTER=box takes the box chain, for a capture of either.
+// VISUTWIN_MIPMAP_FILTER=box takes the box chain instead of the Gaussian one.
         if (const char* filter = std::getenv("VISUTWIN_MIPMAP_FILTER")) {
             _planarRenderer->setMipmapFilter(std::string_view(filter) == "box" ? MipmapFilter::MIPMAPFILTER_BOX
                                                                               : MipmapFilter::MIPMAPFILTER_GAUSSIAN);
@@ -316,8 +286,6 @@ protected:
     {
         _time += dt * _speed;
 
-        // The drone circles the statue, dipping toward the floor and back up, facing where it
-        // flies, its nose down and banking into the turn.
         const float angle = _time * 0.5f;
         constexpr float radius = 2.6f;
         const float height = 1.1f + std::sin(_time * 0.7f) * 0.5f;
@@ -331,12 +299,10 @@ protected:
             _led->setEnabled(static_cast<int>(std::floor(_time * 2.0f)) % 2 == 0);
         }
 
-        // The torus spins on its pedestal.
         _torusPivot->setLocalEulerAngles(0.0f, _time * 40.0f, 0.0f);
 
-        // The reflection camera, after the main camera moved this frame. The floor reflects its
-        // texture through its view-projection; with the camera off there is no texture and the
-        // floor falls back to its environment atlas.
+// After the main camera moved this frame; with the camera off there is no texture and the
+// floor falls back to its environment atlas.
         Texture* texture = _planarRenderer->frameUpdate();
         _floorMaterial->setPlanarReflectionMap(texture);
         _floorMaterial->setPlanarReflectionMatrix(_planarRenderer->viewProjectionMatrix());
@@ -356,8 +322,7 @@ protected:
     }
 
 private:
-    // A material reflects the room, box projected onto its inside (the cubemap was rendered
-    // from the centre of the room), and is lit by it.
+// Box projected onto the room's inside (the cubemap was rendered from its centre).
     void addReflections(StandardMaterial* material) const
     {
         if (Texture* atlas = _roomEnvAtlas->resourceAs<Texture>()) {
@@ -380,7 +345,6 @@ private:
 
     void applySettings()
     {
-        // With the cubemap, the reflection camera need not render.
         if (_reflectionCamera) {
             if (auto* component = _reflectionCamera->findComponent<CameraComponent>()) {
                 component->setEnabled(_planar);
@@ -394,8 +358,7 @@ private:
         }
     }
 
-    // The reflection texture in the bottom right corner: (0.7, 0.7) to (0.98, 0.98) of the view,
-    // from its top left, as upstream's TextureRenderer draws it.
+// In the bottom right corner, (0.7, 0.7) to (0.98, 0.98) of the view from its top left.
     void updatePreview(Texture* texture)
     {
         if (!texture) {

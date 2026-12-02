@@ -3,15 +3,8 @@
 //
 // Created by Arnis Lektauers on 14.10.2026
 //
-// Gaussian splat shadow casters: the switch, the alpha clip, the parameter block a shadow
-// draw uploads, and the caster collection a shadow pass draws from.
-//
-// A splat casts through the depth-only draw every shadow pass uses (drawDepthOnly), as an
-// opaque footprint: the gsplat-render shadow variants read the alpha clip, the VSM mode and
-// the far clip from the block built here. A wrong lane there renders as a shadow that is a
-// little too large or too small, which no single frame shows to be wrong, so the block is
-// pinned here; the pixels are compared against upstream by the gsplat-shadow-orientation and
-// gsplat-shadows examples.
+// Gaussian splat shadow casters: the switch, the alpha clip, the parameter block a shadow draw
+// uploads (alpha clip, VSM mode and far clip in the right lanes), and the caster collection.
 
 #include <memory>
 #include <vector>
@@ -114,8 +107,8 @@ int main()
             "a replaced resource's instance takes the component's settings");
     }
 
-    // The shadow passes collect a casting splat like any mesh instance, and draw it only with a camera
-    // and a viewport to size its footprints in.
+    // A casting splat is collected like any mesh instance, and drawn only with a camera and a
+    // viewport to size its footprints.
     {
         auto engine = makeTestEngine<RenderComponentSystem, GSplatComponentSystem>(device);
         auto owned = std::make_unique<Entity>();

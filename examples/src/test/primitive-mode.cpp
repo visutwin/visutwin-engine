@@ -5,16 +5,12 @@
 //
 // Port of upstream test/primitive-mode.
 //
-// Khronos' PrimitiveModeNormalsTest: the same shape drawn as points, line strips and triangles,
-// without normals on the left and with them on the right. glTF requires flat shading where the
-// normals are missing, so those triangles are faceted; the points and lines there should come
-// out unlit. Morning sky (intensity 1), ACES, and a yellow directional light at (45, 180, 0), no
-// shadows. The model is turned 90 degrees; the camera starts at (27, 0, 3) and orbits (2, 0, 3).
+// Khronos' PrimitiveModeNormalsTest: one shape as points, line strips and triangles, without
+// normals (left) and with them (right). Triangles without normals are flat-shaded, as glTF requires.
 //
-// DEVIATION: a glTF point primitive is drawn by the engine's point path, which carries no normal
-// and is always unlit, and draws a point 3 pixels across on Metal (1 on Vulkan). The points WITH
-// normals therefore come out unlit too, and on Metal fill each sphere solid where upstream's
-// one-pixel points leave it speckled.
+// DEVIATION: a glTF point primitive takes the engine's point path, which has no normal and is
+// unlit, 3 pixels across on Metal (1 on Vulkan): points WITH normals come out unlit too, and on
+// Metal fill each sphere solid where upstream's one-pixel points leave it speckled.
 //
 #include "gltfShowcase.h"
 

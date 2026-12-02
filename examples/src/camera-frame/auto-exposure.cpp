@@ -5,12 +5,8 @@
 //
 // Port of upstream camera-frame/auto-exposure.
 //
-// The De Dust 2 level (its lighting baked in, scaled 2x) under the morning env atlas (skybox
-// mip 0, rotated 10 degrees, scene exposure 0.4); the camera frame renders with 4x MSAA, bloom
-// 0.01, a vignette (0.4, inner 0.6, outer 1.2) and ACES2, and an AutoExposureEffect adapts the
-// exposure as the camera moves between the sunlit courtyards and the dark tunnels, faster to
-// the light than to the dark. Its settings are upstream's start values: compensation 0.2, EV
-// -6.9..4, speeds 3 / 1, metering 0.5..0.95 of the screen, centre weight 0.45.
+// The De Dust 2 level (lighting baked in) under the morning env atlas; an AutoExposureEffect at
+// upstream's start values adapts the exposure between sunlit courtyards and dark tunnels.
 //
 // Keys stand in for upstream's controls panel:
 //   WASD / mouse  fly (see DEVIATIONS)
@@ -18,17 +14,15 @@
 //   T      tone mapping, cycled: ACES2, ACES, Neutral, AgX, AgX Punchy, Linear, None
 //   [ / ]  compensation -/+ 0.1 EV
 //   H      the histogram debug view on / off
-// The exposure relative to the scene's is logged twice a second, as upstream's readout shows it.
-// VISUTWIN_AE_VIEW=x,y,z,yaw[,pitch] puts the camera there, for a capture, and
-// VISUTWIN_AE_HISTOGRAM=1 starts with the debug view.
+// The exposure relative to the scene's is logged twice a second, as upstream's readout.
+// VISUTWIN_AE_VIEW=x,y,z,yaw[,pitch] places the camera and VISUTWIN_AE_HISTOGRAM=1 starts with
+// the debug view, for a capture.
 //
 // DEVIATIONS:
-// - upstream walks a physics character controller (FirstPersonController with a capsule on the
-//   level's mesh collision, jumping); this port flies the examples' CameraControls through the
-//   level instead, with no collision.
-// - upstream boosts the clipped sun of the sky 50x (skyboxHighlightMultiplier), which this
-//   engine does not have: the sun is no brighter than the sky's brightest texels, so the
-//   sunlit views meter a little darker than upstream's.
+// - upstream walks a physics character controller through the level; this flies CameraControls,
+//   with no collision.
+// - upstream boosts the sky's clipped sun 50x (skyboxHighlightMultiplier), which this engine
+//   lacks, so sunlit views meter a little darker.
 //
 #include <array>
 #include <cmath>

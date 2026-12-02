@@ -3,15 +3,9 @@
 //
 // Created by Arnis Lektauers on 12.09.2026
 //
-// A splat is an ellipsoid, so the cloud reaches past the hull of its centres and a
-// bound built from centres alone culls it while part of it is still on screen.
-//
-// What the bound must be is exact rather than approximate, because this parser keeps
-// the composed covariance Sigma = R S^2 R^T. Its diagonal is the variance along each
-// model axis, so 2 * sqrt(Sigma_dd) is the tightest axis-aligned bound on the
-// 2-sigma ellipsoid, tighter than either of the two bounds upstream computes. These
-// cases pin that: a rotated splat's bound has to follow the ROTATED extent, which is
-// the half a naive "pad x by scale_0" gets wrong and which no amount of looking at a render would reveal.
+// Splat cloud bounds carry each splat's extent: 2 * sqrt(Sigma_dd) from the covariance diagonal,
+// the exact 2-sigma axis-aligned bound. A rotated splat's bound follows the ROTATED extent, which
+// padding axis d by scale_d gets wrong.
 //
 #include <cmath>
 #include <cstdint>
@@ -44,9 +38,7 @@ namespace
         check(false, detail);
     }
 
-    /// One splat as the uncompressed PLY layout carries it: scales are LOG-space and
-    /// the quaternion is (w, x, y, z), which is what the parser exponentiates and
-    /// normalizes on the way to a covariance.
+    /// One splat in the uncompressed PLY layout: LOG-space scales, quaternion (w, x, y, z).
     struct PlySplat
     {
         float x, y, z;
@@ -126,7 +118,6 @@ int main()
     }
 
     // ── The same splat turned 90 degrees about Z: the extents SWAP ────────────
-    // The case that separates an honest bound from one that pads axis d by scale_d.
     {
         const float halfRoot2 = std::sqrt(0.5f);
         PlySplat splat{0.0f, 0.0f, 0.0f, {0.5f, 0.25f, 0.125f},
@@ -144,10 +135,7 @@ int main()
     }
 
     // ── A 45-degree rotation: exactly the ellipsoid's own bound ───────────────
-    // Sigma_xx = Sigma_yy = (sx^2 + sy^2) / 2 for a half-turn-of-a-quarter about Z,
-    // which is strictly between the two scales — so a bound that merely picked one
-    // of them, or padded by the largest, lands
-    // somewhere else. This is where the DEVIATION is worth the arithmetic.
+    // Sigma_xx = Sigma_yy = (sx^2 + sy^2) / 2, strictly between the two scales.
     {
         const float cos22 = std::cos(0.39269908f);   // 22.5 degrees = half of 45
         const float sin22 = std::sin(0.39269908f);
@@ -164,8 +152,7 @@ int main()
         checkClose(boundsMax.getX(), expected, "45-degree +x is the exact ellipsoid bound");
         checkClose(boundsMax.getY(), expected, "45-degree +y is the exact ellipsoid bound");
 
-        // And it is genuinely tighter than an isotropic 2 * max(scale) pad,
-        // which is the whole reason for keeping the covariance rather than the scales.
+        // Tighter than an isotropic 2 * max(scale) pad.
         check(boundsMax.getX() < 2.0f * sx,
             "45-degree bound is tighter than an isotropic largest-scale pad");
         checkClose(boundsMax.getZ(), 2.0f * sz, "45-degree +z keeps its own scale");
@@ -187,8 +174,7 @@ int main()
         checkClose(boundsMin.getX(), -4.0f, "union takes the left splat's own extent");
         checkClose(boundsMax.getX(), 3.5f, "union takes the right splat's own extent");
 
-        // The regression this file exists for: a centres-only bound would stop at
-        // +/-3 and cull the cloud while its rim was still on screen.
+        // A centres-only bound would stop at +/-3.
         check(boundsMin.getX() < -3.0f && boundsMax.getX() > 3.0f,
             "bounds extend past the hull of the centres");
     }

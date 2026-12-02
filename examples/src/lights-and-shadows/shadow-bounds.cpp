@@ -5,13 +5,8 @@
 //
 // Port of upstream lights-and-shadows/shadow-bounds.
 //
-// A directional light renders its shadow into a single shadow map fitted to the shadow bounds
-// (the black box), which follow the bouncing sphere, keeping its shadow sharp. Compare with the
-// shadow map of the same resolution fitted to the camera frustum, spread over the whole shadow
-// distance (40). The sphere is a carbon 60 cage of hexagons and pentagons, scaled to a radius of
-// 1, bouncing 2.25 high on a 100 x 100 receive-only ground (Ground092C, tiled 25 times); the sun
-// (warm white, intensity 2, PCF3 at 512 texels) shines down at an elevation of 45 degrees from an
-// azimuth of 30, under the morning env atlas (mip 2, intensity 0.5) at exposure 0.8 with ACES.
+// A directional light's single shadow map fitted to shadow bounds (the black box) that follow a
+// bouncing sphere, against the same map fitted to the camera frustum over the shadow distance.
 //
 // Model: "CARBON 60 SPHERE" by Random13, CC BY 4.0
 // (https://sketchfab.com/3d-models/carbon-60-sphere-5ef45e632eb8431998400ea73ddc51a5).
@@ -26,9 +21,8 @@
 //   Space  the bounce on / off
 //
 // DEVIATIONS:
-// - the shadow types are the 32-bit ones; upstream's list also has PCF1/3/5 at 16 bits and
-//   VSM at 32, which this engine does not have.
-// - upstream's CameraControls with the same focus point, pitch and zoom ranges is the
+// - the shadow types are the 32-bit ones; upstream also lists 16-bit PCF and 32-bit VSM.
+// - upstream's CameraControls is the examples' CameraControls in orbit mode.
 //   examples' CameraControls in orbit mode.
 //
 #include <algorithm>
@@ -94,7 +88,6 @@ protected:
         scene()->setSkyboxIntensity(0.5f);
         scene()->setExposure(0.8f);
 
-        // A large ground, which only receives the shadow.
         const Vector2 tiling(kGroundSize / 4.0f, kGroundSize / 4.0f);
         _groundMaterial = std::make_shared<StandardMaterial>();
         _groundMaterial->setDiffuseMap(color);
@@ -115,8 +108,6 @@ protected:
             render->setCastShadows(false);
         }
 
-        // The carbon 60 sphere, a cage of hexagons and pentagons, so its shadow shows how sharp
-        // the shadow map is.
         _sphere = sphereResource->instantiateRenderEntity();
         _sphere->setEngine(engine());
         for (auto* render : _sphere->findComponents<RenderComponent>()) {
@@ -127,8 +118,6 @@ protected:
         _sphere->setLocalScale(sphereScale, sphereScale, sphereScale);
         root()->addChild(_sphere);
 
-        // The sun. Without the shadow bounds, its shadow map of the same resolution is fitted to
-        // the camera frustum, up to the shadow distance.
         _sun = createDirectionalLight(Vector3(0.0f, 0.0f, 0.0f), Color(1.0f, 0.95f, 0.85f, 1.0f), 2.0f, true);
         _sun->setName("Sun");
         _sunLight = _sun->findComponent<LightComponent>();
@@ -136,13 +125,10 @@ protected:
         _sunLight->setShadowDistance(40.0f);
         _sunLight->setShadowBias(0.2f);
         _sunLight->setShadowNormalBias(0.02f);
-        // The penumbra of PCSS grows by this fraction of the distance from the caster, so the
-        // shadow blurs as the sphere bounces up. The falloff of 1 keeps it growing all the way
-        // up, larger values soften the shadow sooner.
+        // The PCSS penumbra grows by this fraction of the caster distance; a larger falloff softens sooner.
         _sunLight->setPenumbraSize(0.08f);
         _sunLight->setPenumbraFalloff(1.0f);
 
-        // The camera orbiting the sphere.
         Entity* camera = createCamera(Vector3(-4.5f, 6.0f, 6.5f));
         if (auto* component = camera->findComponent<CameraComponent>()) {
             component->camera()->setClearColor(Color(0.4f, 0.45f, 0.5f, 1.0f));
@@ -195,7 +181,6 @@ protected:
             return;
         }
 
-        // Bounce the sphere.
         if (_bounce) {
             _bounceTime += dt;
         }
@@ -203,7 +188,6 @@ protected:
             0.0f);
         _sphere->setPosition(position);
 
-        // The sun, shining down at the elevation, slowly turning around when enabled.
         if (_rotateSun) {
             _sunAzimuth += dt * 10.0f;
         }
@@ -219,9 +203,8 @@ protected:
         _sun->setRotation(axisLength > 1e-6f ? Quaternion::fromAxisAngle(axis * (1.0f / axisLength), angle)
                                              : Quaternion());
 
-        // The shadow bounds follow the sphere, or the shadow is fitted to the camera frustum.
-        // They only need to cover the sphere, as the ground below it, further along the light,
-        // is shadowed by the casters within the bounds.
+        // The bounds need only cover the sphere: the ground further along the light is shadowed by the
+        // casters within them.
         if (_useBounds) {
             const BoundingBox bounds(position, Vector3(kSphereRadius, kSphereRadius, kSphereRadius));
             _sunLight->setShadowBounds(bounds);
@@ -244,9 +227,8 @@ private:
     {
         _sunLight->setShadowType(kShadowTypes[_typeIndex]);
         _sunLight->setShadowResolution(kResolutions[_resolutionIndex]);
-        // VSM blurs over a number of texels. The texels of the shadow bounds are much smaller
-        // than the texels of the shadow fitted to the camera frustum, so the bounds use the
-        // widest blur to look soft, which would blur the other shadow away.
+        // The bounds' texels are much smaller than the frustum fit's, so they take the widest VSM blur,
+        // which would blur the frustum-fitted shadow away.
         _sunLight->setVsmBlurSize(_useBounds ? 25 : 11);
         _sunLight->setVsmBlurMode(_useBounds ? BLUR_BOX : BLUR_GAUSSIAN);
     }

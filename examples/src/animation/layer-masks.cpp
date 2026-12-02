@@ -5,14 +5,9 @@
 //
 // Port of upstream animation/layer-masks.
 //
-// The bitmoji character with two animation layers and no state graph. The base layer plays the
-// full body, idle or walking; an "UpperBody" layer, ADDITIVE and masked to the spine above the
-// first spine joint (and everything beneath it), adds an upper-body clip on top: eager, idle or
-// a dance. The two layers' weights are 1 - blend and blend (0.5 to begin with). A layer added
-// this way starts in no state; the controls start the base layer in Idle and the upper body in
-// Eager, which together hold the arms down (either alone at half weight leaves them halfway to
-// the T-pose rest). The skeleton is drawn over the character, each bone coloured by the layers
-// driving it: red by the base layer's weight, blue by the upper body's.
+// The bitmoji character with two layers and no state graph: the full body, and an "UpperBody"
+// layer, additive and masked to the upper spine. The skeleton is drawn coloured by each layer's
+// weight (red base, blue upper body).
 //
 // Keys stand in for upstream's controls panel:
 //   1 / 2      full body: Idle / Walk
@@ -102,8 +97,7 @@ protected:
         _anim = static_cast<AnimComponent*>(_model->addComponent<AnimComponent>());
         root()->addChild(_model);
 
-        // The full body layer: assigning animations with no state graph makes the base layer,
-        // which plays the first one
+        // Assigning animations with no state graph makes the base layer, which plays the first
         _anim->assignAnimation("Idle", idle);
         _anim->assignAnimation("Walk", walk);
         _anim->baseLayer()->setWeight(1.0f - _blend);
@@ -114,8 +108,7 @@ protected:
         _upperBody->assignAnimation("Idle", idle);
         _upperBody->assignAnimation("Dance", dance);
 
-        // The controls' initial states: setting them transitions each layer, so the upper body
-        // starts in Eager
+        // Start the layers in the controls' states: a layer added at run time starts in no state
         _anim->baseLayer()->transition("Idle", 0.4f);
         _upperBody->transition("Eager", 0.4f);
 
@@ -171,9 +164,8 @@ protected:
     }
 
 private:
-    // A line from each animated node to each of its children, coloured by the weight of the
-    // layers driving the node: red the base layer's, blue the upper body's. `path` is the node's
-    // path from the model's root, as the clips name their targets.
+    // A line from each animated node to each child, coloured by its layers' weights. `path` is the
+    // node's path from the model's root, as the clips name their targets.
     void drawBones(GraphNode* node, const std::string& path)
     {
         for (const auto& owned : node->children()) {

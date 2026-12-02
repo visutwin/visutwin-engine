@@ -100,8 +100,8 @@ protected:
             .anchor = Vector4(0.0f, 1.0f, 0.0f, 1.0f), .pivot = Vector2(0.0f, 1.0f), .width = 460.0f,
             .height = 380.0f});
 
-        // The title bar is split across the top of the window, so its width follows the window's.
-        // Its title is anchored to its left end, and the number of players online to its right end
+        // The title bar is split across the top, so its width follows the window's; its title and
+        // player count are anchored to its two ends
         ElementComponent* bar = createElement(_chat->entity(), {.sprite = panel, .color = DARK,
             .anchor = Vector4(0.0f, 1.0f, 1.0f, 1.0f), .pivot = Vector2(0.5f, 1.0f)});
         bar->setLeft(0.0f);
@@ -115,9 +115,8 @@ protected:
                                       .text = "3 online", .fontSize = 22})
             ->entity()->setLocalPosition(-20.0f, 0.0f, 0.0f);
 
-        // The messages fill the window apart from a 20 unit margin, and leave room for the title
-        // bar and the input row. The log wraps to the width of the area, and the area, a mask,
-        // crops old lines
+        // The messages fill the window inside a 20 unit margin; the log wraps to the area, which as
+        // a mask crops old lines
         ElementComponent* area = createElement(_chat->entity(), {.sprite = panel, .anchor = fill,
             .margin = Vector4(20.0f, 76.0f, 20.0f, 76.0f), .mask = true});
         createElement(area->entity(), {.sprite = panel, .color = DARK, .anchor = fill, .margin = zero});
@@ -128,8 +127,7 @@ protected:
                       "[color=\"#ffb37a\"]Brom:[/color] Only if someone else carries the torches this time.\n"
                       "[color=\"#9ae08a\"]Cai:[/color] Meet at the gate in five. Bring potions!");
 
-        // The input bar is split across the bottom of the window, like the title bar across its
-        // top. Its send button is anchored to its right end, next to the grip in the window's corner
+        // The input bar is split across the bottom, its send button anchored to its right end
         ElementComponent* input = createElement(_chat->entity(), {.sprite = panel, .color = DARK,
             .anchor = Vector4(0.0f, 0.0f, 1.0f, 0.0f), .pivot = Vector2(0.5f, 0.0f)});
         input->setLeft(0.0f);
@@ -153,8 +151,8 @@ protected:
             _replies.pop_front();
         });
 
-        // The grip is anchored to the window's bottom-right corner. Dragging it resizes the window:
-        // once a press starts on an element, that element receives the moves until the press ends
+        // The grip resizes the window: the element a press starts on receives the moves until it
+        // ends
         ElementComponent* grip = createElement(_chat->entity(), {.sprite = icons, .spriteFrame = 1, .color = MUTED,
             .anchor = Vector4(1.0f, 0.0f, 1.0f, 0.0f), .pivot = Vector2(1.0f, 0.0f), .width = 40.0f,
             .height = 40.0f, .useInput = true});
@@ -166,8 +164,7 @@ protected:
         for (const char* name : {"mousemove", "touchmove"}) {
             grip->on(name, [this](ElementInputEvent* event) {
                 if (_drag) {
-                    // Events give the pointer in canvas points, which is the screen's resolution;
-                    // the screen's scale converts the distance it moved to screen units
+                    // Events come in canvas points; the screen's scale converts to screen units
                     const float units = 1.0f / _screen->scale();
                     resizeChat(_drag->width + (event->x - _drag->x) * units,
                                _drag->height + (event->y - _drag->y) * units);
@@ -200,8 +197,7 @@ private:
             {.type = ElementType::Image, .color = LIGHT, .font = _font});
     }
 
-    // The window's size is limited by the screen's reference resolution, so that it stays on the
-    // screen
+    // The window's size is limited by the reference resolution, so it stays on screen
     void resizeChat(const float width, const float height)
     {
         const Vector2& reference = _screen->referenceResolution();
@@ -209,9 +205,8 @@ private:
         _chat->setHeight(std::clamp(height, 280.0f, reference.y - 150.0f));
     }
 
-    // Use a portrait reference resolution on portrait canvases, where the window sits below the
-    // score. A window sized in the other orientation can be too big for this one, so clamp its size
-    // again
+    // A portrait reference resolution on portrait canvases, the window below the score; its size
+    // is clamped again for the new orientation
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

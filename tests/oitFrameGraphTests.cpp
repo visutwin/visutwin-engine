@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 08.11.2026
 //
-// Order-independent transparency in the frame graph (Layer::setOrderIndependentTransparency),
-// built through the real engine on a stub device, back buffer and camera frame alike:
-//   - the World layer's transparent sublayer is drawn by a RenderPassOit and by no forward pass,
-//     its accumulation into a two-attachment target of the camera's size and its composite over
-//     the camera's target, between the layers before and after it;
-//   - the camera holds a scene depth map request while it renders the layer, and gives it back
-//     when the layer turns the option off, which puts the sublayer back in a forward pass;
-//   - under a camera frame, the frame's own passes carry the RenderPassOit.
+// Order-independent transparency in the frame graph, back buffer and camera frame: the World
+// layer's transparent sublayer is drawn by a RenderPassOit (accumulation at the camera's size,
+// composite over its target) and by no forward pass, the camera requests a scene depth map while
+// it does and gives it back when the option goes off.
 
 #include <iostream>
 #include <memory>

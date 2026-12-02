@@ -5,13 +5,9 @@
 //
 // Port of upstream test/attenuation.
 //
-// Khronos' AttenuationTest: rows of transmissive slabs (KHR_materials_transmission and
-// KHR_materials_volume) whose attenuation colour, attenuation distance and thickness vary, so
-// the light passing through them is absorbed by different amounts. The camera takes the scene
-// colour grab the transmission reads, with linear tone mapping. There is no light and no
-// environment (upstream loads the morning atlas but never assigns it), only a 0.9 grey ambient,
-// against the camera's default grey clear colour. The model is turned 90 degrees, moved to
-// (0, 0, 1) and scaled by 0.8; the orbit camera frames it at yaw 90 and distance 24.
+// Khronos' AttenuationTest: transmissive slabs (KHR_materials_transmission / _volume) whose
+// attenuation colour, distance and thickness vary. No light or environment (upstream loads the
+// atlas but never assigns it), only a grey ambient.
 //
 #include "gltfShowcase.h"
 

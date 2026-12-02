@@ -5,13 +5,9 @@
 //
 // Port of upstream user-interface/world-ui.
 //
-// A hangar: a floor, a back wall, and a front wall with an opening that a door slides up
-// into, under a shadow-casting directional light, with a warm omni lamp in the room behind
-// the door. Two WORLD-SPACE screens hang on the front wall: an exit sign above the door (a
-// green sliced panel with "Exit") and a control panel beside it with a title, a status line
-// and two tint buttons, Open and Close, which take input like the buttons of a 2D interface
-// — through a ray from the camera into the screen's world corners. Only the button that can
-// act is active. The camera orbits the door; drag to look around.
+// A hangar with two WORLD-SPACE screens on its wall: an exit sign and a control panel whose
+// Open and Close buttons take input through a ray from the camera, and slide the door. Drag to
+// look around.
 //
 #include <algorithm>
 #include <memory>
@@ -120,15 +116,13 @@ protected:
         const Vector4 fill(0.0f, 0.0f, 1.0f, 1.0f);
         const Vector4 noMargin(0.0f, 0.0f, 0.0f, 0.0f);
 
-        // The exit sign: a world-space screen 400 x 240 units, scaled to 1.6 x 0.96 meters,
-        // above the door. Its elements are depth-tested against the scene
+        // The exit sign: a world-space screen above the door, depth-tested against the scene
         Entity* sign = createScreen(Vector2(400.0f, 240.0f), Vector3(0.0f, 4.6f, 0.01f));
         createElement(sign, {.sprite = _panel, .color = Color(0.1f, 0.45f, 0.25f, 1.0f), .anchor = fill,
                              .margin = noMargin});
         createElement(sign, {.type = ElementType::Text, .text = "Exit", .fontSize = 96});
 
-        // The control panel beside the door: a screen of its own, at the same scale, whose
-        // buttons take input like the buttons of a 2D interface
+        // The control panel: a screen of its own, at the same scale
         Entity* controls = createScreen(Vector2(300.0f, 360.0f), Vector3(2.4f, 1.6f, 0.01f));
         createElement(controls, {.sprite = _panel, .color = PANEL, .anchor = fill, .margin = noMargin});
         createElement(controls, {.type = ElementType::Text, .text = "Hangar Door", .fontSize = 36})

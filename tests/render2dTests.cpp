@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 04.10.2026
 //
-// Render2d, the performance HUD's quad list, on a stub device.
-//
-// What a render cannot show: a quad's texture rectangle measured from the wrong corner
-// draws a glyph upside down only on the glyphs that are not symmetric; a clip that cuts
-// the position but not the texture coordinates squashes the glyph instead of cutting it;
-// a list committed every frame costs an arena block per frame and looks the same. And
-// the draw-once gate: two cameras rendering the UI layer draw the overlay twice, on top
-// of itself, which looks the same as once.
+// Render2d, the HUD's quad list, on a stub device: texture rectangles from the right corner, a
+// clip cutting the texture coordinates with the position, no commit when nothing changed, and
+// the draw-once gate with two cameras. None of these shows in a frame.
 
 #include <array>
 #include <iostream>

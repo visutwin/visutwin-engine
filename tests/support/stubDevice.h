@@ -3,26 +3,18 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The unit tests' GraphicsDevice: no GPU, configured by what a test needs.
-//
-// By default every buffer, texture and render target it is asked for is NULL and its size
-// is fixed at {0, 0}; a test that exercises the null path keeps that. Options turn on
-// what a test needs instead:
+// The unit tests' GraphicsDevice: no GPU. By default every buffer, texture and render target is
+// NULL and size() is {0, 0}; Options turn on what a test needs:
 //
 //   size              what size() answers (and what setResolution starts from)
-//   resizable         setResolution stores the new size (UI tests: the canvas follows
-//                     it); otherwise setResolution does nothing
-//   cpuBuffers        vertex and index buffers are CPU-backed (CpuVertexBuffer and
-//                     CpuIndexBuffer), so a mesh keeps its bytes and VRAM is counted
-//   keepIndexData     the index buffers keep their bytes and accept writeRange
-//                     (KeepingIndexBuffer); needs cpuBuffers
+//   resizable         setResolution stores the new size; otherwise it does nothing
+//   cpuBuffers        CPU-backed vertex and index buffers: a mesh keeps its bytes, VRAM counts
+//   keepIndexData     index buffers keep their bytes and accept writeRange; needs cpuBuffers
 //   nullIndexBuffers  with cpuBuffers, only the VERTEX buffers are CPU-backed
-//   recordDraws       draw() records the draw into the frame counters and a pass the
-//                     device begins is marked inside (what a backend does for the
-//                     statistics)
-//   renderTargets     createRenderTarget builds a StubRenderTarget on this device
+//   recordDraws       draw() records into the frame counters, and a begun pass is marked inside
+//   renderTargets     createRenderTarget builds a StubRenderTarget
 //
-// A test that needs another override (a counter, a capability) derives from it.
+// A test needing another override derives from it.
 
 #pragma once
 

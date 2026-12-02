@@ -3,11 +3,9 @@
 //
 // Created by Arnis Lektauers on 09.11.2026
 //
-// The property table and entity ids. The sweep reads and writes back every property of every
-// built-in type on a real entity, so a property whose getter and setter disagree, an enum
-// without names, a value of the wrong type or a text form that does not read back fails here
-// whichever type it was added to. The ids must be unique and never reused, and an id kept after
-// its entity is destroyed must find nothing, in any engine.
+// The property table and entity ids. The sweep writes every property of every built-in type back
+// to itself (getter and setter agree, enums named, types right, text reads back); ids are unique,
+// never reused, and a destroyed entity's id finds nothing in any engine.
 
 #include <cmath>
 #include <iostream>

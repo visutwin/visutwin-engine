@@ -5,32 +5,20 @@
 //
 // Port of upstream compute/histogram.
 //
-// A trefoil knot floats above a floor under three coloured spot lights (pink, cyan, amber) that
-// circle above it, a third of a turn apart, rising and falling and casting shadows; where their
-// light overlaps the colours add to white. The camera (neutral tone mapping, a black clear colour,
-// the floor fading into the black through linear fog 8 - 18) grabs its scene colour, and a compute
-// pass among its after-passes builds the histogram of the picture as displayed - 256 bins each for
-// red, green, blue and luminance - in the frame it rendered: each workgroup of 256 threads counts
-// its pixels into bins of its own in shared memory, then adds them to the storage buffer once. A
-// panel in the bottom right corner draws it: the red, green and blue areas added together (white
-// where they overlap) and the luminance as a white line, on a logarithmic scale, over a dark
-// rounded rectangle with a tone ramp underneath. The product studio's environment (intensity 0.15)
-// gives the knot soft reflections.
+// A knot under three coloured spot lights; a compute pass among the camera's after-passes bins the
+// grabbed scene colour into 256-bin R, G, B and luminance histograms (per-workgroup shared bins,
+// added to the storage buffer once), drawn on a log scale in a panel in the corner.
 //
 // Keys stand in for upstream's controls panel:
 //   [ / ]        the exposure -/+ 0.25 (0.25 - 3)
 //   , / .        the speed -/+ 0.25 (0 - 3)
 //
 // DEVIATIONS:
-// - The panel's shader cannot bind the storage buffer here, so the update reads the previous
-//   frame's histogram back (VertexBuffer::read, which waits for that frame) into a 256 x 1 float
-//   texture, which an alpha-blended quad pass appended to the frame draws as the panel; upstream's
-//   ShaderMaterial reads the buffer directly. The panel has no "Histogram" and "R G B L" labels.
-// - The buffer is cleared by a kernel dispatched first in the same compute pass (upstream clears
-//   it in the pass's onBefore).
-// - The kernels are Slang, compiled at run time; they import the engine's `vtscenemaps` and
-//   `vtdispatch` modules where upstream's WGSL includes the sceneColorCS and dispatchThreadsCS
-//   chunks, and receive the dispatch in their own uniform block.
+// - The panel cannot bind the storage buffer, so the update reads last frame's histogram back
+//   (VertexBuffer::read) into a 256 x 1 float texture drawn by a quad pass; no panel labels.
+// - A kernel first in the same compute pass clears the buffer (upstream clears it in onBefore).
+// - The kernels are Slang, compiled at run time, importing `vtscenemaps` and `vtdispatch` where
+//   upstream includes the sceneColorCS and dispatchThreadsCS chunks.
 //
 #include <algorithm>
 #include <array>
@@ -279,8 +267,7 @@ protected:
             return false;
         }
 
-        // Soft reflections and a little ambient light from the studio; the camera renders no
-        // skybox, so the background is black and the floor fades into it.
+        // Studio reflections and a little ambient; no skybox, so the floor fades into the black.
         scene()->setEnvAtlas(env);
         scene()->setSkyboxIntensity(0.15f);
         scene()->setFogEnabled(true);
@@ -321,8 +308,7 @@ protected:
             _lights.push_back(entity);
         }
 
-        // The camera grabs its scene colour (on the depth layer, after the opaque objects, so the
-        // panel drawn later is not part of it): the input of the histogram.
+        // The camera grabs its scene colour at the depth layer, so the panel drawn later is not in it.
         Entity* cameraEntity = createCamera(Vector3(0.0f, 3.5f, 7.5f));
         _camera = cameraEntity->findComponent<CameraComponent>();
         _camera->camera()->setClearColor(Color(0.0f, 0.0f, 0.0f, 1.0f));
@@ -359,8 +345,7 @@ protected:
         _clear->setParameter("bins", _bins);
         _clear->setupDispatchThreads(kNumBins * kChannels);
 
-        // The histogram reads the camera's scene colour map, attached once: each dispatch reads
-        // the map the camera rendered most recently.
+        // The camera's scene colour map, attached once: each dispatch reads the latest one.
         _histogram = std::make_unique<Compute>(device().get(), _histogramShader, "ComputeHistogram");
         _histogram->setSceneColorMap(_camera->sceneColorMapHandle());
         _histogram->setParameter("bins", _bins);
@@ -462,7 +447,7 @@ protected:
 
     void destroy() override
     {
-        // The passes are the camera's and the renderer's; the computes and the buffer hold device
+        // The passes are the camera's and the renderer's; the computes and buffer hold device
         // resources.
         if (_panel) {
             engine()->renderer()->removeAppendPass(_panel);

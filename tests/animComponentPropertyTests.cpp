@@ -3,12 +3,10 @@
 //
 // Created by Arnis Lektauers on 31.10.2026
 //
-// Animation curves driving component properties and Euler angles, through an AnimComponent: a
-// light's colour (a component property, its own target beside the node's transform) and the
-// node's localEulerAngles, whose ANGLES are interpolated (0 to 180 degrees about Y is 90 at the
-// midpoint, where a slerp between the two rotations would have no direction to take). The track
-// keys a target per (node, component, property), and a component-less curve on the same node keeps
-// the node's own target. A property the table does not know drives nothing.
+// Curves driving component properties and Euler angles through an AnimComponent: a light's colour
+// (its own target beside the node's transform) and localEulerAngles, whose ANGLES interpolate (0
+// to 180 degrees about Y is 90 at the midpoint). A component-less curve on the same node keeps
+// the node's target; a property the table does not know drives nothing.
 
 #include <cmath>
 #include <iostream>

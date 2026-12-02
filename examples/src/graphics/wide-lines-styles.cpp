@@ -5,19 +5,8 @@
 //
 // Port of upstream graphics/wide-lines-styles.
 //
-// Eight wavy lines of 216 points each, one row per style, all drawn by one WideLineRenderer
-// in a single instanced draw. Every line runs 16 units across, waves in y and z, and fades
-// from cyan to pink along its length. From the top row down:
-//   1. 3 px, butt caps, miter joins
-//   2. 3 px with both ends widening from 0 to 36 px over the first and last 6%: a double arrow
-//   3. 10 px, round caps, round joins
-//   4. 10 px, square caps, bevel joins
-//   5. 7 px, butt caps, dashes 0.65 long with 0.35 gaps
-//   6. 10 px, round caps, dashes of 0.001 with 0.5 gaps: a dotted line of round dots
-//   7. variable width, 2 px at the ends swelling to 14 in the middle, round caps and joins
-//   8. 16 px, round caps and joins, tapering to a point over the last 18%: an arrow
-// Each line also carries world-space widths, 0.03 units per pixel width, for the world toggle.
-// The camera orbits the origin from (0, 1, 24).
+// Eight wavy lines, one per style (caps, joins, dashes, dots, variable width, arrows), all drawn
+// by one WideLineRenderer in a single instanced draw; each also carries world-space widths.
 //
 // Keys standing in for upstream's controls panel:
 //   W  world-space widths on / off (off: widths in screen pixels)
@@ -184,8 +173,7 @@ private:
         }
     }
 
-    // The renderer expands pixel widths against the back buffer size; it is told only
-    // when that size changes, since telling it forces a rebuild.
+// Told only when the back buffer size changes, since telling it forces a rebuild.
     void syncScreenSize()
     {
         if (!_renderer || !device()) {

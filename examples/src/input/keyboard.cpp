@@ -5,15 +5,11 @@
 //
 // Port of upstream input/keyboard.
 //
-// The statue at the origin under the helipad environment atlas (exposure 1.6, skybox mip 1,
-// no light), seen from (0, 7, 25) by a camera clearing to (0.4, 0.45, 0.5) with ACES tone
-// mapping. Holding the left or right arrow key turns the statue about the world Y axis by
-// one degree a frame.
+// The statue under the helipad environment, turned by the arrow keys.
 //
 // Left / Right arrow  rotate the statue.
 //
-// DEVIATION: upstream creates a Keyboard of its own on the page; here the statue reads the
-// engine's keyboard, which the example host feeds.
+// DEVIATION: the statue reads the engine's keyboard, which the example host feeds.
 //
 #include <memory>
 
@@ -52,12 +48,10 @@ protected:
             return false;
         }
 
-        // The skybox
         scene()->setEnvAtlas(helipadTexture);
         scene()->setExposure(1.6f);
         scene()->setSkyboxMip(1);
 
-        // A camera
         auto* camera = createCamera(Vector3(0.0f, 7.0f, 25.0f));
         if (auto* component = camera->findComponent<CameraComponent>(); component && component->camera()) {
             component->camera()->setClearColor(Color(0.4f, 0.45f, 0.5f, 1.0f));

@@ -5,16 +5,9 @@
 //
 // Port of upstream test/alpha-to-coverage (a hidden test example).
 //
-// Material::setAlphaToCoverage. One opacity ramp (0.15, 0.35, 0.55, 0.75, 0.95) in three rows of
-// spheres: on top alpha to coverage (no blending, the alpha taken by the multisample coverage mask
-// instead), in the middle alpha blending (no depth writes), at the bottom opaque. Each sphere is
-// an orange metal (diffuse (0.9, 0.35, 0.2), metalness 0.1, gloss 0.6), 1.1 across and 1.3 apart,
-// the rows at y 1.9, 0 and -1.9, each labelled 0.95 above it (Roboto, 0.32 high). Behind them a
-// 24 x 14 checkerboard (checkboard.png tiled 8 x 5, gloss 0, specular workflow) at z = -3, so
-// anything showing through a sphere is plain. Ambient 0.4, no shadows, a directional light of
-// 1.5 turned (45, 20, 0); the camera at (0, 1, 11) looks at (0, 1, 0) and clears to
-// (0.05, 0.06, 0.08). Alpha to coverage needs a multisampled target: with MSAA off the top row
-// draws as the opaque one does.
+// Material::setAlphaToCoverage. One opacity ramp in three rows of spheres over a checkerboard:
+// alpha to coverage on top, alpha blending in the middle, opaque at the bottom. Alpha to coverage
+// needs a multisampled target: without MSAA the top row draws as the opaque one.
 //
 // Keys standing in for upstream's controls panel:
 //   1  alpha to coverage on the top row on / off (on to begin with)
@@ -23,12 +16,9 @@
 //   4  the camera frame's scene format: RGBA8, RGBA16F (to begin with) or RG11B10F (no alpha)
 //
 // DEVIATIONS:
-// - The back buffer's sample count is fixed when the device is created (4x here, as upstream
-//   starts), and nothing changes it at run time: the MSAA key acts on the camera frame alone, so
-//   with the back buffer it does nothing. Upstream switches the back buffer by poking its
-//   device's internal state. VISUTWIN_ANTIALIAS=0 starts with a single-sampled back buffer.
-// - ElementComponent::setFontSize takes an int, so the labels are laid out at 64 and scaled
-//   down to upstream's 0.32 units.
+// - The back buffer's sample count is fixed at device creation, so the MSAA key acts on the
+//   camera frame alone. VISUTWIN_ANTIALIAS=0 starts with a single-sampled back buffer.
+// - setFontSize takes an int, so the labels are laid out at 64 and scaled to upstream's 0.32.
 // - One pixel per point (upstream allows a pixel ratio of up to 2).
 //
 #include <array>
@@ -194,9 +184,8 @@ private:
             material->setAlphaToCoverage(_alphaToCoverage);
         }
 
-        // The MSAA control drives the camera frame's samples; the back buffer keeps its own.
-        // Samples above 1 alone would send the camera through a frame, so the back buffer path
-        // asks for 1.
+        // The MSAA control drives the camera frame's samples only. Samples above 1 alone would send
+        // the camera through a frame, so the back buffer path asks for 1.
         auto rendering = _camera->rendering();
         rendering.useCameraFrame = _cameraFrame;
         rendering.renderFormats = {kFormats[_formatIndex]};

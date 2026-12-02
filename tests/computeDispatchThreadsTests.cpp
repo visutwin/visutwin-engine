@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 21.10.2026
 //
-// Compute::setupDispatchThreads and where its workgroup size comes from, without a GPU.
-//
-// The dispatch is sized from the workgroup size the shader DECLARES: Slang's reflection
-// (the bundle's, per compute entry, and a runtime compile's) for Metal, whose kernels declare
-// none, and the SPIR-V's LocalSize for Vulkan. A size hard-coded at the call site instead is
-// a second copy of the shader's that nothing keeps in step. The dispatch cases are upstream's
-// own: whole workgroups for the threads, the thread count and row width the kernel indexes
-// with, a one-dimensional dispatch past the per-dimension limit spread over rows.
+// Compute::setupDispatchThreads without a GPU. The workgroup size is the shader's DECLARED one
+// (Slang's reflection for Metal, the SPIR-V's LocalSize for Vulkan), never a call-site copy. The
+// dispatch cases are upstream's: whole workgroups, the thread count and row width, a 1D dispatch
+// past the per-dimension limit spread over rows.
 
 #include <array>
 #include <cstdint>
@@ -135,8 +131,7 @@ int main()
         check(groups(fits) == std::array<uint32_t, 3>{4, 1, 1} && fits.dispatchRowThreads() == 256,
             "exactly at the limit: one row");
 
-        // Only a one-dimensional dispatch over a one-dimensional workgroup spreads; any other
-        // is left as it is (and reported).
+        // Only a 1D dispatch over a 1D workgroup spreads; any other is left (and reported).
         Compute grid(&device, shaderOfSize(&device, {8, 8, 1}));
         grid.setupDispatchThreads(8 * 6, 8);
         check(groups(grid) == std::array<uint32_t, 3>{6, 1, 1} && grid.dispatchRowThreads() == 48,

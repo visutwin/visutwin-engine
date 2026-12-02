@@ -5,28 +5,15 @@
 //
 // Port of upstream loaders/compressed-meshes.
 //
-// The Stanford dragon three times in a row: uncompressed, compressed with meshopt
-// (EXT_meshopt_compression with KHR_mesh_quantization) and with Draco
-// (KHR_draco_mesh_compression), spaced by 1.35 of the model's width. Under each hangs a
-// screen-space label with the format's name in Roboto Bold and, in Roboto Regular, the
-// file's size and the vertices and triangles it decoded to. The label sits under the
-// lowest bottom corner of its model's bounds on screen, so it clears the model from any
-// angle, and hides when the model is behind the camera. The scene is lit by the helipad
-// environment (sky at mip 1, intensity 0.4) and a directional light of intensity 1.5;
-// an orbit camera with a 60-degree HORIZONTAL field of view and ACES tone mapping looks
-// at the row from (0, centre + width, 3.6 widths). On a portrait window the labels use a
-// portrait reference resolution.
+// The Stanford dragon uncompressed, with meshopt and with Draco, each labelled with its
+// file size and decoded vertex and triangle counts.
 //
 // DEVIATIONS:
-// - The engine decodes Draco and meshopt natively in the glTF parser, so upstream's two
-//   decoder modules have no counterpart, and a file's size is read from the file system
-//   where upstream measures the bytes it fetched.
-// - worldToScreen answers in window points (the canvas here), so a label's screen units
-//   are points over the screen's scale, where upstream converts CSS pixels by the pixel
-//   ratio.
-// - The numbers are grouped with commas, where upstream uses the browser's locale.
-// - The back buffer renders at one pixel per point, as every example here does, where
-//   upstream caps the device pixel ratio at 2.
+// - The glTF parser decodes Draco and meshopt natively; a file's size is read from the file
+//   system.
+// - worldToScreen answers in window points, so label units are points over the screen scale.
+// - Numbers are grouped with commas, not by the browser's locale.
+// - The examples render at one pixel per point, not upstream's ratio of 2.
 //
 #include <algorithm>
 #include <array>
@@ -120,14 +107,12 @@ protected:
 
         createDirectionalLight(Vector3(45.0f, 30.0f, 0.0f), Color(1.0f, 1.0f, 1.0f, 1.0f), 1.5f);
 
-        // The screen the labels are on
         _screen = createScreen();
         Entity* screenEntity = _screen->entity();
 
         // Elements are centred on their parent unless a call says otherwise.
         const ElementProps centred{.anchor = Vector4(0.5f, 0.5f, 0.5f, 0.5f), .pivot = Vector2(0.5f, 0.5f)};
 
-        // Place the models side by side, each with a label under it
         for (const ModelDef& model : kModels) {
             const std::string path = assetPath(model.path);
             auto& asset = _models.emplace_back(
@@ -144,7 +129,6 @@ protected:
                 _bounds = entityBounds(entity);
             }
 
-            // What the file decoded to
             uint64_t vertices = 0;
             uint64_t triangles = 0;
             for (auto* render : entity->findComponents<RenderComponent>()) {
@@ -164,8 +148,7 @@ protected:
             const double megabytes = error ? 0.0 : static_cast<double>(size) / (1024.0 * 1024.0);
             spdlog::info("{}: {:.2f} MB, {} vertices, {} triangles", model.name, megabytes, vertices, triangles);
 
-            // Anchored to the screen's bottom-left corner, with its pivot mid top edge so it
-            // hangs below its point
+// Pivot mid top edge so the label hangs below its point.
             ElementComponent* label = createElement(engine(), screenEntity,
                 {.type = ElementType::Group, .anchor = Vector4(0.0f, 0.0f, 0.0f, 0.0f), .pivot = Vector2(0.5f, 1.0f),
                  .width = 220.0f, .height = 96.0f}, centred);
@@ -191,7 +174,6 @@ protected:
             _placed.push_back({entity, label->entity()});
         }
 
-        // Space the models by their width, centred on the origin
         const float width = _bounds.halfExtents().getX() * 2.0f;
         const float spacing = width * 1.35f;
         for (size_t i = 0; i < _placed.size(); ++i) {
@@ -227,7 +209,6 @@ protected:
     }
 
 private:
-    // Hang each label under its model.
     void placeLabels()
     {
         const auto [canvasWidth, canvasHeight] = engine()->canvasSize();
@@ -242,8 +223,7 @@ private:
             const float x = position.getX();
             const float z = position.getZ();
 
-            // Under the lowest bottom corner on screen, so the label clears the model from
-            // any angle
+// Under the lowest bottom corner on screen, so the label clears the model from any angle.
             float lowest = 0.0f;
             for (const float dx : {-halfX, halfX}) {
                 for (const float dz : {-halfZ, halfZ}) {
@@ -253,7 +233,6 @@ private:
             const Vector3 point(x, bottom, z);
             const Vector3 onCanvas = _camera->worldToScreen(point);
 
-            // Hide the label when its model is behind the camera
             placed.label->setEnabled(view.transformPoint(point).getZ() < 0.0f);
             placed.label->setLocalPosition(onCanvas.getX() * units,
                 (static_cast<float>(canvasHeight) - lowest) * units - 8.0f, 0.0f);

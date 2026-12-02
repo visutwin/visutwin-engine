@@ -5,15 +5,9 @@
 //
 // Port of the upstream "procedural-sky" example.
 //
-// A laboratory bedded into dry-sand dunes, lit by a single sun that sweeps across a
-// time-of-day cycle. The hour drives the sun's elevation and azimuth through smoothstep
-// keyframe curves; the sun's elevation in turn drives the sky luminance, the bloom
-// intensity, and the torches inside the laboratory, which glow only between sunset and
-// sunrise. Shadows are PCSS over four cascades and re-render every frame, since the sun
-// never stops moving. The sky is the camera frame's DynamicSkyEffect: it renders the sky,
-// lights the scene with it, keeps the sun light in sync with the time of day, and hazes the
-// distant dunes with the colour of the sky behind them, densest at the ground and thinning
-// above it.
+// A laboratory in dunes lit by a sun sweeping a time-of-day cycle; the sun's elevation drives
+// the sky, the bloom and the torches. The camera frame's DynamicSkyEffect renders the sky, lights
+// the scene, drives the sun light and hazes the distant dunes.
 //
 // Keys stand in for upstream's controls panel: Space pauses the day cycle, H toggles the
 // haze, R resets the camera.
@@ -41,7 +35,6 @@
 
 using namespace visutwin::canvas;
 
-// Initial control values.
 constexpr float INITIAL_HOUR = 9.0f;
 constexpr float TIME_SPEED = 1.0f;      // hours per second
 constexpr float SKY_EXPOSURE = 1.8f;
@@ -54,7 +47,6 @@ constexpr float HAZE_MAX_DENSITY = 0.0005f; // the densest haze the control give
 constexpr float HAZE_DENSITY = 0.33f;       // a fraction of HAZE_MAX_DENSITY
 constexpr float HAZE_HEIGHT = 40.0f;
 
-// Accumulated world-space bounds of every mesh instance under a node.
 BoundingBox meshBounds(GraphNode* root)
 {
     BoundingBox bounds;
@@ -104,9 +96,7 @@ protected:
         _terrainAsset = std::make_unique<Asset>(
             "terrain", AssetType::CONTAINER, assetPath("models/dry-sand-terrain.glb"));
 
-        // ---------------------------------------------------------------------
-        // Laboratory
-        // ---------------------------------------------------------------------
+// --- Laboratory ---
         ContainerResource* labContainer = _laboratoryAsset->resourceAs<ContainerResource>();
         if (!labContainer) {
             spdlog::error("Failed to load models/laboratory.glb");
@@ -117,7 +107,7 @@ protected:
         labEntity->setLocalScale(100.0f, 100.0f, 100.0f);
         root()->addChild(labEntity);
 
-        // Materials use SSAO only — drop the baked AO map, and keep everything opaque.
+// SSAO only: drop the baked AO map, and keep everything opaque.
         for (auto* render : engine()->components().instances<RenderComponent>()) {
             auto* owner = render ? render->entity() : nullptr;
             if (!owner || (owner != labEntity && !owner->isDescendantOf(labEntity))) {
@@ -136,13 +126,11 @@ protected:
             }
         }
 
-        // Torches: every node named 'Fackel*' gets a warm omni light whose intensity is
-        // driven by the day/night cycle, so they only glow between sunset and sunrise.
+// Torches: a warm omni light on every 'Fackel*' node, glowing only at night.
         for (auto* torch : labEntity->find([](GraphNode* node) {
                  return node && node->name().find("Fackel") != std::string::npos;
              })) {
-            // The mesh sits on a child node (the glTF splits node/primitive), so search the
-            // subtree rather than the node itself.
+// The mesh sits on a child node, so search the subtree.
             auto* torchEntity = dynamic_cast<Entity*>(torch);
             const auto renders = torchEntity ? torchEntity->findComponents<RenderComponent>()
                                              : std::vector<RenderComponent*>{};
@@ -166,16 +154,13 @@ protected:
                 lc->setFalloffMode(LightFalloff::LIGHTFALLOFF_INVERSESQUARED);
                 _torchLights.push_back(lc);
             }
-            // Place at the flame's world-space position.
             const auto centre = render->meshInstances()[0]->aabb().center();
             light->setLocalPosition(centre.getX(), centre.getY(), centre.getZ());
             root()->addChild(light);
         }
         spdlog::info("Torch lights found: {}", _torchLights.size());
 
-        // ---------------------------------------------------------------------
-        // Terrain — scaled to span the far clip and bedded under the laboratory
-        // ---------------------------------------------------------------------
+// --- Terrain, scaled to the far clip and bedded under the laboratory ---
         ContainerResource* terrainContainer = _terrainAsset->resourceAs<ContainerResource>();
         if (!terrainContainer) {
             spdlog::error("Failed to load models/dry-sand-terrain.glb");
@@ -198,7 +183,6 @@ protected:
             groundLevel - terrainTop + 267.1f,
             -tc.getZ() * terrainScale + 395.8f);
 
-        // Dim the bright sand by half so it balances against the darker building.
         std::vector<Material*> dimmed;
         for (auto* render : engine()->components().instances<RenderComponent>()) {
             auto* owner = render ? render->entity() : nullptr;
@@ -219,9 +203,7 @@ protected:
             }
         }
 
-        // ---------------------------------------------------------------------
-        // Sun — PCSS soft shadows over four cascades, re-rendered every frame
-        // ---------------------------------------------------------------------
+// --- Sun: PCSS over four cascades, re-rendered every frame ---
         _sunEntity = createDirectionalLight(Vector3(0.0f, 0.0f, 0.0f),
             Color(1.0f, 1.0f, 1.0f, 1.0f), SUN_INTENSITY, true);
         if (auto* sun = _sunEntity->findComponent<LightComponent>()) {
@@ -236,9 +218,7 @@ protected:
             sun->setShadowDistance(2400.0f);
         }
 
-        // ---------------------------------------------------------------------
-        // Camera — wide angle so more of the sky is visible
-        // ---------------------------------------------------------------------
+// --- Camera ---
         auto* cameraEntity = createCamera(Vector3(240.0f, 85.0f, 240.0f));
         _cameraComponent = cameraEntity->findComponent<CameraComponent>();
 
@@ -249,7 +229,6 @@ protected:
             }
             _cameraComponent->setToneMapping(TONEMAP_NEUTRAL);
 
-            // SSAO applied to the ambient lighting rather than as a post-process.
             auto ssao = _cameraComponent->ssao();
             ssao.enabled = true;
             ssao.type = "lighting";
@@ -262,16 +241,13 @@ protected:
             _cameraComponent->setSsao(ssao);
 
             auto rendering = _cameraComponent->rendering();
-            // A half-float scene target, so the bright sun blooms and SSAO keeps its precision.
+// Half float, so the bright sun blooms and SSAO keeps its precision.
             rendering.renderFormats = {PixelFormat::PIXELFORMAT_RGBA16F};
             rendering.bloomIntensity = 0.0f;   // driven by the sun elevation below
             rendering.bloomBlurLevel = 16;
             _cameraComponent->setRendering(rendering);
 
-            // The dynamic sky: renders the sky, lights the scene with it and drives the sun
-            // light. Its haze fades the distant dunes into the sky behind them, densest at the
-            // ground level and thinning out above it. The time of day animates, so the
-            // lighting blends between its updates instead of stepping.
+// The time of day animates, so the lighting blends between its updates instead of stepping.
             _sky = std::make_shared<DynamicSkyEffect>();
             _sky->setLight(_sunEntity->findComponent<LightComponent>());
             _sky->sunIntensity = SUN_INTENSITY;
@@ -308,7 +284,7 @@ protected:
 
     void update(const float dt) override
     {
-        // Advance the time of day, skipping the (boring) night by jumping 20:00 -> 05:00.
+// Skip the night by jumping 20:00 -> 05:00.
         if (_animate) {
             _hour += dt * TIME_SPEED;
             if (_hour >= 20.0f) {
@@ -316,14 +292,12 @@ protected:
             }
         }
 
-        // Sun: elevation from the time curve, azimuth sweeping east -> west across the day.
         const float elevation = _elevationCurve.value(_hour);
         if (_sky) {
             _sky->elevation = elevation;
             _sky->azimuth = (_hour / 24.0f) * 360.0f;
         }
 
-        // Bloom intensity is driven by the sun elevation.
         if (_cameraComponent) {
             const float bloom = _bloomCurve.value(elevation);
             if (bloom != _lastBloom) {
@@ -334,7 +308,6 @@ protected:
             }
         }
 
-        // Torches glow between sunset and sunrise.
         const float t = std::clamp((elevation + 3.0f) / 6.0f, 0.0f, 1.0f);
         const float nightFactor = 1.0f - (t * t * (3.0f - 2.0f * t));   // 1 - smoothstep(-3, 3, elevation)
         for (auto* torch : _torchLights) {
@@ -342,7 +315,7 @@ protected:
         }
     }
 
-    // Holds the graphics device: released while the engine and the device are alive.
+// Holds the graphics device: released while the engine is alive.
     void destroy() override
     {
         _sky.reset();
@@ -357,7 +330,6 @@ private:
     std::shared_ptr<DynamicSkyEffect> _sky;
     CameraComponent* _cameraComponent = nullptr;
 
-    // Time-of-day curves (keyframes, smoothstepped)
     Curve _elevationCurve = makeCurve({0.0f, -60.0f, 6.0f, 0.0f, 12.0f, 60.0f, 18.0f, 0.0f, 24.0f, -90.0f});
     Curve _bloomCurve     = makeCurve({0.0f, 0.005f, 5.0f, 0.001f, 8.0f, 0.001f, 90.0f, 0.002f});
 

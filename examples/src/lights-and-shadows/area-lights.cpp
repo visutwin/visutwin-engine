@@ -5,15 +5,8 @@
 //
 // Port of upstream lights-and-shadows/area-lights.
 //
-// Area lights give a light source a shape and a size: a rectangle, a disk or a sphere. In a closed
-// room (area-lights-room.glb, a little ambient light and no environment) the three glowing doors
-// are rectangular spot lights, a drifting orb a spherical omni light, and the sun shining through
-// the skylight a disk-shaped directional light, its shadow fitted to the room's bounds. Their
-// reflections on the glossy floor and spheres take the shape of the source and blur with the
-// roughness. Each light carries a visible emissive source for each shape (box, cylinder, sphere,
-// and a small sphere for punctual), only the current one shown; the sun's is placed just inside
-// the camera's far clip at the light's angular size. The statue, a glossy red sphere and a white
-// ceramic one stand on the pedestals. The camera frame (4x MSAA, ACES) adds bloom and a vignette.
+// Rect, disk and sphere area lights in a closed room: three door spot lights, a drifting omni orb
+// and a disk sun through the skylight, each with a visible emissive source of its shape.
 //
 // Keys stand in for upstream's controls panel:
 //   1 / 2 / 3    the doors / the orb / the sun on or off
@@ -27,11 +20,8 @@
 //
 // DEVIATIONS:
 // - The LTC lookup tables are built into the engine (upstream loads them from a JSON asset).
-// - The clustered shadow atlas has no scene-wide filter type (upstream sets PCF5 16-bit); its
-//   filter is the engine's, at the same 4096 resolution.
-// - The glTF materials are found from the instantiated meshes rather than the container's list.
-// - Our glTF materials keep gloss as 1 - roughness (upstream's loader sets glossInvert and stores the
-//   roughness), so the floor's roughness is written as 1 - roughness.
+// - The clustered shadow atlas has no scene-wide filter type (upstream sets PCF5 16-bit).
+// - glTF materials keep gloss as 1 - roughness, so roughness is written as 1 - roughness.
 //
 #include <algorithm>
 #include <array>
@@ -103,7 +93,6 @@ protected:
             return false;
         }
 
-        // The omni and spot lights are clustered, which supports area lights once enabled.
         auto& lighting = scene()->lighting();
         lighting.areaLightsEnabled = true;
         lighting.shadowsEnabled = true;
@@ -112,7 +101,6 @@ protected:
         // The room is closed: no environment lighting, only a little ambient light.
         scene()->setAmbientLight(0.03f, 0.032f, 0.04f);
 
-        // The room: floor plates, ribbed walls with three door recesses, a ceiling with a skylight.
         Entity* room = roomContainer->instantiateRenderEntity();
         room->setEngine(engine());
         root()->addChild(room);
@@ -139,13 +127,11 @@ protected:
             return false;
         }
 
-        // A glossy red sphere and a white ceramic one on the pedestals.
         _redMaterial = createSphere(Vector3(0.0f, 1.26f, 0.0f), 0.9f, Color(0.7f, 0.02f, 0.02f, 1.0f));
         _ceramicMaterial = createSphere(Vector3(4.0f, 1.15f, 0.8f), 0.6f, Color(0.9f, 0.9f, 0.88f, 1.0f));
         _ceramicMaterial->setGloss(0.3f);
 
-        // The camera at the front of the room, looking at the doors; the sky shows through the
-        // skylight as the clear colour.
+        // The sky shows through the skylight as the clear colour.
         _camera = createCamera(Vector3(1.3f, 2.5f, 6.8f));
         _cameraComponent = _camera->findComponent<CameraComponent>();
         Camera* camera = _cameraComponent->camera();
@@ -167,8 +153,7 @@ protected:
         rendering.vignetteIntensity = 0.35f;
         _cameraComponent->setRendering(rendering);
 
-        // The glowing doors: spot lights filling the door recesses. A spot shines down its -Y
-        // axis, turned to face the room, its height along Z.
+        // A spot shines down its -Y axis, turned to face the room, its height along Z.
         for (const float x : {-4.5f, 0.0f, 4.5f}) {
             LightRig rig = createLightRig(LightType::LIGHTTYPE_SPOT, false);
             if (auto* light = rig.light) {
@@ -183,7 +168,6 @@ protected:
             _doors.push_back(rig);
         }
 
-        // A glowing orb: an omni light drifting around the room.
         _orb = createLightRig(LightType::LIGHTTYPE_OMNI, false);
         if (auto* light = _orb.light) {
             light->setRange(15.0f);
@@ -191,9 +175,7 @@ protected:
             light->setShadowNormalBias(0.05f);
         }
 
-        // The sun: a directional light through the skylight, its shadow covering just the room.
-        // Its area is sized at the camera's far clip, so its sources are placed separately, just
-        // inside it.
+        // Its area is sized at the camera's far clip, so its sources are placed separately, just inside it.
         _sun = createLightRig(LightType::LIGHTTYPE_DIRECTIONAL, true);
         if (auto* light = _sun.light) {
             light->setShadowType(SHADOW_PCF3_32F);
@@ -251,12 +233,10 @@ protected:
             _time += dt;
         }
 
-        // The orb circles the pedestals, bobbing up and down.
         const float orbAngle = _time * 0.4f;
         _orb.entity->setPosition(std::sin(orbAngle) * 5.5f, 2.2f + std::sin(_time * 1.1f) * 0.6f,
             0.5f + std::cos(orbAngle) * 3.2f);
 
-        // The sun shines down at its elevation, from its azimuth.
         constexpr float kDegToRad = std::numbers::pi_v<float> / 180.0f;
         const float elevation = 68.0f * kDegToRad;
         const float azimuth = 200.0f * kDegToRad;
@@ -289,7 +269,6 @@ private:
         material->setDiffuse(color);
         material->setUseMetalness(true);
         material->setMetalness(0.0f);
-        // The gloss is the roughness, as for the room's materials.
         material->setGlossInvert(true);
         _materials.push_back(material);
         Entity* sphere = createPrimitive("sphere", material.get(), position,
@@ -384,8 +363,7 @@ private:
         applyLightSettings(_orb, _orbSettings, orbColor, _orbSettings.intensity * kEmissiveScale);
         setLightSize(_orb.entity, _orbSettings.shape, 1.0f, 1.0f);
 
-        // The directional light's area is sized relative to the far clip, so its scale is the
-        // sun's angular size (8 degrees).
+        // A directional light's area is relative to the far clip: its scale is the sun's angular size.
         const Color sunColor(1.0f, 0.86f, 0.68f, 1.0f);
         applyLightSettings(_sun, _sunSettings, sunColor, _sunSettings.intensity * kEmissiveScale);
         _sunScale = 2.0f * std::tan(8.0f * 0.5f * std::numbers::pi_v<float> / 180.0f);

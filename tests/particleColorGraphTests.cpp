@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// A particle's colour graph is authored in gamma space, like its colour map, and the
-// shaders multiply it into LINEAR colour that the output stage tone-maps and encodes.
-// So the colour LUT the shaders read holds each rgb sample DECODED (clamped to [0, 1],
-// then raised to 2.2) and the alpha as authored. A raw ramp draws every mid-tone of
-// the graph brighter than authored: a 0.5 grey comes out at about 0.73 once encoded.
+// A colour graph is authored in gamma space and multiplied into linear colour, so the LUT holds
+// each rgb sample decoded (clamped to [0, 1]) and the alpha as authored.
 
 #include <cmath>
 #include <iostream>

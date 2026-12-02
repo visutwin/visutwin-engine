@@ -3,29 +3,11 @@
 //
 // Created by Arnis Lektauers on 13.10.2026
 //
-// Texture::copy on a real device of whichever backend this build has: a whole level, a
-// source mip into a destination's level 0, a sub-rectangle to an offset over a destination
-// that already holds data, and one cube face. Every result is read back with Texture::read
-// and compared texel for texel, so a copy that lands at the wrong place, mip or face, or not
-// at all, fails. The refusals (another format, a region leaving the level, a missing face, a
-// texture copied onto itself) must copy nothing. An array texture's layers read, copy and
-// render one at a time: a layer's own pattern back, a copy into one layer only, and a clear
-// rendered into one layer through a render target, with that layer's mips generated. A volume
-// reads, copies and renders by depth slice the same way: one slice or a run of them, packed
-// slice after slice, its mips (which halve the depth too) uploaded, generated after the upload
-// and generated after rendering into its slices. The volume checks follow upstream's layered
-// texture test (test/texture-copy-read-layered), each texel unique to its slice. Integer
-// formats upload, clear to raw values and read back, and a re-upload under a render target
-// keeps the target rendering into the texture. A multisampled texture renders and resolves into
-// a target's resolve buffer. Every cube face reads back its own texels, a quarter of one face
-// copies to the opposite quarter, and each face's mips are regenerated after rendering into it
-// (upstream's test/texture-copy-read-layered, whose remaining checks are the ones above).
-//
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// Texture::copy, read and readAsync on this build's device, compared texel for texel: whole levels,
+// mips, sub-rectangles, cube faces, array layers and volume slices (read, copied, rendered into,
+// mips generated), RG11B10F, integer formats, multisampled resolve, and the refusals, which must
+// copy nothing. The layered checks follow upstream's test/texture-copy-read-layered.
+// Label `gpu`; this TU is the metal-cpp implementation unit.
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -147,8 +129,7 @@ namespace
     std::vector<uint8_t> volumePixels(const uint32_t size, const uint32_t first, const uint32_t count,
         const uint32_t seed)
     {
-        // Resized and copied into, not appended with insert(): GCC 14 warned
-        // (-Wfree-nonheap-object) about the inlined insert's reallocation.
+        // Resized and copied into, not insert(): GCC 14 warns (-Wfree-nonheap-object) on the insert.
         std::vector<uint8_t> pixels;
         for (uint32_t slice = first; slice < first + count; ++slice) {
             const auto one = slicePixels(size, slice, seed);
@@ -694,10 +675,9 @@ int main()
         }
 
         // ── RG11B10F ────────────────────────────────────────────────────────
-        // A camera frame's default scene format: renderable here, cleared through a render target
-        // to HDR values above 1, and read back as one packed word a texel (red in bits 0-10,
-        // green 11-21, blue 22-31: unsigned floats with a 5-bit exponent), the same on Metal's
-        // RG11B10Float and Vulkan's B10G11R11_UFLOAT_PACK32. The values are exact in the format.
+        // A camera frame's default scene format: cleared to HDR values above 1 and read back as one
+        // packed word a texel (r bits 0-10, g 11-21, b 22-31, 5-bit exponents) on both backends.
+        // The values are exact in the format.
         {
             check(device->textureRG11B10Renderable(), "RG11B10F is renderable on this device");
             const std::shared_ptr<GraphicsDevice> shared(device.get(), [](GraphicsDevice*) {});
@@ -764,10 +744,8 @@ int main()
         }
 
         // ── Integer formats ─────────────────────────────────────────────────
-        // Uploaded and read back exactly; cleared through a render target to raw integer values
-        // (an unsigned 32-bit marker past what an 8-bit channel holds, signed 16-bit values below
-        // zero); and an upload into a texture a render target already covers keeps the target
-        // rendering into it (Vulkan writes into the image rather than replacing it).
+        // Uploaded and read back exactly; cleared to raw integer values (past 8 bits, below zero);
+        // and an upload under an existing render target keeps the target rendering into it.
         {
             const std::shared_ptr<GraphicsDevice> shared(device.get(), [](GraphicsDevice*) {});
             const auto clearInto = [&](Texture& texture, const Color& value) {
@@ -846,10 +824,8 @@ int main()
         }
 
         // ── Multisampled textures ───────────────────────────────────────────
-        // A target over a 4x multisampled RGBA8 texture with a resolve buffer: a clear is
-        // stored in the samples and resolved by the hardware into the resolve buffer, which reads
-        // back as the clear colour. A second target with no resolve buffer leaves its own
-        // resolve-sized texture untouched.
+        // A target over a 4x multisampled texture: a clear resolves into the resolve buffer; a
+        // second target with no resolve buffer leaves its own resolve-sized texture untouched.
         {
             const std::shared_ptr<GraphicsDevice> shared(device.get(), [](GraphicsDevice*) {});
             constexpr uint32_t kMs = 16;

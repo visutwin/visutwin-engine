@@ -3,14 +3,8 @@
 //
 // Created by Arnis Lektauers on 19.10.2026
 //
-// A forward pass renders ONE camera. Two cameras drawing into the same target (a second
-// view in a corner of the window, say) get a pass each, even when neither has directional
-// shadows to render between them. A forward pass clears only for its first render action,
-// so a second camera folded into the first one's pass lost its own clear: its viewport was
-// drawn over whatever the first camera left there.
-//
-// Built through the real engine on a stub device: the frame graph the renderer builds for two
-// cameras on the back buffer, read pass by pass.
+// A forward pass renders ONE camera: two cameras on the back buffer get a pass each, so the
+// second's clear is its pass's load action. The real engine on a stub device.
 
 #include <iostream>
 #include <memory>

@@ -3,12 +3,8 @@
 //
 // Created by Arnis Lektauers on 09.11.2026
 //
-// An engine destroyed with Engine::destroy() lets go of its graphics device: once the engine
-// and the application's own reference are gone, nothing keeps the device alive. Its program
-// library and default material sit in static per-device caches, and the library holds the
-// device, so without their release the device lived until process exit, where its shaders were
-// freed after its driver (an abort at exit on Vulkan from the C API's shared library). Built,
-// rendered and destroyed three times over, as a frontend in a REPL would.
+// Engine::destroy() lets go of the graphics device (the program library in its static per-device
+// cache holds it): built, rendered and destroyed three times, as a REPL frontend would.
 
 #include <iostream>
 #include <memory>

@@ -5,25 +5,14 @@
 //
 // Port of upstream render-targets/multi-render-targets.
 //
-// A camera renders a chess board (chess-board.glb, draco compressed) into a render target with
-// three colour attachments at once: the lit colour, the world normal (n * 0.5 + 0.5) and the
-// gloss. The three 512 x 512 RGBA8 textures (mipmapped, clamped) are then shown on the screen:
-// the colour large at the top, the normals bottom left, the gloss bottom right. The target is
-// multisampled 2x with a depth buffer; its camera (priority -1, ACES, far clip 500) renders only
-// the board's layer, inserted after the world layer, and orbits it at a radius of 110 and a height
-// of 45. The normal and gloss attachments clear to colours of their own, (0.5, 0.5, 1) and black,
-// what the output writes for empty space. The main camera draws the helipad environment (mip 1)
-// and the previews.
-//
-// The board's materials write the two extra attachments through a chunk override of
-// forward-fragment-output, the forward program's output hook, reading the shading normal and gloss
-// the lit path leaves behind; a pass drawing into a target with three attachments selects the
-// fragment entry that writes three.
+// A camera renders a chess board into three colour attachments at once (lit colour, world normal,
+// gloss), shown as previews. The board's materials write the extra attachments through a chunk
+// override of forward-fragment-output; a pass into a three-attachment target selects the fragment
+// entry that writes three.
 //
 // DEVIATIONS:
-// - No shader passes: the override applies wherever the board's materials draw, and they draw only
-//   for the texture camera (the board is on its layer alone), where upstream gates it on the
-//   camera's "MyMRT" pass.
+// - No shader passes: the override applies wherever the board's materials draw, which is only the
+//   texture camera (the board is on its layer alone); upstream gates it on the camera's "MyMRT" pass.
 // - The previews are TexturePreviewPasses (examples/texturePreview.h), upstream's TextureRenderer.
 // - One pixel per point (upstream allows a pixel ratio of up to 2).
 //
@@ -81,7 +70,6 @@ protected:
             return false;
         }
 
-        // Set up the skydome
         scene()->setEnvAtlas(helipad);
         scene()->setSkyboxMip(1);
 
@@ -100,7 +88,6 @@ protected:
         options.samples = 2;
         _renderTarget = device()->createRenderTarget(options);
 
-        // The texture camera, rendering the RTLayer into the target, first each frame
         Entity* textureCamera = createCamera(Vector3(0.0f, 0.0f, 0.0f));
         textureCamera->setName("TextureCamera");
         auto* textureCameraComp = textureCamera->findComponent<CameraComponent>();
@@ -110,8 +97,7 @@ protected:
         Camera* cam = textureCameraComp->camera();
         cam->setFarClip(500.0f);
         cam->setRenderTarget(_renderTarget);
-        // The colour buffers clear to the camera's clear colour; the normals and gloss buffers
-        // clear to what the output writes for empty space.
+        // The normals and gloss buffers clear to what the output writes for empty space.
         cam->setClearColor(1, Color(0.5f, 0.5f, 1.0f, 1.0f));
         cam->setClearColor(2, Color(0.0f, 0.0f, 0.0f, 1.0f));
         _textureCamera = textureCamera;
@@ -128,7 +114,6 @@ protected:
             }
         }
 
-        // The main camera, drawing the sky and the previews
         Entity* camera = createCamera(Vector3(0.0f, 0.0f, 0.0f));
         camera->findComponent<CameraComponent>()->setLayers({LAYERID_SKYBOX, LAYERID_IMMEDIATE, LAYERID_UI});
 
@@ -146,7 +131,6 @@ protected:
     {
         _angle += dt;
 
-        // Orbit the camera around the board
         _textureCamera->setLocalPosition(110.0f * std::sin(_angle * 0.2f), 45.0f, 110.0f * std::cos(_angle * 0.2f));
         _textureCamera->lookAt(Vector3(0.0f, 0.0f, 0.0f));
 

@@ -3,15 +3,9 @@
 //
 // Created by Arnis Lektauers on 15.09.2026
 //
-// Image orientation across loaders, pinned without a GPU.
-//
-// stb_image has a global and a thread-local vertical-flip flag, and once the
-// thread-local one is set on a thread it overrides the global one there for good.
-// The GLB parser set the thread-local flag to flip; the bitmap-font loader cleared
-// only the global one, so a font loaded after any GLB drew every glyph upside down.
-// Nothing in a render says WHICH loader ran first, so the order is checked here: an
-// asymmetric atlas goes through the real font path after a GLB-style flipped decode
-// and its first row must still be the image's top row.
+// Image orientation across loaders, without a GPU. stb's thread-local flip flag, once set on a
+// thread, overrides the global one there for good, so an asymmetric atlas loaded through the font
+// path after a flipped GLB-style decode must still come out top row first.
 
 #include <filesystem>
 #include <fstream>
@@ -74,7 +68,7 @@ namespace
             const StbVerticalFlipScope flipScope(true);
             decoded = stbi_load_from_memory(png.data(), static_cast<int>(png.size()), &w, &h, &c, 4);
         } else {
-            // The pre-fix parser: set the thread-local flag and leave it set.
+            // Sets the thread-local flag and leaves it set.
             stbi_set_flip_vertically_on_load_thread(1);
             decoded = stbi_load_from_memory(png.data(), static_cast<int>(png.size()), &w, &h, &c, 4);
         }
@@ -154,15 +148,13 @@ int main()
         if (decoded) stbi_image_free(decoded);
     }
 
-    // The reported defect: a font loaded after a GLB, with the flag LEFT flipped on
-    // this thread (and the global flag cleared, which cannot override it). The font
-    // loader must set its own orientation through the thread-local flag.
+    // A font loaded after a GLB with the thread-local flag LEFT flipped (the global flag cleared
+    // cannot override it): the font loader must set its orientation through the thread-local flag.
     {
         stbi_set_flip_vertically_on_load(0);
         decodeLikeGlb(png, false);
 
-        // The trap itself: a loader that clears only the GLOBAL flag. Clearing it
-        // is ignored once the thread-local one is set, and the decode comes out flipped.
+        // The trap: clearing only the GLOBAL flag is ignored once the thread-local one is set.
         {
             stbi_set_flip_vertically_on_load(0);
             int w = 0, h = 0, c = 0;

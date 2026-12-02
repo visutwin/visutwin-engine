@@ -5,24 +5,15 @@
 //
 // Port of the upstream "materials/material-refraction" example.
 //
-// Two refractive capsules stand in a ring of small ones over a textured ground,
-// with the camera orbiting them. Refraction is driven by the material's
-// refraction/thickness properties and can be resolved two ways, toggled at
-// runtime: the env-atlas fallback (default) or the mid-frame scene-colour grab.
-// The metalness workflow toggles too —
-// refraction works in both, but without metalness the Fresnel comes from the
-// material's specular colour, which is black by default.
+// Refractive capsules in a ring of small ones. Without metalness the Fresnel comes from the
+// specular colour, black by default.
 //
-// Keys: 1 = dynamic refraction, 2 = metalness workflow, Space = auto-cycle.
+// Keys: 1 = dynamic refraction (scene colour grab, else the env atlas), 2 = metalness workflow,
+// Space = auto-cycle.
 //
-// DEVIATIONS from upstream:
-//  - Upstream drives the two toggles from UI checkboxes; there is no UI layer
-//    here, so they are keys plus an auto-cycle that walks all four combinations.
-//  - Upstream's `refraction` property is `transmissionFactor` here, and
-//    `BLEND_NORMAL` is `setTransparent(true)`.
-//  - Upstream's `refractionIndex = 1 / 1.33` is an eta; this port's
-//    `setRefractionIndex` takes the IOR itself, so water is 1.33. Passing the eta
-//    gets clamped to 1.001 in the shader and the capsules barely bend light.
+// DEVIATIONS:
+//  - Upstream's UI checkboxes are keys plus an auto-cycle over the four combinations.
+//  - Upstream's `refractionIndex = 1 / 1.33` is an eta; `setRefractionIndex` takes the IOR.
 //
 #include <cmath>
 #include <memory>
@@ -75,10 +66,7 @@ protected:
             return false;
         }
 
-        // The depth layer is where the framebuffer is copied to a texture for the
-        // following layers. Move it after World AND Skybox so the grab captures both;
-        // by default it sits between them, which would leave the sky out of the
-        // refracted image.
+        // Move the depth layer (where the grab is taken) after World AND Skybox, so the grab includes the sky.
         if (const auto layers = scene()->layers()) {
             if (const auto depthLayer = layers->getLayerById(LAYERID_DEPTH)) {
                 layers->remove(depthLayer);
@@ -95,7 +83,6 @@ protected:
 
         createDirectionalLight(Vector3(85.0f, -100.0f, 0.0f), Color(1.0f, 0.8f, 0.25f, 1.0f));
 
-        // Ground
         auto groundMaterial = std::make_shared<StandardMaterial>();
         groundMaterial->setName("ground");
         groundMaterial->setDiffuse(Color(1.0f, 2.5f, 2.5f, 1.0f));
@@ -122,7 +109,6 @@ protected:
         _material->setThicknessMap(otherTex);
         _materials.push_back(_material);
 
-        // Clone and apply the second material's extra settings.
         _material2 = std::static_pointer_cast<StandardMaterial>(_material->clone());
         _material2->setName("refractive-2");
         _material2->setDiffuse(Color(0.9f, 0.6f, 0.6f, 1.0f));
@@ -131,7 +117,6 @@ protected:
         _material2->setRefractionMap(diffuseTex);
         _materials.push_back(_material2);
 
-        // Two main objects with refraction materials
         createObject(-0.5f, 0.0f, 0.0f, _material.get(), 0.7f);
         createObject(0.5f, 0.0f, 0.0f, _material2.get(), 0.7f);
 
@@ -226,12 +211,7 @@ private:
         _material->setUseDynamicRefraction(_dynamic);
         _material2->setUseDynamicRefraction(_dynamic);
 
-        // Dynamic refraction reads the scene colour grab, which only exists when the
-        // camera asks for it. requestSceneColorMap is a REFERENCE COUNT, not a
-        // boolean setter — several effects can want the grab at once — so it takes
-        // one call per change of mind, not one per toggle evaluation. Passing the
-        // flag straight through drove the count to -1 on the first call (the initial
-        // state is off) and tripped its assert.
+        // requestSceneColorMap is a reference count, not a boolean setter: one call per change.
         if (_cameraComponent && _dynamic != _sceneColorMapRequested) {
             _cameraComponent->requestSceneColorMap(_dynamic);
             _sceneColorMapRequested = _dynamic;

@@ -5,18 +5,11 @@
 //
 // Port of upstream user-interface/text-markup.
 //
-// An "Adventure Log" on a sliced panel from the UI atlas: a Roboto Bold heading, then
-// lines of Roboto Regular with markup turned on — coloured names and items, an outlined
-// damage number, a critical hit with a shadow around coloured text, and an escaped bracket
-// (`\[AFK]`). One line never closes its colour tag, which is a markup error: it is drawn as
-// written, tags included, under a note saying so. The lines wrap at the log's width and are
-// stacked by their measured heights; the log is wide on a landscape window and narrow on a
-// portrait one.
+// An "Adventure Log" of lines with markup on: coloured names, outlines, shadows and an escaped
+// bracket. One line never closes its colour tag, a markup error, so it is drawn as written.
 //
-// DEVIATIONS:
-// - glyphs of different markup styles are separate draws (upstream draws a page in one mesh
-//   with the style in vertex attributes); overlapping neighbours' outlines can order
-//   differently.
+// DEVIATION: glyphs of different markup styles are separate draws (upstream: one mesh per page,
+// the style in vertex attributes), so overlapping neighbours' outlines can order differently.
 //
 #include <memory>
 #include <string>
@@ -144,8 +137,7 @@ private:
         _lines.push_back(line);
     }
 
-    // A wide log on landscape canvases and a narrow one on portrait canvases. The lines wrap
-    // at its width, and are stacked one below the other by their heights
+    // A wide log on landscape canvases, a narrow one on portrait; lines stack by their heights
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

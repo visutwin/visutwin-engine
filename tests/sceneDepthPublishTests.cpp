@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 07.11.2026
 //
-// A camera's scene depth handle carries the matrices of the frame its depth was rendered in.
-// A camera frame publishes the handle in its first pass, before its forward pass has stored the
-// frame's matrices on the camera (Camera::storeShaderMatrices), so a handle filled from the
-// camera's stored matrices carried the PREVIOUS frame's, and a compute kernel unprojecting the
-// scene depth through it (sceneDepthWorldPosition) placed every point where the camera used to
-// look. Rendered by the real engine on a stub device: a camera frame with the scene depth
-// requested, the camera moved every frame, and after each frame the handle's matrices held
-// against the ones the forward pass gave the shaders in that frame.
+// A camera's scene depth handle carries the matrices of the frame its depth was rendered in, though
+// a camera frame publishes it before its forward pass stores that frame's matrices. A moving camera
+// on a stub device, the handle held each frame against what the forward pass gave the shaders.
 
 #include <cmath>
 #include <iostream>

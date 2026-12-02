@@ -5,18 +5,12 @@
 //
 // Port of upstream test/dual-source-blending (a hidden test example).
 //
-// Dual-source blending: the fragment stage writes a second colour that the blend reads as a factor.
-// An overlay quad blends `source0 + destination * source1` over a black-and-white checkerboard,
-// with source0 a dark red (0.45, 0.02, 0.02) and source1 green (0, 0.85, 0.18): a black cell gets
-// the red alone, a white cell the red plus the green and reads green. The checkerboard
-// (checkerboard-black-white.png, nearest filtered, tiled 6 x 4) is an unlit, untonemapped emissive
-// plane of 5 x 3.2; the overlay, 3.5 x 2.1, sits 0.01 in front of it. An orthographic camera
-// (height 2) at z = 5 clears to (0.02, 0.02, 0.02). On a device without dual-source blending only
-// the checkerboard is drawn.
+// An overlay quad blends `source0 + destination * source1` over a black-and-white checkerboard:
+// a black cell shows source0's dark red, a white cell reads green. Without device support only the
+// checkerboard is drawn.
 //
-// The two colours come from a chunk override of forward-fragment-output, the forward program's
-// output hook, as upstream's material overrides its output chunk: a material whose blend state
-// reads the second source (BLENDMODE_SRC1_*) gets the fragment entry that writes it.
+// The two colours come from a chunk override of forward-fragment-output; a material whose blend
+// reads BLENDMODE_SRC1_* gets the fragment entry that writes the second source.
 //
 // DEVIATION: one pixel per point (upstream allows a pixel ratio of up to 2).
 //
@@ -33,8 +27,7 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // The overlay's two outputs: the first colour, and the second source the blend multiplies the
-    // destination by.
+    // The first colour, and the second source the blend multiplies the destination by.
     constexpr const char* kDualSourceOutput = R"(
 void forwardFragmentOutput(inout float4 color, inout ForwardFragmentOutputs outputs)
 {

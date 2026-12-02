@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// What Engine::update does with a frame, before any system sees it:
-//   - the order of the update phases: the systems' update, the scripts' update, then
-//     animation, then postUpdate (systems, then scripts). A script that sets an animation
-//     parameter in update() must be read by the SAME frame's animation; with the scripts
-//     after animation it applies one frame late, which no single screenshot shows;
-//   - the time step: clamped to maxDeltaTime (0.1 s by default) and then multiplied by
-//     timeScale, once, on the path applications use (they call update(dt) themselves).
-//     Every phase, the "update" event and the fixed-update accumulator get that step.
+// What Engine::update does with a frame: the phase order (systems' update, scripts' update,
+// animation, then postUpdate), so a parameter a script sets is read by the SAME frame's animation;
+// and the step, clamped to maxDeltaTime then scaled by timeScale once, reaching every phase, the
+// "update" event and the fixed-update accumulator.
 
 #include <iostream>
 #include <memory>
@@ -137,10 +133,8 @@ int main()
             "a raised clamp lets a deliberately large step through");
         engine->setMaxDeltaTime(0.1f);
 
-        // The accumulator sees the clamped step: a 10 s stall is one clamp's worth of
-        // fixed updates, not a capped run of catch-up substeps. Binary-exact values (a
-        // 0.125 s clamp, 1/32 s substeps) make that exactly four, whatever is left in the
-        // accumulator from before (always less than one substep).
+        // The accumulator sees the clamped step: a 10 s stall is one clamp's worth of fixed
+        // updates. Binary-exact values (0.125 s clamp, 1/32 s substeps) make it exactly four.
         engine->setMaxDeltaTime(0.125f);
         engine->setFixedDeltaTime(1.0f / 32.0f);
         engine->setMaxFixedSubSteps(100);

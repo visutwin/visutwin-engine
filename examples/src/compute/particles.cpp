@@ -5,26 +5,17 @@
 //
 // Port of the upstream "Compute - Particles" example.
 //
-// A million particles fall through three collision spheres. Everything about them
-// lives on the GPU: an app-authored compute kernel advances a storage buffer of
-// particle records with Verlet integration and sphere collisions, and an app-authored
-// render shader expands each record into a camera-facing quad, coloured yellow at the
-// moment of impact and fading to red as time since the last collision grows.
+// A million particles falling through three collision spheres, entirely on the GPU: an app
+// compute kernel (Verlet integration, sphere collisions) over a storage buffer, and a storage
+// draw (MeshInstance::setStorageDraw) expanding each record into a quad.
 //
-// Nothing here goes through the built-in ParticleSystemComponent — the point of the
-// example is the application-facing compute path: Compute with storage-buffer and
-// loose-uniform parameters, and MeshInstance::setStorageDraw for the matching draw.
-//
-// DEVIATIONS from upstream:
-//  - upstream draws 6 indices per particle over a vertex-buffer-less mesh and derives
-//    the particle from `vertexIndex / 4`; this port draws one 4-vertex triangle-strip
-//    quad per instance and derives it from the instance id, which is how the engine's
-//    own emitter and splat paths draw and avoids a 24 MB index buffer;
-//  - upstream reflects the compute resources out of the WGSL source. This port has no
-//    shader reflection, so bindings follow parameter name order — see compute.h;
-//  - upstream's kernel takes its thread count from the dispatch-threads chunk; this one
-//    keeps its own `count` uniform (Compute::setupDispatchThreads), and the MSL kernel's
-//    workgroup size is given to the Compute, since MSL declares none.
+// DEVIATIONS:
+//  - one 4-vertex strip quad per instance, the particle from the instance id (as the engine's
+//    emitters and splats), where upstream indexes a vertex-less mesh by `vertexIndex / 4`;
+//    this avoids a 24 MB index buffer;
+//  - no shader reflection: bindings follow parameter name order (compute.h);
+//  - the kernel keeps its own `count` uniform (Compute::setupDispatchThreads), and the MSL
+//    kernel's workgroup size is given to the Compute, since MSL declares none.
 //
 // Esc quits; the camera orbits with the mouse.
 //
@@ -59,9 +50,7 @@ constexpr uint32_t WORKGROUP_SIZE = 64u;
 constexpr uint32_t NUM_SPHERES = 3u;
 
 
-// The particle record, laid out to match the struct both shaders declare: 12 floats
-// with padding after positionOld and originalVelocity, the 48-byte layout that falls
-// out of MSL packed_float3 and GLSL std430 vec3.
+// The particle record, matching both shaders' struct: 48 bytes (MSL packed_float3, GLSL std430 vec3).
 struct GpuParticleRecord
 {
     float position[3];
@@ -83,12 +72,8 @@ struct alignas(16) ParticleRenderParams
 };
 
 // ---------------------------------------------------------------------------
-// Simulation kernel. Verlet integration, sphere collisions, and a wrap that
-// respawns a particle at its original velocity once it drifts past 300 units.
-//
-// Buffer slots follow Compute's name-order contract: buffers "particles" (0) and
-// "spheres" (1), then the loose-uniform block (2) whose members are the scalar
-// parameters in name order — count, dt, sphereCount.
+// Simulation kernel: Verlet integration, sphere collisions, respawn past 300 units. Slots in
+// Compute's name order: "particles" (0), "spheres" (1), then the uniform block (2).
 // ---------------------------------------------------------------------------
 static const char* kSimulationSourceMsl = R"MSL(
 #include <metal_stdlib>
@@ -210,8 +195,7 @@ void main()
 )GLSL";
 
 // ---------------------------------------------------------------------------
-// Render shader. One instance per particle; the camera's right/up axes come out of
-// the view-projection matrix.
+// Render shader, one instance per particle.
 // ---------------------------------------------------------------------------
 static const char* kRenderSourceMsl = R"MSL(
 #include <metal_stdlib>
@@ -325,8 +309,7 @@ void main() {
 #endif
 )GLSL";
 
-// Builds the initial pool: every particle starts at the origin with a random velocity
-// inside a downward cone, and with no recent collision.
+// The initial pool: every particle at the origin, a random velocity in a downward cone.
 std::vector<GpuParticleRecord> buildInitialParticles()
 {
     std::vector<GpuParticleRecord> particles(NUM_PARTICLES);
@@ -390,8 +373,7 @@ protected:
         }
 
         // -----------------------------------------------------------------------
-        // Collision spheres — both the colliders the kernel reads and the visible
-        // geometry the particles pile onto.
+        // Collision spheres: the kernel's colliders and the visible geometry.
         // -----------------------------------------------------------------------
         _sphereMaterial = std::make_shared<StandardMaterial>();
         _sphereMaterial->setGloss(0.6f);
@@ -458,8 +440,7 @@ protected:
             ShaderDefinition definition;
             definition.name = "SimulationShader";
             definition.cshader = "simulateParticles";
-            // Both backends can be compiled in and selected at runtime (VISUTWIN_BACKEND),
-            // so the source has to come from the live device rather than a build-time #ifdef.
+            // Picked from the live device, not an #ifdef: both backends may be compiled in.
             const char* source = device()->shaderLanguage() == ShaderLanguage::Glsl
                 ? kSimulationSourceGlsl
                 : kSimulationSourceMsl;
@@ -485,8 +466,7 @@ protected:
         // Screen-aligned quads carry no meaningful winding.
         _particleMaterial->setCullMode(CullMode::CULLFACE_NONE);
 
-        // A 4-vertex triangle-strip quad. The vertex shader is vertex-id driven, so the
-        // contents are never read — the buffer exists to give the draw its vertex count.
+        // A 4-vertex strip quad; the vertex stage is id-driven, so the buffer only gives the count.
         auto quadFormat = std::make_shared<VertexFormat>(
             14 * static_cast<int>(sizeof(float)), VertexFormat::standardElements(), true, false);
         VertexBufferOptions quadOptions;
@@ -522,8 +502,7 @@ protected:
         return true;
     }
 
-    // Advance the simulation before the frame's render encoding, a thread for each
-    // particle.
+    // Advance the simulation before the frame's render encoding.
     void preRender() override
     {
         if (_compute) {

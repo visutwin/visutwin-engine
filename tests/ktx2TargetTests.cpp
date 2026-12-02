@@ -3,18 +3,9 @@
 //
 // Created by Arnis Lektauers on 25.09.2026
 //
-// A KTX2 (Basis) payload is transcoded to a format the DEVICE says it can create.
-//
-// ASTC is Apple-only and BC desktop-only, and creating an image in a format the GPU
-// lacks FAILS rather than degrades. GraphicsDevice::preferredCompressedRgbaFormat picks
-// ASTC -> BC7 -> DXT5 -> RGBA8 from supportsCompressedFormat, and there are FOUR
-// transcode call sites that must each use it: the texture asset (every example), the
-// async TextureResourceHandler, and the glTF KHR_texture_basisu images on the
-// synchronous and prepared paths. A site that hard-codes ASTC fails on every desktop
-// Vulkan GPU. Changing one call site changes nothing, so each one is driven here by a
-// device that answers exactly one format.
-//
-// CPU only: the stub device creates no GPU objects; the textures record their format.
+// A KTX2 (Basis) payload is transcoded to the format the DEVICE can create
+// (preferredCompressedRgbaFormat). Each of the four transcode call sites is driven by a device
+// that answers exactly one format, so a site hard-coding ASTC fails. CPU only (stub device).
 
 #include <fstream>
 #include <iostream>
@@ -185,7 +176,7 @@ int main()
             "the transcoder writes " + label + " (" + std::to_string(transcoded.levels.size()) +
             " levels, each the size that format needs)");
 
-        // 1. The texture asset: the path every example's KTX2 goes through.
+        // 1. The texture asset.
         Asset::setDefaultGraphicsDevice(device);
         {
             Asset asset("checkboard", AssetType::TEXTURE, path);
@@ -195,8 +186,7 @@ int main()
             check(texture && texture->format() == target, "the texture asset is created as " + label);
         }
         {
-            // An RGBP texture type is honoured for block-compressed data, as the async path
-            // always did: the synchronous path once forced every KTX2 texture to Default.
+            // An RGBP texture type is honoured for block-compressed data.
             AssetData data;
             data.type = TextureType::TEXTURETYPE_RGBP;
             Asset asset("checkboard-rgbp", AssetType::TEXTURE, path, data);

@@ -21,6 +21,16 @@ import sys
 EXTENSIONS = (".h", ".hpp", ".cpp", ".inl", ".mm", ".slang", ".c")
 
 
+def is_digit_separator(text: str, i: int) -> bool:
+    """A quote inside a number (300'000, 0xFF'FF), not a char literal's (U'A', u8'x')."""
+    if not (0 < i < len(text) - 1 and text[i + 1].isalnum()):
+        return False
+    j = i
+    while j > 0 and (text[j - 1].isalnum() or text[j - 1] in "_'"):
+        j -= 1
+    return j < i and text[j].isdigit()
+
+
 def strip_comments(text: str) -> str:
     out = []
     i, n = 0, len(text)
@@ -44,8 +54,8 @@ def strip_comments(text: str) -> str:
             end = n if end < 0 else end + len(m.group(1)) + 2
             out.append(text[i:end])
             i = end
-        elif c == "'" and 0 < i < n - 1 and text[i - 1].isalnum() and text[i + 1].isalnum():
-            out.append(c)  # a digit separator (300'000), not a character literal
+        elif c == "'" and is_digit_separator(text, i):
+            out.append(c)
             i += 1
         elif c in "\"'":
             j = i + 1

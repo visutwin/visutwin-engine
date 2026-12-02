@@ -5,21 +5,10 @@
 //
 // Port of upstream camera-frame/dynamic-sky.
 //
-// A dynamic sky over a day and night cycle, rendered by the DynamicSkyEffect of the camera frame:
-// an analytic atmosphere, stars, the moon and volumetric clouds drifting with the wind, lighting
-// the scene and driving the sun light. Two copies of the tropical island (the second turned 140
-// degrees and sunk a little) in the sea of the Water script: a circle of radius 1200 at the
-// island's sea level of -0.62 on a layer of its own after the world's transparent sublayer, with
-// waves, tropical colours and a depth fade of 3, the island's materials taking its underwater fog
-// (EXP 0.068, its colour following the daylight) and caustics; the sun a directional light with four cascades (bias 0.2, normal
-// offset 0.05, distance 120, 2048); the camera (fov 60, far 3000) orbiting a point on the island;
-// neutral tone mapping, bloom 0.02 over 8 levels above a threshold of 5, and an auto exposure
-// (compensation 0.5) adapting from the day to the night. The sky's moon is dimmed to 0.4, its
-// clouds 9 km across at 1.8 km, covering 0.42 at quality 0.5 and full resolution, in a wind of 30
-// m/s from 45 degrees, the lighting interpolated between its updates and regenerated as the
-// clouds drift by 0.005 of their pattern. The hour starts at 5.5 and runs at 0.25 hours a second
-// from 05:00 to 20:00, the sun's elevation following a smoothstep curve over the day and its
-// azimuth the hour.
+// A day and night cycle rendered by the camera frame's DynamicSkyEffect (atmosphere, stars, moon,
+// volumetric clouds) lighting the scene and driving the sun, over two copies of the tropical island
+// in the Water script's sea (its underwater fog and caustics on the island), with bloom and an
+// auto exposure from day to night.
 //
 // Keys stand in for upstream's controls panel:
 //   Space  the time running on / off
@@ -31,15 +20,13 @@
 //   B      bloom on / off
 //   E      auto exposure on / off
 //   T      TAA on / off
-// VISUTWIN_SKY_HOUR=h starts at that hour with the time stopped, and VISUTWIN_SKY_AUTO_EXPOSURE=0
-// without the auto exposure (VISUTWIN_SKY_BLOOM=0 without the bloom), for a capture (its histogram arrives a frame or two late, on a frame
-// that differs between backends).
+// VISUTWIN_SKY_HOUR=h starts at that hour with the time stopped; VISUTWIN_SKY_AUTO_EXPOSURE=0 and
+// VISUTWIN_SKY_BLOOM=0 drop those effects, for a capture (the exposure's histogram arrives late,
+// on a frame that differs between backends).
 //
 // DEVIATIONS:
-// - the island's textures are the same pixels re-encoded from WebP to PNG
-//   (assets/models/tropical-island.credits.txt), which the image decoder here reads.
-// - upstream's CameraControls focus point and ranges are kept, through the examples' orbit
-//   controls.
+// - the island's textures are its WebP pixels re-encoded to PNG
+//   (assets/models/tropical-island.credits.txt).
 //
 #include <algorithm>
 #include <cmath>
@@ -117,13 +104,12 @@ protected:
             }
         }
 
-        // The underwater fog, which the water's fog limits to the fragments below its level.
+        // The underwater fog, which the water limits to fragments below its level.
         scene()->setFogEnabled(true);
         scene()->setFogType(FogType::FOG_EXP);
         scene()->setFogDensity(0.068f);
 
-        // The sun: the dynamic sky sets its direction, colour and intensity by the time of day.
-        // Four cascades keep the shadows sharp from close to the camera to the distance.
+        // The sun: the dynamic sky sets it by the time of day; four cascades keep shadows sharp.
         _sun = createDirectionalLight(Vector3(0.0f, 0.0f, 0.0f), Color(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, true);
         _sun->setName("Sun");
         auto* sunLight = _sun->findComponent<LightComponent>();
@@ -165,8 +151,7 @@ protected:
         _sky->cloudType = CloudType::Volumetric;
         _sky->cloudSize = 9000.0f;
         _sky->cloudHeight = 1800.0f;
-        // The time of day animates, so the lighting blends between its updates instead of
-        // stepping.
+        // The time animates, so the lighting blends between updates instead of stepping.
         _sky->lightingInterpolation = true;
         _cameraComp->addFrameEffect(_sky);
 

@@ -5,19 +5,9 @@
 //
 // Port of upstream graphics/water.
 //
-// A configurable water surface rendered by the Water script around two copies of the tropical
-// island (the second turned 140 degrees and sunk a little, so mostly its rocks break the
-// surface): a planar reflection and refraction, absorption with depth, shoreline foam, Gerstner
-// waves, caustics on the island below the water and an underwater view. The water is a circle
-// of radius 1200 (180 sectors, 150 rings gathered toward the centre by an exponent of 2.6) on a
-// layer of its own after the world's transparent sublayer, at the island's sea level of -0.62.
-// The island's materials are dimmed to 0.55 (their textures carry baked lighting) and take the
-// water's underwater fog and caustics; the scene fog is EXP at 0.068, its colour following the
-// daylight. The camera frame's DynamicSkyEffect renders the sky, lights the scene and steers the
-// sun (intensity 1.3, shadow bias 0.2, normal offset 0.05, distance 120; the sky's luminance 3.5,
-// which keeps the sky and its reflection on the water light and clear) by the time of day, 10:00,
-// through upstream's elevation and bloom curves; neutral tone mapping with bloom over 16 levels. The
-// camera (fov 60, far 3000) orbits a point between the islands and may dive below the surface.
+// A water surface rendered by the Water script around two copies of the tropical island: planar
+// reflection and refraction, depth absorption, foam, Gerstner waves, caustics and an underwater
+// view, with the camera frame's DynamicSkyEffect steering the sun by the time of day.
 //
 // Keys stand in for upstream's controls panel:
 //   [ / ]  the time of day -/+ 0.5 h
@@ -32,9 +22,8 @@
 //
 // DEVIATIONS:
 // - the island's textures are the same pixels re-encoded from WebP to PNG
-//   (assets/models/tropical-island.credits.txt), which the image decoder here reads.
-// - upstream's CameraControls focus point and ranges are kept, through the examples' orbit
-//   controls.
+//   (assets/models/tropical-island.credits.txt).
+// - the camera uses the examples' orbit controls with upstream's focus point and ranges.
 //
 // @credit Tropical Island by Elin, Sketchfab, CC BY 4.0
 // @credit Caustic Lighting by Davis3D, OpenGameArt, CC0
@@ -105,19 +94,16 @@ protected:
             return false;
         }
 
-        // A layer for the water plane, after the world's transparent sublayer, so the internal
-        // cameras can leave it out.
+// After the world's transparent sublayer, so the internal cameras can leave it out.
         const auto layers = scene()->layers();
         const auto worldLayer = layers->getLayerById(LAYERID_WORLD);
         auto waterLayer = std::make_shared<Layer>("Water", LAYERID_WATER);
         layers->insert(waterLayer, layers->getTransparentIndex(worldLayer) + 1);
 
-        // The tropical island, its terrain continuing under the water.
         Entity* island = container->instantiateRenderEntity();
         root()->addChild(island);
 
-        // A second copy close by, turned and sunk a bit deeper, so mostly the rocks break the
-        // surface; a wrapper carries the transform, the instance root has the model's own.
+// A wrapper carries the transform; the instance root keeps the model's own.
         auto* island2 = new Entity();
         island2->setName("Island2");
         island2->setEngine(engine());
@@ -132,9 +118,7 @@ protected:
             }
         }
 
-        // The island's textures have lighting baked in, so their albedo is dimmed against the
-        // sun and sky on top (both copies share the materials). They take the water's underwater
-        // effects too.
+// The textures have lighting baked in, so the albedo is dimmed (the copies share materials).
         for (auto* render : island->findComponents<RenderComponent>()) {
             for (auto* meshInstance : render->meshInstances()) {
                 if (auto* material = dynamic_cast<StandardMaterial*>(meshInstance->material())) {
@@ -146,11 +130,10 @@ protected:
             material->setDiffuse(Color(0.55f, 0.55f, 0.55f, 1.0f));
         }
 
-        // The underwater fog, which the water limits to the fragments below its level.
+// The water limits the fog to fragments below its level.
         scene()->setFogEnabled(true);
         scene()->setFogType(FogType::FOG_EXP);
 
-        // The sun, lighting the scene and the water; the sky steers it by the time of day.
         _sun = createDirectionalLight(Vector3(0.0f, 0.0f, 0.0f), Color(1.0f, 1.0f, 1.0f, 1.0f), 1.3f, true);
         _sun->setName("Sun");
         if (auto* light = _sun->findComponent<LightComponent>()) {
@@ -159,7 +142,6 @@ protected:
             light->setShadowDistance(120.0f);
         }
 
-        // The camera, rendering the water layer too; its frame tone maps and blooms.
         _camera = createCamera(Vector3(35.0f, 13.0f, 42.0f));
         _camera->setName("MainCamera");
         _cameraComp = _camera->findComponent<CameraComponent>();
@@ -168,7 +150,6 @@ protected:
         _cameraComp->camera()->setFarClip(3000.0f);
         _cameraComp->setToneMapping(TONEMAP_NEUTRAL);
 
-        // The dynamic sky: the visible sky, the image-based lighting, and the sun it drives.
         _sky = std::make_shared<DynamicSkyEffect>();
         _sky->setLight(_sun->findComponent<LightComponent>());
         _sky->sunIntensity = 1.3f;
@@ -178,15 +159,13 @@ protected:
         auto rendering = _cameraComp->rendering();
         rendering.bloomBlurLevel = 16;
         _cameraComp->setRendering(rendering);
-        // Orbiting the point between the islands, diving below the water allowed.
         if (auto* controls = addOrbitControls(_camera, Vector3(8.0f, 0.0f, -5.0f))) {
             controls->setPitchRange(Vector2(-90.0f, 89.0f));
             controls->setZoomRange(Vector2(2.0f, 150.0f));
             controls->storeResetState();
         }
 
-        // The water: a tessellated circle, so the waves can displace it, its tessellation
-        // gathered near the centre where the camera is.
+// Tessellated so the waves can displace it, denser near the centre.
         _waterMesh = createMeshFromGeometry(device(), createCircleGeometry(1200.0f, 180, 150, 2.6f));
         _waterPlaceholder = std::make_shared<StandardMaterial>();
         auto* water = new Entity();
@@ -199,7 +178,6 @@ protected:
             meshInstance->setCastShadows(false);
             render->addMeshInstance(std::move(meshInstance));
         }
-        // The island model's sea level.
         water->setLocalPosition(0.0f, -0.62f, 0.0f);
         root()->addChild(water);
 
@@ -283,21 +261,19 @@ protected:
         return true;
     }
 
-    // Holds the graphics device: released while the engine and the device are alive.
+// Holds the graphics device: released while the engine is alive.
     void destroy() override
     {
         _sky.reset();
     }
 
 private:
-    // The sun's position, the bloom and the fog's daylight for the hour.
     void applyTimeOfDay()
     {
         const float elevation = _elevationCurve.value(_hour);
         _sky->elevation = elevation;
         _sky->azimuth = _hour / 24.0f * 360.0f;
 
-        // The underwater fog dims with the daylight, with a small floor for the moonlit night.
         const float t = std::clamp((elevation + 2.0f) / 14.0f, 0.0f, 1.0f);
         _fogDayFactor = 0.05f + 0.95f * t * t * (3.0f - 2.0f * t);
         applyFogColor();
@@ -313,8 +289,8 @@ private:
             _fogColor[2] * _fogDayFactor, 1.0f));
     }
 
-    // The water colours of a preset. Upstream also derives a fog colour and density from it,
-    // then restores the tuned initial values, so the initial preset leaves the fog as set.
+// Upstream also derives a fog from the preset, then restores the initial values, so the initial
+// preset leaves the fog as set.
     void applyPreset()
     {
         const WaterPreset& preset = kPresets[_preset];
@@ -322,7 +298,6 @@ private:
         _water->deepColor = preset.deepColor;
         _water->depthFade = preset.depthFade;
         if (_presetApplied) {
-            // A brighter blueish fog between the preset's deep and shallow colours.
             const float brightness = 0.35f;
             _fogColor[0] = preset.deepColor.r + (preset.shallowColor.r - preset.deepColor.r) * brightness;
             _fogColor[1] = preset.deepColor.g + (preset.shallowColor.g - preset.deepColor.g) * brightness;
@@ -352,8 +327,6 @@ private:
     std::shared_ptr<DynamicSkyEffect> _sky;
     Water* _water = nullptr;
 
-    // The sun's elevation over the day (hour, degrees), the sky's luminance and the bloom by the
-    // sun's elevation.
     Curve _elevationCurve = smoothstepCurve({0.0f, -60.0f, 6.0f, 0.0f, 12.0f, 60.0f, 18.0f, 0.0f, 24.0f, -90.0f});
     Curve _bloomCurve = smoothstepCurve({0.0f, 0.005f, 5.0f, 0.001f, 8.0f, 0.001f, 90.0f, 0.002f});
 

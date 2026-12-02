@@ -3,20 +3,10 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The CPU half of the GPU lightmapper's post-processing and ambient bake
-// (framework/lightmapper/lightmapFilters.h), held to upstream's numbers:
-//
-// - the bilateral denoise uniforms (lightmap-filters.js evaluateDenoiseUniforms): a
-//   symmetric 15-tap kernel of normpdf(j, filterRange), bZnorm = 1 / normpdf(0,
-//   filterSmoothness), and the block laid out as the GLSL std140 / MSL struct expects —
-//   a float array in std140 strides 16 bytes per element, which is why the kernel is
-//   four vec4s and why its offset is checked;
-// - the ambient virtual lights (bake-light-ambient.js): the sphere distribution, the
-//   authored intensity, and the LINEAR scale lightRadiance shades it with, in both of
-//   the branches Light._updateLinearColor takes;
-// - bakeLmEnd's occlusion curve, at the values the lights-baked-a-o example uses.
-//
-// The shaders themselves run in the lightmap-bake example on both backends.
+// The CPU half of the GPU lightmapper's post-processing and ambient bake (lightmapFilters.h),
+// held to upstream's numbers: the bilateral denoise uniforms (normpdf kernel, std140 layout with
+// the kernel as four vec4s), the ambient virtual lights (distribution, authored intensity, linear
+// scale in both lightRadiance branches) and bakeLmEnd's occlusion curve.
 
 #include <cmath>
 #include <cstddef>

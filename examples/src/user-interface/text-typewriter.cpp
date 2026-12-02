@@ -170,8 +170,7 @@ private:
         return element;
     }
 
-    // Show the next line. Setting the text resets the range to the whole of the new text,
-    // which gives its length, and the reveal starts again from nothing
+    // Setting the text resets the range to the whole text, which gives its length
     void nextLine()
     {
         _line = (_line + 1) % LINES.size();
@@ -182,8 +181,7 @@ private:
         _more->entity()->setEnabled(false);
     }
 
-    // The box spans most of a landscape canvas. Portrait canvases get a compact box without
-    // the portrait, which leaves room for the text
+    // A wide box on landscape canvases; portrait ones get a compact box without the portrait
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

@@ -3,16 +3,11 @@
 //
 // Created by Arnis Lektauers on 30.09.2026
 //
-// Layout groups, the element drag helper, scrollbars and scroll views (upstream
-// layout-group, element-drag-helper, scrollbar and scroll-view component tests, the cases
-// that apply here, plus the port's own contracts): a real engine on a stub device, driven
-// through ElementInput as the application's events would drive it. With no window the canvas
-// is the device's 300x150, y down; a screen-space screen's units are canvas points, y up.
-//
-// The layout group's reflow is the port's DEVIATION from upstream's event wiring: it compares
-// each group's inputs after every update. What this file holds for it is what the events
-// guaranteed — a change to any input lays the group out again, in the same update, outermost
-// first, and nothing else does.
+// Layout groups, the drag helper, scrollbars and scroll views (upstream's component tests that
+// apply, plus the port's contracts) on a real engine over a stub device, driven through
+// ElementInput. The canvas is the device's 300x150, y down; a screen-space screen's units are
+// canvas points, y up. The reflow (a DEVIATION: inputs compared after each update) must lay a group
+// out again on any input change, in the same update, outermost first, and on nothing else.
 
 #include <cmath>
 #include <iostream>
@@ -183,8 +178,7 @@ int main()
         check(reflows == 7 && rows[1]->entity()->localPosition().getY() > rows[0]->entity()->localPosition().getY(),
               "reordering the children reflows in the new order");
 
-        // A reflow handler that sizes the group to its content (the scroll view's content
-        // does) lays the group out again in the same update, at its new size.
+        // A reflow handler sizing the group to its content lays it out again in the same update.
         auto handle = group->on("reflow", [&](const Vector4& b) { list->setHeight(b.getW() + 10.0f); });
         list->setHeight(300.0f);
         update();
@@ -198,8 +192,8 @@ int main()
 
     std::cout << "nested layout groups\n";
     {
-        // An outer row stretches an inner column, which must lay out at the stretched width in
-        // the same update: outermost first.
+        // An outer row stretches an inner column, laid out at the stretched width in the same
+        // update: outermost first.
         ElementComponent* outer = element(screen, "outer", {.width = 200.0f, .height = 100.0f});
         auto* outerGroup = static_cast<LayoutGroupComponent*>(outer->entity()->addComponent<LayoutGroupComponent>());
         outerGroup->setWidthFitting(LayoutFitting::Stretch);
@@ -389,8 +383,8 @@ int main()
         input->onMouseWheel(50.0f, canvasY(60.0f), -1.0f);
         check(near(scrollView->scroll().y, 0.25f, kTolerance), "a wheel notch toward the user scrolls a quarter of this content");
 
-        // Dragging the content up past the threshold scrolls it and turns off the item's
-        // input until the drag ends.
+        // Dragging the content past the threshold scrolls it and disables the item's input until
+        // the drag ends.
         scrollView->setScroll(Vector2(0.0f, 0.0f));
         update();
         input->onMouseDown(60.0f, canvasY(60.0f), MouseButton::Left);

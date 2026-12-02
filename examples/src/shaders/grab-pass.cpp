@@ -5,38 +5,17 @@
 //
 // Port of upstream shaders/grab-pass.
 //
-// A frosted glass shader refracting the scene colour map, which the Depth layer grabs with
-// mipmaps: the rougher the glass, the more blurred the mip level it samples. The scene stands
-// in the Wide Street HDRI (Poly Haven, CC BY 4.0), a full resolution skybox projected onto a dome
-// with a flat ground (scale 200, centre (0, 0.05, 0)) and the environment lighting generated from
-// the same image, at exposure 0.7. A sun (50, 30, 0) of intensity 1.5 casts soft VSM shadows
-// (distance 60, intensity 0.7, 2048) of the shapes onto a shadow catcher of 60 on the ground.
-// Seven shapes (sphere, torus, cone, capsule, cylinder, box, torus; the tori stand up as rings,
-// the capsule lies down) of scale 4 ring the glass on a circle of radius 9, each resting on the
-// ground, with gloss 0.6 and metalness 0.4; those behind the glass as seen from the camera rise
-// by up to 7 (a smoothstep from 0.3 to 0.9 of how far behind they are), to be seen refracted
-// through it, and spin at 20 degrees a second. The depth layer, where the camera copies the frame
-// into its scene colour map, is moved after the world's opaque sublayer and the skybox, so the
-// copy holds both. The glass, a rounded box (radius 0.12, 8 segments) of scale 7 at (0, 9.5, 0)
-// that tumbles at (-6, 6, -9) degrees a second, is drawn after the copy with a ShaderMaterial
-// (blended, in the transparent sublayer): it reads the copy at its own screen position, offset by
-// its view-space normal (the rounded edges bend the view) and by a normal map scaled by the
-// roughness (1 minus the red of a grey roughness texture), at a mip level 7 x the roughness, and
-// brightens the frosted parts (roughness x 0.06) and the edges (edge^2 x 0.3). The camera orbits
-// at radius 27 and height 7, 0.2 radians a second, looking at (0, 7.5, 0), with ACES tone mapping
-// and a far clip of 500.
+// A frosted glass shader refracting the scene colour map, grabbed with mipmaps at the Depth layer:
+// the rougher the glass, the blurrier the mip it samples. Shapes behind the glass rise to be seen
+// through it.
 //
-// The mipmaps of the scene colour map are generated with the Gaussian filter, which blurs the
-// frosted glass smoothly, or with the box filter, whose blocks flicker as the scene moves:
-//   G    toggle the Gaussian mipmaps (upstream's control; VISUTWIN_MIPMAP_FILTER=box starts
-//        with the box filter)
+//   G    toggle the Gaussian mipmaps of the colour map (upstream's control; the box filter's
+//        blocks flicker as the scene moves). VISUTWIN_MIPMAP_FILTER=box starts with the box filter.
 //
-// DEVIATION: the shader is Slang (one source for both backends), a ShaderMaterial over
-// getOrCreateSlangShaderFromSource: the offset map is the material's base colour map, the
-// roughness map its normal map slot, and the view matrix and the screen size travel in the
-// material's own uniform block. The copy is read with this engine's top-left screen origin, as
-// upstream's WebGPU shader reads it, so the normal's vertical offset is flipped as that shader
-// flips it.
+// DEVIATION: the shader is Slang, a ShaderMaterial over getOrCreateSlangShaderFromSource: the
+// offset map is the base colour map, the roughness map the normal map slot, the view matrix and
+// screen size in the material's own block. The copy is read with the top-left screen origin, so
+// the normal's vertical offset is flipped, as upstream's WebGPU shader does.
 //
 #include <algorithm>
 #include <array>
@@ -189,9 +168,7 @@ float4 glassFragment(Varyings input) : SV_Target0
         return t * t * (3.0f - 2.0f * t);
     }
 
-    // A ring of shapes around the glass: those behind it rise to its height, to be seen
-    // refracted through it, and those in front of it rest on the ground, clear of the view of
-    // the glass.
+    // Shapes behind the glass rise to its height; those in front rest on the ground.
     struct ShapeDesc
     {
         const char* type;
@@ -230,8 +207,7 @@ protected:
             return false;
         }
 
-        // The street the scene stands in: a full resolution skybox projected onto a dome with a
-        // flat ground, and the environment lighting generated from the same HDRI
+        // A skybox projected onto a dome with a flat ground, and env lighting from the same HDRI
         _skybox.reset(EnvLighting::generateSkyboxCubemap(device().get(), hdri));
         _envAtlas.reset(EnvLighting::generateAtlas(device().get(), hdri));
         scene()->setSkybox(_skybox.get());
@@ -258,8 +234,8 @@ protected:
         shadowCatcher->script()->create<ShadowCatcher>()->setPlaneScale(60.0f);
         root()->addChild(shadowCatcher);
 
-        // The depth layer is where the frame is copied to a texture for the following layers.
-        // Move it after the world's opaque sublayer and the skybox, so the copy holds both.
+        // Move the depth layer (where the frame is grabbed) after the world's opaque sublayer and
+        // the skybox, so the copy holds both.
         if (const auto layers = scene()->layers()) {
             if (const auto depthLayer = layers->getLayerById(LAYERID_DEPTH)) {
                 layers->remove(depthLayer);
@@ -306,8 +282,7 @@ protected:
         _cameraComp->setToneMapping(TONEMAP_ACES);
         _cameraComp->requestSceneColorMap(true);
 
-        // The glass is a rounded cube, frosted around a clear logo. Its shader samples the scene
-        // colour map, blurred more on the rougher parts of the glass.
+        // The glass: a rounded cube whose shader samples the blurred scene colour map.
         auto shader = getOrCreateSlangShaderFromSource(device().get(), "grab-pass-glass", kGlassSlang);
         if (!shader) {
             spdlog::error("grab-pass: the glass shader did not compile");
@@ -391,8 +366,6 @@ protected:
     }
 
 private:
-    // The mipmaps of the scene colour map: the Gaussian filter blurs the frosted glass smoothly,
-    // the box filter's blocks flicker as the scene moves.
     void applyMipmapFilter()
     {
         _cameraComp->setSceneColorMapMipmapFilter(_gaussian ? MipmapFilter::MIPMAPFILTER_GAUSSIAN

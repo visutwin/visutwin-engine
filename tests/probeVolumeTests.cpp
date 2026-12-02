@@ -3,20 +3,13 @@
 //
 // Created by Arnis Lektauers on 19.11.2026
 //
-// The probe volume (extras/probeVolume), on a stub device. Upstream's cases are ported first:
-// the volume shows the environment's ambient until its probes are set and while it is disabled,
-// a deserialized volume has its probes, setData adds a lighting at the index of the lighting
-// count, activeLighting switches between them, and serialize restores every lighting. Then what
-// upstream's cases leave to its implementation: the optional parts of the data (validity,
-// offsets, visibility as half floats), the probes upstream's example ships, which must come back
-// byte for byte, the texels of both encodings, the validity texture's corner masks and offsets,
-// the half floats, the blocks the device hands each camera, and the material flag. Then the baker:
-// upstream's cases (isSupported, a capture refused on a device that cannot bake, the shadow bounds
-// of a bake), and the dilation, which upstream's cases leave untested.
+// The probe volume on a stub device: upstream's cases (ambient until probes are set or while
+// disabled, deserialize, setData, activeLighting, serialize), then the optional data, upstream's
+// example probes byte for byte, both encodings' texels, validity masks and offsets, the per-camera
+// blocks and the material flag; the baker's cases and its dilation.
 //
-// DEVIATION: upstream's two cases of a device rendering to full floats that it cannot filter or
-// blend have no counterpart: this engine asks one capability per format
-// (GraphicsDevice::textureFloatRenderable, which covers both).
+// DEVIATION: upstream's two cases of full floats renderable but not filterable or blendable have
+// no counterpart: textureFloatRenderable covers both.
 
 #include <algorithm>
 #include <cmath>

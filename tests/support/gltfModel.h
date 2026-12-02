@@ -3,14 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// Building a glTF model in memory, and loading it through both of the parser's model
-// entry points.
-//
-// addAccessor() appends float data to the model's one buffer behind a view and an
-// accessor of its own. forEachLoadPath() loads a model twice — through createFromModel,
-// and through prepareFromModel + createFromPrepared (what loadAsync runs) — from a fresh
-// copy each time, and hands each container to the caller; the container lives for the
-// call only.
+// A glTF model built in memory, loaded through both of the parser's model entry points
+// (createFromModel; prepareFromModel + createFromPrepared), each from a fresh copy.
 
 #pragma once
 
@@ -37,9 +31,8 @@ namespace visutwin::canvas::test
         std::vector<double> max;
     };
 
-    /// Appends `values` (`count` elements of `type`) as FLOAT data to `bytes`, the model's
-    /// buffer 0, with its own buffer view and accessor; returns the accessor's index.
-    /// `vec3Bounds` is written as min / max on every VEC3 accessor when given.
+    /// Appends `values` (`count` elements of `type`) as FLOAT data to buffer 0 behind a view and
+    /// accessor of their own; returns the accessor's index. `vec3Bounds` becomes a VEC3's min / max.
     inline int addAccessor(tinygltf::Model& model, std::vector<unsigned char>& bytes, const std::vector<float>& values,
         const int count, const int type, const std::optional<Vec3Bounds>& vec3Bounds = std::nullopt)
     {
@@ -72,10 +65,9 @@ namespace visutwin::canvas::test
         Prepared,   ///< prepareFromModel + createFromPrepared
     };
 
-    /// Loads `buildModel()` through each LoadPath in turn and calls
-    /// `visit(GlbContainerResource* container, LoadPath path)` with the result (null when
-    /// the load failed). `visit` may return bool: false stops, and the call returns false.
-    /// `ktx2Target` is what prepareFromModel transcodes KHR_texture_basisu images to.
+    /// Loads `buildModel()` through each LoadPath and calls `visit(container, path)` (container
+    /// null on a failed load; it lives for the call only). A bool `visit` returning false stops it
+    /// and the call returns false. `ktx2Target` is what KHR_texture_basisu images transcode to.
     template <typename BuildModel, typename Visit>
     bool forEachLoadPath(BuildModel&& buildModel, const std::shared_ptr<GraphicsDevice>& device,
         const std::string& debugName, Visit&& visit, const PixelFormat ktx2Target = PixelFormat::PIXELFORMAT_RGBA8)

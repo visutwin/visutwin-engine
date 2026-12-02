@@ -3,23 +3,9 @@
 //
 // Created by Arnis Lektauers on 08.11.2026
 //
-// An original scene: upstream has no order-independent transparency, so there is no example to
-// port. It shows what Layer::setOrderIndependentTransparency is for: surfaces no back-to-front
-// order of whole objects can draw correctly.
-//
-// Three large transparent panes (red, green, blue, opacity 0.45) pass through one another at
-// the origin, each turned 60 degrees from the next about the vertical axis, so every pane is
-// both in front of and behind each of the others. A ring of eight transparent spheres (opacity
-// 0.35, a hue each) passes through the panes, and an opaque white box stands at the centre, half
-// inside them: whatever is behind it must be hidden, whatever is in front of it must show. The
-// floor is a checkerboard (checkboard.png tiled 10 x 10, 20 units square). Ambient 0.35, a
-// directional light of 1.2 turned (50, 30, 0), no shadows. The camera orbits the origin at a
-// distance of 9, 3 units up.
-//
-// With sorting (key 1 off) each object is drawn whole, back to front by its centre, so wherever
-// two panes cross, one draws entirely over the other on one side of the crossing and wrongly on
-// the other. With order-independent transparency (on to begin with) the panes blend the same
-// from every angle, and the box still hides what is behind it.
+// An original scene (upstream has no order-independent transparency): three transparent panes
+// passing through one another and a ring of spheres, which no back-to-front order of whole
+// objects draws correctly, around an opaque box that must still hide what is behind it.
 //
 // Keys:
 //   1  order-independent transparency on the World layer on / off (on)
@@ -99,7 +85,6 @@ protected:
         box->setName("Box");
         _materials.push_back(boxMaterial);
 
-        // Three panes through the origin, 60 degrees apart about the vertical axis.
         const std::array<Color, 3> paneColors = {Color(1.0f, 0.15f, 0.1f, 1.0f), Color(0.1f, 1.0f, 0.2f, 1.0f),
             Color(0.15f, 0.35f, 1.0f, 1.0f)};
         for (size_t i = 0; i < paneColors.size(); ++i) {
@@ -109,7 +94,6 @@ protected:
             pane->setLocalEulerAngles(90.0f, static_cast<float>(i) * 60.0f, 0.0f);
         }
 
-        // A ring of spheres through the panes.
         constexpr int sphereCount = 8;
         for (int i = 0; i < sphereCount; ++i) {
             const float angle = static_cast<float>(i) / sphereCount * 2.0f * std::numbers::pi_v<float>;

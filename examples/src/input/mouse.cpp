@@ -5,18 +5,12 @@
 //
 // Port of upstream input/mouse.
 //
-// The statue at the origin under the helipad environment atlas (exposure 1.6, skybox mip 1,
-// no light), seen from (0, 7, 25) by a camera clearing to (0.4, 0.45, 0.5) with ACES tone
-// mapping. Dragging with the left mouse button turns the statue about Y: every mouse move
-// while the button is held adds its horizontal movement to an accumulator, and the statue's
-// local euler angles are set to (0.2 y, 0.2 x, 0) with y held at 0.
+// The statue under the helipad environment, turned about Y by a left-button drag.
 //
 // Drag with the left mouse button  rotate the statue.
 //
-// DEVIATION: upstream creates a Mouse of its own on the page and detaches it on destroy;
-// here the handler listens to the engine's mouse, which the example host feeds, and is
-// removed on destroy while the device stays attached. Upstream's event carries the button
-// states; here the handler asks the device whether the left button is held.
+// DEVIATION: the handler listens to the engine's mouse (fed by the example host) and asks the
+// device whether the left button is held, where upstream's event carries the button states.
 //
 #include <memory>
 
@@ -56,12 +50,10 @@ protected:
             return false;
         }
 
-        // The skybox
         scene()->setEnvAtlas(helipadTexture);
         scene()->setExposure(1.6f);
         scene()->setSkyboxMip(1);
 
-        // A camera
         auto* camera = createCamera(Vector3(0.0f, 7.0f, 25.0f));
         if (auto* component = camera->findComponent<CameraComponent>(); component && component->camera()) {
             component->camera()->setClearColor(Color(0.4f, 0.45f, 0.5f, 1.0f));

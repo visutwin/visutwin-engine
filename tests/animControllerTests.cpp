@@ -3,17 +3,11 @@
 //
 // Created by Arnis Lektauers on 05.11.2026
 //
-// The anim controller's clock against its exit times. The time in a state advances at the
-// playback speed of the state's first CLIP (not the state's speed: a blend tree's children play
-// at their own), and the progress is that time over the clip's duration; measured with the
-// speed applied twice, a state at speed 2 left on an exit time of 1 after half its clip and
-// reported a progress of 2 at its end. Past a non-looping state's end the frame is shortened to
-// what the clip takes to reach it, in real time. And a transition out of START or END, which
-// play nothing, ignores its exit time: measured against a progress that never moves, only an
-// exit time of exactly 1 ever passed and any other left the controller in START for good.
-//
-// dt and the track duration are exact binary fractions, so the progress lands exactly on the
-// exit time instead of drifting past it.
+// The anim controller's clock against its exit times: the time in a state advances at its first
+// CLIP's speed (a blend tree's children play at their own), progress is that time over the clip's
+// duration, a non-looping state's last frame is shortened in real time, and a transition out of
+// START or END (which play nothing) ignores its exit time. dt and the track duration are exact
+// binary fractions, so the progress lands exactly on an exit time.
 
 #include <cmath>
 #include <memory>
@@ -74,9 +68,8 @@ namespace
         AnimParameter blend;
     };
 
-    // States A and B moving to each other on `exitTime` (or A alone without one), A playing from
-    // its start; A can be a blend tree of two clips, or have its speed set when its track is
-    // assigned.
+    // States A and B moving to each other on `exitTime` (or A alone), A from its start; A can be a
+    // blend tree of two clips, or have its speed set when its track is assigned.
     std::unique_ptr<Rig> createRig(const float speed, const bool loop, const std::optional<float> exitTime,
         const bool blendTree = false, const std::optional<float> assignSpeed = std::nullopt)
     {
@@ -149,8 +142,8 @@ int main()
         check(rig->controller->activeStateName() == "B", "transitions on an exit time of 1 once the clip has played once" + what);
     }
 
-    // the clips play at their own speed rather than the state's in these states, so the exit
-    // time has to follow the clip speed
+    // the clips play at their own speed rather than the state's, so the exit time follows the clip
+    // speed
     for (const bool loop : {true, false}) {
         {
             auto rig = createRig(2.0f, loop, 1.0f, true);
@@ -201,8 +194,7 @@ int main()
             "the clip is advanced to the end on the frame the state finishes");
     }
 
-    // the START and END states play no animation, so an exit time on a transition out of them
-    // could never be met and used to leave the controller stuck in them
+    // START and END play nothing, so an exit time on a transition out of them could never be met
     struct Control
     {
         const char* from;
@@ -218,10 +210,8 @@ int main()
         AnimController controller(&evaluator, states, transitions, true, nullptr,
             [](const std::string&) -> AnimParameter* { return nullptr; }, [](const std::string&) {});
         controller.assignAnimation("A", track("trackA"));
-        // The controller starts in START; END is reached through play(), whose instant
-        // transition takes the first update to settle, so the transition out of END gets the
-        // update after it (with the exit time measured against END's progress, which never
-        // moves, no number of updates would leave it).
+        // The controller starts in START; END is reached through play(), whose instant transition
+        // settles on the first update, so the transition out of END gets the update after it.
         if (std::string_view(c.from) == "START") {
             controller.setPlaying(true);
         } else {

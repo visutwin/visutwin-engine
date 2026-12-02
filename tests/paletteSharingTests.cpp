@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 01.10.2026
 //
-// Matrix palettes are uploaded ONCE a frame per palette, and the ring that holds them
-// GROWS. Both rules live in PaletteFrameAllocator (the bookkeeping of the Metal palette
-// ring, with no GPU types) and in the version a SkinInstance or SkinBatchInstance gives
-// its palette each time it rewrites it.
-//
-// What breaks without them is silent at small scale: a fixed 256 KB region holds about
-// ten 64-bone characters when each forward and shadow draw takes its own copy, and a draw
-// past the end keeps the palette bound before it — another character's pose.
+// A palette is uploaded once a frame per version and the ring grows: PaletteFrameAllocator (the
+// Metal ring's GPU-free bookkeeping) and the versions SkinInstance and SkinBatchInstance take.
+// Past the region's end a draw keeps the palette bound before it, another character's pose.
 
 #include <cstdint>
 #include <cstdio>

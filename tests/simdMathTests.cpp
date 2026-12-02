@@ -3,19 +3,9 @@
 //
 // Created by Arnis Lektauers on 06.09.2026
 //
-// Contracts the four SIMD math backends (scalar, SSE, Apple, NEON) must all satisfy.
-// Each was chosen because one backend broke it while the others did not, which is
-// exactly the kind of defect no single-architecture test run catches:
-//
-//  - the SSE horizontal sums in Vector2::dot and Vector4::planeNormalize folded in
-//    the wrong lane, doubling the former and dropping z*z from the latter;
-//  - Matrix4::inverse and Quaternion::normalized returned NaN for degenerate input on
-//    the Apple backend, where every other backend returns identity.
-//
-// IMPORTANT: this exercises whichever backend the build selected (see
-// core/math/defines.h), so on Apple silicon it does NOT cover the SSE arithmetic.
-// The SSE fixes are only really guarded by running this on an x86-64 target with
-// SSE4.1 — which is the argument for an x86 build in CI.
+// Contracts every SIMD math backend (scalar, SSE, Apple, NEON) must satisfy, each one a case some
+// backend once broke alone. Only the backend the build selected is exercised (core/math/defines.h):
+// on Apple silicon the SSE path is covered only by an x86-64 SSE4.1 build.
 
 #include <cmath>
 #include <cstdlib>
@@ -51,11 +41,8 @@ namespace
 
 namespace
 {
-    // The backend defines.h actually selected. A build that asked for SSE but
-    // lacked -msse4.1, or asked for NEON without USE_SIMD_PREFER_NEON reaching
-    // the compiler, falls through to another backend silently and still passes —
-    // it just tests the wrong code. CI sets VISUTWIN_EXPECT_SIMD_BACKEND so that
-    // fall-through fails instead of reading as coverage.
+    // The backend defines.h actually selected: a missing flag falls through to another backend and
+    // still passes, so CI sets VISUTWIN_EXPECT_SIMD_BACKEND to fail on it.
     const char* compiledBackend()
     {
 #if defined(USE_SIMD_SSE)
@@ -81,8 +68,7 @@ int main()
     }
 
     // ── Horizontal sums ──────────────────────────────────────────────────────
-    // 3-4-5 triangle: the classic case, and the one the doubled SSE reduction got
-    // wrong by a factor of sqrt(2).
+    // 3-4-5 triangle: a wrong SSE reduction is off by sqrt(2).
     check(near(Vector2(3.0f, 4.0f).dot(Vector2(3.0f, 4.0f)), 25.0f, kTolerance), "Vector2 dot with itself is 25");
     check(near(Vector2(3.0f, 4.0f).length(), 5.0f, kTolerance), "Vector2(3,4) length is 5");
     check(near(Vector2(1.0f, 0.0f).dot(Vector2(0.0f, 1.0f)), 0.0f, kTolerance), "Vector2 perpendicular dot is 0");
@@ -90,8 +76,7 @@ int main()
     check(near(Vector3(3.0f, 4.0f, 0.0f).length(), 5.0f, kTolerance), "Vector3(3,4,0) length is 5");
     check(near(Vector3(1.0f, 2.0f, 2.0f).length(), 3.0f, kTolerance), "Vector3(1,2,2) length is 3");
     {
-        // One float fills every component, on every backend (Apple SIMD used to splat it by
-        // accident through simd_float4, and the others did not compile it).
+        // One float fills every component, on every backend.
         const Vector4 s(2.5f);
         check(s.getX() == 2.5f && s.getY() == 2.5f && s.getZ() == 2.5f && s.getW() == 2.5f,
             "Vector4(2.5) fills every component");
@@ -100,8 +85,7 @@ int main()
     check(near(Vector4(1.0f, 2.0f, 3.0f, 4.0f).dot(Vector4(1.0f, 1.0f, 1.0f, 1.0f)), 10.0f, kTolerance),
         "Vector4 dot sums all four lanes");
 
-    // Quaternion::dot is the shortest-arc test of every rotation blend and the body of
-    // lengthSquared; it must agree with the component sum on every backend.
+    // Quaternion::dot is the body of lengthSquared and the shortest-arc test of every blend.
     {
         const Quaternion p(1.0f, 2.0f, 3.0f, 4.0f);
         const Quaternion q(-2.0f, 0.5f, 1.0f, 2.0f);
@@ -145,10 +129,8 @@ int main()
     }
 
     // ── Plane normalisation ──────────────────────────────────────────────────
-    // A plane whose normal lies along Z is the case the broken reduction destroyed:
-    // it summed 2*(x*x + y*y) and dropped z*z, so this normal read as zero length and
-    // the plane collapsed to (0,0,0,0) — a frustum plane that culls nothing. An
-    // axis-aligned camera produces exactly this near plane.
+    // A normal along Z: a reduction that drops z*z reads it as zero length and collapses the plane
+    // to (0,0,0,0), a frustum plane that culls nothing.
     {
         const Vector4 p = Vector4(0.0f, 0.0f, 2.0f, -8.0f).planeNormalize();
         check(near(p.getX(), 0.0f, kTolerance) && near(p.getY(), 0.0f, kTolerance) &&
@@ -156,8 +138,7 @@ int main()
             "plane (0,0,2,-8) normalises to (0,0,1,-4)");
     }
     {
-        // A normal in the XY plane: the case the broken code got right by accident,
-        // since there z*z was zero anyway. It must stay right.
+        // A normal in the XY plane, where z*z is zero anyway.
         const Vector4 p = Vector4(3.0f, 4.0f, 0.0f, -10.0f).planeNormalize();
         check(near(p.getX(), 0.6f, kTolerance) && near(p.getY(), 0.8f, kTolerance) &&
               near(p.getZ(), 0.0f, kTolerance) && near(p.getW(), -2.0f, kTolerance),
@@ -171,9 +152,8 @@ int main()
     }
 
     // ── Degenerate matrix inverse ────────────────────────────────────────────
-    // A zero component in a node's local scale is the ordinary way to reach a
-    // singular world transform. Every backend must answer identity, not NaN: the
-    // value flows into the view matrix and from there into every frustum plane.
+    // A zero scale component gives a singular transform; every backend must answer identity, not
+    // NaN, since the value reaches every frustum plane.
     {
         const Matrix4 flattened = Matrix4::trs(Vector3(1.0f, 2.0f, 3.0f), Quaternion(),
             Vector3(1.0f, 0.0f, 1.0f));
@@ -207,10 +187,8 @@ int main()
     }
 
     // ── Component-wise Vector3 operations ────────────────────────────────────
-    // min/max must answer std::min / std::max on every backend, NaN included: the
-    // native instructions disagree (NEON's vminq propagates NaN, Apple's simd_min
-    // drops it), and an AABB accumulated over a NaN position must not depend on
-    // which backend the build selected.
+    // min/max answer std::min / std::max on every backend, NaN included (NEON's vminq propagates
+    // NaN, Apple's simd_min drops it).
     {
         const Vector3 a(1.0f, -2.0f, 3.0f);
         const Vector3 b(0.5f, 4.0f, 3.0f);
@@ -245,8 +223,7 @@ int main()
         const Vector3 qs = Vector3(3.0f, 6.0f, 9.0f) / 3.0f;
         check(qs.getX() == 1.0f && qs.getY() == 2.0f && qs.getZ() == 3.0f, "Vector3 division by a scalar");
         check(std::isinf((Vector3(1.0f) / Vector3(0.0f, 1.0f, 1.0f)).getX()), "a zero divisor gives inf");
-        // The unused lane of the divisor is zero on SSE and NEON; 0/0 there must not
-        // leak into the 3-component length.
+        // The divisor's unused lane is zero on SSE and NEON; 0/0 there must not leak into the length.
         check(near((Vector3(3.0f, 4.0f, 0.0f) / Vector3(1.0f)).length(), 5.0f, kTolerance),
             "division leaves the fourth lane clean for length()");
 
@@ -286,8 +263,7 @@ int main()
         check(buffer[0] == 1.0f && buffer[1] == 2.0f && buffer[2] == 3.0f && buffer[3] == 4.0f, "Vector4::store");
         check(Vector4::load(buffer) == a, "Vector4::load round-trips store");
 
-        // The conversions are lane inserts on SSE and NEON now; they must still drop
-        // or set w and leave x, y, z alone.
+        // The conversions drop or set w and leave x, y, z alone.
         const Vector3 dropped(a);
         check(dropped.getX() == 1.0f && dropped.getY() == 2.0f && dropped.getZ() == 3.0f &&
             near(dropped.lengthSquared(), 14.0f, kTolerance), "Vector3(Vector4) drops w");
@@ -355,8 +331,8 @@ int main()
         check(Matrix4::trs(Vector3(0.0f), Quaternion::fromEulerAngles(0.0f, 30.0f, 0.0f),
             Vector3(-1.0f, 1.0f, 1.0f)).determinant3x3() < 0.0f, "a mirrored transform has a negative determinant");
 
-        // normalMatrix is the inverse transpose of the upper 3x3, with the signed
-        // determinant: compare against the general 4x4 path.
+        // normalMatrix is the inverse transpose of the upper 3x3 with the signed determinant;
+        // compared against the general 4x4 path.
         const Matrix4 n = a.normalMatrix();
         const Matrix4 reference = a.inverse().transpose();
         bool normalAgrees = true;

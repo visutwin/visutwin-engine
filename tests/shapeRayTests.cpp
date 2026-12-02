@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 05.11.2026
 //
-// Rays against the bounding shapes: a ray that starts INSIDE a sphere or a box intersects it,
-// and the point reported is where the ray leaves the shape, whether or not a point was asked
-// for (the oriented box used to answer true without a point and false with one, and the sphere
-// took the absolute value of the entry distance, a point outside it). A shape entirely behind
-// the ray still misses, and a ray lying in a min face plane of a box, parallel to it, is inside
-// the slab as it is on the max face.
+// Rays against the bounding shapes: a ray starting INSIDE a sphere or box intersects it and reports
+// the exit point, with or without a point requested; a shape behind the ray misses, and a ray lying
+// in a box's min face plane counts as inside, as on the max face.
 
 #include <cmath>
 

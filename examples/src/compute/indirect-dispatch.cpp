@@ -5,30 +5,18 @@
 //
 // Port of upstream compute/indirect-dispatch.
 //
-// A compute shader decides how much work the next ones do. A camera renders the statue under a
-// projected dome sky (the wide street HDRI, dome 200 units across, its centre 0.05 up, exposure
-// 0.7) into a render target of the window's width and half its height, with a depth texture of
-// its own. A scan kernel looks at that depth in 32 x 32 tiles, one thread a tile, linearises
-// every fourth texel's depth and sorts the tile by its depth range into an EDGE list (a range over
-// the threshold, 15 world units to begin with) or a SMOOTH list, counting both with atomics; the
-// last tile to finish writes the two counts as the workgroup counts of two indirect dispatches,
-// in two slots of the device's indirect dispatch buffer. Two effect kernels then run one 32 x 32
-// workgroup per listed tile (Compute::setupIndirectDispatch), mixing the render half-way toward
-// red on the edge tiles and toward blue on the smooth ones, into a storage texture. The render is
-// shown in the top half of the window and the tinted result in the bottom half, over a camera
-// clearing to (0.1, 0.1, 0.1). The scene camera (fov 70, near 0.1, far 500, ACES) starts at
-// (-4, 5, 22) and orbits (0.17, 7.52, 0.02) under the mouse. The performance HUD shows the
-// frame's compute dispatches and passes.
+// A compute shader decides how much work the next ones do: a scan kernel sorts the 32 x 32 depth
+// tiles of a render into an EDGE and a SMOOTH list by their depth range and writes the two counts
+// as indirect dispatch arguments; two kernels then tint the listed tiles red and blue
+// (Compute::setupIndirectDispatch). The render shows in the top half, the result in the bottom.
 //
 // Keys standing in for upstream's controls panel:
 //   [ / ]  threshold -/+ 1 world unit (0.1 .. 50)
 //
 // DEVIATIONS:
-// - The kernels are Slang, their bindings at the indices compute.h names (the buffers by name,
-//   then the textures, then the uniform block). The depth is read as a depth texture on Metal and
-//   through a combined sampler on Vulkan.
-// - The three counters are cleared by a kernel of their own at the start of the frame's compute,
-//   where upstream clears the buffers from the CPU.
+// - The kernels are Slang, bound by compute.h's name order. The depth is a depth texture on Metal,
+//   a combined sampler on Vulkan.
+// - A kernel clears the counters at the start of the frame's compute (upstream clears from the CPU).
 // - The previews are TexturePreviewPasses (examples/texturePreview.h), upstream's TextureRenderer.
 // - One pixel per point (upstream allows a pixel ratio of up to 2).
 //
@@ -428,8 +416,7 @@ protected:
     }
 
 private:
-    // The render target (half the window's height), its depth texture, the output storage
-    // texture and the tile lists, for the window's size.
+    // The render target, its depth texture, the output texture and the tile lists, for the window.
     void createResources()
     {
         const auto [width, height] = device()->size();

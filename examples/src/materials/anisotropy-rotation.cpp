@@ -5,10 +5,8 @@
 //
 // Port of upstream materials/anisotropy-rotation.
 //
-// Khronos' AnisotropyRotationTest: discs whose anisotropy direction is turned by
-// KHR_materials_anisotropy's rotation, or by a direction map, so the stretched highlight turns
-// from one to the next. Morning sky (turned 70 degrees, intensity 1.5), a yellow directional
-// light, ACES, the camera at yaw 90 and distance 12.
+// Khronos' AnisotropyRotationTest: discs whose anisotropy direction is turned by the extension's
+// rotation or by a direction map.
 //
 #include "gltfShowcase.h"
 

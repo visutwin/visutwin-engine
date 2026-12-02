@@ -6,9 +6,7 @@
 // Port of upstream materials/anisotropy-disc.
 //
 // Khronos' AnisotropyDiscTest: brushed-metal discs whose anisotropy direction comes from a
-// direction map (KHR_materials_anisotropy's anisotropyTexture), circular, radial and spiral,
-// so the highlight sweeps around each disc. Morning sky (turned 70 degrees, intensity 1.5), a
-// yellow directional light, ACES, the camera at yaw 90 and distance 6.
+// direction map (circular, radial, spiral), so the highlight sweeps around each disc.
 //
 #include "gltfShowcase.h"
 

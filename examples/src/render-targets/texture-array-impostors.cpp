@@ -5,28 +5,18 @@
 //
 // Port of upstream render-targets/texture-array-impostors.
 //
-// Bakes the statue from 64 directions into the layers of a texture array, using a render target
-// per layer, and draws thousands of instanced impostors showing the view closest to the camera
-// direction. The views are 16 azimuths at 4 elevations 25 degrees apart, each 512 x 512, rendered
-// in the first frame by an orthographic camera per layer (4x MSAA, cleared transparent, ACES)
-// framing the statue's bounding sphere, on a layer only they render; each layer's mips are
-// generated after it renders. The statue's bake copy, cameras and targets are then destroyed; the
-// array stays. A full statue at twice the size stands in the middle of a 60 x 60 jittered grid of
-// impostors (scale 0.7..1.3) on a 3000-unit ground, under the helipad environment (skybox mip 1,
-// intensity 0.7) and a warm directional light at (50, 30, 0) that lights the bake and the world.
-// The camera starts 11 bounding radii out, 14 degrees up, orbiting the full statue (pitch 0..85,
-// zoom out to the field's width).
+// Bakes the statue from 64 directions into the layers of a texture array (a render target per
+// layer, in the first frame), then draws thousands of instanced impostors, each showing the view
+// closest to the camera direction. The bake's statue, cameras and targets are then destroyed.
 //
 // DEVIATIONS:
-// - This engine has no sRGB pixel formats: the array is RGBA8 holding the gamma-encoded colour the
-//   bake cameras write, so its mips are filtered in gamma space and the impostor shader writes the
-//   sample as it is, where upstream's sRGB array is filtered linearly and encoded on output.
-// - Instancing takes the matrix format only: each impostor's ground position and scale ride in its
-//   instance matrix (a translation and a uniform scale), where upstream uses a four-float attribute.
-//   The camera's right and up axes and position reach the shader in the material's uniform block.
-// - The shader is Slang (one source for both backends) over the base-colour slot declared as an
-//   array.
-// - Upstream places the impostors with Math.random; this port uses a fixed-seed std::mt19937.
+// - No sRGB formats: the array is RGBA8 holding gamma-encoded colour, so its mips filter in gamma
+//   space and the shader writes the sample as it is.
+// - Instancing takes the matrix format only: each impostor's position and scale ride in its instance
+//   matrix, where upstream uses a four-float attribute; the camera axes and position are in the
+//   material's uniform block.
+// - The shader is Slang, over the base-colour slot declared as an array.
+// - The impostors are placed by a fixed-seed generator instead of Math.random.
 //
 #include <algorithm>
 #include <cmath>
@@ -226,7 +216,6 @@ protected:
             return false;
         }
 
-        // Image based lighting and a skybox
         if (Texture* helipad = _helipad->resourceAs<Texture>()) {
             scene()->setEnvAtlas(helipad);
         }
@@ -238,7 +227,6 @@ protected:
         scene()->layers()->pushOpaque(_bakeLayer);
         scene()->layers()->pushTransparent(_bakeLayer);
 
-        // A directional light, lighting both the baked statue and the world
         auto* light = new Entity();
         light->setEngine(engine());
         light->setName("light");
@@ -251,7 +239,6 @@ protected:
         light->setLocalEulerAngles(50.0f, 30.0f, 0.0f);
         root()->addChild(light);
 
-        // The statue to bake, rendered by the baking cameras only
         _bakeStatue = statueContainer->instantiateRenderEntity();
         for (auto* render : _bakeStatue->findComponents<RenderComponent>()) {
             render->setLayers({LAYERID_IMPOSTOR_BAKE});
@@ -263,7 +250,6 @@ protected:
         const Vector3 center = aabb.center();
         const float radius = aabb.halfExtents().length();
 
-        // A texture array with a layer for each baked view
         TextureOptions textureOptions;
         textureOptions.name = "ImpostorTexture";
         textureOptions.width = kFrameSize;
@@ -277,7 +263,6 @@ protected:
         _impostorTexture->setAddressU(AddressMode::ADDRESS_CLAMP_TO_EDGE);
         _impostorTexture->setAddressV(AddressMode::ADDRESS_CLAMP_TO_EDGE);
 
-        // An orthographic camera per baked view, each rendering to its own layer of the array
         for (int elevationIndex = 0; elevationIndex < kElevationCount; ++elevationIndex) {
             for (int azimuthIndex = 0; azimuthIndex < kAzimuthCount; ++azimuthIndex) {
                 const int layer = elevationIndex * kAzimuthCount + azimuthIndex;
@@ -319,12 +304,10 @@ protected:
             }
         }
 
-        // A full statue in the middle of the field, at twice the size, for comparison
         _statue = statueContainer->instantiateRenderEntity();
         _statue->setLocalScale(2.0f, 2.0f, 2.0f);
         root()->addChild(_statue);
 
-        // The ground
         _groundMaterial = std::make_shared<StandardMaterial>();
         _groundMaterial->setDiffuse(Color(0.35f, 0.33f, 0.3f, 1.0f));
         _groundMaterial->setGloss(0.2f);
@@ -348,7 +331,6 @@ protected:
         _material->setBaseColorTexture(_impostorTexture.get());
         _material->setStatue(center, radius);
 
-        // The statues on a jittered grid, leaving the middle for the full statue
         const float spacing = radius * 2.5f;
         std::mt19937 random(9);
         std::uniform_real_distribution<float> unit(0.0f, 1.0f);
@@ -386,7 +368,6 @@ protected:
         }
         root()->addChild(impostors);
 
-        // The camera, far enough out to see the field, looking slightly down at the full statue
         _cameraEntity = createCamera(Vector3(0.0f));
         auto* cameraComponent = _cameraEntity->findComponent<CameraComponent>();
         cameraComponent->camera()->setClearColor(Color(0.4f, 0.45f, 0.5f, 1.0f));
@@ -416,8 +397,8 @@ protected:
 
     void postRender() override
     {
-        // The array is baked during the first frame, after which the baking cameras, their render
-        // targets and the statue are no longer needed. The array stays.
+        // The array is baked during the first frame; the baking cameras, their targets and the statue go
+        // after it.
         if (_baked) {
             return;
         }

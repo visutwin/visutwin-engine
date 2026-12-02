@@ -5,17 +5,9 @@
 //
 // Port of upstream compute/vertex-update.
 //
-// A compute shader rewrites the vertex buffer of a blob every frame. The mesh is a finely divided
-// box (48 segments a side): the kernel moves each vertex onto the blob's surface along its
-// direction from the centre - a unit sphere pushed in and out by a few waves travelling over it -
-// which turns the box into a sphere with evenly spaced vertices and no crowded poles, and derives
-// each normal from two small steps across the surface. The blob is polished metal with a thin
-// iridescent film (0.6, film IOR 1.5, up to 550 nm) under the product studio's environment, the
-// camera rendering no skybox against a dark clear colour; a soft key light, two coloured rim
-// lights and a violet light from below outline it. The same mesh again, scaled up a little and
-// drawn additively in glowing cyan lines without depth writes, is its wireframe. It turns slowly.
-// The camera frame (4x MSAA, neutral tone mapping) adds bloom and a vignette; the HUD shows the
-// frame's compute dispatches and passes.
+// A compute shader rewrites a blob's vertex buffer every frame: a finely divided box pushed onto a
+// wavy sphere along each vertex's direction, normals from two small steps across the surface. The
+// same mesh drawn additively in lines is its wireframe.
 //
 // Keys stand in for upstream's controls panel:
 //   [ / ]        the waves' amplitude -/+ 0.05 (0 - 0.75)
@@ -23,11 +15,10 @@
 //   W            the wireframe on or off
 //
 // DEVIATIONS:
-// - The vertex buffer is the engine's interleaved packed layout, so the kernel steps through it
-//   by the vertex stride, where upstream asks for a separate (non-interleaved) storage layout.
+// - The vertex buffer is the engine's interleaved layout, so the kernel steps by the vertex stride
+//   (upstream asks for a non-interleaved storage layout).
 // - The kernel is Slang: the buffer at index 0 and the uniform block after it (compute.h).
-// - The subdivided box is built here (no BoxGeometry segments option); the iridescent film takes
-//   upstream's 1.5 as its IOR.
+// - The subdivided box is built here (no BoxGeometry segments option); the film IOR is 1.5.
 //
 #include <cmath>
 #include <cstdint>
@@ -115,8 +106,7 @@ void vertexUpdateMain(uint3 id : SV_DispatchThreadID)
         float motion[4];
     };
 
-    // A unit box with `segments` divisions along each edge of each face; every face its own grid
-    // of vertices, wound counter-clockwise seen from outside.
+    // A unit box with `segments` divisions per edge, each face its own grid, wound CCW from outside.
     PrimitiveGeometry subdividedBox(const int segments)
     {
         PrimitiveGeometry geometry;
@@ -194,8 +184,8 @@ protected:
         blobInstance->setCustomAabb(BoundingBox(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.9f, 1.9f, 1.9f)));
         root()->addChild(_blob);
 
-        // The wireframe: the same mesh, glowing lines added on top, scaled up a little so the
-        // surface does not hide them.
+        // The wireframe: the same mesh in glowing lines, scaled up a little so the surface does not
+        // hide them.
         _wireMaterial = std::make_shared<StandardMaterial>();
         _wireMaterial->setDiffuse(Color(0.0f, 0.0f, 0.0f, 1.0f));
         _wireMaterial->setEmissive(Color().fromString("#4fd8ff"));
@@ -217,8 +207,7 @@ protected:
         _blob->addChild(_wireframe);
         _wireframe->setLocalScale(1.004f, 1.004f, 1.004f);
 
-        // The camera renders no skybox: the background is the clear colour (linear, as the camera
-        // frame reads it).
+        // No skybox: the background is the clear colour (linear, as the camera frame reads it).
         Entity* camera = createCamera(Vector3(0.0f, 1.0f, 5.8f));
         auto* cameraComponent = camera->findComponent<CameraComponent>();
         Color clear;
@@ -241,8 +230,7 @@ protected:
         rendering.vignetteIntensity = 0.5f;
         cameraComponent->setRendering(rendering);
 
-        // A soft key light from the upper left, two coloured rim lights from behind and a violet
-        // light from below, seen from the starting camera.
+        // A key light, two coloured rim lights and a violet light from below.
         createLight("#fff1e0", 1.5f, Vector3(45.0f, -35.0f, 0.0f));
         createLight("#ff3da8", 3.0f, Vector3(-60.0f, 120.0f, 0.0f));
         createLight("#3d8bff", 3.0f, Vector3(-60.0f, -120.0f, 0.0f));

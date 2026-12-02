@@ -5,14 +5,10 @@
 //
 // Port of upstream graphics/wide-line.
 //
-// One polyline of 96 points following a sine wave, drawn by a WideLineRenderer: the
-// width ramps from 4 to 18 pixels along its length and the colour from cyan to pink,
-// with round caps and round joins. A hardware line is one pixel wide and takes no
-// colour or width per point; this is the primitive that does.
+// One sine-wave polyline drawn by a WideLineRenderer, its width and colour varying per point.
 //
-// DEVIATION: upstream exposes every setting through its controls panel. Here the
-// keys cycle the cap and join styles and toggle the dash pattern, and the rest keep
-// their initial values.
+// DEVIATION: keys cycle the cap and join styles and toggle the dashes; upstream's other panel
+// settings keep their initial values.
 //
 #include <cmath>
 #include <memory>
@@ -70,8 +66,7 @@ protected:
 
     void update(float) override
     {
-        // The renderer uploads only when something changed, so calling this every
-        // frame costs nothing while the line is still.
+// Uploads only on a change, so this costs nothing while the line is still.
         if (_renderer) {
             _renderer->update();
         }
@@ -103,7 +98,7 @@ protected:
         }
     }
 
-    // Holds the graphics device: released while the engine and the device are alive.
+// Holds the graphics device: released while the engine is alive.
     void destroy() override
     {
         _renderer.reset();

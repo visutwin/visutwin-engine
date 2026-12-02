@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 11.09.2026
 //
-// The input devices are state machines driven by a window-system event stream, and
-// nothing about them is visible in a rendered frame: an example screenshot is
-// identical whether the keyboard tracks keys correctly or not at all. So they are
-// driven here instead, with synthetic SDL events, which needs no window, no device
-// and no one at the keyboard.
-//
-// What is worth pinning is the part a per-frame poll cannot reconstruct: the EDGES.
-// isPressed is what SDL would have told you anyway; wasPressed and wasReleased are
-// the reason these classes exist, and they depend on update() being called exactly
-// once per frame and on the previous-frame snapshot it takes.
+// The input devices driven by synthetic SDL events (no window or device needed). What matters is
+// what a per-frame poll cannot reconstruct: the wasPressed / wasReleased EDGES, which depend on
+// update() running exactly once a frame.
 
 #include <iostream>
 #include <sstream>
@@ -114,8 +107,7 @@ namespace
         keyboard.update();
         check(!keyboard.wasReleased(Key::W), "the release edge lasts one frame only");
 
-        // The case a poll of the current state cannot see at all: pressed and
-        // released between two frames. Both edges have to be true in that frame.
+        // Pressed and released between two frames: both edges true in that frame.
         keyboard.handleEvent(keyEvent(true, SDL_SCANCODE_SPACE));
         keyboard.handleEvent(keyEvent(false, SDL_SCANCODE_SPACE));
         check(!keyboard.isPressed(Key::Space), "a tapped key is not held afterwards");
@@ -131,8 +123,7 @@ namespace
         check(keyboard.control(), "either control key answers control()");
         check(!keyboard.alt(), "alt is not reported when it is not held");
 
-        // A key held while the window loses focus never sends its key-up, so without
-        // this it would read as held for the rest of the process.
+        // A key held across a focus loss never sends its key-up.
         keyboard.handleEvent(keyEvent(true, SDL_SCANCODE_W));
         keyboard.handleEvent(focusLostEvent());
         check(!keyboard.isPressed(Key::W), "losing focus releases held keys");
@@ -156,8 +147,7 @@ namespace
         check(downs == 1 && ups == 1, "keydown and keyup each fire once per event");
         check(lastKey == Key::K, "the event carries the key that changed");
 
-        // A key held across a focus loss sends no key-up; a listener keeping its own key
-        // state from the events is told through blur instead, once the key is released.
+        // A listener keeping its own key state is told through blur, after the release.
         int blurs = 0;
         bool heldAtBlur = true;
         keyboard.on("blur", [&]() {
@@ -185,8 +175,7 @@ namespace
         check(!mouse.wasPressed(MouseButton::Left), "the press edge lasts one frame only");
         check(mouse.isPressed(MouseButton::Left), "a held button stays pressed");
 
-        // Two moves in one frame: the per-frame delta is their SUM, which is the
-        // reason it is accumulated rather than overwritten.
+        // Two moves in one frame: the delta is their SUM.
         mouse.handleEvent(motionEvent(12.0f, 24.0f, 2.0f, 4.0f));
         mouse.handleEvent(motionEvent(15.0f, 25.0f, 3.0f, 1.0f));
         checkNear(mouse.deltaX(), 5.0f, "movement accumulates across a frame");
@@ -218,14 +207,12 @@ namespace
         int ups = 0;
         keyboard.on("keyup", [&](const KeyboardEvent&) { ++ups; });
 
-        // A key-up whose key-down never arrived: the key went down before the window
-        // had focus. It was never held here, so there is nothing to release.
+        // A key-up whose key-down never arrived (pressed before focus): nothing to release.
         keyboard.handleEvent(keyEvent(false, SDL_SCANCODE_Q));
         check(!keyboard.wasReleased(Key::Q), "a key-up for a key never held records no release edge");
         check(ups == 1, "the keyup event still fires");
 
-        // Focus loss records the release of a held key; the real key-up arriving later
-        // must not record a second one.
+        // Focus loss records the release; the real key-up later must not record a second.
         keyboard.handleEvent(keyEvent(true, SDL_SCANCODE_E));
         keyboard.update();
         keyboard.handleEvent(focusLostEvent());
@@ -252,8 +239,8 @@ namespace
         TouchDevice touch;
         touch.setWindowSize(800, 600);
 
-        // A trackpad's contacts are SDL finger events too. By default only a touch screen
-        // counts, and with SDL video not up (as here) no device is one.
+        // A trackpad's contacts are finger events too; only a touch screen counts, and with SDL
+        // video down none is one.
         touch.handleEvent(fingerEvent(SDL_EVENT_FINGER_DOWN, 1, 0.5f, 0.25f));
         check(touch.touches().empty(), "a finger on a device that is not a touch screen is not a touch");
         // The test cannot register an SDL touch screen, so it names device 0 as one.
@@ -272,8 +259,7 @@ namespace
 
         touch.handleEvent(fingerEvent(SDL_EVENT_FINGER_DOWN, 1, 0.5f, 0.25f));
         check(touch.touches().size() == 1, "a finger down is tracked");
-        // SDL reports normalized window coordinates; a caller working in window points
-        // would otherwise place every touch in the top-left corner.
+        // SDL's normalized coordinates converted to window points.
         checkNear(touch.touches()[0].x, 400.0f, "touch x is converted to window points");
         checkNear(touch.touches()[0].y, 150.0f, "touch y is converted to window points");
 
@@ -288,8 +274,7 @@ namespace
         touch.handleEvent(fingerEvent(SDL_EVENT_FINGER_UP, 1, 0.75f, 0.25f));
         check(touch.touches().size() == 1, "a finger up is untracked");
         check(touch.touches()[0].id == 2, "the remaining finger keeps its identity");
-        // The list on the event must not contain the finger that just left, or a
-        // pinch handler counts two fingers after one has gone.
+        // The event's list excludes the finger that just left.
         check(touchesAtEnd == 1, "touchend reports the fingers that REMAIN");
 
         touch.handleEvent(fingerEvent(SDL_EVENT_FINGER_DOWN, 3, 0.5f, 0.5f));
@@ -301,8 +286,7 @@ namespace
         });
         touch.handleEvent(focusLostEvent());
         check(touch.touches().empty(), "losing focus drops every finger");
-        // A finger held while focus moves away never sends its end; without a cancel a
-        // listener counting fingers would count it down for good.
+        // A finger held across a focus loss never sends its end.
         check(cancels == 2, "losing focus cancels each finger it drops");
         check(remainingAtCancel == std::vector<size_t>{1, 0}, "each cancel reports the fingers that remain");
     }
@@ -333,8 +317,7 @@ namespace
         keyboard.handleEvent(keyEvent(true, SDL_SCANCODE_D));
         checkNear(controller.axis("move"), 1.0f, "the positive key drives the axis to +1");
         keyboard.handleEvent(keyEvent(true, SDL_SCANCODE_A));
-        // Both directions held means neither, rather than whichever was registered
-        // first — the alternative makes the result depend on declaration order.
+        // Both directions held cancel, independent of declaration order.
         checkNear(controller.axis("move"), 0.0f, "opposite keys held together cancel");
         keyboard.handleEvent(keyEvent(false, SDL_SCANCODE_D));
         checkNear(controller.axis("move"), -1.0f, "the negative key drives the axis to -1");
@@ -343,9 +326,7 @@ namespace
 
     void gamePadsWithNoPad()
     {
-        // Every query has to be safe with nothing connected: an application binds a
-        // pad at startup, long before one is plugged in, and the bindings must not
-        // be conditional on that.
+        // Every query is safe with nothing connected: bindings come long before a pad does.
         GamePads gamepads;
         gamepads.update();
         check(gamepads.count() == 0, "no pads are reported when none are connected");

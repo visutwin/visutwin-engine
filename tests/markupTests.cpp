@@ -3,9 +3,8 @@
 //
 // Created by Arnis Lektauers on 29.09.2026
 //
-// Text markup (framework/components/element/markup.h), upstream's markup.test.mjs cases
-// that are not about JavaScript's prototype chain, plus the grammar the
-// text-markup example leans on: attributes, nesting, escapes and the error path.
+// Text markup: upstream's markup test cases (less the JavaScript-specific ones), plus
+// attributes, nesting, escapes and the error path.
 
 #include <iostream>
 #include <string>

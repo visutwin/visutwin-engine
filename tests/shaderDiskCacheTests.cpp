@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 01.10.2026
 //
-// ShaderDiskCache keeps compiled shader products between runs (the SPIR-V the Vulkan
-// backend compiles from GLSL at run time, and its pipeline cache). The one thing it may
-// never do is hand back a payload made from something else: an entry is found by a HASH
-// of its key and accepted only when the key stored beside the payload is the caller's,
-// byte for byte, so a stale file, a damaged one, or two keys with one hash are all
-// misses. A wrong hit here would run another shader's code with nothing to show why.
+// ShaderDiskCache must never hand back a payload made from something else: an entry found by its
+// key's hash is accepted only when the stored key matches byte for byte, so a stale file, a
+// damaged one or a hash collision is a miss. Also pruning.
 
 #include <algorithm>
 #include <chrono>
@@ -153,9 +150,8 @@ int main()
         const ShaderDiskCache cache(directory);
         const auto now = std::filesystem::file_time_type::clock::now();
         const auto pathOf = [&](const std::string& kind, const std::string& entryKey) {
-            // The file the store just wrote: the one that was not there before it. Not the newest
-            // by time: Linux stamps files from a coarse clock, so two stores a few milliseconds
-            // apart share a time and the newest is whichever the directory lists last.
+            // The file the store just wrote is the one not there before: Linux's coarse clock
+            // can give two stores the same time, so the newest by time is not it.
             const auto before = filesIn(directory);
             cache.store(kind, entryKey, payload);
             std::filesystem::path written;

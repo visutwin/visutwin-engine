@@ -5,18 +5,10 @@
 //
 // Port of upstream camera-frame/post-processing.
 //
-// Every camera frame effect in the area lights room (area-lights-room.glb): a closed room lit by
-// three glowing doors with shadowed spot lights, a drifting orb light and the sun through the
-// skylight (its shadow fitted to the room), a little ambient light and the sky as the camera's clear
-// colour (scaled by the sky brightness, so above 1 it blooms). The statue, a glossy red sphere and a
-// white ceramic one stand on the pedestals. Two lines of text sit on a screen: one on the World
-// layer with a colour brighter than 1, post-processed and blooming, one on the UI layer, rendered
-// after the post-processing. The effects: anti-aliasing (MSAA, SMAA, both, TAA, TAA upscaling,
-// sharpening), bloom (threshold, high quality), SSAO, depth of field, volumetric fog scattering the
-// sun and the local lights, lens flares on the orb and the doors, auto exposure, colour grading
-// with its channel mixer (N steps through upstream's presets),
-// colour enhance, a 3D colour LUT, the vignette and fringing. Only bloom, the vignette and MSAA are
-// on to start with.
+// Every camera frame effect in the area lights room (area-lights-room.glb): doors with shadowed
+// spots, a drifting orb, the sun through the skylight, the sky as the clear colour; a World-layer
+// text brighter than 1 blooms, a UI-layer one renders after the post-processing. Only bloom, the
+// vignette and MSAA are on to start with.
 //
 // Keys stand in for upstream's controls panel:
 //   E            the camera frame on or off            M   tone mapping
@@ -36,8 +28,8 @@
 //   T            the text                               Space   pause the orb
 //
 // DEVIATIONS:
-// - The camera frame cannot be removed here: E switches every effect off and the scale to 1, so
-//   the camera renders through the plain forward path, as upstream's disabled CameraFrame does.
+// - The camera frame cannot be removed: E switches every effect off and the scale to 1, so the
+//   camera renders through the plain forward path, as upstream's disabled CameraFrame does.
 // - The clustered shadow atlas has no scene-wide filter type (upstream sets PCF5 16-bit).
 // - The glTF materials are found from the instantiated meshes rather than the container's list.
 //
@@ -78,8 +70,7 @@ namespace
         "lut-bw"};
     constexpr std::array<const char*, 7> kDebugViews = {"", "bloom", "ssao", "dofcoc", "dofblur", "scene", "depth"};
 
-    // The channel mixer presets of the grading: the weights of the red, green and blue input
-    // channels in the red, green and blue output channels (upstream's presets, selected in turn).
+    // The grading's channel mixer presets: each output channel's weights of the input channels.
     struct MixerPreset
     {
         const char* name;
@@ -183,8 +174,7 @@ namespace
 class PostProcessingExample final : public ExampleApp
 {
 public:
-    // The scene renders to an antialiased texture, so the back buffer, showing only the UI drawn
-    // after the post-processing, needs none.
+    // The scene renders to an antialiased texture; the back buffer shows only the UI after it.
     PostProcessingExample() : ExampleApp({.width = 1280, .height = 720, .antialias = false}) {}
 
 protected:
@@ -238,8 +228,7 @@ protected:
         createSphere(Vector3(0.0f, 1.26f, 0.0f), 0.9f, Color(0.7f, 0.02f, 0.02f, 1.0f), 0.85f);
         createSphere(Vector3(4.0f, 1.15f, 0.8f), 0.6f, Color(0.9f, 0.9f, 0.88f, 1.0f), 0.7f);
 
-        // The glowing doors, each with a shadowed spot light shining into the room (down its -Y
-        // axis, turned to face it).
+        // The glowing doors, each with a shadowed spot light shining in (down its -Y, turned).
         const struct
         {
             float x;
@@ -292,8 +281,7 @@ protected:
             _orbLight = lc;
         }
 
-        // The sun through the skylight, which the fog scatters into light shafts; its shadow
-        // covers just the room. It shines down its -Y axis, turned to the sun's direction.
+        // The sun through the skylight, its shadow fitted to the room; it shines down its -Y.
         auto* sun = new Entity();
         sun->setName("Sun");
         sun->setEngine(engine());
@@ -340,9 +328,7 @@ protected:
         _smaa = std::make_shared<SmaaEffect>();
         _cameraComp->addFrameEffect(_smaa);
 
-        // The lens flares of the orb and the doors: each look places its elements along the axis
-        // from the light through the screen centre (0 on the light, 1 at the centre, 2 mirrored
-        // across it), sized as fractions of the screen height.
+        // The lens flares of the orb and the doors (looks as in lens-flare).
         auto orbLook = std::make_shared<LensFlareLook>();
         orbLook->elements.push_back(element("glow_disc", 0.14f, 0.4f));
         orbLook->elements.push_back(element("spike_6", 0.4f, 0.5f));
@@ -371,7 +357,7 @@ protected:
         _lensFlare->add(orbFlare);
         _flares.push_back(orbFlare);
         for (auto* light : _doorLights) {
-            // The light sits behind its glowing door, so its visibility is tested in front of it.
+            // The light sits behind its door, so its visibility is tested in front of it.
             auto flare = std::make_shared<LensFlare>(doorLook, LensFlareSource{.light = light});
             flare->occlusionOffset = 0.5f;
             _lensFlare->add(flare);

@@ -5,29 +5,19 @@
 //
 // Port of upstream test/texture-copy (a hidden test example).
 //
-// Texture::copy between textures on the GPU, each copy checked by reading the destination back
-// and comparing it byte for byte with what it should hold. Four rows, each a source on the left
-// and its copy on the right (96 x 96 image elements, 24 apart, on a 960 x 720 screen blending
-// width and height): the whole of the loaded logo texture (playcanvas.png); a procedural 64 x 64 texture
-// of four coloured quadrants (red, green, blue, yellow); the second mip level of the same
-// pattern with mipmaps, copied into level 0 of a 32 x 32 texture; and the top-left quarter of
-// the quadrants copied to the bottom-right quarter of a grey texture, the grey kept around it.
-// The device name and "left: source, right: Texture.copy() result" sit at the top, and the
-// verdict with one line per row at the bottom, green when all pass, red otherwise; every
-// result goes to the log too. The camera clears to (0.1, 0.1, 0.1).
+// Texture::copy between GPU textures, each destination read back and compared byte for byte:
+// a whole loaded texture, a whole procedural one, a source mip into level 0, and a sub-rectangle
+// to an offset inside a grey texture. The verdict is on screen and in the log.
 //
-// The copies and the reads run once, from create(), before the first frame: a read blocks,
-// and Vulkan neither copies nor reads while a frame is recording.
+// The copies and reads run once, from create(), before the first frame: a read blocks, and
+// Vulkan neither copies nor reads while a frame is recording.
 //
 // DEVIATIONS:
-// - The HTML overlays are UI elements on a screen at one unit per window point, with square
-//   corners, in Liberation Sans (metrically Arial; no monospace font ships).
-// - A texture is filled through setLevelData and upload() where upstream locks and unlocks
-//   it; the loaded texture's expected bytes are read back from it, as upstream does.
-// - The images show their textures decoded from gamma, as every colour texture is here.
-//   Upstream draws an image element's texture that is not flagged sRGB (these are not)
-//   undecoded, so its thumbnails are gamma-encoded once more and read lighter (the loaded
-//   texture's orange is (237, 161, 118) there, (218, 93, 47) here, its texel exactly).
+// - The HTML overlays are UI elements on a screen at one unit per window point, in Liberation
+//   Sans (no monospace font ships).
+// - A texture is filled through setLevelData and upload() where upstream locks and unlocks it.
+// - The images show their textures decoded from gamma; upstream draws an unflagged texture in an
+//   image element undecoded, so its thumbnails read lighter.
 //
 #include <array>
 #include <cstdint>

@@ -3,13 +3,9 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// ORIGINAL SCENE — not a port: upstream has no counterpart. It is a companion to the
-// ambient-occlusion port, which is the one to compare against.
-//
-// SSAO showcase, da Vinci workshop variant: the workshop model and a Leonardo bust
-// under a museum spotlight, both auto-scaled to a common size, with the full colour
-// finishing chain (fringing, grading, colour enhance, 3D LUT) on top of the SSAO.
-// Every SSAO parameter is bound to a key so its effect can be isolated at runtime.
+// ORIGINAL SCENE, not a port: a companion to the ambient-occlusion port, which is the one to
+// compare against. The da Vinci workshop and a Leonardo bust under a museum spotlight, with the
+// full colour finishing chain over SSAO; every SSAO parameter is on a key (ssaoKeys.h).
 //
 #include <algorithm>
 #include <cmath>
@@ -91,7 +87,7 @@ protected:
             const float maxExtent = std::max({he.getX(), he.getY(), he.getZ()}) * 2.0f;
             if (maxExtent > 0.001f) {
                 const float s = 100.0f / maxExtent;
-                // Compose with the model's own root scale — the AABB was measured with it.
+                    // Compose with the model's own root scale: the AABB was measured with it.
                 const float s0 = labEntity->localScale().getX();
                 labEntity->setLocalScale(s0 * s, s0 * s, s0 * s);
                 labEntity->setLocalPosition(
@@ -150,9 +146,8 @@ protected:
                         -leoCt.getY() * leoScale + leoHe.getY() * leoScale + (-40.0f),
                         -leoCt.getZ() * leoScale);
 
-                    // Rotate 45 degrees to face toward the Mona Lisa portrait. Compose with
-                    // the model's own root orientation (instantiateRenderEntity returns the
-                    // glTF root node itself for single-root scenes) instead of replacing it.
+                    // Rotate 45 degrees toward the portrait, composed with the glTF root's own
+                    // orientation rather than replacing it.
                     leoEntity->setRotation(Quaternion::fromEulerAngles(0.0f, 135.0f, 0.0f) *
                                            leoEntity->rotation());
 
@@ -216,8 +211,6 @@ protected:
         }
 
         // add a spotlight on the Leonardo portrait (museum-style exhibition light)
-        // Light direction is entity's -Y axis. No rotation = straight down.
-        // Small X rotation tilts the beam forward for dramatic angle.
         if (leoEntity) {
             const auto leoBbox = entityBounds(leoEntity);
             const auto& leoCt = leoBbox.center();
@@ -237,8 +230,7 @@ protected:
                 spotComp->setShadowNormalBias(0.05f);
                 spotComp->setShadowResolution(2048);
             }
-            // Position above-front-right of the bust, aimed at its center.
-            // Light direction = entity -Y axis.
+            // Above-front-right of the bust; the light shines down its -Y axis.
             const float spotOffset = leoHeight * 1.0f;
             const float spotX = leoCt.getX() + spotOffset * 0.5f;
             const float spotY = leoCt.getY() + leoHeight * 1.5f;
@@ -253,9 +245,7 @@ protected:
             const float dirLen = std::sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ);
             if (dirLen > 0.001f) {
                 dirX /= dirLen; dirY /= dirLen; dirZ /= dirLen;
-                // Rotate from=(0,-1,0) to dir. Quaternion(x,y,z,w) order.
-                // cross(from, dir) = cross((0,-1,0), (dx,dy,dz)) = (-dz, 0, dx)
-                // dot(from, dir) = -dy
+                // Rotate (0,-1,0) onto dir: axis cross(from, dir) = (-dz, 0, dx), cos = -dy.
                 const float dot = -dirY;
                 const float axX = -dirZ;
                 const float axZ = dirX;
@@ -310,9 +300,7 @@ protected:
 
             // tone mapping + color finishing (fringing, grading, enhance, 3D LUT)
             auto rendering = _cameraComp->rendering();
-            // Fringing stays off: a chromatic split would blur the occlusion detail
-            // this scene is there to show. Compose applies it to the scene image
-            // ahead of SSAO, so turning it on no longer tints the occlusion.
+            // Fringing stays off: a chromatic split would blur the occlusion detail shown here.
             rendering.fringingIntensity = 0.0f;
             rendering.gradingEnabled = true;
             rendering.gradingBrightness = 1.05f;

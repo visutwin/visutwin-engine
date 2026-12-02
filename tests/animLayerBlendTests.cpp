@@ -3,17 +3,11 @@
 //
 // Created by Arnis Lektauers on 19.09.2026
 //
-// Animation layer blending: a layer's weight is a CONTRIBUTION, composed per node
-// across layers, not an on/off switch. A blend where every layer with weight > 0
-// writes the nodes in turn lets the last one win, so a 0.25 layer becomes a full overwrite; these cases fail it.
-//
-// The scenes here are two layers driving one node "Bone" (rest position (1, 2, 3))
-// with constant translation tracks, A = (10, 0, 0) on the base layer and
-// B = (0, 4, 0) on the second, so every expected value is closed-form.
-//
-// A layer added at run time (AnimComponent::addLayer) starts in no state and contributes
-// nothing until a state is transitioned to; a subtree mask drives a node path and every
-// path beneath it, and nothing that merely shares its prefix.
+// Animation layer blending: a weight is a CONTRIBUTION composed per node, not a switch (a 0.25
+// layer written last must not overwrite). Two layers drive "Bone" (rest (1, 2, 3)) with constant
+// tracks A = (10, 0, 0) and B = (0, 4, 0), so every expected value is closed-form. Also: a layer
+// added at run time contributes nothing until given a state; a subtree mask drives a path and
+// everything under it, not what merely shares its prefix.
 
 #include <cmath>
 #include <iostream>
@@ -190,8 +184,7 @@ int main()
         check(nearStrict(rig.bone->localPosition(), 6.4f, 0.8f, 0.0f, kTolerance),
             "normalised weights are divided by their total and blended in order: " + str(rig.bone->localPosition()));
     }
-    // Rotation: OVERWRITE at 0.5 between a 90-degree turn about Y and identity is the
-    // 45-degree turn — a normalised lerp of two unit quaternions at equal weight is exact.
+    // Rotation: OVERWRITE at 0.5 between 90 degrees about Y and identity is exactly 45 degrees.
     {
         Rig rig;
         rig.root = std::make_unique<Entity>();
@@ -217,9 +210,8 @@ int main()
             "rotation overwrite at 0.5 lands at the half turn: " + str(turned));
     }
 
-    // No state graph: assigning a plain state name makes a default graph, which plays
-    // it; a second name becomes a state too, and a timed transition blends to it over
-    // that time.
+    // No state graph: a plain state name makes a default graph that plays it; a second name is a
+    // state too, and a timed transition blends over that time.
     {
         Rig rig;
         rig.root = std::make_unique<Entity>();

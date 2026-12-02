@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 14.07.2026
 //
-// Custom shader material example — port of upstream shaders/shader-toon.
-// A ShaderMaterial carrying a user-supplied toon shader (quantised N·L into 6 bands
-// over a single warm-grey ramp) replaces the materials of every mesh instance in the
-// loaded statue model, which rotates at 60°/s.
+// Port of upstream shaders/shader-toon: a ShaderMaterial with a toon shader (N.L quantised into
+// 6 bands) on every mesh instance of the statue.
 //
 #include <memory>
 #include <string>
@@ -19,9 +17,8 @@
 
 using namespace visutwin::canvas;
 
-// Self-contained toon shader. It declares the same vertex-input attributes and
-// per-draw uniform buffers the forward pass binds (SceneData @1, ModelData @2), plus
-// its own custom block at @3 in place of MaterialData — see ToonMaterial below.
+// Declares the vertex inputs and per-draw buffers the forward pass binds (SceneData @1,
+// ModelData @2), with its own block at @3 in place of MaterialData.
 static const char* kToonShaderSource = R"MSL(
 #include <metal_stdlib>
 using namespace metal;
@@ -90,21 +87,10 @@ fragment float4 fragmentShader(Varyings in [[stage_in]])
 }
 )MSL";
 
-// The same toon shader in GLSL, for the Vulkan backend.
-//
-// Differences from the MSL above, all forced by the backend rather than by choice:
-//  - transforms arrive in a 128-byte vertex push constant (viewProjection, model),
-//    not in buffer(1)/buffer(2) uniform blocks;
-//  - there is no normal matrix in the push constant, so the normal is transformed by
-//    mat3(model), exact only under uniform scale (the engine's forward vertex stage
-//    derives the inverse transpose from the model matrix);
-//  - the custom uniform block is set 0 / binding 0 (the per-draw material UBO, bound
-//    to both stages) rather than buffer(3);
-//  - the clip.z remap is MANDATORY. Engine projections are GL-style (NDC z in [-1,1])
-//    while Vulkan clips to [0,w], so every engine vertex stage applies
-//    `z = 0.5 * (z + w)`. A custom shader that skips it stores roughly half
-//    the depth every other draw stores, and then wrongly wins depth tests against all
-//    standard-material geometry.
+// The same toon shader in GLSL, for Vulkan. Backend-forced differences: transforms come in the
+// 128-byte push constant (no normal matrix, so mat3(model), exact only under uniform scale); the
+// custom block is set 0 / binding 0; and the clip.z remap is MANDATORY, or the shader wins depth
+// tests against every standard material.
 static const char* kToonShaderSourceGlsl = R"GLSL(
 #version 450
 
@@ -149,10 +135,8 @@ void main() {
 #endif
 )GLSL";
 
-// ShaderMaterial carrying one custom uniform. The engine has no named-parameter path
-// for user shaders, so the material
-// supplies its whole uniform block instead: customUniformData() replaces MaterialData
-// at buffer(3) / set 0 with these bytes.
+// A ShaderMaterial with one custom uniform: customUniformData() supplies the whole block in place
+// of MaterialData, as there is no named-parameter path for user shaders.
 class ToonMaterial final : public ShaderMaterial
 {
 public:
@@ -196,8 +180,7 @@ protected:
             cameraComponent->camera()->setClearColor(Color(0.4f, 0.45f, 0.5f, 1.0f));
         }
 
-        // Omni light. The toon shader does its own lighting, so this entity only supplies
-        // the light position the material passes to the shader.
+        // Only supplies the light position the toon shader lights with.
         const Vector3 lightPosition(0.0f, 1.0f, 0.0f);
         auto* light = new Entity();
         light->setEngine(engine());
@@ -214,12 +197,9 @@ protected:
             device(), "toon", "vertexShader", "fragmentShader",
             ShaderSourceSet{.msl = kToonShaderSource, .glsl = kToonShaderSourceGlsl});
 
-        // DEVIATION: upstream's shader compares a WORLD-space normal (matrix_normal is the
-        // world normal matrix, despite the "eye coordinates" comment) against a light
-        // direction built from a VIEW-space vertex position. With its unrotated camera the
-        // view matrix is a pure translation, so that mix is exactly a world-space light at
-        // lightPosition + cameraPosition — which is what this port feeds the shader, keeping
-        // the lighting identical while the shader stays consistently world-space.
+        // DEVIATION: upstream compares a world-space normal with a light direction from a
+        // view-space position; with its unrotated camera that is a world-space light at
+        // lightPosition + cameraPosition, which is what this port passes.
         _toonMaterial->setLightPosition(lightPosition + cameraPosition);
 
         _statueAsset = std::make_unique<Asset>(

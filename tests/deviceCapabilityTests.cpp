@@ -3,23 +3,10 @@
 //
 // Created by Arnis Lektauers on 12.09.2026
 //
-// The device capability queries, and the two decisions that key on them.
-//
-// Nothing in the tree can show either one. Every GPU this engine runs on renders
-// half-float colour attachments and allocates textures far past the 4096 default
-// (the literal the dimension queries stand in for), so the fallback path and the clamp path are
-// both unreachable from an example — a render proves only that the capable case
-// still works. A stub device that ANSWERS differently is the only way to exercise
-// what happens when a device says no.
-//
-// What is pinned here:
-//   - a VSM_16F request on a device without half-float render targets resolves to
-//     PCF3, while the REQUEST is remembered;
-//   - that resolution survives LightComponent::syncToLight's per-frame replay of
-//     the same value without dropping the shadow map each frame — the trap every
-//     shadow-map-invalidating setter shares;
-//   - the shadow resolution is clamped to maxTextureSize, and to maxCubeMapSize
-//     for an omni, which are different limits on real hardware.
+// The device capability queries and what keys on them, through a stub device that answers "no"
+// (no real GPU here does): a VSM_16F request without half-float targets resolves to PCF3 while the
+// request is remembered (and the per-frame replay of it keeps the shadow map), and the shadow
+// resolution is clamped to maxTextureSize, or maxCubeMapSize for an omni.
 
 #include <iostream>
 #include <memory>
@@ -54,9 +41,8 @@ namespace
 
     bool checkDefaults()
     {
-        // A backend that fills in nothing must behave as the literals it replaced:
-        // 4096 either way, and no float render targets, so an unanswered capability
-        // loses a feature rather than allocating a target the driver would refuse.
+        // An unanswered capability behaves as the literals it replaced: 4096, and no float
+        // render targets, so a feature is lost rather than a target refused.
         StubDevice bare;
         const GraphicsDevice* device = &bare;
         if (device->maxTextureSize() != 4096 || device->maxCubeMapSize() != 4096) {
@@ -92,9 +78,8 @@ namespace
             return false;
         }
 
-        // The trap: LightComponent::syncToLight pushes the same request onto the
-        // Light every frame. Comparing it against the RESOLVED type would differ
-        // forever and drop the shadow map on each replay.
+        // syncToLight pushes the same request every frame; compared with the RESOLVED type it
+        // would drop the shadow map on each replay.
         giveShadowMap(light);
         light.setShadowType(SHADOW_VSM_16F);
         if (light.shadowMap() == nullptr) {
@@ -116,8 +101,7 @@ namespace
 
     bool checkResolutionClamp()
     {
-        // maxImageDimension2D and maxImageDimensionCube are separate Vulkan limits
-        // and are not always equal, so an omni is clamped against its own.
+        // The 2D and cube limits are separate, so an omni is clamped against its own.
         StubDevice device(8192, 2048, true);
 
         Light spot(&device);
@@ -139,9 +123,7 @@ namespace
             return false;
         }
 
-        // Clamped to the same value twice must still be a no-op: the clamp happens
-        // before the unchanged-value guard, so two different requests that clamp
-        // equal must not drop the map a second time.
+        // Two requests that clamp equal must not drop the map a second time.
         giveShadowMap(omni);
         omni.setShadowResolution(8192);
         if (omni.shadowMap() == nullptr) {

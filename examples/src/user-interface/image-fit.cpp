@@ -113,16 +113,15 @@ protected:
                                                       .pivot = Vector2(0.0f, 1.0f), .fontSize = 32});
         _caption->entity()->setLocalPosition(4.0f, -16.0f, 0.0f);
 
-        // The map: a round mask over the world map, which shows the part of it around the level.
-        // The map is 4:3, so a part 0.3 of its width and 0.4 of its height is square
+        // The map: a round mask over the world map around the level. The map is 4:3, so a part
+        // 0.3 wide and 0.4 high is square
         _inset = createElement(_preview->entity(), {.sprite = circle, .anchor = Vector4(1.0f, 0.0f, 1.0f, 0.0f),
                                                     .width = 150.0f, .height = 150.0f, .mask = true});
         _map = createElement(_inset->entity(), {.texture = mapTexture, .anchor = fill, .margin = zero});
         createElement(_inset->entity(), {.sprite = circle, .color = ORANGE, .width = 18.0f, .height = 18.0f});
 
-        // The cards: each level's art covers a square, and the card, a mask, crops what overflows.
-        // The art is placed at its pivot: the crypt keeps its door in view, and the dunes their
-        // pyramid
+        // The cards: each level's art covers a square cropped by the card's mask, placed at its
+        // pivot (the crypt keeps its door in view, the dunes their pyramid)
         for (size_t i = 0; i < LEVELS.size(); ++i) {
             ElementComponent* card = createElement(screenEntity, {.sprite = panel, .width = 170.0f, .height = 170.0f,
                                                                   .useInput = true, .mask = true});
@@ -138,8 +137,7 @@ protected:
             _cards.push_back(card);
         }
 
-        // The ring around the chosen card is drawn over the cards, so it is not cropped by their
-        // masks
+        // The ring is drawn over the cards, so their masks do not crop it
         _ring = createElement(screenEntity, {.sprite = outline, .color = ORANGE, .width = 186.0f, .height = 186.0f});
 
         layout();
@@ -157,8 +155,7 @@ private:
             .font = _bold});
     }
 
-    // Choosing a level shows its art and name, and moves the map to the level and the ring to its
-    // card
+    // Show a level's art and name, and move the map and the ring to it
     void choose(const size_t i)
     {
         _chosen = i;

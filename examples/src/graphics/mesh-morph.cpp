@@ -5,16 +5,8 @@
 //
 // Port of upstream graphics/mesh-morph.
 //
-// Three high-band spheres, each carrying three morph targets built by extruding the
-// part of the sphere nearest a plane along its own normals: one target per axis
-// plane. The weights are driven by three sine curves of different frequency, so the
-// spheres bulge along each axis in turn and the blend between targets is what is on
-// show.
-//
-// This is the only example that exercises morph weights, and the targets are built
-// here rather than loaded, so it also covers the CPU side of MorphTarget.
-//
-// The camera circles the spheres at radius 16 on the clock, as upstream drives it.
+// Three spheres, each with three morph targets that bulge it toward one axis plane, their
+// weights driven by sine curves; the targets are built here, covering MorphTarget's CPU side.
 //
 #include <cmath>
 #include <cstring>
@@ -39,8 +31,7 @@ namespace
     constexpr float PI_F = 3.14159265358979323846f;
     constexpr int kBands = 200;
 
-    /// The sphere's own vertex data, kept on the CPU because the morph targets are
-    /// deltas against it.
+/// Kept on the CPU: the morph targets are deltas against it.
     struct SphereData
     {
         std::vector<float> positions;   // packed xyz
@@ -69,11 +60,7 @@ namespace
             for (int lon = 0; lon < bands; ++lon) {
                 const auto first = static_cast<uint32_t>(lat * (bands + 1) + lon);
                 const auto second = static_cast<uint32_t>(first + bands + 1);
-                // Counter-clockwise seen from OUTSIDE, which is what makes the
-                // generated normals agree with the engine's front face. The
-                // opposite order renders a sphere whose normals point inward: it
-                // is not obviously wrong on a mirror ball, but a diffuse one comes
-                // out black.
+// Counter-clockwise seen from outside, or the normals face inward.
                 data.indices.insert(data.indices.end(), {first, first + 1u, second});
                 data.indices.insert(data.indices.end(), {second, first + 1u, second + 1u});
             }
@@ -87,7 +74,6 @@ namespace
         return t * t * (3.0f - 2.0f * t);
     }
 
-    /// Distance from a point to the plane through the origin with this normal.
     float shortestDistance(const float x, const float y, const float z,
         const float nx, const float ny, const float nz)
     {
@@ -95,9 +81,7 @@ namespace
         return length > 0.0f ? std::abs(x * nx + y * ny + z * nz) / length : 0.0f;
     }
 
-    /// One target: push the vertices NEAR the plane out along their own normals, so
-    /// the sphere grows a bulge facing that axis. Targets store deltas, not
-    /// absolute positions.
+/// Pushes the vertices near the plane out along their normals, as deltas.
     MorphTarget createMorphTarget(const SphereData& base,
         const float nx, const float ny, const float nz)
     {
@@ -165,7 +149,6 @@ protected:
             instance->setWeight(2, std::abs(std::sin(_time * 0.7f + offset)));
         }
 
-        // Orbit the camera around the origin.
         _camera->setLocalPosition(16.0f * std::sin(_time * 0.2f), 4.0f, 16.0f * std::cos(_time * 0.2f));
         _camera->lookAt(Vector3(0.0f, 0.0f, 0.0f));
     }
@@ -211,8 +194,7 @@ private:
         prim.base = 0;
         prim.count = static_cast<int>(base.indices.size());
         mesh->setPrimitive(prim);
-        // The bulges reach past the base sphere, so the bounds have to allow for
-        // them or a morphed sphere is culled at the wrong moment.
+// The bulges reach past the base sphere, or a morphed sphere is culled too early.
         mesh->setAabb(BoundingBox(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.6f, 1.6f, 1.6f)));
         _meshes.push_back(mesh);
 

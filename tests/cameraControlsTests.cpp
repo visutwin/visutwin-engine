@@ -3,15 +3,10 @@
 //
 // Created by Arnis Lektauers on 09.11.2026
 //
-// CameraControls' mouse buttons and ground pan, driven through the engine's real Mouse
-// as an application feeds it: the default mapping (left orbits, middle pans, right looks),
-// remapped buttons driving the actions they were given, a button set to NONE leaving the
-// camera alone, and the ground pan keeping the camera's height while holding the point of
-// the ground under the cursor.
-//
-// A real engine on a stub device: with no window the canvas is the device's 300x150, y down.
-// Every scenario builds its own camera rig and destroys it afterwards, so one rig's mouse
-// subscriptions never move another.
+// CameraControls' mouse buttons and ground pan through the engine's real Mouse: the default
+// mapping, remapped and NONE buttons, and a ground pan that keeps the height and the point under
+// the cursor. A stub device (canvas 300x150, y down); each scenario destroys its own rig, so no
+// rig's mouse subscriptions move another.
 
 #include <iostream>
 #include <memory>
@@ -59,8 +54,7 @@ namespace
         engine->update(0.1f);
     }
 
-    /// Several frames: the orbit controller's pan damping (0.9, not reachable from the
-    /// script) leaves a few hundred-thousandths of a pan after one 0.1 s frame.
+    /// Several frames: the pan damping (0.9) leaves a residue after one 0.1 s frame.
     void settle()
     {
         for (int i = 0; i < 4; ++i) {
@@ -115,8 +109,7 @@ namespace
         engine->handleInputEvent(event);
     }
 
-    /// A drag of `sdlButton` from (x, y) by (dx, dy): press, an update, the movement, an
-    /// update, the release, then the controllers settle.
+    /// A drag of `sdlButton` from (x, y) by (dx, dy), each step with an update, then settling.
     void drag(const Uint8 sdlButton, const float x, const float y, const float dx, const float dy)
     {
         button(sdlButton, x, y, true);
@@ -225,8 +218,7 @@ int main()
 
     std::cout << "the view the camera was given\n";
     {
-        // Added at the origin, then placed and turned before the first frame (as a scene is
-        // built): the first update must keep that view, not undo it.
+        // Placed and turned before the first frame: the first update must keep that view.
         Entity* e = newEntity(engine.get(), "placed");
         engine->root()->addChild(std::unique_ptr<GraphNode>(e));
         e->addComponent<CameraComponent>();
@@ -248,8 +240,7 @@ int main()
     }
 
     {
-        // The same through the property table's add, which stores the reset state as it adds
-        // them (as the C API and its frontends add them, by name): that must not take the pose.
+        // The same through the property table's add (as the C API adds them, by name).
         auto& registry = PropertyRegistry::instance();
         if (!registry.type("cameraControls")) {
             registerBuiltinProperties(registry);

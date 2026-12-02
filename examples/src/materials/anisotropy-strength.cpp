@@ -5,10 +5,8 @@
 //
 // Port of upstream materials/anisotropy-strength.
 //
-// Khronos' AnisotropyStrengthTest: a grid of spheres whose KHR_materials_anisotropy strength
-// rises along one axis and roughness along the other, stretching the highlight further on each.
-// Morning sky (turned 70 degrees, intensity 0.5), a yellow directional light, ACES, the camera at
-// yaw 90 and distance 12.
+// Khronos' AnisotropyStrengthTest: spheres whose anisotropy strength rises along one axis and
+// roughness along the other.
 //
 #include "gltfShowcase.h"
 

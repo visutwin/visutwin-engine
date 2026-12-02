@@ -3,29 +3,12 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// GPU instance culling on a real device, whichever backend this build has: a row of
-// instances is culled against two planes, and the indirect draw arguments and the
-// compacted instance buffer are read back and compared with the same cull done on the
-// CPU. No example renders with GPU culling on, so this is the only thing that runs it.
+// GPU instance culling on the real device, read back against a CPU cull: the culler alone, one
+// output per camera through the renderer, the Hi-Z occlusion test (a near occluder with the far
+// plane around it; instances behind, beside, across its edge, in front and across the near plane,
+// also in a moved node's space) and the in-frame cull after a prepass. Label `gpu`.
 //
-// Then through the renderer: two cameras that see different stretches of one instanced
-// mesh each get an output of their own, culled to their own frustum, and a camera that
-// drew nothing this frame gets none (its draw takes the whole buffer). With one output
-// per mesh shared by every camera, each view would draw the other's set.
-//
-// Then the occlusion test against a Hi-Z pyramid: a depth with a near occluder over the centre
-// of the view and the far plane around it, its pyramid built, and instances behind the occluder
-// (dropped), beside it, across its edge, in front of it and across the near plane (all kept),
-// through the culler and through the renderer for a camera whose pyramid is a frame old, with
-// the instances in a moved node's space. And the cull inside a camera's frame
-// (Renderer::cullGpuInstancesInFrame, after its prepass): against a pyramid of THIS frame with
-// the matrix given, while the graph-build cull of such a camera tests the frustum alone.
-//
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -345,10 +328,9 @@ int main()
             const Vector4 occluderClip = viewProjection * Vector4(0.0f, 0.0f, -5.0f, 1.0f);
             const float occluderDepth = occluderClip.getZ() / occluderClip.getW() * 0.5f + 0.5f;
 
-            // A 64x64 depth: the occluder at 5 units over texels 15..46, the far plane in the
-            // bands around it. The edges fall on ODD texels, so the pyramid texels across them
-            // hold both depths and a test that read their nearest depth for their farthest
-            // would drop what straddles the edge.
+            // A 64x64 depth: the occluder at 5 units over texels 15..46, the far plane around it.
+            // ODD-texel edges, so a pyramid texel across one holds both depths and a test reading
+            // its nearest depth for its farthest drops what straddles the edge.
             constexpr uint32_t kSize = 64;
             TextureOptions depthOptions;
             depthOptions.name = "occlusion-depth";
@@ -393,9 +375,8 @@ int main()
             handle->viewProjection = viewProjection;
             handle->viewport = {0u, 0u, kSize, kSize};
 
-            // The instances (radius 0.3), each with whether it is hidden: 9 behind the occluder
-            // at 20 units; beside it at the far plane, across its edge, in front of it, and one
-            // across the near plane, all kept.
+            // The instances (radius 0.3) and whether each is hidden: 9 behind the occluder; the
+            // rest beside it, across its edge, in front of it and across the near plane, kept.
             struct Placed
             {
                 float x, y, z;
@@ -526,8 +507,7 @@ int main()
                 const auto* output = meshInstance->culledOutput(camera, device->renderVersion());
                 return output ? survivors(output->culler.get()) : std::vector<uint32_t>{};
             };
-            // Only the instances outside the frustum are left out by the frustum alone; the
-            // 9 hidden ones are in it.
+            // The frustum alone leaves out only the instances outside it; the 9 hidden are in it.
             const auto frustumOnly = cullFor(5);
             check(frustumOnly.size() >= keptExpected.size() + 9,
                 "with a pyramid older than a frame, only the frustum culls: " + names(frustumOnly));

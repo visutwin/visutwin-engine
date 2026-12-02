@@ -5,18 +5,12 @@
 //
 // Port of upstream materials/parallax-mapping.
 //
-// A closed brick room with a brick sphere resting on the floor, lit by a warm spot
-// light above and a cool omni light in the far corner. The relief is marched from
-// the height map, so it holds up on the flat walls and on the curved sphere alike,
-// and the effect is strongest where the surface is seen at a grazing angle.
+// A brick room with a brick sphere, its relief marched from the height map.
 //
-// The room is six inward-facing planes rather than a box seen from inside: a
-// tangent frame is mirrored on a back face, and two-sided
-// lighting flips only the normal and not the tangents, so the marched relief on
-// those faces comes out inside out. Every face front-facing avoids that.
+// The room is six inward-facing planes, not a box seen from inside: two-sided lighting flips the
+// normal but not the tangents, which would turn the relief on back faces inside out.
 //
-// DEVIATION: upstream's control panel (parallax mode, sample count, height, base, the two
-// lights and the environment) is not reproduced; the values are its initial ones.
+// DEVIATION: upstream's control panel is not reproduced; the values are its initial ones.
 //
 #include <memory>
 #include <string>
@@ -91,9 +85,7 @@ protected:
                 wall.rotation.getZ());
         }
 
-        // A 128-band sphere rather than the primitive: a coarser sphere leaves the silhouette
-        // and the shading faceted, and the facet edges shimmer as the parallax offset steps
-        // across them.
+        // A 128-band sphere: a coarser one shows facets that shimmer as the parallax offset crosses them.
         _sphereMesh = createMeshFromGeometry(device(), createSphereGeometry(0.5f, 128, 128));
         auto* sphere = new Entity();
         sphere->setName("sphere");
@@ -106,8 +98,7 @@ protected:
         sphere->setLocalPosition(spherePosition);
         root()->addChild(sphere);
 
-        // A spot light above the sphere. A light shines down its entity's -Y axis,
-        // so aiming it is lookAt (which orients -Z) plus a quarter turn.
+        // A light shines down its -Y axis: lookAt (which orients -Z) plus a quarter turn.
         auto* spot = new Entity();
         spot->setName("spot light");
         spot->setEngine(engine());
@@ -128,7 +119,6 @@ protected:
         spot->lookAt(spherePosition);
         spot->rotateLocal(90.0f, 0.0f, 0.0f);
 
-        // A cooler omni in the opposite corner, filling the shadows.
         auto* omni = new Entity();
         omni->setName("omni light");
         omni->setEngine(engine());
@@ -188,15 +178,12 @@ private:
         material->setUseMetalness(true);
         material->setMetalness(0.0f);
 
-        // Occlusion mapping, 16 samples at most, a relief 0.4 deep pivoting around mid-grey.
         material->setParallaxMode(ParallaxMode::PARALLAX_OCCLUSION);
         material->setParallaxSamples(16.0f);
         material->setHeightMapFactor(0.4f);
         material->setHeightMapBase(0.5f);
 
-        // The parallax offset is applied to the base UV and every map follows it,
-        // so every map needs the same tiling. The height map has no tiling of its
-        // own precisely because it reads the base UV.
+        // Every map follows the parallax offset of the base UV, so every map needs the same tiling.
         const Vector2 tiling(tileU, tileV);
         material->setDiffuseMapTiling(tiling);
         material->setNormalMapTiling(tiling);

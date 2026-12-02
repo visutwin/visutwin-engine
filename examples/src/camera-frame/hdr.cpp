@@ -5,11 +5,8 @@
 //
 // Port of upstream camera-frame/hdr.
 //
-// The apartment (scaled 30x) under the helipad env atlas (exposure 1.2), with the neon "love"
-// sign at emissive intensity 200 blooming over an HDR scene. The camera frame renders 4x MSAA,
-// ACES tone mapping, bloom 0.03 over 7 levels, a vignette (0.5, 1, 0.5, 0.5) and the blue colour
-// LUT at full intensity; a colour chart drawn by a screen-space image element in the bottom-right
-// corner shows the LUT does not touch the UI, which renders after the composition.
+// The apartment with the neon sign blooming over an HDR scene, ACES and a blue colour LUT; a
+// colour chart drawn as UI shows the LUT does not touch the UI, which renders after composition.
 //
 // Keys stand in for upstream's controls panel, over the same parameters:
 //   H      the camera frame on / off (off renders the scene straight to the window)
@@ -20,11 +17,10 @@
 //   Q      high-quality bloom      D      the bloom debug view (the bloom on its own)
 //
 // DEVIATIONS:
-// - upstream's CameraControls script (focus (-80, 80, -20)) is the examples' CameraControls in
-//   orbit mode around that point from the authored position. Its PerspectiveCorrection script
-//   is not ported; its vertical correction starts at 0, which changes nothing.
-// - the colour LUT is loaded non-sRGB and decoded in the compose shader (as every colour LUT
-//   here). The colour chart is upstream's colors.webp, decoded losslessly to colors.png.
+// - upstream's CameraControls (focus (-80, 80, -20)) are the examples' orbit controls; its
+//   PerspectiveCorrection script is not ported (its correction starts at 0, a no-op).
+// - the colour LUT is loaded non-sRGB and decoded in compose; the colour chart is upstream's
+//   colors.webp decoded losslessly to colors.png.
 //
 #include <algorithm>
 #include <array>
@@ -190,8 +186,7 @@ protected:
     }
 
 private:
-    // The camera frame turned off renders the scene straight to the window: nothing it needs
-    // a frame for remains.
+    // With the camera frame off nothing it needs a frame for remains.
     void apply()
     {
         _cameraComp->setToneMapping(kToneMappings[_toneMapping]);

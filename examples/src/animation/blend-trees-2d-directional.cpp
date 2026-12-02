@@ -5,23 +5,16 @@
 //
 // Port of upstream animation/blend-trees-2d-directional.
 //
-// The bitmoji character driven by an anim state graph whose one "Travel" state is a 2D
-// DIRECTIONAL blend tree over the parameters (posX, posY), its clips' durations synchronised:
-// Idle at the centre, Walk at (0, 0.5), Jog at (0, 1) and WalkBackwards at (0, -0.5) - the walk
-// clip played backwards (speed -1). Directional blending weighs the clips by both the direction
-// and the distance of the blend point, so pushing it forward runs Idle into Walk into Jog and
-// pulling it back walks backwards. Lit by a shadow-casting directional light (intensity 1.5, PCF5,
-// distance 6, resolution 2048, bias 0.02, normal offset 0.02) under the helipad environment
-// (skybox mip 2, exposure 2); the camera at (0, 0.75, 3) clears to (0.1, 0.1, 0.1).
+// The bitmoji character on a 2D directional blend tree over (posX, posY): Idle at the centre,
+// Walk and Jog ahead, the walk clip played backwards behind.
 //
-// Keys stand in for upstream's control panel, a pad the blend point is dragged across (x and y
-// in [-1, 1], at the centre to begin with):
+// Keys stand in for upstream's control panel (x and y in [-1, 1]):
 //   arrow keys  move the blend point by 0.1
 //   1 - 4       put it on Idle, WalkBackwards, Walk or Jog
 //   0           put it back at the centre
 //
-// DEVIATION: the panel's drawing of the point and of each clip's weight is not reproduced; the
-// point is logged when it moves.
+// DEVIATION: the panel's drawing of the point and the weights is not reproduced; the point is
+// logged when it moves.
 //
 #include <algorithm>
 #include <memory>

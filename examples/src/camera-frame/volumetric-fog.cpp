@@ -5,21 +5,16 @@
 //
 // Port of upstream camera-frame/volumetric-fog.
 //
-// The low-poly terrain (scaled 30x) under the helipad sky (mip 3, turned -70 degrees), its clouds
-// circling over the valley, and an orange pillar casting a long shaft, in an amber height fog lit
-// by a low sun: a directional light with PCSS soft shadows, so the terrain, the trees and the
-// clouds cast long shafts through the fog. The camera frame renders ACES, sharpening 0.5, a
-// subtle bloom (0.01) and the volumetric fog. The camera orbits the tree "Arbol 2.002"
-// at (-4.47, 37.15, 27.63) from (-351.34, 73.76, 261.6), out to 600.
+// The low-poly terrain in an amber height fog lit by a low PCSS-shadowed sun, so terrain, trees
+// and clouds cast long shafts through the fog.
 //
 // Keys stand in for upstream's controls panel, over the same parameters:
 //   F fog on / off     T TAA     S soft (PCSS) / hard (PCF3) shadows
 //   [ / ]  density -/+ 0.002     - / =  intensity -/+ 0.1
 //   arrows turn the light (pitch, yaw) by 2 degrees
 //
-// DEVIATIONS:
-// - The cloud order is shuffled with a fixed seed rather than Math.random(), so every run has
-//   the same layout.
+// DEVIATION: the clouds are shuffled with a fixed seed rather than Math.random(), so every run
+// has the same layout.
 //
 // @credit Terrain Low Poly by Sketchfab, CC BY 4.0
 //
@@ -108,8 +103,7 @@ protected:
             Vector3(10.0f, 130.0f, 10.0f));
         pillar->setName("pillar");
 
-        // The camera, orbiting a tree in the middle at distance 420, yaw 304 and pitch -5,
-        // looking towards the low sun, where the light shafts through the fog show the most
+        // The camera, orbiting a tree, looking toward the low sun where the shafts show most
         Vector3 focusPoint(0.0f, 0.0f, 0.0f);
         if (auto* tree = dynamic_cast<Entity*>(terrain->findByName("Arbol 2.002"))) {
             focusPoint = entityBounds(tree).center();
@@ -128,8 +122,7 @@ protected:
             controls->storeResetState();
         }
 
-        // A directional light casting soft shadows, low above the horizon so the terrain, the
-        // trees and the clouds cast long shafts through the fog
+        // A directional light with soft shadows, low above the horizon for long shafts
         _light = createDirectionalLight(Vector3(_pitch, _yaw, 0.0f), Color(1.0f, 0.95f, 0.85f, 1.0f), 1.5f, true);
         _light->setName("MainLight");
         if (auto* light = _light->findComponent<LightComponent>()) {

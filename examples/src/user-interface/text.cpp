@@ -5,13 +5,8 @@
 //
 // Port of upstream user-interface/text.
 //
-// A game-over screen: a "Game Over" title in Roboto Bold with an outline and a soft shadow,
-// a letter-spaced subtitle, a sliced panel holding two columns of stats — labels aligned
-// left, values in bold aligned right, both at the same size and line height — a tip that
-// wraps at its element's width and is centred line by line, and a countdown whose text is
-// set only when its number changes while its opacity pulses every frame. On a portrait
-// window the screen takes a portrait reference resolution and a narrower tip, and scales to
-// whichever axis has less room so the whole screen stays in view.
+// A game-over screen: an outlined and shadowed title, a letter-spaced subtitle, two aligned stat
+// columns, a wrapped centred tip and a pulsing countdown.
 //
 #include <cmath>
 #include <memory>
@@ -41,8 +36,7 @@ namespace
     const Color LIGHT(0.95f, 0.96f, 0.98f, 1.0f);
     const Color MUTED(0.6f, 0.64f, 0.72f, 1.0f);
 
-    /// The text properties set per element. Unset fields keep the
-    /// element's defaults (auto size, centred, the font size as the line height).
+    /// The text properties set per element; unset fields keep the element's defaults.
     struct TextProps
     {
         std::string text;
@@ -106,8 +100,8 @@ protected:
         createText(screenEntity, {.text = "YOUR QUEST ENDS HERE", .fontSize = 22, .color = MUTED, .spacing = 1.4f})
             ->entity()->setLocalPosition(0.0f, 182.0f, 0.0f);
 
-        // The stats: two text elements of the same size and line height, one aligned to the
-        // left and one to the right, over a sliced panel (the atlas's `panel`, 2 px per unit)
+        // The stats: two columns of the same size and line height, aligned left and right, over a
+        // sliced panel
         auto atlas = std::make_shared<TextureAtlas>();
         atlas->setTexture(atlasTexture);
         atlas->setFrame("panel", {.rect = Vector4(548.0f, 660.0f, 128.0f, 128.0f), .pivot = Vector2(0.5f, 0.5f),
@@ -150,8 +144,7 @@ protected:
         return true;
     }
 
-    // Count down to the next run. Setting the text lays it out again, so it is set only when
-    // the number changes, while the pulse changes its opacity, which doesn't
+    // Setting the text lays it out again, so it changes only with the number; opacity does not
     void update(const float dt) override
     {
         layout();
@@ -165,8 +158,7 @@ protected:
     }
 
 private:
-    /// A text element centred on its parent: Roboto Regular in
-    /// the light colour unless `props` says otherwise.
+    /// A text element centred on its parent, Roboto Regular in the light colour by default.
     ElementComponent* createText(Entity* parent, const TextProps& props) const
     {
         auto* entity = new Entity();
@@ -197,8 +189,8 @@ private:
         return element;
     }
 
-    // Use a portrait reference resolution on portrait canvases, with a narrower tip, and scale
-    // to whichever axis has less room, so the whole screen stays in view
+    // A portrait reference resolution and narrower tip on portrait canvases, scaled to the axis
+    // with less room
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

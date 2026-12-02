@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The SSAO key bindings the two ambient-occlusion examples share, so that each SSAO
-// parameter's effect can be isolated at runtime: O toggles SSAO, T switches lighting /
-// combine (where offered), B the blur, Z the randomization, +/- the intensity, [/] the
-// radius, ,/. the sample count and ;/' the power. Every change logs the new state.
+// The SSAO key bindings of the two ambient-occlusion examples: O SSAO, T lighting / combine,
+// B blur, Z randomization, +/- intensity, [/] radius, ,/. samples, ;/' power. Each change logs.
 //
 #pragma once
 

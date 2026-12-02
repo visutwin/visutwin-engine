@@ -5,12 +5,8 @@
 //
 // Port of upstream loaders/glb.
 //
-// Loads geometry-camera-light.glb, a grey cube on a scaled plane that also carries
-// two cameras (one perspective, one orthographic) and two KHR_lights_punctual
-// lights (a blue point light and an orange spot). The glb's cameras start
-// disabled; each gets automatic aspect ratio and a physical exposure of aperture
-// 4, shutter 1/100 and sensitivity 500, the lights are all enabled, and the active
-// camera switches every two seconds.
+// A cube on a plane with two cameras and two punctual lights from the glb; the active camera
+// switches every two seconds.
 //
 #include <cmath>
 #include <memory>
@@ -50,7 +46,6 @@ protected:
             return false;
         }
 
-        // Create an instance using render component.
         Entity* entity = container->instantiateRenderEntity();
         if (!entity) {
             spdlog::error("Failed to instantiate {}", kModel);
@@ -59,22 +54,20 @@ protected:
         entity->setEngine(engine());
         root()->addChild(entity);
 
-        // glb lights use physical units.
+// glb lights use physical units.
         scene()->setPhysicalUnits(true);
 
-        // Find all cameras - by default they are disabled.
+// glTF cameras are imported disabled.
         _cameras = entity->findComponents<CameraComponent>();
         for (auto* component : _cameras) {
-            // Set the aspect ratio to automatic to work with any window size.
             component->camera()->setAspectRatioMode(AspectRatioMode::ASPECT_AUTO);
 
-            // Set up physical camera settings, used with physical units.
             component->camera()->setAperture(kAperture);
             component->camera()->setShutter(kShutter);
             component->camera()->setSensitivity(kSensitivity);
         }
 
-        // Enable all lights from the glb.
+// glTF lights are imported disabled.
         for (auto* component : entity->findComponents<LightComponent>()) {
             component->setEnabled(true);
         }
@@ -97,10 +90,8 @@ protected:
         if (_time <= 0.0f) {
             _time = kSwitchInterval;
 
-            // Disable current camera.
             _cameras[_activeCamera]->setEnabled(false);
 
-            // Activate next camera.
             _activeCamera = (_activeCamera + 1) % _cameras.size();
             _cameras[_activeCamera]->setEnabled(true);
         }

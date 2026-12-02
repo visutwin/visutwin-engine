@@ -3,15 +3,10 @@
 //
 // Created by Arnis Lektauers on 08.11.2026
 //
-// The shader watcher (VISUTWIN_SHADER_WATCH), with no GPU: a device that keeps the code it is
-// handed, over a copy of the shader tree the test edits.
-//   - Shader::adoptCode swaps the code and the id in place, and refuses another backend's shader;
-//   - ShaderSourceWatcher sees a file added, modified and removed, and nothing else;
-//   - reloadChangedSlangShaders recompiles a live shader whose program changed into the SAME
-//     object, with a new id and the edited code; a compile failure keeps the previous code; an
-//     unchanged tree reloads nothing;
-//   - ProgramLibrary::reloadChangedPrograms rebuilds a cached shadow variant in place when a
-//     chunk the program includes changes.
+// The shader watcher with no GPU, over an edited copy of the shader tree: Shader::adoptCode swaps
+// code and id in place; ShaderSourceWatcher sees adds, edits and removals; a changed program
+// recompiles into the SAME shader (a failed compile keeps the old code); and a changed chunk
+// rebuilds a cached shadow variant in place.
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>

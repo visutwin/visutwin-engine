@@ -3,17 +3,10 @@
 //
 // Created by Arnis Lektauers on 29.09.2026
 //
-// UI input and buttons: ElementInput's event delivery (hover,
-// press capture, click, bubbling, the hit test through screen corners, world corners and
-// hit padding, touches and the touch click brake) and ButtonComponent's visual states, with
-// upstream's button component.test.mjs ported.
-//
-// An ElementInput that delivers only a "click" on mouse DOWN over the front-most
-// screen-space element's bounding box fails nearly every case here: nothing hovers,
-// releases, bubbles or hits a world-space element.
-//
-// Input is invisible in a screenshot, so this is the test that says it works. A real engine
-// on a stub device: with no window the canvas is the device's 300x150, y down.
+// UI input and buttons: ElementInput's delivery (hover, press capture, click, bubbling, hit tests
+// through screen and world corners and hit padding, touches) and ButtonComponent's states, with
+// upstream's button component.test.mjs ported. A real engine on a stub device: the canvas is the
+// device's 300x150, y down.
 
 #include <algorithm>
 #include <any>
@@ -397,9 +390,7 @@ int main()
         check(r.count("mousewheel") == 1 && r.events[0].wheelDelta == -1 && near(r.events[0].wheelPixelsY, -100.0f, kTolerance),
             "a wheel moved away from the user is a browser's negative deltaY: wheelDelta -1, -100 pixels a notch");
         r.clear();
-        // SDL's deltas already follow the system's natural-scrolling setting, as a browser's
-        // do; FLIPPED only says the device is inverted. Undoing it would scroll the content
-        // against the user's setting, and against what the Mouse device reports.
+        // SDL's deltas already follow the natural-scrolling setting; FLIPPED must not be undone.
         wheel.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
         engine->handleInputEvent(wheel);
         check(r.count("mousewheel") == 1 && r.events[0].wheelDelta == -1 && near(r.events[0].wheelPixelsY, -100.0f, kTolerance),
@@ -414,8 +405,7 @@ int main()
         engine->handleInputEvent(finger);
         check(r.count("touchstart") == 0, "a finger on no DIRECT touch device (a trackpad, or SDL video not up) is not a touch");
 
-        // A press an element handler stops does not
-        // reach the mouse device, so game code reading it does not act on a UI click.
+        // A press an element handler stops does not reach the mouse device.
         int devicePresses = 0;
         auto deviceHandle = mouseDevice->on("mousedown", [&devicePresses]() { ++devicePresses; });
         engine->handleInputEvent(mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, 1));

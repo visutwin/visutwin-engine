@@ -23,9 +23,8 @@ namespace
         return std::abs(a - b) <= EPSILON;
     }
 
-    // Projects a view-space point through the matrix and returns normalized device coordinates.
-    // The engine builds GL-convention projection matrices (clip.z is remapped to [0, 1] later, in
-    // the vertex shader), so the x/y perspective divide here matches what the shader sees.
+    // Projects a view-space point to NDC x / y. The matrices are GL convention (clip.z remapped in
+    // the vertex stage), so the perspective divide matches the shader's.
     void projectToNdc(const Matrix4& projection, const Vector3& viewPoint, float& outX, float& outY)
     {
         float clip[4] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -67,8 +66,8 @@ namespace
             return false;
         }
 
-        // An offset of (0, 1) moves the projection window up by half the frustum height, so
-        // content shifts down by one NDC unit (NDC spans [-1, 1], i.e. half the viewport).
+        // Offset (0, 1) moves the window up half the frustum height: content shifts down one NDC
+        // unit.
         camera.setProjectionOffset(Vector2(0.0f, 1.0f));
         float shiftedX = 0.0f, shiftedY = 0.0f;
         projectToNdc(camera.projectionMatrix(), point, shiftedX, shiftedY);
@@ -87,9 +86,8 @@ namespace
             return false;
         }
 
-        // The shift-lens identity: to frame content `pitch` degrees above the horizon without
-        // tilting the camera, the offset is tan(pitch) / tan(fovY / 2). That must land the
-        // off-axis point exactly where an untilted, unshifted camera would have put the horizon.
+        // Shift-lens identity: framing content `pitch` degrees up without tilting takes an offset
+        // of tan(pitch) / tan(fovY / 2), landing it where an untilted camera puts the horizon.
         const float degToRad = std::acos(-1.0f) / 180.0f;
         const float pitch = 10.0f;
         const float fovY = 45.0f * degToRad;
@@ -127,8 +125,7 @@ namespace
             return false;
         }
 
-        // Same sign convention as the perspective path: offset (0, 1) shifts content down by
-        // one NDC unit, which for ortho is half the projection window height.
+        // Same convention as perspective: (0, 1) shifts content down one NDC unit.
         camera.setProjectionOffset(Vector2(0.0f, 1.0f));
         float shiftedX = 0.0f, shiftedY = 0.0f;
         projectToNdc(camera.projectionMatrix(), point, shiftedX, shiftedY);
@@ -172,7 +169,7 @@ namespace
             return false;
         }
 
-        // The remaining projection inputs, for completeness.
+        // The remaining projection inputs.
         camera.setNearClip(1.0f);
         float x = 0.0f, y = 0.0f;
         projectToNdc(camera.projectionMatrix(), point, x, y);
@@ -210,9 +207,8 @@ namespace
 
         const auto base = camera.getFrustumCorners(1.0f, 10.0f);
 
-        // Offsetting by one half-frustum height must displace every corner by exactly the
-        // half-extent at its own depth slice, leaving the frustum's size unchanged. Directional
-        // shadow cascades are fitted to these corners, so they have to track the shift.
+        // A half-frustum offset displaces every corner by the half-extent at its depth, size
+        // unchanged: the shadow cascades are fitted to these corners.
         camera.setProjectionOffset(Vector2(0.0f, 1.0f));
         const auto shifted = camera.getFrustumCorners(1.0f, 10.0f);
 
@@ -234,9 +230,8 @@ namespace
         return true;
     }
 
-    // The projection hook (Camera::setCalculateProjection): it adjusts every request, sees its own
-    // inputs change without the camera being told, leaves the skybox projection alone, and
-    // goes away when cleared.
+    // The projection hook (Camera::setCalculateProjection): adjusts every request, sees its inputs
+    // change, leaves the skybox projection alone, and goes away when cleared.
     bool checkCalculateProjection()
     {
         Camera camera;

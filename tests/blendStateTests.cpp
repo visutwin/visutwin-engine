@@ -18,9 +18,7 @@ namespace
         return false;
     }
 
-    // Every field must survive a round trip, and no field may bleed into its neighbours. The
-    // packed layout was re-laid-out when the dual-source factors pushed each factor from 4 to 5
-    // bits, so this pins the shifts down.
+    // Every field survives a round trip without bleeding into its neighbours (factors are 5 bits).
     bool checkFieldIndependence()
     {
         BlendState state;
@@ -120,8 +118,7 @@ namespace
             return fail("additiveBlend preset changed");
         }
 
-        // Distinct states must hash distinctly - key() feeds the pipeline cache, so a collision
-        // would hand back a pipeline built for different blending.
+        // Distinct states hash distinctly: key() feeds the pipeline cache.
         if (alpha.key() == mul.key() || alpha.key() == add.key() || mul.key() == add.key()) {
             return fail("preset keys collide");
         }
@@ -137,8 +134,7 @@ namespace
 
 namespace
 {
-    // Alpha to coverage and the per-attachment states are what a pipeline adds to its key: each
-    // must move the key, and none may leak into another attachment or field.
+    // Alpha to coverage and per-attachment states each move the key, leaking into no other field.
     bool checkCoverageAndAttachments()
     {
         BlendState base = BlendState::alphaBlend();

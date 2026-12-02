@@ -5,14 +5,8 @@
 //
 // Port of upstream graphics-advanced/multi-draw.
 //
-// One mesh drawn as many sub-draws (MeshInstance::setMultiDraw). A 120 x 120 terrain is built as a
-// grid of 40 x 40 patches, each a 32 x 32-segment plane displaced by the canyon heightmap's red
-// channel (-50 to 50) and textured with the canyon diffuse map; all the patches go into one mesh,
-// recording where each patch's indices start and how many it has. Every frame a band two patches
-// wide sweeps round the centre of the grid (a tenth of a turn a second), and the patches under it
-// are left out: the visible patches are packed into the front of the sub-draw list, which then
-// draws only those. Under the table mountain environment (skybox mip 2, exposure 1, ambient 0.1);
-// the camera at (0, 150, 80) looks at the origin through orbit controls and tone-maps ACES.
+// A terrain of 40 x 40 patches in one mesh, drawn as one sub-draw per patch
+// (MeshInstance::setMultiDraw); the patches under a sweeping band are left out of the list.
 //
 // DEVIATION: each sub-draw is a draw call of its own (DrawCommands), where upstream issues one
 // multi-draw call.
@@ -38,7 +32,6 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // Terrain params
     constexpr float kTerrainWidth = 120.0f;
     constexpr float kTerrainDepth = 120.0f;
     constexpr float kMinHeight = -50.0f;
@@ -75,19 +68,16 @@ protected:
             return false;
         }
 
-        // Setup skydome
         scene()->setSkyboxMip(2);
         scene()->setExposure(1.0f);
         scene()->setEnvAtlas(env);
         scene()->setAmbientLight(0.1f, 0.1f, 0.1f);
 
-        // Camera
         Entity* camera = createCamera(Vector3(0.0f, 150.0f, 80.0f));
         camera->findComponent<CameraComponent>()->setToneMapping(TONEMAP_ACES);
         camera->lookAt(Vector3(0.0f, 0.0f, 0.0f));
         addOrbitControls(camera)->setEnableFly(false);
 
-        // Material
         _material = std::make_shared<StandardMaterial>();
         _material->setDiffuseMap(diffuse);
 
@@ -103,7 +93,6 @@ protected:
             return kMinHeight + (kMaxHeight - kMinHeight) * r;
         };
 
-        // The reusable patch geometry: a plane centred on the origin of the patch's size
         const float patchWidth = kTerrainWidth / kPatchesX;
         const float patchDepth = kTerrainDepth / kPatchesZ;
         std::vector<float> patchPositions;
@@ -123,7 +112,6 @@ protected:
             }
         }
 
-        // The combined mesh, built from the grid of patches
         PrimitiveGeometry geometry;
         uint32_t vertexBase = 0;
         for (int pz = 0; pz < kPatchesZ; ++pz) {
@@ -131,7 +119,6 @@ protected:
                 const float centerX = -kTerrainWidth * 0.5f + (static_cast<float>(px) + 0.5f) * patchWidth;
                 const float centerZ = -kTerrainDepth * 0.5f + (static_cast<float>(pz) + 0.5f) * patchDepth;
 
-                // The first index of this patch
                 _firstIndexPerPatch.push_back(static_cast<int>(geometry.indices.size()));
 
                 for (size_t i = 0; i < patchPositions.size(); i += 3) {
@@ -149,17 +136,14 @@ protected:
             }
         }
 
-        // Normals after displacement
         geometry.normals = calculateNormals(geometry.positions, geometry.indices);
         _mesh = createMeshFromGeometry(device(), geometry);
 
-        // The entity drawing the mesh instance
         auto* entity = new Entity();
         entity->setName("TerrainEntity");
         entity->setEngine(engine());
         auto* render = static_cast<RenderComponent*>(entity->addComponent<RenderComponent>());
         auto meshInstance = std::make_unique<MeshInstance>(_mesh.get(), _material.get(), entity);
-        // The multi-draw list: one sub-draw per patch
         _commands = meshInstance->setMultiDraw(nullptr, kPatchesX * kPatchesZ);
         render->addMeshInstance(std::move(meshInstance));
         root()->addChild(entity);
@@ -170,8 +154,7 @@ protected:
     {
         _time += dt;
 
-        // The spinning band: an infinite line through the grid centre at angle theta; the patches
-        // within the band's half-width of it are hidden
+// The band: patches within its half-width of a line through the grid centre at angle theta.
         constexpr float cx = (kPatchesX - 1) * 0.5f;
         constexpr float cz = (kPatchesZ - 1) * 0.5f;
         const float theta = _time * kRotRps * std::numbers::pi_v<float> * 2.0f;
@@ -182,7 +165,6 @@ protected:
         int write = 0;
         for (int pz = 0; pz < kPatchesZ; ++pz) {
             for (int px = 0; px < kPatchesX; ++px) {
-                // The perpendicular distance in grid units to the line
                 const float dx = static_cast<float>(px) - cx;
                 const float dz = static_cast<float>(pz) - cz;
                 if (std::abs(dx * s - dz * c) <= kBandRadius) {

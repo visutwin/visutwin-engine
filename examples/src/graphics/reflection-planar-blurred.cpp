@@ -5,12 +5,8 @@
 //
 // Port of the upstream "graphics/reflection-planar-blurred" example.
 //
-// The Khronos sunglasses model sits at its authored real-world size (~14 cm) on a
-// 4-unit reflective quad, lit by the morning environment atlas alone. A mirrored
-// camera pair renders the scene from below the ground plane — one pass for colour,
-// one writing per-pixel distance from the plane — and the ground shader uses that
-// distance to blur the reflection with height, so contact points stay sharp while
-// the raised parts of the frame smear out.
+// The Khronos sunglasses (~14 cm, authored size) on a reflective quad. Mirrored cameras render
+// the colour and the distance from the plane, and the ground blurs the reflection with height.
 //
 // Keys stand in for upstream's slider panel, over the same parameters and ranges:
 //   B / V  blur amount     (0 .. 1)
@@ -21,16 +17,11 @@
 //   M      toggle reflections   R  reset to defaults   Esc  quit
 //
 // DEVIATIONS:
-//  - upstream's BlurredPlanarReflection script REPLACES the ground plane's material
-//    with a dedicated ShaderMaterial reflection quad. This engine implements planar
-//    reflection as a StandardMaterial feature instead (VT_FEATURE bits 33/34, driven
-//    by setReflectionMap plus GraphicsDevice::setReflectionBlurParams), so the ground
-//    here stays a StandardMaterial. Same technique, different plumbing.
-//  - upstream inserts the excluded layer's opaque and transparent sublayers at two
-//    different positions; LayerComposition::insert places both at one index. The
-//    excluded layer holds only the opaque ground, so the orders coincide.
-//  - upstream's `resolution` slider rescales the reflection render targets live; here
-//    they are created once at the device's backbuffer size (upstream's default 1.0).
+//  - planar reflection is a StandardMaterial feature (setReflectionMap plus
+//    GraphicsDevice::setReflectionBlurParams), not a ShaderMaterial replacing the ground's.
+//  - LayerComposition::insert puts both excluded sublayers at one index; the excluded layer
+//    holds only the opaque ground, so the order is the same.
+//  - the reflection targets are created once at the back-buffer size; no resolution slider.
 //
 #include <algorithm>
 #include <cmath>
@@ -61,8 +52,7 @@ public:
 protected:
     bool create() override
     {
-        // Only the environment atlas and skybox intensity are set; tone mapping
-        // is a CAMERA setting, and exposure/skyboxMip stay at their defaults.
+// Tone mapping is a camera setting.
         scene()->setSkyboxIntensity(2.0f);
 
         _envAtlas = std::make_unique<Asset>(
@@ -95,10 +85,7 @@ protected:
         auto excludedLayer = std::make_shared<Layer>("Excluded", LAYERID_EXCLUDED);
         layers->insert(excludedLayer, layers->getOpaqueIndex(worldLayer) + 1);
 
-        // -----------------------------------------------------------------------
-        // The hero model, at its authored real-world scale — neither scaled
-        // nor moved, and the whole shot is a sub-metre close-up because of that.
-        // -----------------------------------------------------------------------
+// The model at its authored real-world scale, hence the sub-metre close-up.
         ContainerResource* sunglassesContainer = _sunglassesAsset->resourceAs<ContainerResource>();
         if (!sunglassesContainer) {
             spdlog::error("Failed to load models/SunglassesKhronos.glb");
@@ -108,9 +95,6 @@ protected:
         sunglasses->setEngine(engine());
         root()->addChild(sunglasses);
 
-        // -----------------------------------------------------------------------
-        // Ground reflector — a 4-unit plane alone on the excluded layer.
-        // -----------------------------------------------------------------------
         _groundMaterial = std::make_shared<StandardMaterial>();
         _groundMaterial->setDiffuse(Color(1.0f, 1.0f, 1.0f, 1.0f));
         _groundMaterial->setMetalness(0.0f);
@@ -122,14 +106,8 @@ protected:
             render->setCastShadows(false);
         }
 
-        // -----------------------------------------------------------------------
-        // Reflection render targets, sized to the backbuffer.
-        // Both reflection cameras are created BEFORE the main camera. Cameras render in
-        // priority order (upstream gives these -2 / -1 / 0) and equal priorities keep
-        // construction order, so with every priority left at 0 the creation order is
-        // what renders the reflections first — built after, the main camera would
-        // sample the previous frame's reflection maps.
-        // -----------------------------------------------------------------------
+// Both reflection cameras are created BEFORE the main camera: equal priorities render in
+// construction order, and built after, the main camera would sample last frame's maps.
         const auto [deviceWidth, deviceHeight] = device()->size();
         const int rtWidth = std::max(1, deviceWidth);
         const int rtHeight = std::max(1, deviceHeight);
@@ -138,7 +116,7 @@ protected:
         auto reflectionDepthRT = createReflectionTarget("ReflectionDepthRenderTarget",
             _reflectionDepthTexture.get());
 
-        // Depth camera: renders distance-from-plane as greyscale for the blur radius.
+// Renders distance from the plane, for the blur radius.
         _depthCamEntity = createCamera(Vector3(0.0f, 0.0f, 0.0f));
         _depthCamComp = _depthCamEntity->findComponent<CameraComponent>();
         _depthCamComp->setLayers({LAYERID_WORLD, LAYERID_DEPTH, LAYERID_UI});
@@ -148,17 +126,12 @@ protected:
         _reflectionTexture = createReflectionTexture("ReflectionRT", rtWidth, rtHeight, true);
         auto reflectionRT = createReflectionTarget("ReflectionRenderTarget", _reflectionTexture.get());
 
-        // Colour camera: the main camera's layers minus the excluded ground and minus
-        // the skybox — it clears to the fade colour instead of drawing the sky.
+// No ground and no skybox: it clears to the fade colour instead.
         _reflCamEntity = createCamera(Vector3(0.0f, 0.0f, 0.0f));
         _reflCamComp = _reflCamEntity->findComponent<CameraComponent>();
         _reflCamComp->setLayers({LAYERID_WORLD, LAYERID_DEPTH, LAYERID_UI});
         _reflCamComp->camera()->setRenderTarget(reflectionRT);
 
-        // -----------------------------------------------------------------------
-        // Main camera: fov 60, nearClip 0.01, white clear, NEUTRAL tone
-        // mapping, and no Skybox layer — the background is the clear colour.
-        // -----------------------------------------------------------------------
         _cameraEntity = createCamera(Vector3(-0.2f, 0.1f, 0.2f));
         _cameraComp = _cameraEntity->findComponent<CameraComponent>();
         if (_cameraComp && _cameraComp->camera()) {
@@ -168,8 +141,7 @@ protected:
             _cameraComp->camera()->setClearColor(Color(1.0f, 1.0f, 1.0f, 1.0f));
             _cameraComp->setToneMapping(TONEMAP_NEUTRAL);
 
-            // The sunglasses' lenses use transmission, which reads the mid-frame
-            // scene colour grab — without this the glass renders wrong.
+// The lenses' transmission reads the scene colour grab.
             _cameraComp->requestSceneColorMap(true);
         }
 
@@ -178,9 +150,6 @@ protected:
         _controls->setZoomRange(Vector2(0.1f, 1.0f));
         _controls->storeResetState();
 
-        // -----------------------------------------------------------------------
-        // Hand the reflection maps to the ground material and the device.
-        // -----------------------------------------------------------------------
         _groundMaterial->setReflectionMap(_reflectionTexture.get());
         device()->setReflectionMap(_reflectionTexture.get());
         device()->setReflectionDepthMap(_reflectionDepthTexture.get());
@@ -200,7 +169,6 @@ protected:
         if (event.type != SDL_EVENT_KEY_DOWN) {
             return false;
         }
-        // Steps and clamps follow the slider ranges listed in the header.
         switch (event.key.key) {
         case SDLK_B:
             _blurParams.blurAmount = std::min(_blurParams.blurAmount + 0.05f, 1.0f);
@@ -264,7 +232,6 @@ protected:
             return;
         }
 
-        // Mirror the main camera across the ground plane for both reflection cameras.
         constexpr float groundY = 0.0f;
         const float planeDistance = -groundY;   // d = -dot(normal, pointOnPlane)
         const Matrix4 reflMatrix = Matrix4::reflection(0.0f, 1.0f, 0.0f, planeDistance);
@@ -280,23 +247,19 @@ protected:
         const float pitch = std::asin(std::clamp(reflDir.getY(), -1.0f, 1.0f)) * RAD_TO_DEG;
         const float yaw = std::atan2(-reflDir.getX(), -reflDir.getZ()) * RAD_TO_DEG;
 
-        // The same update runs over both cameras, so both
-        // track the main camera's projection and both clear to the fade colour.
         syncReflectionCamera(_reflCamEntity, _reflCamComp, reflPos, pitch, yaw);
         syncReflectionCamera(_depthCamEntity, _depthCamComp, reflPos, pitch, yaw);
     }
 
     void destroy() override
     {
-        // Release reflection resources before the engine goes.
         device()->setReflectionMap(nullptr);
         device()->setReflectionDepthMap(nullptr);
         _groundMaterial->setReflectionMap(nullptr);
     }
 
 private:
-    // The colour map is mipmapped: the ground blurs through coarser levels as the
-    // distance from the plane grows. The depth map is read at level 0 only.
+// The colour map is mipmapped for the height blur; the depth map is read at level 0 only.
     std::shared_ptr<Texture> createReflectionTexture(const char* name, int width, int height,
         const bool mipmaps) const
     {
@@ -321,8 +284,7 @@ private:
         return device()->createRenderTarget(options);
     }
 
-    // Both reflection cameras track the main camera's projection; the colour one
-    // doubles the far clip.
+// The colour camera doubles the far clip.
     void syncReflectionCamera(Entity* entity, CameraComponent* component,
         const Vector3& position, const float pitch, const float yaw) const
     {
@@ -335,7 +297,6 @@ private:
         component->camera()->setClearColor(_blurParams.fadeColor);
     }
 
-    // Initial parameter values.
     void resetBlurParams()
     {
         _blurParams.intensity = 1.0f;

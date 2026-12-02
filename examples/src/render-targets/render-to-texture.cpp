@@ -5,17 +5,10 @@
 //
 // Port of upstream render-targets/render-to-texture.
 //
-// A drone circles the statue in the room (area-lights-room.glb), its camera rendering into a
-// texture shown on a hanging screen and in the corner of the view. The texture (512 x 256, 2x MSAA,
-// mipmapped, as the screen shows it smaller) is the target of the drone's camera (World and Skybox,
-// ACES, fov 55, rendered first); the drone and the four-sided screen above the statue are on an
-// Excluded layer only the main camera renders, so they are not in the drone's picture. The drone
-// orbits closer and further, higher and lower, looking at the statue, its rotors spinning and its
-// LED blinking, and its camera switches between perspective and orthographic (height 2.2) every
-// 5 seconds. Sparks rise around the statue (300 additive particles), the room and its objects
-// reflect the room's own environment atlas box projected onto it, a red and a chrome sphere stand
-// on the side pedestals, and the helipad sky shows through the windows. One shadowed omni light
-// lights both layers.
+// A drone circles the statue, its camera rendering into a texture shown on a hanging screen and in
+// the corner of the view. The drone and the screen are on an Excluded layer only the main camera
+// renders, so they are not in the drone's picture; its camera alternates perspective and
+// orthographic every 5 seconds.
 //
 // Keys stand in for upstream's controls panel:
 //   P            the drone camera's projection: alternate / perspective / orthographic
@@ -23,11 +16,10 @@
 //   O            the picture in the corner on or off
 //
 // DEVIATIONS:
-// - The corner picture is a TexturePreviewPass (examples/texturePreview.h), upstream's
-//   TextureRenderer, at the same place.
+// - The corner picture is a TexturePreviewPass (examples/texturePreview.h), upstream's TextureRenderer.
 // - The glTF materials are found from the instantiated meshes rather than the container's list.
-// - The texture is RGBA8 holding the drone camera's gamma-encoded output (upstream's is sRGB);
-//   the screen material decodes it as every 8-bit colour map.
+// - The texture is RGBA8 holding gamma-encoded output (upstream's is sRGB); the screen material
+//   decodes it as every 8-bit colour map.
 //
 #include <algorithm>
 #include <cmath>
@@ -87,7 +79,6 @@ protected:
         _helipad = std::make_unique<Asset>("helipad-env-atlas", AssetType::TEXTURE,
             assetPath("cubemaps/helipad-env-atlas.png"),
             AssetData{.type = TextureType::TEXTURETYPE_RGBP, .mipmaps = false});
-        // The room rendered into a cubemap from its centre, prefiltered into an atlas.
         _roomEnvAtlas = std::make_unique<Asset>("room-env-atlas", AssetType::TEXTURE,
             assetPath("cubemaps/area-lights-room-env-atlas.png"),
             AssetData{.type = TextureType::TEXTURETYPE_RGBP, .mipmaps = false});
@@ -102,17 +93,14 @@ protected:
             return false;
         }
 
-        // The layers: World and Skybox for both cameras, Excluded for the main one only.
         const auto layers = scene()->layers();
         layers->insert(std::make_shared<Layer>("Excluded", LAYERID_EXCLUDED), 1);
         const std::vector<int> excluded = {LAYERID_EXCLUDED};
 
-        // The sky, at the full resolution of its atlas, through the windows and the skylight.
         scene()->setEnvAtlas(helipad);
         scene()->setSkyboxMip(0);
         scene()->setExposure(0.6f);
 
-        // The room, with the statue on the middle pedestal and a sphere on each side one.
         Entity* room = roomContainer->instantiateRenderEntity();
         room->setEngine(engine());
         root()->addChild(room);
@@ -146,7 +134,6 @@ protected:
                 {LAYERID_WORLD});
         }
 
-        // The glowing doors in the back wall.
         for (const auto& [x, color] : {std::pair{-4.5f, Color(1.0f, 0.42f, 0.12f, 1.0f)},
                  std::pair{0.0f, Color(0.25f, 0.8f, 1.0f, 1.0f)}, std::pair{4.5f, Color(1.0f, 0.8f, 0.35f, 1.0f)}}) {
             auto material = std::make_shared<StandardMaterial>();
@@ -160,7 +147,7 @@ protected:
 
         createSparks(spark);
 
-        // The light of the room, on both layers, so it lights the drone too.
+        // On both layers, so it lights the drone too.
         auto* light = new Entity();
         light->setName("Light");
         light->setEngine(engine());
@@ -177,8 +164,7 @@ protected:
         light->setLocalPosition(1.0f, 5.5f, 4.0f);
         root()->addChild(light);
 
-        // The texture the drone camera renders into: depth, 2x MSAA, mipmapped, as the screen
-        // shows it smaller than its size.
+        // Mipmapped, as the screen shows it smaller than its size.
         TextureOptions textureOptions;
         textureOptions.name = "DroneCamera";
         textureOptions.width = 512;
@@ -222,7 +208,6 @@ protected:
         }
         _led = dynamic_cast<Entity*>(droneModel->findByName("LED"));
 
-        // The screen hanging from the ceiling above the statue, a display on each of its sides.
         auto* screen = new Entity();
         screen->setName("Screen");
         screen->setEngine(engine());
@@ -253,7 +238,6 @@ protected:
             display->setLocalEulerAngles(90.0f, 0.0f, 0.0f);
         }
 
-        // The main camera: every layer, the picture in the corner on the UI layer.
         Entity* camera = createCamera(Vector3(1.3f, 2.8f, 6.8f));
         camera->setName("MainCamera");
         auto* cameraComponent = camera->findComponent<CameraComponent>();
@@ -267,8 +251,7 @@ protected:
             controls->storeResetState();
         }
 
-        // The picture of the drone camera in the bottom right corner: (0.7, 0.7) to (0.98, 0.98)
-        // of the view, from its top left, as upstream's TextureRenderer draws it.
+        // (0.7, 0.7) to (0.98, 0.98) of the view, from its top left, as upstream's TextureRenderer.
         _preview = std::make_shared<TexturePreviewPass>(device(), _texture.get());
         _preview->init(nullptr);
         engine()->renderer()->addAppendPass(_preview);
@@ -300,8 +283,7 @@ protected:
     {
         _time += dt * _speed;
 
-        // The drone orbits the statue, closer and further, higher and lower, looking at it, but
-        // never over it.
+        // Closer and further, higher and lower, but never over the statue.
         const float angle = _time * 0.4f;
         const float distance = 4.5f + std::sin(_time * 0.23f) * 1.2f;
         _droneEntity->setLocalPosition(std::sin(angle) * distance, 2.5f + std::sin(_time * 0.31f) * 0.6f,
@@ -314,7 +296,6 @@ protected:
             _led->setEnabled(static_cast<int>(std::floor(_time * 2.0f)) % 2 == 0);
         }
 
-        // The drone camera switches between the projections every 5 seconds.
         _projectionTime += dt;
         bool orthographic = _projection == Projection::Orthographic;
         if (_projection == Projection::Alternate) {
@@ -381,7 +362,6 @@ private:
         return entity;
     }
 
-    // Sparks rising around the statue.
     void createSparks(Texture* spark)
     {
         auto* entity = new Entity();

@@ -3,18 +3,10 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// textureSamplerState is the one mapping from a Texture's wrap and filter settings to
-// the sampler it is read through: Vulkan builds each texture's VkSampler from it and
-// Metal keys its sampler-state cache on it. These checks pin the mapping and the key
-// without a GPU.
-//
-// Three properties matter. A texture left at its defaults must resolve to EXACTLY the
-// default state, because Metal reads such a texture through its default sampler object
-// and a near miss would create a second sampler and change no pixel, hiding a mapping
-// drift. Every field must reach the key, or two textures that wrap differently share a
-// cached sampler. And the mapping must be the one the Vulkan backend always applied:
-// filter within a level from the min/mag mode, linear mips whatever the mode says, the
-// device's full anisotropy.
+// textureSamplerState, the mapping from a Texture's wrap and filter settings to its sampler (Vulkan
+// builds each VkSampler from it, Metal keys its sampler cache on it). Held: defaults resolve to
+// EXACTLY the default state (Metal's default sampler), every field reaches the key, and the mapping
+// is Vulkan's: level filter from min/mag, linear mips, the device's full anisotropy.
 
 #include <cstdint>
 #include <iostream>

@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 19.11.2026
 //
-// The XR layer without a GPU: the projection built from a field of view, the depth-slice
-// boundaries, the frustum a multi-view camera is culled with, the session's life on a stub
-// device (start, frames, a camera destroyed under it, a session that cannot start), and the
-// OpenXR backend on a machine with no runtime, which must say so and start nothing.
-//
-// The OpenXR backend reaches the Metal device for its graphics binding, so this executable
-// supplies the metal-cpp *_PRIVATE_IMPLEMENTATION translation unit, as every program linking
-// the static engine and using Metal does (see examples/exampleApp.cpp).
+// The XR layer without a GPU: fov projections, depth-slice boundaries, the multi-view cull
+// frustum, the session's life on a stub device, and the OpenXR backend with no runtime.
+// The OpenXR backend reaches the Metal device, so this executable carries the metal-cpp
+// implementation unit.
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -83,9 +79,8 @@ namespace
 
     void checkCullFrustum()
     {
-        // Two eyes 1 m apart looking down -Z, 45 degrees each way. A point 0.9 m left of the
-        // left eye at 1 m depth is inside the left eye's view only: the camera's cull frustum
-        // must hold it, and must still reject a point far outside both.
+        // Two eyes 1 m apart, 45 degrees each way: a point 0.9 m left of the left eye at 1 m is
+        // in the left eye's view only, and the cull frustum must hold it.
         Camera camera;
         GraphNode node;
         camera.setNode(&node);
@@ -162,12 +157,9 @@ namespace
         engine->destroy();
     }
 
-    /// The OpenXR loader is built without RTTI and carries its own copies of the standard
-    /// exceptions' type information. Linked as a plain static library on macOS, those copies
-    /// took over this executable's references, and a standard exception thrown by the C++
-    /// runtime matched no `catch (const std::exception&)` here: the process aborted. The
-    /// engine therefore links the loader with its symbols hidden; were that undone, this
-    /// check does not fail, it terminates.
+    /// The OpenXR loader carries its own RTTI-less copies of the standard exceptions' type
+    /// info; unless the engine links it with its symbols hidden, a standard exception escapes
+    /// `catch (const std::exception&)` and this check terminates instead of failing.
     void checkStandardExceptionsStillCatch()
     {
         bool caught = false;

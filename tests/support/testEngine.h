@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// A real Engine for a unit test, and the entity helpers the UI tests build scenes with.
-//
-// makeTestEngine<Systems...>(device, configure) initialises an engine on `device` with
-// the component systems registered in the order given; `configure` sets anything else
-// on the AppOptions (an ElementInput, a mouse, a physics world) before they are.
+// A real Engine for a unit test, and entity helpers. makeTestEngine<Systems...>(device, configure)
+// registers the systems in the order given; `configure` sets anything else on the AppOptions.
 
 #pragma once
 

@@ -3,26 +3,15 @@
 //
 // Created by Arnis Lektauers on 07.11.2026
 //
-// The hierarchical depth (Hi-Z) pyramid on a real device of this build's backend
-// (HiZPyramidGenerator, RenderPassHiZ, the Slang program `hiz-pyramid`). Every level of a
-// pyramid is read back (Texture::read) and every texel is held, exactly, against a CPU
-// reduction of the level above by the same coverage rule: the 2x2 block at twice the texel,
-// and the last column or row of an odd-sized source with the last texel.
+// The Hi-Z pyramid on the real device (HiZPyramidGenerator, RenderPassHiZ, `hiz-pyramid`): every
+// level read back and held exactly against a CPU reduction (the 2x2 block at twice the texel, the
+// last texel widened over an odd source's last column or row). Sources: random R32F depths at odd,
+// even and one-texel sizes; a depth texture with an asymmetric rect (the point-sampled depth read
+// and its row order); and that depth through a camera's handles, read by a compute kernel through
+// `vtscenemaps` at its fixed slots. The kernel is Slang source, so it needs the source tree at run
+// time. Label `gpu`.
 //
-// Three sources: R32F textures of random depths at sizes that are odd, even, one texel wide
-// and one tall (the reduction rule itself, every value distinct); a depth texture cleared to
-// 0.25 with a rect cleared to 1 inside the pass (the depth read, which a depth texture allows
-// only point-sampled, and its row order: the rect is not symmetric); and that depth again
-// through a camera's handles — RenderPassHiZ in a frame graph publishing the pyramid, then a
-// compute kernel reading it through the `vtscenemaps` module at its fixed slots (Metal
-// texture 32, Vulkan set 1 binding 4), which no other test reaches. A Slang kernel, so it
-// needs the source tree at run time.
-//
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -75,8 +64,8 @@ namespace
         const std::array<float, 2>& at(const uint32_t x, const uint32_t y) const { return texels[y * width + x]; }
     };
 
-    // The reduction the program does: the 2x2 block at twice the texel, widened to the source's
-    // last column or row for the last texel.
+    // The program's reduction: the 2x2 block at twice the texel, widened to the source's last
+    // column or row for the last texel.
     Level reduce(const Level& source)
     {
         Level level;
@@ -115,8 +104,7 @@ namespace
         return pyramid;
     }
 
-    // Reads every level of `pyramid` back and compares it with `reference`, texel by texel.
-    // Returns the levels read, for the compute comparison.
+    // Reads every level back and compares it with `reference`; returns the levels read.
     std::vector<Level> checkPyramid(Texture* pyramid, const std::vector<Level>& reference, const std::string& what)
     {
         std::vector<Level> seen;

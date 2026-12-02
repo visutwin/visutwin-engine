@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 13.09.2026
 //
-// The splat sort key kernel has a SIMD path and a scalar reference, and the two
-// must agree BIT FOR BIT: a key that differs by one bucket reorders splats, and
-// nothing in a render would say which order was intended. This compares them on
-// every block-size remainder (the SIMD loops handle four splats at a time and
-// hand the tail to the scalar path, and the SSE path stops one block early
-// because its loads read one float past a block) and on depths outside the bin
-// range, which is where the old sorter's unclamped conversions went wrong.
-//
-// It also checks the one property the sort relies on regardless of backend:
-// keys never decrease as depth increases.
+// The splat sort key kernel's SIMD path against its scalar reference, BIT FOR BIT, on every
+// block-size remainder (the SSE path stops a block early: its loads read one float past) and on
+// depths outside the bin range; and keys never decrease with depth.
 
 #include <algorithm>
 #include <cmath>
@@ -30,8 +23,8 @@ using namespace visutwin::canvas::test;
 
 namespace
 {
-    // Valid density bins in the shape GSplatSorter builds: dividers that sum to at
-    // most bucketCount, bases as their running sum.
+    // Valid density bins as GSplatSorter builds them: dividers summing to at most bucketCount,
+    // bases their running sum.
     struct Bins
     {
         std::vector<uint32_t> base = std::vector<uint32_t>(GSPLAT_SORT_BINS);
@@ -107,8 +100,7 @@ int main()
         std::vector<float> centers(count * 3);
         for (float& v : centers) v = coord(rng);
 
-        // Direction and depth range exactly as GSplatSorter derives them: the
-        // projected distances of the bound corners.
+        // Direction and depth range as GSplatSorter derives them: the bound corners' distances.
         std::normal_distribution<float> n(0.0f, 1.0f);
         float dx = n(rng), dy = n(rng), dz = n(rng);
         const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
@@ -125,8 +117,8 @@ int main()
             "random cloud of " + std::to_string(count));
     }
 
-    // Depths outside the bin range: nearer than the nearest corner (the case the old
-    // conversion wrapped to the farthest key on x86) and farther than the farthest.
+    // Depths outside the bin range: nearer than the nearest corner (an unclamped conversion wraps
+    // to the farthest key on x86) and farther than the farthest.
     {
         const Bins bins = makeBins(rng, (1u << 12) + 1u);
         const GSplatSortKeyParams p = paramsFor(bins, 1.0f, 0.0f, 0.0f, 0.0f, 10.0f);

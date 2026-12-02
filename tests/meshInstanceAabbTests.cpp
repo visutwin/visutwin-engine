@@ -3,12 +3,8 @@
 //
 // Created by Arnis Lektauers on 25.11.2026
 //
-// MeshInstance::aabb() keeps its world bounds until something they are built from
-// changes: the node (or an ancestor) moving, the mesh bounds, a custom local box, the
-// skin instance, and for a skinned instance without custom bounds any bone moving or
-// the bones being replaced. Every camera, shadow camera and cascade reads the bounds,
-// so a skinned instance no longer walks its bones per read; each case here is one the
-// cache must NOT serve stale.
+// MeshInstance::aabb() caches its world bounds; each case is one input (node or ancestor, mesh
+// bounds, custom box, skin, bones) the cache must NOT serve stale.
 
 #include <iostream>
 #include <memory>

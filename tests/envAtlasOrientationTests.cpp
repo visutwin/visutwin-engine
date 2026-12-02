@@ -3,28 +3,13 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// Orientation of an environment atlas baked from an equirect, on a real device of
-// whichever backend this build has. The equirect is dark except for one bright patch
-// LEFT of centre and ABOVE the horizon, so a mirrored bake and an upside-down bake both
-// put the patch where nothing bright should be.
+// Orientation of an environment atlas baked from an equirect (EnvLighting::generateAtlas), on the
+// real device. A bright patch LEFT of centre and ABOVE the horizon, so a mirrored or upside-down
+// bake puts it where nothing bright should be. The atlas holds the source at the direction it came
+// from (the shading lookups negate X, as the sky does), checked in the mip, sharpest GGX and Lambert
+// rects; the skybox cube from the same equirect must hold the patch along d too. Label `gpu`.
 //
-// The contract: the atlas holds the source at the direction it came from, so the uv the
-// shading lookups compute for a direction d (toSphericalUv(d), mapped into a rect) reads
-// the equirect's texel at that same uv. The shaders negate X before that lookup, exactly
-// as the skybox does before it samples its cube, so a reflection and the sky show the
-// same environment. The skybox cube built from the same equirect is read back too: it
-// must hold the patch along d, or the sky and the reflections disagree.
-//
-// It checks the unconvolved mip rect, the sharpest GGX rect and the Lambert rect, which
-// covers both the reproject and the convolve passes. The bake goes through
-// EnvLighting::generateAtlas, the path the examples use, and every result is read back
-// with Texture::read.
-//
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -260,9 +245,7 @@ int main()
         }
 
         // ── The skybox cube built from the same equirect ─────────────────────
-        // The sky samples it along the view direction with X negated, the reflections
-        // read the atlas with X negated: both agree only if the cube holds the patch
-        // along `patch` as the atlas does.
+        // The sky and the reflections agree only if the cube holds the patch along `patch`.
         constexpr uint32_t kFace = 64;
         std::unique_ptr<Texture> skybox(EnvLighting::generateSkyboxCubemap(device.get(), source.get(),
             static_cast<int>(kFace)));

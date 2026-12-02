@@ -3,22 +3,11 @@
 //
 // Created by Arnis Lektauers on 21.10.2026
 //
-// A ComputePass in the middle of a frame, on a real device of this build's backend: one
-// pass clears a target red, a compute pass copies the target's texel into a buffer, and a
-// third pass clears the same target blue, all in one frame. The kernel must see red: the
-// pass before it has run and the pass after it has not. Run for two frames, so a dispatch
-// that ran ahead of its frame would read the previous frame's blue (or, in the first,
-// whatever the target held before anything rendered).
+// A ComputePass mid-frame on the real device: clear red, copy a texel into a buffer, clear blue,
+// in one frame. The kernel must see red (the pass before ran, the one after has not), over two
+// frames. Label `gpu`.
 //
-// Vulkan used to queue a dispatch into its upload queue, which is submitted on its own the
-// moment it is flushed, ahead of the frame's command buffer that is submitted only at the
-// frame's end: a dispatch mid-frame ran before every pass the frame had recorded.
-//
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -53,8 +42,8 @@ using namespace visutwin::canvas::test;
 
 namespace
 {
-    // One buffer and one sampled texture: Metal buffer(0) and texture(0), Vulkan bindings 0
-    // and 1 (the table in compute.h).
+    // One buffer and one texture: Metal buffer(0) / texture(0), Vulkan bindings 0 and 1
+    // (compute.h's table).
     constexpr const char* kCopyTexelMetal = R"(
 #include <metal_stdlib>
 using namespace metal;

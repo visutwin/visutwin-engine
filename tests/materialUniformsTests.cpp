@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 22.08.2026
 //
-// Material packs its GPU uniform block once and reuses it until something on the
-// material changes (Material::packedUniforms). These cover the invalidation: a
-// mutator that fails to mark the cache dirty returns yesterday's values, which
-// shows up as a surface that ignores an edit rather than as an obvious failure.
+// Material::packedUniforms is cached until the material changes: a mutator that does not mark it
+// dirty returns stale values.
 
 #include <cmath>
 #include <iostream>
@@ -55,8 +53,7 @@ int main()
     // Scalars go through the same path.
     {
         auto material = std::make_shared<StandardMaterial>();
-        // Metalness only packs in the metalness workflow; the default is the
-        // specular workflow, which packs metallic 0 whatever `metalness` says.
+        // Metalness packs only in the metalness workflow; the default specular workflow packs 0.
         material->setUseMetalness(true);
         material->setMetalness(0.0f);
         material->packedUniforms();
@@ -87,9 +84,8 @@ int main()
             "setParameter override invalidates the cache");
     }
 
-    // The opacity map reads its own channel under its own transform: alpha and identity by
-    // default, so a material that never sets them reads what it always did; a diffuse
-    // transform must not move the opacity map.
+    // The opacity map reads its own channel under its own transform (alpha and identity by
+    // default); a diffuse transform must not move it.
     {
         auto material = std::make_shared<StandardMaterial>();
         const MaterialUniforms& defaults = material->packedUniforms();

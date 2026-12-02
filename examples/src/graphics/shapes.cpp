@@ -5,20 +5,9 @@
 //
 // Port of upstream graphics/shapes.
 //
-// Every built-in primitive (box, plane, cone, cylinder, sphere, capsule) and a rounded box built
-// from RoundedBoxGeometry stand on a street in two rows, the front row first, each in its own
-// metal (silver, gold, copper, anodised aluminium in blue, red and green; metalness 0.9, gloss
-// 0.9). The wide-street HDRI is the skybox, projected onto a dome (scale 30, tripod at 0.05) so
-// the shapes stand on its ground, and the environment lighting (exposure 0.7). A warm directional
-// light casts soft PCSS shadows, caught on the dome's ground by a shadow catcher. The camera (fov
-// 45, ACES) orbits (0, 0.5, 0) from (0, 3, 7), pitch -89 to -5, distance 2 to 20.
-//
-// A UV test texture can be applied to every shape: an 8x8 grid of 64-pixel cells whose hue
-// changes along u and whose lightness alternates like a checkerboard, each cell labelled with its
-// column and row, so the orientation and any stretching of the UVs are easy to see. Each shape can
-// show its wireframe: a child entity drawing the shape's mesh in the wireframe style
-// (RENDERSTYLE_WIREFRAME) with an unlit white material, scaled up a little so the surface does not
-// hide its lines.
+// Every built-in primitive and a RoundedBoxGeometry box in metals, on a street HDRI projected onto
+// a dome, with soft shadows on a shadow catcher; optionally a labelled UV test texture and a
+// wireframe child (RENDERSTYLE_WIREFRAME) on each shape.
 //
 // Keys standing in for upstream's controls panel:
 //   T      texture on / off (off to begin with)
@@ -28,12 +17,9 @@
 //   [ / ]  rounded box radius -/+ 0.02, 0..0.5 (0.2 to begin with)
 //   - / =  rounded box segments -/+ 1, 2..16 (8 to begin with)
 //
-// DEVIATION: upstream draws the cell labels with the browser's bold sans-serif font. There is
-// no text rasteriser here, so the labels are drawn with a small embedded 5x7 bitmap font of the
-// digits and the comma, scaled by 2.
-// DEVIATION: upstream gives the texture an anisotropy of 8; a texture here has no anisotropy
-// setting of its own (the samplers take the device's).
-// DEVIATION: upstream caps the pixel ratio at 2; the examples render at one pixel per point.
+// DEVIATION: the cell labels use a small embedded 5x7 digit font; there is no text rasteriser.
+// DEVIATION: the texture has no anisotropy of its own (the samplers take the device's).
+// DEVIATION: the examples render at one pixel per point, not upstream's ratio of 2.
 //
 #include <algorithm>
 #include <array>
@@ -118,7 +104,7 @@ namespace
         return {toByte(r), toByte(g), toByte(b)};
     }
 
-    // The UV grid, row 0 at the top as the canvas it stands in for.
+// Row 0 at the top, as the canvas it stands in for.
     std::vector<uint8_t> paintUvGrid()
     {
         std::vector<uint8_t> pixels(static_cast<size_t>(kTextureSize) * kTextureSize * 4);
@@ -143,7 +129,6 @@ namespace
                     }
                 }
 
-                // The "column,row" label, centred in the cell, in black
                 const std::array<const Glyph*, 3> label{&kDigits[column], &kComma, &kDigits[row]};
                 int textWidth = -kGlyphSpacing;
                 for (const Glyph* glyph : label) {
@@ -197,19 +182,16 @@ protected:
             return false;
         }
 
-        // Use the HDRI for the skybox, and for the lighting and reflections
         _skybox.reset(EnvLighting::generateSkyboxCubemap(device().get(), hdri));
         _envAtlas.reset(EnvLighting::generateAtlas(device().get(), hdri));
         scene()->setSkybox(_skybox.get());
         scene()->setEnvAtlas(_envAtlas.get());
 
-        // Project the skybox onto a dome, so the shapes stand on the street
         scene()->setExposure(0.7f);
         scene()->setSkyType(SKYTYPE_DOME);
         scene()->sky()->node()->setLocalScale(Vector3(30.0f, 30.0f, 30.0f));
         scene()->sky()->setCenter(Vector3(0.0f, 0.05f, 0.0f));
 
-        // The UV test texture: mipmapped, its mips generated on upload
         TextureOptions options;
         options.name = "uv-grid";
         options.width = kTextureSize;
@@ -221,15 +203,13 @@ protected:
         _uvTexture->setLevelData(0, pixels.data(), pixels.size());
         _uvTexture->upload();
 
-        // An unlit material for the wireframes
         _wireframeMaterial = std::make_shared<StandardMaterial>();
         _wireframeMaterial->setUseLighting(false);
         _wireframeMaterial->setUseSkybox(false);
         _wireframeMaterial->setDiffuse(Color(0.0f, 0.0f, 0.0f, 1.0f));
         _wireframeMaterial->setEmissive(Color(0.9f, 0.9f, 0.9f, 1.0f));
 
-        // The shapes in two rows, the front one first, each in its own metal. The rounded box is
-        // not a primitive shape type, so its mesh is generated from a RoundedBoxGeometry.
+// The rounded box is not a primitive type, so its mesh comes from a RoundedBoxGeometry.
         const std::vector<std::vector<ShapeSpec>> rows = {
             {{"box", Color(0.95f, 0.94f, 0.91f)}, {"rounded-box", Color(1.0f, 0.77f, 0.34f)},
              {"plane", Color(0.95f, 0.64f, 0.54f)}, {"cone", Color(0.25f, 0.45f, 0.9f)}},
@@ -260,9 +240,7 @@ protected:
                     entity->setName(type);
                 }
 
-                // The wireframe is drawn over the shape, scaled up a little so the surface does not
-                // hide its lines, which works as all the shapes are convex. It is also lifted a
-                // little for the plane.
+// Scaled up a little so the surface does not hide its lines (all shapes are convex).
                 auto* wireframe = new Entity();
                 wireframe->setEngine(engine());
                 wireframe->setName("wireframe");
@@ -282,8 +260,7 @@ protected:
                         _wireframeMaterial.get(), wireframe));
                 }
 
-                // Stand the shape on the ground, centring each row. The plane is lifted a little, to
-                // stay above the ground of the dome and the shadow catcher.
+// The plane is lifted a little, above the dome's ground and the shadow catcher.
                 const auto* mesh = entity->findComponent<RenderComponent>()->meshInstances()[0]->mesh();
                 const float minY = mesh->aabb().center().getY() - mesh->aabb().halfExtents().getY();
                 entity->setLocalPosition((static_cast<float>(index) - static_cast<float>(row.size() - 1) / 2.0f) * 1.6f,
@@ -293,7 +270,6 @@ protected:
         applyMaterials();
         applyWireframe();
 
-        // A directional light casting soft shadows
         Entity* light = createDirectionalLight(Vector3(40.0f, -50.0f, 0.0f), Color(1.0f, 0.95f, 0.85f, 1.0f), 1.5f, true);
         if (auto* component = light->findComponent<LightComponent>()) {
             component->setShadowBias(0.1f);
@@ -307,7 +283,6 @@ protected:
             component->setShadowBlockerSamples(16);
         }
 
-        // Catch the shadows on the ground of the dome
         auto* shadowCatcher = new Entity();
         shadowCatcher->setEngine(engine());
         shadowCatcher->setName("shadow-catcher");
@@ -316,7 +291,6 @@ protected:
         shadowCatcher->setLocalPosition(0.0f, 0.01f, 0.0f);
         root()->addChild(shadowCatcher);
 
-        // A camera orbiting the shapes
         auto* camera = createCamera(Vector3(0.0f, 3.0f, 7.0f));
         if (auto* component = camera->findComponent<CameraComponent>(); component && component->camera()) {
             component->camera()->setFov(45.0f);
@@ -364,8 +338,7 @@ protected:
     }
 
 private:
-    // Regenerate the rounded box mesh from its settings. The box and its wireframe co-own the mesh,
-    // so replacing both mesh instances frees the previous one.
+// The box and its wireframe co-own the mesh, so replacing both frees the previous one.
     void updateRoundedBox()
     {
         RoundedBoxGeometryOptions geometry;
@@ -380,7 +353,6 @@ private:
         wireframe->addMeshInstance(std::make_unique<MeshInstance>(mesh, _wireframeMaterial, _roundedBoxWireframe));
     }
 
-    // Apply the material settings to all shapes
     void applyMaterials() const
     {
         for (const auto& material : _materials) {
@@ -390,7 +362,6 @@ private:
         }
     }
 
-    // Show the wireframes when the wireframe toggle is on
     void applyWireframe() const
     {
         for (Entity* wireframe : _wireframes) {

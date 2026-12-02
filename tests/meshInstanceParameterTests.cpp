@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 14.10.2026
 //
-// Per-mesh-instance material parameter overrides (MeshInstance::setParameter).
-//
-// Instances sharing one material differ only in what they override: the forward draw of
-// an instance uploads the material's packed block with its overrides applied, and every
-// other draw of the material keeps the material's block. Two failures look like nothing
-// at all in a render of one instance: an override block reused after the MATERIAL
-// changed (the instance stops following the shared material's animation), and an
-// override left on the device after the draw loop (the next pass, or the next instance,
-// draws with it). Both are counted here through the real renderer on a stub device that
-// records the block each forward draw was handed.
+// Per-mesh-instance material parameter overrides (MeshInstance::setParameter): an override block
+// must follow its material's changes and must not stay on the device after the draw loop. Real
+// renderer on a stub device recording each forward draw's block.
 
 #include <cmath>
 #include <iostream>
@@ -39,9 +32,8 @@ namespace
 {
     constexpr float kTolerance = 1e-5f;
 
-    // Records, per draw, the base colour red of the block the forward draw would upload
-    // (the instance's override block, or the bound material's own) and whether it was
-    // an override.
+    // Records per draw the base colour red of the block the forward draw uploads, and whether it
+    // was an override.
     class RecordingDevice final : public StubGraphicsDevice
     {
     public:
@@ -147,7 +139,7 @@ int main()
         check(instance.overriddenUniforms(&material) == nullptr, "nothing overridden: no block again");
     }
 
-    // Material::removeParameter must re-pack: removal used to leave the override in the block.
+    // Material::removeParameter must re-pack.
     {
         StandardMaterial material;
         material.setParameter("material_gloss", 0.9f);

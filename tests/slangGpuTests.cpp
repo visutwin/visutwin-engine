@@ -3,32 +3,12 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
-// One Slang module drawn on a real device of this build's backend through
-// GraphicsDevice::createShaderFromCode: compiled to MSL for Metal, to SPIR-V for
-// Vulkan, by the same code. It holds the three things phase 0 of the single-source
-// migration has to prove on hardware:
-//   - the matrix layout: the vertex stage applies `mul(p, params.model)` (the engine's
-//     M * p under the row-major reading) with a translation of +1 in x, which must shift
-//     the quad's oversized triangle onto the RIGHT half of the target and leave the left
-//     half cleared. With the layout or the operand order wrong, the translation lands in
-//     the w row and the triangle covers something else;
-//   - the variant: the fragment picks its colour from feature word 0, bit 0, which the
-//     engine supplies as a function constant (Metal) or a specialization constant
-//     (Vulkan) from ShaderDefinition::features, so ONE compiled library draws both
-//     colours;
-//   - the quad path's bindings: the uniform block at Metal buffer 3 / Vulkan set 0
-//     binding 0, declared once with register(b3) and [[vk::binding(0, 0)]].
-// And an application's own quad program compiled from a string at run time
-// (getOrCreateSlangShaderFromSource), importing the engine's modules and bindings as an
-// engine program does: it draws, a second request is the cached shader, and source that
-// does not compile gives no shader. And the compose pass with a compose effect at each of its
-// four slots (CameraFrameEffect), the composition compiled at run time from the generated hook
-// file: each slot applies at its point of the chain (read back against the closed form), a
-// define and the effect's `<ID>` reach its chunk, and an effect's debug view replaces the image.
-// It needs a GPU and a window, so it carries the `gpu` label.
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// One Slang module drawn on this build's device through createShaderFromCode. Holds: the matrix
+// layout (`mul(p, model)` with +1 in x must put the triangle on the RIGHT half only); the variant
+// (feature word 0 bit 0 as a function / specialization constant, one library, two colours); the
+// quad block at Metal buffer 3 / Vulkan set 0 binding 0. Also a quad program compiled from a string
+// (cached, and none for bad source), and the compose pass with an effect at each of its four slots,
+// read back against the closed form. Label `gpu`; this TU is the metal-cpp implementation unit.
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -138,9 +118,8 @@ QuadVarying appVertex(QuadVertexIn input) { return quadPassThrough(input); }
 float4 appFragment(QuadVarying input) : SV_Target0 { return u.color; }
 )";
 
-    // One effect per compose slot, applied to a uniform scene of (0.25, 0.5, 0.75) with tone
-    // mapping NONE: scene x 0.5, then + 0.1 in HDR (under its <ID>), then x 2 in LDR (under a
-    // define), gamma, then blue set to 0.2 on the output.
+    // One effect per compose slot on a uniform (0.25, 0.5, 0.75) scene, tone mapping NONE: x 0.5,
+    // + 0.1 in HDR (under its <ID>), x 2 in LDR (under a define), gamma, then blue = 0.2.
     std::shared_ptr<CameraFrameEffect> composeEffect(const char* id, const ComposeSlot slot, const char* slang,
         std::vector<std::string> debugViews = {})
     {
@@ -186,7 +165,6 @@ int main()
         }
         auto sharedDevice = std::shared_ptr<GraphicsDevice>(device.get(), [](GraphicsDevice*) {});
 
-        // One Slang module, compiled for this device's backend.
         SlangCompileRequest request;
         request.moduleName = "slang-gpu-test";
         request.source = kModule;
@@ -207,7 +185,6 @@ int main()
             code.metalSource = compiled.programText();
         }
 
-        // The colour target and its pass.
         TextureOptions colorOptions{};
         colorOptions.name = "slang-gpu-color";
         colorOptions.width = kSize;
@@ -244,7 +221,7 @@ int main()
             RenderPass pass(sharedDevice);
             pass.init(target);
             pass.setClearColor(&clearColor);
-            // Nothing outside the frame graph sets the draw state: a bake or a test does.
+            // Outside the frame graph nothing sets the draw state.
             device->setBlendState(BlendState::noBlend());
             device->setDepthState(DepthState::noDepth());
             device->setCullMode(CullMode::CULLFACE_NONE);

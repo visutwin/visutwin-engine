@@ -3,16 +3,11 @@
 //
 // Created by Arnis Lektauers on 13.10.2026
 //
-// buildComposeEffects: the compose effects of a camera frame turned into the hook file the
-// compose pass compiles and the layout of their uniforms. Which effects are composed (active,
-// with a slot and a chunk), the order within a slot (registration), each effect's <ID> and
-// defines, one float4 row per uniform and four per matrix with the values packed where the
-// accessors read them, an effect left out when the rows run out, the debug views, and a text
-// that changes with a define or a uniform's type but not with a uniform's value (a value must
-// not compile another shader).
-//
-// A slot called in the wrong order or a uniform read from the wrong row renders a plausible
-// image; the GPU half (tests/slangGpuTests.cpp) draws one composition, this pins the rules.
+// buildComposeEffects: the compose hook file and uniform layout from a camera frame's compose
+// effects. Which effects compose and in what order, each one's <ID> and defines, the rows its
+// uniforms pack into, an effect left out when rows run out, the debug views, and a text that
+// changes with a define or a uniform's type but not its value. The GPU half is in
+// slangGpuTests.cpp.
 
 #include <iostream>
 #include <memory>

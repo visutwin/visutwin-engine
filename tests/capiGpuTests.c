@@ -4,12 +4,10 @@
  *
  * Created by Arnis Lektauers on 10.11.2026
  *
- * The C API's headless rendering on this build's GPU (label `gpu`: it needs a device and a
- * window system, so the CI test presets leave it out). A hidden window, a camera rendering
- * offscreen with a red clear, and a quad drawn unlit with a 2x2 texture on its emissive map:
- * the corners read back red and the middle the texture's colour, and an update of the texture
- * reaches the next frame; a render component removed and added again forgets the material it
- * was given. Everything is built through the C API, from C99.
+ * The C API's headless rendering on this build's GPU, from C99 (label `gpu`): an offscreen camera
+ * with a red clear and an unlit quad with a 2x2 emissive texture read back, a texture update
+ * reaching the next frame, a re-added render component forgetting its material, a glTF model and
+ * an id-buffer pick.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -141,8 +139,7 @@ int main(void)
         near(image, W, W / 2, H / 2, 255, 255, 0) && near(image, W, 0, 0, 255, 0, 0),
         "and the next frame shows it");
 
-    /* The material belonged to the removed render component: one added again draws the mesh
-     * with the default material, not the yellow texture. */
+    /* A render component added again draws with the default material, not the removed one's. */
     check(vt_component_remove(engine, quad, "render") == VT_OK && vt_component_add(engine, quad, "render") == VT_OK &&
         vt_render_set_mesh(engine, quad, mesh) == VT_OK, "the render component is removed and added again");
     vt_resource_release(engine, mesh);

@@ -3,20 +3,9 @@
 //
 // Created by Arnis Lektauers on 22.09.2026
 //
-// glTF node MATRIX on the merged point-cloud path.
-//
-// GlbParser::parse bakes every static POINTS primitive into one world-space
-// buffer, composing each node's local matrix from either its TRS triple or its
-// explicit `matrix`. A matrix branch that writes the sixteen column-major
-// values through setElement with (row, col) swapped lands a point-cloud node
-// authored as a matrix TRANSPOSED — its rotation inverted — while the same
-// node authored as TRS stays right.
-//
-// The model is built in memory with tinygltf, written as a GLB to a temporary
-// file (only the file-based parse reaches the merge), and parsed twice: once
-// with the node as `matrix`, once as translation + rotation. The merged points
-// must agree with each other AND with the closed-form transform, so both
-// branches being wrong the same way cannot pass.
+// A glTF node MATRIX on the merged point-cloud path (only the file-based parse reaches it): the
+// same node authored as `matrix` and as TRS must give the same points, and both the closed-form
+// transform, so a transposed matrix (setElement's (col, row)) cannot pass.
 
 #define TINYGLTF_NO_STB_IMAGE
 #define TINYGLTF_NO_STB_IMAGE_WRITE
@@ -46,8 +35,7 @@ namespace
 {
     constexpr float kTolerance = 1e-4f;
 
-    // Three asymmetric points, one per axis, so no rotation but the identity
-    // maps the set onto itself.
+    // Three asymmetric points, so only the identity maps the set onto itself.
     const std::vector<float> kPoints = {1.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 0.0f, 3.0f};
 
     // A quarter turn about +Y (x -> -z, z -> x) then a translation of (1, 2, 3).
@@ -121,8 +109,8 @@ namespace
         return model;
     }
 
-    /// Writes the model as a GLB and parses it through the file path, which is the
-    /// only entry that reaches the point-cloud merge. Returns the merged positions.
+    /// Writes the model as a GLB and parses it through the file path, the only entry that reaches
+    /// the point-cloud merge. Returns the merged positions.
     std::vector<float> mergedPositions(const bool asMatrix, const std::shared_ptr<GraphicsDevice>& device,
         const std::string& label)
     {
@@ -182,8 +170,7 @@ namespace
 int main()
 {
     quietPasses();
-    // Creates nothing but vertex buffers, which keep the CPU copy the base class makes so
-    // the test can read the merged points back; the model has no images or index data.
+    // Vertex buffers keep the base class's CPU copy, so the merged points read back.
     auto device = std::make_shared<StubGraphicsDevice>(
         StubGraphicsDevice::Options{.cpuBuffers = true, .nullIndexBuffers = true});
 

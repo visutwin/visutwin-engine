@@ -5,25 +5,13 @@
 //
 // Port of upstream test/material-instance-overrides.
 //
-// Mesh instance overrides of material uniforms. Five spheres (scale 1.5, 1.9 apart) share ONE
-// StandardMaterial (gloss 0.4) whose diffuse colour cycles slowly; each mesh instance may override
-// that material's uniforms (MeshInstance::setParameter), which gives its draw a copy of the
-// material's block with the override applied. The copies must follow the material's own changes
-// while keeping their overrides:
-//   1. "material"                     no override: the shared colour
-//   2. "override: diffuse"            a static red diffuse
-//   3. "override: animated"           a diffuse whose hue cycles quickly, set every frame
-//   4. "override: toggled"            a red diffuse set and removed every 1.5 seconds
-//   5. "override: diffuse + emissive + gloss"   three overrides through the one copy
-// The helipad environment atlas lights them, with a warm directional light (intensity 2) at
-// (45, 30, 0); the camera at (0, 1.4, 11.5) looks at the origin with ACES tone mapping.
+// Five spheres share ONE material whose diffuse colour cycles slowly; each mesh instance may
+// override its uniforms (MeshInstance::setParameter) through a copy of the block, which must
+// follow the material's own changes while keeping its overrides.
 //
-// DEVIATION: an override takes the engine's own parameter convention, so colours are authored
-// sRGB as the material's setters take them (decoded on the GPU, or on the CPU for emissive):
-// upstream writes LINEAR values straight into the uniform, so its hue colours are raised to 2.2
-// before they are set and its emissive (0.35, 0.12, 0.02) is linear. The same colours are given
-// here gamma-encoded. Text size is an integer here, so the labels are laid out at 32 and their
-// entities scaled to upstream's 0.2.
+// DEVIATION: overrides take the engine's parameter convention, so colours are authored sRGB as
+// the material's setters take them, where upstream writes linear uniform values. Text size is an
+// integer here, so the labels are laid out at 32 and scaled to upstream's 0.2.
 
 #include <cmath>
 #include <memory>
@@ -60,7 +48,6 @@ namespace
         return Color(table[sector][0], table[sector][1], table[sector][2], 1.0f);
     }
 
-    // Upstream's labels are 0.2 units per em; text size here is an integer.
     constexpr int kLabelFontSize = 32;
     constexpr float kLabelScale = 0.2f / static_cast<float>(kLabelFontSize);
 }

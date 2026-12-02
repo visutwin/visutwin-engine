@@ -5,23 +5,13 @@
 //
 // Port of upstream loaders/obj.
 //
-// Loads monkey.obj, three Suzanne heads (one OBJ object each), as a container and
-// gives every mesh instance its own StandardMaterial with a random diffuse colour.
-// The model spins about the world Y axis at 100 degrees a second, lit by a white omni
-// light (range 100) at (5, 0, 15) and a 0.2 grey ambient, seen by a camera at
-// (0, 0, 5) clearing to (0.4, 0.45, 0.5). No keys.
+// monkey.obj, three Suzanne heads, each given a random diffuse colour, spinning about Y.
 //
-// DEVIATION: the random colours come from a fixed seed, so every run (and a
-// screenshot under VISUTWIN_FIXED_DT) draws the same colours; upstream picks new ones
-// from Math.random() on every load.
+// DEVIATION: the colours come from a fixed seed, so every run draws the same ones.
 //
-// DEVIATION: the OBJ goes through the engine's own parser, which splits the file into
-// one mesh instance per OBJ object, where upstream's sample parser starts a mesh
-// instance at every `o`, `g` and `usemtl` line. In this file each object is followed
-// at once by its single `usemtl`, so both give the same three mesh instances. The
-// file's `mtllib monkey.mtl` names a file that does not exist (upstream ships none
-// either); the parser warns and falls back to its default material, which the random
-// materials replace.
+// DEVIATION: the engine's OBJ parser starts a mesh instance per `o` object, where upstream's
+// sample parser starts one at every `o`, `g` and `usemtl`; for this file both give three. The
+// missing monkey.mtl only makes the parser warn and fall back to its default material.
 //
 #include <memory>
 #include <random>
@@ -82,13 +72,11 @@ protected:
             }
         }
 
-        // Create an entity with a camera component.
         auto* camera = createCamera(Vector3(0.0f, 0.0f, 5.0f));
         if (auto* cameraComponent = camera->findComponent<CameraComponent>()) {
             cameraComponent->camera()->setClearColor(Color(0.4f, 0.45f, 0.5f, 1.0f));
         }
 
-        // Create an entity with an omni light component.
         auto* light = new Entity();
         light->setEngine(engine());
         if (auto* lc = static_cast<LightComponent*>(light->addComponent<LightComponent>())) {

@@ -5,46 +5,31 @@
 //
 // Port of upstream test/light-masks (a hidden test example).
 //
-// Which lights reach lightmapped geometry, which reach dynamic geometry, and which only
-// reach the lightmap. A light carries three independent mask bits:
-//   MASK_BAKE                the light is baked into lightmaps and does nothing at runtime;
-//   MASK_AFFECT_LIGHTMAPPED  it lights lightmapped mesh instances at runtime;
-//   MASK_AFFECT_DYNAMIC      it lights every other mesh instance at runtime.
-// A baked mesh instance wears MASK_AFFECT_LIGHTMAPPED, everything else keeps
-// MASK_AFFECT_DYNAMIC, and a light reaches a mesh only where the two masks share a bit.
-//
-// The scene: a dark 13 x 13 lightmapped ground, a back row of five lightmapped primitives
-// and a front row of the same five, dynamic, bobbing and turning so it is plain which row
-// is lit in real time. One material for all of them.
+// Which lights reach lightmapped geometry, which dynamic geometry, and which only the lightmap.
+// A light has three mask bits: MASK_BAKE (baked, nothing at runtime), MASK_AFFECT_LIGHTMAPPED and
+// MASK_AFFECT_DYNAMIC; a baked mesh instance wears MASK_AFFECT_LIGHTMAPPED, and a light reaches a
+// mesh only where the masks share a bit. A lightmapped back row and a bobbing dynamic front row
+// show which is lit at runtime.
 //
 // The lights, IN THIS ORDER, which is what the test is about:
 //   1. blue directional, dynamic only        (mask 1)
 //   2. red directional, lightmapped only     (mask 2; a runtime light, not baked)
 //   3. white directional, both, PCF3 shadow  (mask 3)
 //   4. green omni, bake only, shadowed       (mask 4)
-// The lights that survive a draw's mask are packed into the shader's light slots from 0,
-// so one slot holds a different light depending on the mask being drawn: a lightmapped
-// draw sees light 2 in slot 0 and light 3 in slot 1, a dynamic draw light 1 in slot 0 and
-// light 3 in slot 1. Neither mask sees its lights as a contiguous run of the creation
-// order, the awkward case for anything that indexes per-light data (light 3's shadow
-// included). Reordering the lights stops the example testing that.
+// A draw packs the lights its mask accepts into slots from 0, so neither mask sees a contiguous
+// run of creation order: the awkward case for per-light data (light 3's shadow included).
+// Reordering the lights stops the example testing that.
 //
 // Keys stand in for upstream's control panel, each a toggle, all on at start:
 //   1  dynamic only    2  lightmapped only    3  affect all
 //   4  bake only (re-bakes: a baked contribution changes only with the lightmap)
 //
 // DEVIATIONS:
-// - The bake is the GpuLightmapper, which renders over a frame or more; upstream's bakes
-//   synchronously. Its options carry upstream's scene.lightmap* values.
-// - There is no `lightmapped` or `castShadowsLightmap` render component setting: the
-//   lightmapped instances get MASK_AFFECT_LIGHTMAPPED here and are handed to the bake, and
-//   the ground, which casts into the lightmap but not at runtime, casts shadows only while
-//   a bake runs.
-// - The omni's shadow bias is 0.05 rather than upstream's 0.2, as in the other lightmap
-//   examples (0.2 pushes small casters out of their baked shadows); light 3 keeps 0.2.
-//
-// The camera starts at (0, 9.8, 23.52), 25.5 units along (0, 5, 12) from the ground's centre,
-// and orbits that centre, zoom capped at 40.
+// - The bake is the GpuLightmapper, over a frame or more; upstream's bakes synchronously.
+// - No `lightmapped` / `castShadowsLightmap` render settings: lightmapped instances get
+//   MASK_AFFECT_LIGHTMAPPED and are handed to the bake, and the ground casts only during a bake.
+// - The omni's shadow bias is 0.05 rather than upstream's 0.2, as in the other lightmap examples;
+//   light 3 keeps 0.2.
 //
 #include <cmath>
 #include <iterator>
@@ -88,8 +73,8 @@ protected:
         _material->setMetalness(0.2f);
         _material->setUseMetalness(true);
 
-        // The ground is lightmapped, so it shows the bake as well as the runtime lights
-        // that reach lightmapped geometry.
+        // The ground is lightmapped: it shows the bake and the runtime lights for lightmapped
+        // geometry.
         auto* ground = createPrimitive("plane", _material.get(), Vector3(0.0f, 0.0f, 0.0f),
             Vector3(13.0f, 1.0f, 13.0f));
         ground->setName("ground");
@@ -97,8 +82,7 @@ protected:
         _groundRender->setCastShadows(false);
         addLightmapped(_groundRender);
 
-        // Two rows of the same five shapes, differing only in being lightmapped: the back
-        // row is baked, the front row stays dynamic.
+        // Two rows of the same shapes: the back row baked, the front row dynamic.
         constexpr int shapeCount = static_cast<int>(std::size(kShapes));
         for (int i = 0; i < shapeCount; ++i) {
             const float x = (static_cast<float>(i) - static_cast<float>(shapeCount - 1) * 0.5f) * kRowSpacing;
@@ -120,15 +104,14 @@ protected:
         _dynamicOnlyLight->setName("light-dynamic-only");
         _dynamicOnlyLight->findComponent<LightComponent>()->setMask(MASK_AFFECT_DYNAMIC);
 
-        // 2. Lightmapped only: a runtime light on the back row and the ground, evaluated
-        // every frame, not baked.
+        // 2. Lightmapped only: a runtime light on the back row and the ground, not baked.
         _lightmappedOnlyLight = createDirectionalLight(Vector3(35.0f, -60.0f, 0.0f),
             Color(1.0f, 0.25f, 0.2f), 1.0f, false);
         _lightmappedOnlyLight->setName("light-lightmapped-only");
         _lightmappedOnlyLight->findComponent<LightComponent>()->setMask(MASK_AFFECT_LIGHTMAPPED);
 
-        // 3. Affect all: both rows, with a shadow, so the per-light shadow data is read
-        // from a different slot by each mask.
+        // 3. Affect all: both rows, shadowed, so each mask reads the shadow data from another
+        // slot.
         _affectAllLight = createDirectionalLight(Vector3(42.0f, 22.0f, 0.0f),
             Color(1.0f, 0.95f, 0.85f), 0.9f, true);
         _affectAllLight->setName("light-all");
@@ -141,8 +124,7 @@ protected:
             light->setShadowBias(0.2f);
         }
 
-        // 4. Bake only: in the lightmap and nowhere else. It takes no runtime light slot,
-        // so toggling it changes nothing until the re-bake.
+        // 4. Bake only: no runtime slot, so toggling it changes nothing until the re-bake.
         _bakeOnlyLight = new Entity();
         _bakeOnlyLight->setName("light-bake-only");
         _bakeOnlyLight->setEngine(engine());
@@ -161,7 +143,6 @@ protected:
         _bakeOnlyLight->setLocalPosition(-3.5f, 2.0f, -2.8f);
         root()->addChild(_bakeOnlyLight);
 
-        // The start pose (see the header).
         const Vector3 pivot(0.0f, 0.0f, 0.0f);
         const float sinHalfFov = std::sin(22.5f * 3.14159265358979f / 180.0f);
         auto* camera = createCamera(Vector3(0.0f, 5.0f, 12.0f).normalized() * (6.5f * 1.5f / sinHalfFov));
@@ -218,8 +199,7 @@ protected:
     }
 
 private:
-    // Marks a render component's mesh instances lightmapped: they take the lightmapped
-    // mask now, as they will after the bake, and are handed to the bake.
+    // Gives the instances the lightmapped mask now, as after the bake, and hands them to it.
     void addLightmapped(RenderComponent* render)
     {
         if (!render) {
@@ -233,8 +213,7 @@ private:
 
     void startBake()
     {
-        // The bake takes only the light with MASK_BAKE (light 4); it switches the others
-        // off for its frames and back on when it is done.
+        // The bake takes only the MASK_BAKE light; it switches the others off for its frames.
         applyRuntimeLights();
         _groundRender->setCastShadows(true);
 

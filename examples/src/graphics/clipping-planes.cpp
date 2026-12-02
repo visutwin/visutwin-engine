@@ -5,22 +5,9 @@
 //
 // Port of upstream graphics/clipping-planes.
 //
-// A turbofan on a display stand, cut away with clipping planes. Two planes through the engine
-// axis remove a wedge from every part (90 degrees by default), and in intersection mode a third
-// plane across the axis limits how far back the cut runs; on start the cut runs from the inlet
-// back to the exhaust over three seconds. The back faces of the parts, drawn flat red with the
-// same planes, cap the cut where the parts are solid. The spools turn slowly through the cut,
-// the fan and its turbine slower than the core.
-//
-// A studio: the product studio env atlas lights the scene, a dark floor (gloss 0.45) fades into
-// the backdrop through linear fog from 9 to 24, and a directional key light (intensity 1.6, a
-// 2048 shadow over 16 units) shines down into the cut from the front left. The camera frame
-// renders with neutral tone mapping, the scene colour grab (the acrylic stand refracts what is
-// behind it), 4x MSAA, bloom 0.02 over 7 levels, combine SSAO (radius 0.4, 12 samples, half
-// scale, intensity 0.5) and a vignette (0.4 to 1.2, intensity 0.45).
-//
-// Model and environment: generated for upstream's example (the turbofan's closed solids,
-// Draco geometry, instanced blade rows and procedural KTX2 textures; the RGBP studio env atlas).
+// A turbofan cut away with clipping planes: two planes through the axis remove a wedge, a third
+// in intersection mode limits how far back it runs, and the parts' back faces, drawn flat red
+// with the same planes, cap the cut where the parts are solid.
 //
 // Keys stand in for upstream's controls panel:
 //   C      the cut on / off
@@ -34,11 +21,8 @@
 //   O      ambient occlusion on / off
 //   V      vignette on / off
 //
-// DEVIATIONS:
-// - upstream's CameraControls (focus (0.2, 1.35, 0), scene size 6, pitch -85..5, zoom 3..16) is
-//   the examples' CameraControls in orbit mode with the same focus, pitch and zoom; there is
-//   no fly mode to size, and upstream's portrait-screen horizontal FOV is not needed in a
-//   landscape window (fov 40).
+// DEVIATION: the camera is the examples' orbit controls with upstream's focus, pitch and zoom;
+// there is no fly mode and no portrait horizontal FOV.
 //
 #include <algorithm>
 #include <array>
@@ -98,9 +82,7 @@ protected:
             return false;
         }
 
-        // A studio: the environment lights the scene, and the floor fades into a dark backdrop.
-        // Fog takes an sRGB colour, while the camera clears its linear HDR target with the
-        // colour as given.
+// Fog takes an sRGB colour, while the camera clears its linear HDR target with it as given.
         const Color backdrop(0.2f, 0.21f, 0.24f, 1.0f);
         scene()->setEnvAtlas(envAtlas);
         scene()->setFogEnabled(true);
@@ -133,7 +115,6 @@ protected:
             return false;
         }
 
-        // The key light shines down into the cut from the front left.
         Entity* light = createDirectionalLight(Vector3(45.0f, -50.0f, 0.0f), Color(1.0f, 1.0f, 1.0f, 1.0f), 1.6f, true);
         light->setName("light");
         if (auto* component = light->findComponent<LightComponent>()) {
@@ -158,7 +139,7 @@ protected:
             controls->storeResetState();
         }
 
-        // Post effects. The acrylic stand refracts the scene behind it.
+// The acrylic stand refracts the scene behind it.
         _cameraComp->setToneMapping(TONEMAP_NEUTRAL);
         _cameraComp->requestSceneColorMap(true);
         auto rendering = _cameraComp->rendering();
@@ -166,13 +147,10 @@ protected:
         rendering.vignetteInner = 0.4f;
         rendering.vignetteOuter = 1.2f;
         _cameraComp->setRendering(rendering);
-        // SMAA is an optional effect, added to the camera frame to be enabled when selected.
         _smaa = std::make_shared<SmaaEffect>();
         _cameraComp->addFrameEffect(_smaa);
 
-        // Section caps: the back faces of the cut parts, drawn flat red, show through the cut
-        // where the parts are solid. This needs closed meshes, and shows their inner surfaces,
-        // not the cut plane.
+// Section caps: needs closed meshes, and shows their inner surfaces, not the cut plane.
         _capMaterial = std::make_shared<StandardMaterial>();
         _capMaterial->setDiffuse(Color(0.0f, 0.0f, 0.0f, 1.0f));
         _capMaterial->setEmissive(Color(0.62f, 0.05f, 0.04f, 1.0f));
@@ -185,8 +163,6 @@ protected:
         _caps->setEngine(engine());
         _capsRender = static_cast<RenderComponent*>(_caps->addComponent<RenderComponent>());
         _capsRender->setCastShadows(false);
-        // A cap draws the mesh of a part, and its instances when it is instanced, on the
-        // part's node.
         for (auto* render : _renders) {
             for (auto* meshInstance : render->meshInstances()) {
                 auto cap = std::make_unique<MeshInstance>(meshInstance->mesh(), _capMaterial.get(),
@@ -240,14 +216,12 @@ protected:
 
     void update(const float dt) override
     {
-        // On start, the cut runs from the inlet back to the exhaust.
         if (_reveal < 1.0f) {
             _reveal = std::min(1.0f, _reveal + dt / kRevealSeconds);
             _length = smootherstep(_reveal);
             updateCut();
         }
 
-        // The spools turn slowly, the fan and its turbine slower than the core.
         if (_spin) {
             if (_lowSpool) {
                 _lowSpool->rotateLocal(-40.0f * dt, 0.0f, 0.0f);
@@ -284,9 +258,7 @@ private:
         _cameraComp->setSsao(ssao);
     }
 
-    // The cut: two planes through the engine axis remove a wedge, and in intersection mode only
-    // what is behind all planes is clipped, so a third plane across the axis limits how far back
-    // it runs.
+// In intersection mode only what is behind all planes is clipped.
     void updateCut()
     {
         const Vector3 axis = _engineNode->position();

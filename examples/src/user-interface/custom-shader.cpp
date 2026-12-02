@@ -9,14 +9,13 @@
 // circle that sweeps away clockwise, driven by a uniform. Click an ability to cast it, then wait
 // for it to be ready again.
 //
-// DEVIATIONS from upstream:
-//  - the shader is written once per backend language (MSL and GLSL, as the toon custom-shader
-//    example does), and its two uniforms travel as one block (`customUniformData`) where
-//    upstream names them with setParameter;
-//  - the material culls no faces, as the element's own material does: an element's quad is in
-//    clip space here, where its winding is not something the example should depend on;
-//  - gammaPS's gammaCorrectOutput is written out: the shader always encodes to gamma, as nothing
-//    here renders the interface through a camera frame.
+// DEVIATIONS:
+//  - The shader is written in MSL and GLSL, and its two uniforms travel as one block
+//    (`customUniformData`) where upstream names them with setParameter.
+//  - The material culls no faces, as the element's own: the quad is in clip space, where its
+//    winding is nothing to depend on.
+//  - The shader always encodes to gamma, as nothing here renders the interface through a camera
+//    frame.
 //
 #include <algorithm>
 #include <cmath>
@@ -53,13 +52,9 @@ namespace
     const Color SLATE(0.22f, 0.25f, 0.32f, 1.0f);
     const Color PANEL(0.14f, 0.16f, 0.2f, 1.0f);
 
-    // A vertex shader for image elements on a screen-space screen, which pass one UV set through.
-    // There, the model matrix already maps the element straight to clip space, so the camera's
-    // matrices are not needed. Depth is GL 0, which is 0.5 in this engine's [0, 1].
-    //
-    // A radial cooldown: a circle the size of the element, whose shaded part shrinks clockwise
-    // from twelve o'clock as the cooldown runs out. `progress` is the fraction left, 1 down to 0;
-    // `color` the shading's colour and opacity, in linear space.
+    // An element on a screen-space screen: the model matrix maps it to clip space, so no camera
+    // matrices; depth is GL 0, 0.5 in [0, 1]. The fragment stage draws a circle whose shaded part
+    // shrinks clockwise from twelve o'clock: `progress` the fraction left, `color` linear.
     const char* kCooldownMsl = R"MSL(
 using namespace metal;
 
@@ -119,8 +114,8 @@ fragment float4 fragmentShader(Varyings in [[stage_in]], constant Cooldown& cool
 }
 )MSL";
 
-    // The same in GLSL. The model matrix arrives in the vertex push constant, and the uniform
-    // block is the per-draw material block (set 0, binding 0), bound to both stages.
+    // The same in GLSL: the model matrix in the vertex push constant, the block at set 0,
+    // binding 0, bound to both stages.
     const char* kCooldownGlsl = R"GLSL(
 #version 450
 
@@ -164,10 +159,8 @@ void main() {
 #endif
 )GLSL";
 
-    /// The cooldown material: the shader and its one uniform block (colour and progress).
-    /// It blends normally and doesn't write depth; a custom
-    /// material replaces the element's own handling of colour and opacity, so the shading colour
-    /// is a uniform of its own.
+    /// The cooldown material: blends normally, writes no depth. A custom material replaces the
+    /// element's colour and opacity handling, so the shading colour is a uniform of its own.
     class CooldownMaterial final : public ShaderMaterial
     {
     public:
@@ -335,8 +328,7 @@ private:
         ability.seconds->entity()->setEnabled(true);
     }
 
-    // Use a portrait reference resolution on portrait canvases, and scale to whichever axis has
-    // less room, so the abilities stay on screen
+    // A portrait reference resolution on portrait canvases, scaled to the axis with less room
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

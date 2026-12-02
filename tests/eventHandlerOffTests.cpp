@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// EventHandler::off(name, callback) removes the handlers registered with the SAME
-// function, and only those. on() wraps every callable in a std::function, which cannot
-// be compared, so each handler remembers the function it was made from (a function
-// pointer, or the one function a captureless lambda converts to) and off() compares
-// that. An off() that compares the wrapped std::functions finds nothing, and every
-// "removed" handler goes on firing.
-//
-// A callable with no identity (a capturing lambda, a std::function of another
-// signature) is a compile-time error in off(); the concept that decides it is pinned
-// here with static_asserts, since a test cannot hold a program that does not compile.
+// EventHandler::off(name, callback) removes exactly the handlers registered with the SAME function
+// (a function pointer, or a captureless lambda's), compared through the identity each handler
+// remembers. A callable with no identity is a compile error in off(), pinned by static_asserts.
 
 #include <functional>
 #include <iostream>

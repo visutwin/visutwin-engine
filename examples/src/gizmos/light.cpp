@@ -5,11 +5,8 @@
 //
 // Port of upstream gizmos/light.
 //
-// A LightGizmo on a warm spot light (colour 1, 0.85, 0.6, range 4, cone 25 / 40 degrees) above and
-// to the side of a default box, aimed at it and scaled (1, 1, 0.5) to size its area shape, in a
-// layer that keeps the scene depth; area lights are on, so the light can take a shape. Its
-// handles drag the range, the cone angles and the area size; the camera stops orbiting while one
-// is dragged (zoom 1..20).
+// A LightGizmo on a spot light aimed at a default box; its handles drag the range, the cone
+// angles and the area size.
 //
 // Keys stand in for upstream's controls panel:
 //   T      light type, cycled spot / omni / directional
@@ -27,7 +24,7 @@
 // DEVIATIONS:
 // - No controls panel: keys toggle the settings, and the theme keeps its defaults.
 // - Upstream loads the area light LUTs from a JSON asset; this engine has them built in.
-// - The camera controls have no `sceneSize` here; with fly off it changes nothing upstream shows.
+// - The camera controls have no `sceneSize`; with fly off it changes nothing.
 //
 #include <algorithm>
 #include <array>
@@ -64,7 +61,6 @@ protected:
         _boxMaterial = std::make_shared<StandardMaterial>();
         createPrimitive("box", _boxMaterial.get());
 
-        // the light above and to the side of the box, scaled to size its area shape
         _light = new Entity();
         _light->setEngine(engine());
         _light->setName("light");
@@ -78,7 +74,7 @@ protected:
         _light->setPosition(Vector3(-1.5f, 2.5f, 1.5f));
         _light->setLocalScale(1.0f, 1.0f, 0.5f);
 
-        // aim the light at the box: lookAt points the forward axis, and a light shines along -y
+        // lookAt points the forward axis; a light shines along -y, hence the extra turn
         _light->lookAt(Vector3(0.0f));
         _light->rotateLocal(90.0f, 0.0f, 0.0f);
 

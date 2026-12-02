@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// A Texture may outlive the GraphicsDevice it was made on: an asset held by a global is
-// destroyed after main returns, long after the device. The device detaches every live
-// texture as it is torn down, releasing its GPU texture while the device can still free
-// it, and the texture forgets the device. Before that, the texture's destructor wrote the
-// freed device's VRAM counters (a crash at exit, or silent heap damage). Under the
-// sanitize preset any touch of the freed device here aborts.
+// A Texture may outlive its GraphicsDevice (an asset held by a global): the device detaches every
+// live texture as it is torn down, and the texture forgets it. Under the sanitize preset any touch
+// of the freed device here aborts.
 
 #include <iostream>
 #include <memory>
@@ -110,7 +107,7 @@ int main()
         check(!survivor->read(pixels, 0, 0, 1, 1), "reading it back fails cleanly");
         check(survivor->width() == 128 && survivor->height() == 64, "its CPU-side state still works");
 
-        // The crash this guards: destroying it touched the freed device.
+        // Destroying it must not touch the freed device.
         survivor.reset();
         second.reset();
         check(gpuTexturesReleased == 3, "destroying the survivors releases nothing twice");

@@ -3,16 +3,10 @@
 //
 // Created by Arnis Lektauers on 12.10.2026
 //
-// Frame effects (CameraComponent::addFrameEffect) through the real engine on a stub device:
-// each stage's passes land where the stage says among the camera frame's passes and run in
-// that order; requiring a resource turns on what produces it and hands it over; the passes
-// are created once and rebuilt only when the active set, a requirement or a build key
-// changes; and every pass an effect created is let go of on a rebuild, when the effect is
-// disabled or removed, and when the camera goes away.
-//
-// A stage placed one pass off still renders, and an effect asking for the scene colour copy
-// without getting one draws nothing visible, so neither shows in a frame no one compares;
-// nor does an effect whose passes are created anew every frame.
+// Frame effects (CameraComponent::addFrameEffect) on a stub device: each stage's passes land and
+// run where the stage says; a required resource turns its producer on and is handed over; passes
+// are built once and rebuilt only when the active set, a requirement or a build key changes, and
+// let go on a rebuild, a disable, a removal and the camera's end.
 
 #include <algorithm>
 #include <iostream>
@@ -470,8 +464,8 @@ int main()
 
         std::cout << "the jitter sequence\n";
         {
-            // Halton (2, 3), 128 offsets: frame 0 at (1/2, 1/3), offsets in pixels times the
-            // jitter, distinct until the sequence repeats.
+            // Halton (2, 3), 128 offsets: frame 0 at (1/2, 1/3), in pixels times the jitter,
+            // distinct until the sequence repeats.
             const auto first = camera->camera()->jitterOffset(0, 64, 48);
             check(near(first[0], 0.0f, 1e-7f) && near(first[1], 0.8f * (2.0f / 3.0f - 1.0f) / 48.0f, 1e-7f),
                 "the first offset is the sequence's first element");

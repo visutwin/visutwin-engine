@@ -5,15 +5,8 @@
 //
 // Port of upstream graphics/instancing-glb.
 //
-// Loads simple-instancing.glb, whose nodes carry EXT_mesh_gpu_instancing: each mesh is
-// drawn once per instance matrix in a single draw call, every matrix placing its
-// instance in the node's space. All of the model's meshes cast shadows. A white
-// directional light (intensity 2, euler (60, 30, 0)) casts a 2048 shadow out to 100
-// units onto a grey 50 x 1 x 50 box ground at y = -2, and the table-mountain env atlas
-// lights the scene and is shown as the skybox at mip 1. The camera (clear colour
-// (0.2, 0.1, 0.1), far clip 100, ACES) starts at (15, 15, -25) and orbits the instanced
-// cube's own bounds centre, (0.5, 0.5, 0.5), with the pitch held to +/-90 degrees and the
-// zoom capped at 60.
+// simple-instancing.glb, whose nodes carry EXT_mesh_gpu_instancing: each mesh is drawn once per
+// instance matrix in one draw call, each matrix in the node's space.
 //
 // LMB / RMB orbit, Shift / MMB pan, Wheel / Pinch zoom, R reset, Esc quit.
 //
@@ -68,7 +61,6 @@ protected:
             return false;
         }
 
-        // Get the instance of the model set up with render components and add it to the scene
         Entity* entity = container->instantiateRenderEntity();
         if (!entity) {
             spdlog::error("Failed to instantiate {}", kModel);
@@ -80,7 +72,6 @@ protected:
         }
         root()->addChild(entity);
 
-        // Create an Entity with a camera component
         auto* camera = createCamera(Vector3(15.0f, 15.0f, -25.0f));
         if (auto* comp = camera->findComponent<CameraComponent>();
             comp != nullptr && comp->camera() != nullptr) {
@@ -89,8 +80,7 @@ protected:
             comp->setToneMapping(TONEMAP_ACES);
         }
 
-        // Orbit the instanced cube's own bounds centre (the base mesh's box, not the instances'
-        // union) with mouse and touch
+// The base mesh's own box, not the instances' union.
         Vector3 pivot(0.5f, 0.5f, 0.5f);
         for (auto* render : entity->findComponents<RenderComponent>()) {
             for (auto* meshInstance : render->meshInstances()) {
@@ -107,11 +97,9 @@ protected:
             controls->storeResetState();
         }
 
-        // Set skybox
         scene()->setEnvAtlas(envAtlas);
         scene()->setSkyboxMip(1);
 
-        // Create an entity with a light component
         auto* light = createDirectionalLight(Vector3(60.0f, 30.0f, 0.0f),
             Color(1.0f, 1.0f, 1.0f, 1.0f), 2.0f, true);
         if (auto* lightComp = light->findComponent<LightComponent>()) {
@@ -121,7 +109,6 @@ protected:
             lightComp->setShadowResolution(2048);
         }
 
-        // Create an Entity for the ground
         _groundMaterial = std::make_shared<StandardMaterial>();
         _groundMaterial->setDiffuse(Color::GRAY);
         createPrimitive("box", _groundMaterial.get(), Vector3(0.0f, -2.0f, 0.0f),

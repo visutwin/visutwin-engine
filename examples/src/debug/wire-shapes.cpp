@@ -6,11 +6,7 @@
 // Port of upstream debug/wire-shapes.
 //
 // Every WireRenderer shape in a 6 x 3 wall of cells facing the camera, each animated at its own
-// phase and drawn in its own slowly cycling colour: line, lines (a colour per point), linesPacked
-// (spokes fading from white at the hub), polyline, loop, box (an oriented box through the
-// renderer's transform), boxMinMax, sphere, circle, cylinder, capsule, cone, plane (turned by a
-// transform), point, arrow, axes, frustum (a projection placed by a transform) and light (a spot
-// light, drawn in the cell's colour). The camera orbits the wall.
+// phase and colour.
 //
 // Keys standing in for upstream's controls panel:
 //   [ / ]  circle segments -/+ 1 (20 to begin with)
@@ -222,14 +218,12 @@ private:
                     .normalized() * (pulse * 1.6f);
                 wire.arrow(c - axis, c + axis);
             },
-            // axes: always red, green and blue; the matrix is passed directly, not as the
-            // renderer's transform, which would apply it twice
+            // axes: the matrix is passed directly; as the renderer's transform it would apply twice
             [&wire, one](const Vector3& c, const float pulse, const float time) {
                 wire.axes(Matrix4::trs(c, Quaternion::fromEulerAngles(time * 20.0f, time * 35.0f, time * 15.0f), one),
                     pulse * 2.0f);
             },
-            // frustum: a bare projection sits at the origin looking down -Z, so the renderer's
-            // transform moves it into the cell
+            // frustum: a bare projection sits at the origin looking down -Z; the transform moves it
             [&wire, one](const Vector3& c, const float pulse, const float time) {
                 wire.setTransform(Matrix4::trs(c, Quaternion::fromEulerAngles(-20.0f, time * 25.0f, 0.0f), one));
                 wire.frustum(Matrix4::perspective(30.0f + pulse * 40.0f, 1.4f, 0.5f, 3.0f));

@@ -3,25 +3,10 @@
 //
 // Created by Arnis Lektauers on 15.09.2026
 //
-// Texture orientation of the built-in primitives. A texture's row 0 is the TOP of
-// the image on both backends (loaded images are stored unflipped, render targets
-// have a top origin), so v = 0 must sit where the top of the picture belongs.
-// Every primitive writes `(u, 1 - v)` to get that; a plane that
-// writes plain `v` puts every image on it — and render-to-texture's tv — upside
-// down. A checkerboard cannot show this, and neither can a render of
-// the plane lying flat unless the image is asymmetric, so the convention is held
-// here instead.
-//
-// Also pinned, for EVERY primitive: the tangent points along +u, and the bitangent,
-// cross(n, t) * w as the forward shaders build it, toward decreasing v — the image's
-// top row, which is where a normal map's green channel points. That is the
-// derivative TBN's frame (it negates the dP/dv axis), the one upstream's primitives are
-// actually shaded with. Hand-written frames fail it: a box with (1, 0, 0) on every
-// face (parallel to the normal on +/-X), or sphere and capsule caps with tangent and
-// bitangent both reversed.
-//
-// And calculateNormals, the smooth normals a generated mesh takes: unit face normals summed
-// per vertex, so a large face does not outweigh a small one.
+// The built-in primitives put v = 0 at the image's TOP row (`(u, 1 - v)`), which only an
+// asymmetric image shows; the tangent follows +u and the bitangent cross(n, t) * w points toward
+// decreasing v, where a normal map's green points. Also UV1 lightmap cells, pole and tip
+// triangles, calculateNormals (unit face normals summed), the circle and the rounded box.
 
 #include <algorithm>
 #include <array>
@@ -99,7 +84,7 @@ int main()
 
             // Tangent along +u, i.e. +X.
             if (!(vx.tx > 0.99f)) frame = false;
-            // Bitangent = cross(n, t) * w must point along +v, i.e. -Z.
+            // Bitangent = cross(n, t) * w must point toward decreasing v, i.e. -Z.
             const float bx = (vx.ny * vx.tz - vx.nz * vx.ty) * vx.tw;
             const float bz = (vx.nx * vx.ty - vx.ny * vx.tx) * vx.tw;
             if (!(bz < -0.99f && near(bx, 0.0f, kTolerance))) frame = false;
@@ -144,11 +129,8 @@ int main()
     checkImageTopIsUp(createConeGeometry(), body,
         "cone body: apex samples v = 0", "cone body: base ring samples v = 1");
 
-    // TANGENT FRAMES, every primitive. The forward shaders build the bitangent as
-    // cross(n, t) * w, so for a normal map to light the same way on every face the
-    // tangent has to follow +u and that bitangent +v. The reference is each
-    // triangle's own UV gradient (dP/du, dP/dv — the quantity
-    // calculateTangents accumulates), projected into the vertex's tangent plane.
+    // TANGENT FRAMES, every primitive: the tangent along +u and cross(n, t) * w toward -v,
+    // against each triangle's own UV gradient projected into the vertex's tangent plane.
     std::cout << "primitive geometry: tangent frames follow the UVs\n";
     struct Named { const char* name; PrimitiveGeometry geometry; };
     const Named primitives[] = {
@@ -218,8 +200,7 @@ int main()
                     (n[2] * t[0] - n[0] * t[2]) * vx.tw,
                     (n[0] * t[1] - n[1] * t[0]) * vx.tw};
                 const float btLen = std::sqrt(dot(bt, bt));
-                // Toward v = 0, the image's TOP row, which is where a normal map's
-                // green channel points (see the header comment above).
+                // Toward v = 0, the image's TOP row, where a normal map's green points.
                 const float alongV = btLen > 0.0f ? -dot(bt, pv) / btLen : -1.0f;
                 worstV = std::min(worstV, alongV);
                 if (!(alongV > 0.5f) || !near(std::fabs(vx.tw), 1.0f, kTolerance)) ++badV;
@@ -235,11 +216,8 @@ int main()
         check(badV == 0, (prefix + "cross(n, t) * w points along +v (" + std::to_string(badV) + " bad)").c_str());
     }
 
-    // UV1 is the LIGHTMAP unwrap. The box, cylinder, cone and capsule carry one
-    // (every face or part in its own padded cell). A primitive that copies UV0 into
-    // UV1 bakes all six faces of a box into one square, and each face shows a blend of
-    // them. A part's cell must lie inside [0, 1] and overlap no other part's cell, or
-    // two surfaces share lightmap texels.
+    // UV1 is the LIGHTMAP unwrap: the box, cylinder, cone and capsule put each face or part in
+    // its own padded cell inside [0, 1], overlapping no other, or two surfaces share texels.
     {
         struct Rect { float minU = 2.0f, minV = 2.0f, maxU = -1.0f, maxV = -1.0f; };
         const auto grow = [](Rect& r, const float u, const float v) {
@@ -312,10 +290,9 @@ int main()
         check(createSphereGeometry().uvs1.empty(), "sphere: UV1 is its UV0 (no unwrap of its own)");
     }
 
-    // The triangles that collapse to a line at a
-    // sphere or capsule pole and at a cone tip are gone, each pole or tip vertex has its u centred
-    // on the one triangle that uses it, and every index names a vertex that exists, also where the
-    // body or a cap is skipped.
+    // No triangle collapses to a line at a sphere or capsule pole or a cone tip, each pole or tip
+    // vertex has its u centred on the one triangle using it, and every index is in range, also
+    // where the body or a cap is skipped.
     {
         const auto area2 = [](const PrimitiveGeometry& g, const size_t t) {
             const auto p = [&g](const uint32_t i) {

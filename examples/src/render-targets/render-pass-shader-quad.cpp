@@ -5,15 +5,9 @@
 //
 // Port of upstream render-targets/render-pass-shader-quad.
 //
-// Paints glowing light trails into a 1024 x 1024 texture with two shader-quad passes attached to
-// no camera. Each frame a fade pass darkens what the texture holds (a reverse-subtract blend:
-// canvas * (1 - a) - rgb), then a brush pass adds a soft dot along the path of each brush, every
-// dot a quad drawn into a small viewport around it, optionally inside a scissor rectangle that
-// keeps a border clear. Five brushes follow Lissajous curves in hues that drift over time. The
-// texture is cleared only on the first frame and when C is pressed, and is the emissive map of a
-// dark, polished, partly metallic cube turning under the studio env atlas (mip 2), seen with
-// neutral tone mapping. The texture is shown in the bottom right corner. The camera starts at
-// (0.85, 1.25, 5.08) and orbits the cube 2.5 to 12 units away.
+// Paints glowing light trails into a texture with two shader-quad passes attached to no camera: a
+// fade pass (reverse-subtract blend), then a brush pass drawing a dot per quad into a small viewport
+// along each Lissajous brush path. The texture is the emissive map of a turning cube.
 //
 // Keys stand in for upstream's controls panel:
 //   S / A  brush count +/- 1 (1 .. 8)
@@ -25,13 +19,11 @@
 //   C      clear the texture
 //
 // DEVIATIONS:
-// - the passes render at the START of the frame graph (Renderer::addPrependPass) where upstream
-//   renders them from the "prerender" event, which fires here before a frame has begun.
-// - the texture is RGBA16F on both backends (both render to half float); upstream falls back to
-//   an sRGB 8-bit format, which this engine does not have.
-// - upstream's TextureRenderer is a TexturePreviewPass (examples/texturePreview.h) appended to the
-//   frame, its viewport the preview rectangle, gamma-encoding the float canvas as upstream's
-//   preview does; anisotropy is the engine's material sampler's.
+// - the passes render at the START of the frame graph (Renderer::addPrependPass); upstream's
+//   "prerender" event fires here before a frame has begun.
+// - the texture is RGBA16F; upstream falls back to an sRGB 8-bit format this engine lacks.
+// - upstream's TextureRenderer is a TexturePreviewPass (examples/texturePreview.h); anisotropy is the
+//   engine's material sampler's.
 //
 #include <algorithm>
 #include <array>
@@ -130,7 +122,6 @@ float4 brushFragment(QuadVarying input) : SV_Target0
         float params[4];
     };
 
-    // Blending on, the same equation and factors for colour and alpha.
     std::shared_ptr<BlendState> makeBlend(const int op, const int src, const int dst)
     {
         auto state = std::make_shared<BlendState>();
@@ -267,7 +258,7 @@ protected:
         _canvasTarget = device()->createRenderTarget(targetOptions);
 
         // ------ The passes, at the start of every frame: the fade, then the brushes ------
-        // The fade loads the canvas, and its mipmaps are only needed after the brushes.
+        // The fade loads the canvas; its mipmaps are only needed after the brushes.
         _fadePass = std::make_shared<RenderPassFade>(device());
         _fadePass->init(_canvasTarget);
         _fadePass->colorOps()->genMipmaps = false;
@@ -284,7 +275,6 @@ protected:
         };
 
         // ------ The scene ------
-        // A dark, partly metallic, polished cube reflecting the studio, the canvas its emissive map.
         _material = std::make_shared<StandardMaterial>();
         _material->setDiffuse(Color(0.3f, 0.31f, 0.34f, 1.0f));
         _material->setUseMetalness(true);
@@ -295,8 +285,7 @@ protected:
         _cube = createPrimitive("box", _material.get(), Vector3(0.0f, 0.0f, 0.0f), Vector3(1.6f, 1.6f, 1.6f));
         _cube->setName("Cube");
 
-        // Neutral tone mapping keeps the saturated colours of the trails, which ACES would shift
-        // in hue and bleach where they are bright.
+        // Neutral tone mapping keeps the trails' saturated colours, which ACES would shift and bleach.
         Entity* camera = createCamera(Vector3(0.85f, 1.25f, 5.08f));
         if (auto* component = camera->findComponent<CameraComponent>()) {
             component->setToneMapping(TONEMAP_NEUTRAL);
@@ -367,12 +356,11 @@ protected:
             _fadePass->setClearColor(nullptr);
         }
 
-        // The same fade at any frame rate: a fraction of the light, and a small constant amount
-        // that removes the last of the trails.
+        // The same fade at any frame rate.
         _fadePass->fade[3] = 1.0f - std::exp(-dt / _trail);
         _fadePass->fade[0] = _fadePass->fade[1] = _fadePass->fade[2] = 0.02f * dt / _trail;
 
-        // The brushes. Overlapping dots add up when adding the light, so each is dimmer.
+        // Overlapping dots add up when adding the light, so each is dimmer.
         addStamps();
         _brushPass->setBlendState(_blendStates[static_cast<size_t>(_blend)]);
         _brushPass->intensity = _blend == BlendKind::Add ? 0.25f : 1.0f;
@@ -385,7 +373,6 @@ protected:
 
         _cube->rotate(4.0f * dt, 9.0f * dt, 0.0f);
 
-        // A square preview at the bottom right corner.
         const auto [width, height] = device()->size();
         const float side = std::floor(0.25f * static_cast<float>(std::min(width, height)));
         const float margin = std::floor(0.08f * side);
@@ -407,9 +394,9 @@ protected:
     }
 
 private:
-    // The dots of each brush along its path since the previous frame, so the trails stay
-    // continuous at any speed. Positions are canvas pixels measured from the BOTTOM, as upstream's
-    // viewports are; a viewport here is measured from the top row, so each dot's y is flipped.
+    // The dots of each brush along its path since the previous frame, so the trails stay continuous.
+    // Positions are measured from the BOTTOM, as upstream's viewports; a viewport here is measured from
+    // the top row, so each dot's y is flipped.
     void addStamps()
     {
         const float radius = static_cast<float>(_size);

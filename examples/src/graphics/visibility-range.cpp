@@ -3,26 +3,11 @@
 //
 // Created by Arnis Lektauers on 08.11.2026
 //
-// An original scene: upstream has no visibility ranges, so there is no example to port. It
-// shows MeshInstance::setVisibilityRange choosing a level of detail by camera distance and
-// crossfading neighbouring levels with complementary dithers.
-//
-// A field of 5 x 9 markers, 6 units apart, on a grey ground 80 units square (receiving
-// shadows, casting none). Each marker is 1.6 units across on every axis and is
-// three mesh instances at one spot, coloured so the level shows: a green sphere (the near
-// level, drawn up to 12 units and fading out by 16), a yellow cylinder (fading in over 12-16,
-// out over 28-32) and a red box (fading in over 28-32, drawn beyond). The distance is from the
-// camera to the centre of each instance's bounds. A directional light of 1.2 turned (-50, 30, 0)
-// casts shadows, and a marker's shadow is that of the level the camera sees. Ambient 0.3.
-//
-// The camera, 4 units up and looking down the field, dollies between z = 14 and z = -30 and
-// back over 20 seconds, so the bands sweep through the field: nearest green, then yellow, then
-// red, with a dithered crossfade wherever a marker sits in a band.
-//
-// The same field drawn instanced (key 3) is one hardware-instanced mesh per level, 45 instances
-// each, with a PER-INSTANCE range: each instance is measured from its own origin and faded or
-// hidden in the vertex stage, and must look exactly like the separate entities. Under TAA (key T)
-// the dither changes with the jitter every frame, so the crossfade resolves to a smooth blend.
+// An original scene (upstream has no visibility ranges): MeshInstance::setVisibilityRange picks a
+// level of detail by camera distance, crossfading neighbouring levels with complementary dithers.
+// Each marker is a green sphere, a yellow cylinder and a red box at one spot; a dollying camera
+// sweeps the bands through the field. The instanced variant (key 3) uses a per-instance range and
+// must look exactly like the separate entities.
 //
 // Keys:
 //   1  bands 4 units wide / hard switches at 14 and 30 (bands)
@@ -96,8 +81,8 @@ protected:
             render->setCastShadows(false);
         }
 
-        // A uniform scale, so the instanced draws (which carry normals by the bare 3x3) shade the
-        // markers as the separate entities (inverse transpose) do.
+// A uniform scale, so the instanced draws (bare 3x3 normals) shade as the separate entities
+// (inverse transpose) do.
         const Vector3 markerScale(kMarkerSize, kMarkerSize, kMarkerSize);
         std::vector<uint8_t> instanceBytes;
         for (int row = 0; row < kRows; ++row) {
@@ -122,7 +107,6 @@ protected:
                 std::memcpy(instanceBytes.data() + offset, &matrix, VertexFormat::INSTANCING_MATRIX_SIZE);
             }
         }
-        // One instanced mesh per level, all 45 markers in one draw.
         for (size_t level = 0; level < levelShapes.size(); ++level) {
             Entity* field = createPrimitive(levelShapes[level], levelMaterials[level], Vector3(0.0f, 0.0f, 0.0f),
                 Vector3(1.0f, 1.0f, 1.0f));
@@ -214,7 +198,6 @@ private:
 
     void placeCamera()
     {
-        // A cosine from the near end to the far one and back: slow at the ends.
         const float phase = 0.5f - 0.5f * std::cos(_time / kDollyPeriod * 2.0f * std::numbers::pi_v<float>);
         const float z = kDollyNear + (kDollyFar - kDollyNear) * phase;
         _cameraEntity->setLocalPosition(0.0f, kCameraHeight, z);

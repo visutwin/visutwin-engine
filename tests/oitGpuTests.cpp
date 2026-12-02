@@ -3,23 +3,12 @@
 //
 // Created by Arnis Lektauers on 08.11.2026
 //
-// Order-independent transparency's arithmetic on a real device of this build's backend: the
-// accumulation blend state (RenderPassOit::accumulationBlendState) over its two attachments,
-// RGBA16F and RGBA8, and the composite program (oit-composite) with its blend state over a
-// background. Two layers are drawn as fullscreen quads by a small program writing what the
-// forward program's accumulation entry writes (colour * alpha * weight and alpha * weight, the
-// coverage alpha):
-//   - the result is the weighted average blended by the coverage, as the closed form says:
-//     red at alpha 0.5, weight 2 and blue at alpha 0.6, weight 1 average to (0.625, 0, 0.375),
-//     cover 1 - 0.5 x 0.4 = 0.8, and over a green background give (0.5, 0.2, 0.3);
-//   - the two layers drawn the other way round give the same pixel;
-//   - a pixel no layer covers leaves the background as it was.
+// OIT's accumulation blend and composite on the real device, two fullscreen layers written as
+// forwardFragmentOit writes them. Closed form: red (a 0.5, w 2) and blue (a 0.6, w 1) average to
+// (0.625, 0, 0.375), cover 1 - 0.5 x 0.4 = 0.8, over green (0.5, 0.2, 0.3), in either order; an
+// uncovered pixel keeps the background. Label `gpu`.
 //
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION

@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Multi-view — port of upstream graphics/multi-view. One chess board rendered by
-// three cameras into three viewports of the same back buffer:
-//   * TOP (full width, upper half) — perspective, World layer, directional light.
-//   * BOTTOM-LEFT                  — perspective, World layer, orbiting the board.
-//   * BOTTOM-RIGHT                 — ORTHOGRAPHIC top-down, on a private
-//                                    SpotLightLayer, so it sees only the yellow
-//                                    spot light and not the directional one.
-// The board belongs to both lighting layers, which is what lets the same geometry
-// be lit differently per camera. Press D to step the debug shader pass applied to
-// the top and right viewports (upstream exposes the same thing as a HUD dropdown).
+// Multi-view, port of upstream graphics/multi-view: one chess board rendered by three cameras
+// into three viewports, the orthographic one on a private layer lit only by a spot light.
+// D steps the debug shader pass of the top and right viewports.
 //
 // Model: "Chess Board" by Idmental, CC BY 4.0
 // https://sketchfab.com/3d-models/chess-board-901eeeca884f4622ac37b7e8f7cb82c3
@@ -65,8 +58,7 @@ void setRenderShadowsRecursive(GraphNode* node, const bool cast, const bool rece
     }
 }
 
-// Debug shader passes on the top viewport.
-// Switching costs no shader recompile — the mode is a runtime uniform.
+// Debug shader passes; switching needs no recompile (a runtime uniform).
 struct DebugPassEntry
 {
     DebugShaderPass pass;
@@ -116,7 +108,6 @@ protected:
         }
         scene()->setEnvAtlas(helipadTexture);
 
-        // Layer setup: world + dedicated spotlight layer + skybox.
         const auto defaultLayers = scene()->layers();
         const auto worldLayer = defaultLayers ? defaultLayers->getLayerById(LAYERID_WORLD) : nullptr;
         const auto skyboxLayer = defaultLayers ? defaultLayers->getLayerById(LAYERID_SKYBOX) : nullptr;
@@ -143,9 +134,6 @@ protected:
         }
         scene()->setLayers(composition);
 
-        // Load the chess-board GLB once. It belongs to BOTH lighting
-        // layers, so the world (left/top) cameras light it with the directional light
-        // and the spotlight (right) camera lights it with the spot light.
         _boardAsset = std::make_unique<Asset>(
             "chess-board", AssetType::CONTAINER, assetPath("models/chess-board.glb"));
         ContainerResource* boardContainer = _boardAsset->resourceAs<ContainerResource>();
@@ -160,16 +148,12 @@ protected:
             return false;
         }
         boardEntity->setEngine(engine());
-        // Both lighting layers, so each camera lights the same geometry from its own
-        // light. The board keeps its authored size (~337 units across) — the camera
-        // distances and ortho heights below are all framed against that, so scaling it
-        // down to a "tidy" 100 units, as this port used to, pushed every viewport out
-        // to a distant wide shot instead of close-ups.
+// On both lighting layers, so each camera lights it with its own light. The board keeps its
+// authored size (~337 units), which the camera distances and ortho heights are framed against.
         setRenderLayersRecursive(boardEntity, {LAYERID_WORLD, LAYERID_SPOTLIGHT});
         setRenderShadowsRecursive(boardEntity, true, true);
         root()->addChild(boardEntity);
 
-        // Left camera: perspective, bottom-left viewport, World layer.
         _leftCamEntity = createCamera(Vector3(100.0f, 35.0f, 100.0f));
         _leftCam = _leftCamEntity->findComponent<CameraComponent>();
         if (_leftCam && _leftCam->camera()) {
@@ -181,9 +165,7 @@ protected:
         }
         _leftCamEntity->lookAt(Vector3(0.0f, 0.0f, 0.0f));
 
-        // Right camera: orthographic top-down, bottom-right viewport, spot light layer
-        // only — so this view is lit by the yellow spot and never by the directional.
-        // The +X up vector is what turns the board square-on in the viewport.
+// Lit only by the spot light; the +X up vector turns the board square-on.
         auto* rightCamEntity = createCamera(Vector3(0.0f, 150.0f, 0.0f));
         _rightCam = rightCamEntity->findComponent<CameraComponent>();
         if (_rightCam && _rightCam->camera()) {
@@ -194,16 +176,13 @@ protected:
             _rightCam->camera()->setOrthoHeight(150.0f);
             _rightCam->camera()->setFarClip(500.0f);
             _rightCam->setToneMapping(TONEMAP_ACES);
-            // DEVIATION: upstream lets every camera clear its own viewport. Here the
-            // second and third cameras must not clear, or they wipe the viewports drawn
-            // before them.
+// DEVIATION: the later cameras must not clear, or they wipe the viewports drawn before them.
             _rightCam->camera()->setClearColorBuffer(false);
             _rightCam->camera()->setClearDepthBuffer(false);
             _rightCam->camera()->setClearStencilBuffer(false);
         }
         rightCamEntity->lookAt(Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 0.0f, 0.0f));
 
-        // Top camera: perspective, full-width upper half, World layer.
         auto* topCamEntity = createCamera(Vector3(-100.0f, 75.0f, 100.0f));
         _topCam = topCamEntity->findComponent<CameraComponent>();
         if (_topCam && _topCam->camera()) {
@@ -216,11 +195,8 @@ protected:
             _topCam->camera()->setClearDepthBuffer(false);
             _topCam->camera()->setClearStencilBuffer(false);
         }
-        // The top camera aims at the board's bounds centre, about (11.04, 20.45, 0), not at
-        // (0, 7, 0).
         topCamEntity->lookAt(entityBounds(root()).center());
 
-        // Guard against unintended extra cameras rendering full-screen.
         for (auto* cameraComp : engine()->components().instances<CameraComponent>()) {
             if (!cameraComp) {
                 continue;
@@ -236,7 +212,6 @@ protected:
         logCameraRect("TopCamera", _topCam);
         logRenderActions(composition);
 
-        // Directional light affects only world-layer cameras.
         auto* dirLightEntity = new Entity();
         dirLightEntity->setEngine(engine());
         if (auto* dirLight = static_cast<LightComponent*>(dirLightEntity->addComponent<LightComponent>())) {
@@ -253,7 +228,6 @@ protected:
         dirLightEntity->setLocalEulerAngles(45.0f, 0.0f, 30.0f);
         root()->addChild(dirLightEntity);
 
-        // Spot light affects only right-camera layer.
         _spotLightEntity = new Entity();
         _spotLightEntity->setEngine(engine());
         if (auto* spotLight = static_cast<LightComponent*>(_spotLightEntity->addComponent<LightComponent>())) {
@@ -269,8 +243,7 @@ protected:
             spotLight->setShadowBias(0.2f);
             spotLight->setShadowNormalBias(0.05f);
         }
-        // Left unrotated on purpose: the beam points straight down
-        // its own -Y and the light simply slides around above the board.
+// Unrotated: the beam points down its own -Y.
         _spotLightEntity->setLocalPosition(40.0f, 60.0f, 40.0f);
         root()->addChild(_spotLightEntity);
 
@@ -305,7 +278,6 @@ protected:
             }
         }
 
-        // Orbit the left camera, slide the spot light, and breathe the ortho view.
         _leftCamEntity->setLocalPosition(100.0f * std::sin(time * 0.2f), 35.0f, 100.0f * std::cos(time * 0.2f));
         _leftCamEntity->lookAt(Vector3(0.0f, 0.0f, 0.0f));
 
@@ -355,8 +327,7 @@ private:
 
     void applyDebugPass() const
     {
-        // The top and right cameras are driven together; the left one
-        // stays on the forward pass as a reference.
+// The left camera stays on the forward pass as a reference.
         if (_topCam && _topCam->camera()) {
             _topCam->camera()->setDebugShaderPass(debugPasses[_debugPassIndex].pass);
         }

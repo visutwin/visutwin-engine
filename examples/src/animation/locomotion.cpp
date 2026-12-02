@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Port of upstream's animation/locomotion example. Click the ground and the bitmoji
-// character walks there (or jogs, with Run on), turning to face the way it goes, and
-// stops on arrival. An anim state graph on the character picks the clip: an integer
-// "speed" (0 still, 1 walk, 2 jog) moves it between Idle, Walk and Jog, and a "jump"
-// trigger sends any state to Jump, which hands back to Idle at 80% of its clip. The
-// character's speed across the ground follows the state, blended through a
-// transition. The clips come from their own GLB files and bind to the rig by node name;
-// the click finds the ground through a raycast against its static collider.
+// Port of upstream's animation/locomotion example. Click the ground and the bitmoji character
+// walks (or jogs) there, an anim state graph picking Idle, Walk, Jog or Jump. The click finds the
+// ground by a raycast against its static collider.
 //
 // Keys stand in for upstream's control panel:
 //   Space  Jump (ignored while already jumping)
@@ -118,8 +113,8 @@ protected:
             light->setShadowResolution(2048);
         }
 
-        // The character entity carries the anim component and is moved by update();
-        // the rendered model is its child, so the clips drive the model's nodes.
+        // The entity carries the anim component and is moved by update(); the clips drive its
+        // model child.
         auto* container = _modelAsset->resourceAs<ContainerResource>();
         Entity* renderEntity = container ? container->instantiateRenderEntity() : nullptr;
         if (!renderEntity) {
@@ -217,8 +212,7 @@ protected:
         if (_anim->getInteger("speed") == 0) {
             return;
         }
-        // Move toward the target at the state's speed, blended across a transition, facing
-        // the way the character goes.
+        // Move toward the target at the state's speed, blended across a transition.
         float moveSpeed = speedForState(layer->activeState());
         if (layer->transitioning()) {
             const float progress = layer->transitionProgress();

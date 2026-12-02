@@ -3,27 +3,10 @@
 //
 // Created by Arnis Lektauers on 14.07.2026
 //
-// Anisotropic specular demo (mirrors upstream materials/material-anisotropic).
+// Port of upstream materials/material-anisotropic: a grid of metallic spheres, anisotropy 0 -> 1
+// across the columns and gloss 0 -> 1 along the rows (upstream labels that axis "Roughness").
 //
-// An 11 x 6 grid of metallic procedural spheres lit by the helipad env atlas plus
-// a single directional light:
-//   * X axis (columns): anisotropy 0 -> 1 (x / (NUM_SPHERES_X - 1)). At 0 the
-//     highlight is a round GGX blob; as it grows the highlight stretches into a
-//     brushed-metal streak.
-//   * Z axis (rows): gloss 0 -> 1 (z / (NUM_SPHERES_Z - 1)) — upstream labels this
-//     axis "Roughness" even though it sets gloss.
-//
-// Every material sets enableGGXSpecular, as upstream's do: anisotropy is a GGX lobe and
-// takes effect only with it. The leftmost column (anisotropy 0) renders isotropic.
-//
-// The two axis labels ("Anisotropy", "Roughness") lie flat on the ground plane as
-// WORLD-SPACE text: a Text element with no ScreenComponent ancestor is parented to
-// its entity and drawn on the world layer with depth testing, so it follows the
-// entity's full transform. setFontSize takes an int, so the em size is set coarsely
-// (64) and scaled down on the entity; the element's HEIGHT must equal fontSize or
-// the line is parked half a box-height above the origin.
-//
-// Orbit camera (CameraControls).
+// Every material enables GGX specular: anisotropy is a GGX lobe and needs it.
 //
 #include <algorithm>
 #include <cmath>
@@ -42,7 +25,6 @@
 
 using namespace visutwin::canvas;
 
-// Grid dimensions and spacing.
 constexpr int NUM_SPHERES_X = 11;  // anisotropy 0 .. 1
 constexpr int NUM_SPHERES_Z = 6;   // gloss 0 .. 1
 constexpr float SPACING = 1.0f;
@@ -60,8 +42,7 @@ protected:
 
     bool create() override
     {
-        // Only these are set — no ambient, no exposure or skybox-intensity
-        // overrides — so the env atlas alone lights the spheres.
+        // The env atlas alone lights the spheres.
         scene()->setToneMapping(TONEMAP_ACES);
         scene()->setSkyboxMip(1);
 
@@ -82,19 +63,16 @@ protected:
         }
         scene()->setEnvAtlas(helipadTexture);
 
-        // Single directional light (base euler +90 X, -75 Y).
         createDirectionalLight(Vector3(90.0f, -75.0f, 0.0f));
 
         _materials.reserve(NUM_SPHERES_X * NUM_SPHERES_Z);
 
         for (int iz = 0; iz < NUM_SPHERES_Z; ++iz) {
-            // gloss = z / (NUM_SPHERES_Z - 1), i.e. 0 .. 1 (the "Roughness" axis).
             const float gloss = NUM_SPHERES_Z > 1
                 ? static_cast<float>(iz) / static_cast<float>(NUM_SPHERES_Z - 1)
                 : 0.0f;
 
             for (int ix = 0; ix < NUM_SPHERES_X; ++ix) {
-                // anisotropy = x / (NUM_SPHERES_X - 1), i.e. 0 .. 1.
                 const float aniso = NUM_SPHERES_X > 1
                     ? static_cast<float>(ix) / static_cast<float>(NUM_SPHERES_X - 1)
                     : 0.0f;
@@ -125,9 +103,7 @@ protected:
 
         createAxisLabels();
 
-        // Camera pose: translate(0, 9, 9) + rotate(-48, 0, 0). The orbit focus is where
-        // that view ray meets the ground, so the controls keep the pitch exactly (aimed
-        // at the origin they would settle 3 degrees steeper).
+        // The orbit focus is where the authored view ray meets the ground, so the controls keep the pitch.
         auto* camera = createCamera(Vector3(0.0f, 9.0f, 9.0f), Vector3(-48.0f, 0.0f, 0.0f));
         constexpr float pitch = 48.0f * 3.14159265358979323846f / 180.0f;
         const Vector3 orbitFocus(0.0f, 0.0f, 9.0f - 9.0f / std::tan(pitch));
@@ -157,28 +133,15 @@ protected:
     }
 
 private:
-    // The two axis labels, lying flat on the ground plane. These are
-    // WORLD-SPACE text: the entities have no ScreenComponent ancestor, so the
-    // element system parents the glyph mesh to the entity and renders it on the
-    // world layer with depth testing, following the entity's full transform.
-    //
-    // setFontSize takes an int (min 1), so a 0.5 em is expressed as
-    // fontSize 1 on an entity scaled by 0.5 — the same size in world units.
-    // Text is laid out from `yTop = (1 - pivot.y) * height` and flows DOWN, so a
-    // single line is centred on the entity origin only when height == fontSize.
-    // Leaving the default height (50) parks the label 25 mesh units above the
-    // scene. Width is irrelevant here: with centre pivot the x offset works out
-    // to -lineWidth/2 regardless, and wrapping is off.
-    //
-    // fontSize is an int, so size is set coarsely and scaled down: 64 mesh units
-    // per em on a 0.5/64-scaled entity gives 0.5 world units per em.
+    // The axis labels: world-space text lying on the ground. A single line is centred on the entity
+    // only when height == fontSize. setFontSize takes an int, so the em is 64 on an entity scaled by
+    // 0.5 / 64.
     void createAxisLabels()
     {
         constexpr int LABEL_FONT_SIZE = 64;
         constexpr float LABEL_EM_WORLD = 0.5f;
         constexpr float LABEL_SCALE = LABEL_EM_WORLD / static_cast<float>(LABEL_FONT_SIZE);
 
-        // MSDF font for the two world-space axis labels: Roboto Regular.
         _labelFont = std::make_unique<Asset>(
             "label-font",
             AssetType::FONT,

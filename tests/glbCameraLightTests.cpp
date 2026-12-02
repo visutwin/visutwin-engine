@@ -3,16 +3,10 @@
 //
 // Created by Arnis Lektauers on 24.09.2026
 //
-// glTF cameras (core) and KHR_lights_punctual lights become camera and light
-// components on the instantiated hierarchy. A parser that reads neither leaves a model's cameras and lights simply
-// not there. Checked through BOTH halves of the load pipeline.
-//
-// What this test pins: both are imported DISABLED; a camera sits on
-// its node (glTF and the engine both look down -Z); a light sits on an extra CHILD
-// entity turned 90 degrees about X (glTF lights shine down -Z, lights here down -Y);
-// yfov goes from radians to degrees, ymag is the ortho half height, an aspect ratio
-// is manual only when the file gives one; "point" is omni, cone angles go to degrees,
-// a missing range is 9999, falloff is inverse-squared, intensity is clamped to [0, 2].
+// glTF cameras and KHR_lights_punctual lights, through both load paths: imported DISABLED; a
+// camera on its node; a light on an extra CHILD turned 90 degrees about X (glTF shines down -Z,
+// here -Y); yfov to degrees, ymag the ortho half height, a manual aspect only when given; "point"
+// is omni, cones in degrees, a missing range 9999, inverse-squared falloff, intensity in [0, 2].
 
 #include <cmath>
 #include <iostream>

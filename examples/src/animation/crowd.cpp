@@ -5,29 +5,9 @@
 //
 // Port of upstream's animation/crowd example.
 //
-// A crowd of animated bitmoji characters, which skip evaluating their animation while off
-// screen and evaluate it less often when far away (run it with VISUTWIN_CPU_STATS=first,last for
-// the phase timings). Each character carries an AnimUpdateOptimizer: it predicts whether the
-// character is in the camera's view (its fixed box grown by 1 unit) and lets an unseen one
-// update only its state graph (or nothing), and it evaluates a character's animation every
-// frame within 12 units of the camera, every other frame up to 24, and so on up to every fourth.
-// Each
-// character wanders a round area of radius 40: it idles for a few seconds, picks a random point
-// and walks there (or, three times in ten, jogs), turning smoothly toward it, and jumps now and
-// then on the way. One anim state graph is shared by all: an integer "speed" (0 still, 1 walk,
-// 2 jog) moves a character between Idle, Walk and Jog, and a "jump" trigger sends any state to
-// Jump, which hands back to Idle at 80% of its clip; the ground speed follows the state, blended
-// through a transition. Both random sequences are seeded (mulberry32), so every run spawns the
-// same crowd and makes the same choices.
-//
-// The ground is a 2000 x 2000 grass plane (tiles of 6 units, tinted 0.62 / 0.95 / 0.42, no
-// specular, as the bright sky reflected at grazing angles washes out the grass) that casts no shadow, ringed by 70 shadow-casting low-poly trees
-// outside the characters' area. A warm, low sun (intensity 2.2, colour 1 / 0.9 / 0.75, pitch 40,
-// yaw 35) casts PCF5 shadows over two cascades (distribution 0.6) out to 45 units at 2048; the
-// morning environment atlas lights the scene and draws the sky (mip 1, intensity 1.2), exposure
-// 1.1, and a linear fog from 30 to 250 fades the far ground into the sky. The camera (fov 50, far
-// 1500, ACES) orbits and flies from (-5, 4.5, 15) around (0, 1, 0), pitch -90 to -2, zoom 1 to
-// 150. Twenty characters to begin with, casting shadows, with a fixed bounding box.
+// A crowd of animated bitmoji characters, each with an AnimUpdateOptimizer: unseen characters
+// update only their state graph (or nothing), far ones evaluate less often. They wander with
+// seeded randomness (mulberry32), so every run is the same crowd (VISUTWIN_CPU_STATS for timings).
 //
 // Keys stand in for upstream's control panel:
 //   [ / ]  characters -/+ 10 (1 to 500)
@@ -39,17 +19,14 @@
 //   L      the distance level of detail on / off (on)
 //   I      logs the characters evaluated, skipped off screen and skipped by the LOD, a frame,
 //          averaged over the last quarter second (upstream's stats panel)
-// The camera: WASDQE move (Shift fast, Ctrl slow), left / right mouse orbit / fly, Shift or the
-// middle button pan, the wheel zooms, R resets the view.
+// The camera: WASDQE move (Shift fast, Ctrl slow), mouse orbit / fly / pan, wheel zoom, R reset.
 //
 // DEVIATIONS:
-// - the grass maps get the device's full anisotropy, as every texture here, not 8.
-// - the back buffer renders at the examples' one pixel per point, not min(device ratio, 2).
-// - the camera starts at its pose instead of gliding there from the origin.
-// - the characters are steered before the engine's update, so they read the state their
-//   animation reached in the previous frame.
-// - the stats are logged on a key rather than shown in a panel, and without the anim update's
-//   time, which the frame statistics here do not measure on their own.
+// - the grass maps get the device's full anisotropy, not 8.
+// - the back buffer renders at one pixel per point, not min(device ratio, 2).
+// - the camera starts at its pose instead of gliding there.
+// - characters are steered before the engine's update, reading last frame's animation state.
+// - the stats are logged on a key, without the anim update's time.
 //
 // @credit Sparse Grass by Amal Kumar, Poly Haven, CC0 1.0 (assets/textures/terrain/sparse_grass.credits.txt)
 // @credit Low-poly Tree with Twisting Branches, Sketchfab, CC BY 4.0 (assets/models/low-poly-tree.txt)
@@ -82,10 +59,8 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // The radius of the round area the characters wander around in.
     constexpr double kAreaRadius = 40.0;
 
-    // The most characters the count allows.
     constexpr int kMaxCharacters = 500;
 
     // The grassy ground, reaching far beyond the area the characters wander in.
@@ -94,8 +69,7 @@ namespace
 
     constexpr int kTreeCount = 70;
 
-    // The animation of characters further than this from the camera is evaluated less often, a
-    // step per distance.
+    // Beyond this distance a character's animation is evaluated less often, a step per distance.
     constexpr float kLodDistance = 12.0f;
 
     const char* offscreenName(const AnimOffscreenUpdate value)
@@ -108,8 +82,7 @@ namespace
         return "?";
     }
 
-    // A small seeded random number generator (mulberry32), so every run spawns the same crowd
-    // and makes the same choices, which keeps profiling runs comparable. Numbers in [0, 1).
+    // A seeded generator (mulberry32) in [0, 1), so profiling runs are comparable.
     class Mulberry32
     {
     public:
@@ -141,17 +114,14 @@ namespace
 
     struct Character
     {
-        // The character entity, which the anim component is on.
         Entity* entity = nullptr;
         AnimComponent* anim = nullptr;
-        // The script lowering the cost of its animation.
         AnimUpdateOptimizer* optimizer = nullptr;
-        // The position on the ground, and the one the character walks to.
         double x = 0.0;
         double z = 0.0;
         double targetX = 0.0;
         double targetZ = 0.0;
-        // The facing angle in degrees.
+        // Degrees.
         double heading = 0.0;
         // Seconds left to stand still before picking a new target.
         double idleTime = 0.0;
@@ -236,8 +206,7 @@ protected:
         // The camera orbits (mouse) and flies (WASD with the right mouse button).
         Entity* camera = createCamera(Vector3(-5.0f, 4.5f, 15.0f));
         camera->setName("Camera");
-        // Created before the characters, so its controls move it before their optimizers predict
-        // what it sees.
+        // Created before the characters, so its controls move it before their optimizers predict.
         _camera = camera;
         if (auto* component = camera->findComponent<CameraComponent>(); component && component->camera()) {
             component->setToneMapping(TONEMAP_ACES);
@@ -405,8 +374,7 @@ private:
         }
     }
 
-    // Trees around the park, thinning out with distance. They are static, so they add little to
-    // the per-frame CPU cost being profiled.
+    // Static trees around the park, thinning out with distance.
     void createTrees()
     {
         auto* container = _treeAsset->resourceAs<ContainerResource>();
@@ -415,7 +383,7 @@ private:
             return;
         }
 
-        // The tree's size, to scale every tree to a unit height with its base on the ground.
+        // To scale every tree to a unit height with its base on the ground.
         const std::unique_ptr<Entity> treeTemplate(container->instantiateRenderEntity());
         const BoundingBox treeAabb = entityBounds(treeTemplate.get());
         treeTemplate->destroy();
@@ -424,7 +392,7 @@ private:
 
         Mulberry32 treeRandom(42);
         for (int i = 0; i < kTreeCount; ++i) {
-            // The trees grow outside the area the characters wander in, so nobody walks through them.
+            // Outside the characters' area, so nobody walks through them.
             const double angle = treeRandom() * std::numbers::pi * 2.0;
             const double radius = kAreaRadius + 4.0 + treeRandom() * treeRandom() * 45.0;
             const double scale = treeUnitScale * (4.0 + treeRandom() * 3.0);
@@ -455,8 +423,8 @@ private:
         z = std::cos(angle) * radius;
     }
 
-    // The character entity of `character`: the model as its child, which the anim component
-    // drives, while the entity itself is moved by the wandering logic.
+    // The character entity, moved by the wandering logic; its model child is what the anim
+    // component drives.
     void buildEntity(Character& character, const int index, const int speed)
     {
         auto* entity = new Entity();
@@ -479,7 +447,6 @@ private:
         anim->assignAnimation("Jump", _jump);
         anim->setInteger("speed", speed);
 
-        // Lowers the cost of the animation while the character is off screen or far away.
         entity->addComponent<ScriptComponent>();
         auto* optimizer = entity->script()->create<AnimUpdateOptimizer>();
         optimizer->setCamera(_camera);
@@ -512,7 +479,7 @@ private:
     static void destroyEntity(Character& character)
     {
         if (character.entity) {
-            // The parent owns the node: destroy tears the components down, remove frees it.
+            // The parent owns the node: destroy tears down the components, remove frees it.
             character.entity->destroy();
             auto removed = character.entity->remove();
             character.entity = nullptr;
@@ -552,8 +519,7 @@ private:
         }
     }
 
-    // Moves a character toward its target, picking a new target once it arrives and an idle
-    // pause runs out, and triggers the occasional jump.
+    // Walks a character to its target, picks a new one after an idle pause, and jumps now and then.
     void updateCharacter(Character& character, const double dt)
     {
         AnimComponent* anim = character.anim;
@@ -630,9 +596,8 @@ private:
 
     std::shared_ptr<StandardMaterial> _groundMaterial;
 
-    // A conservative box around a character in all its poses, jumps included. Without it, the
-    // bounds of a skinned mesh are computed from its animated bones every frame, which needs the
-    // bone transforms of every character before culling, even of those that end up off screen.
+    // A conservative box around a character in all its poses; without it a skinned mesh's bounds
+    // need every character's bone transforms before culling.
     const BoundingBox _characterAabb{Vector3(0.0f, 0.85f, 0.0f), Vector3(1.05f, 1.05f, 1.05f)};
 
     std::vector<Character> _characters;

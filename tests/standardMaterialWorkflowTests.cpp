@@ -3,18 +3,9 @@
 //
 // Created by Arnis Lektauers on 13.09.2026
 //
-// StandardMaterial's workflow and scalar packing, pinned against upstream.
-//
-// A default StandardMaterial is in the SPECULAR workflow (useMetalness
-// false) with a black specular colour, so it renders no specular at all, where a
-// metalness-0 default would be a dielectric with reflections. A render cannot say
-// which default a scene got — the difference is a faint grazing highlight — so the
-// defaults and the rule that decides whether specular renders are checked here.
-//
-// Also pinned: StandardMaterial's own scalars must apply even when a base-colour
-// texture is bound on the base Material, which is how the GLB parser binds it.
-// Packed only when a diffuse map is set or no base-colour texture is, setOpacity /
-// setMetalness / setGloss / setBumpiness on a loaded model silently do nothing.
+// StandardMaterial's workflow and scalar packing, pinned against upstream: a default material is
+// in the specular workflow with black specular and renders NO specular, and its own scalars apply
+// even with a base-colour texture bound on the base Material (as the GLB parser binds it).
 
 #include <cmath>
 #include <memory>
@@ -120,11 +111,8 @@ int main()
             "glossInvert applies to the specular workflow's gloss too");
     }
 
-    // A gloss map multiplies the AUTHORED factor and the product is inverted after:
-    // under glossInvert, roughness = factor x texel. The shaders compute
-    // gloss = factor x texel, then 1 - gloss when the flag is set; this mirrors them
-    // so the packed values are checked against the result they produce. The no-map
-    // packing (roughnessFactor, clearCoatRoughness) is unchanged.
+    // A gloss map multiplies the authored factor and the product is inverted after (under
+    // glossInvert, roughness = factor x texel); this mirrors the shaders. No-map packing is unchanged.
     {
         const auto shadedRoughness = [](const float factor, const float invert, const float texel) {
             float gloss = factor * texel;
@@ -166,8 +154,7 @@ int main()
         check((c.flags & (1u << 15)) != 0u, "a clearcoat gloss map sets flags bit 15");
     }
 
-    // The scalars apply with a base-colour texture bound on the base Material, the
-    // way the GLB parser binds one.
+    // The scalars apply with a base-colour texture bound on the base Material.
     {
         const auto baseColor = makeTexture(&device);
         StandardMaterial material;
@@ -186,9 +173,7 @@ int main()
         check(nearStrict(u.normalScale, 0.4f, kTolerance), "setBumpiness applies with a base-colour texture bound");
     }
 
-    // The ambient tint: white by default, so every
-    // material that never sets it packs exactly 1 and renders as before; authored sRGB,
-    // uploaded linear, as emissive is.
+    // The ambient tint: white by default packs exactly 1; authored sRGB, uploaded linear.
     {
         StandardMaterial material;
         const MaterialUniforms& u = material.packedUniforms();
@@ -222,9 +207,8 @@ int main()
         check(boundAt34, "the opacity map is bound at texture slot 34");
     }
 
-    // A mesh instance's own lightmap (what a lightmapper bakes) goes over the
-    // material's lightmap slot, and leaves the material itself untouched. A baker that
-    // writes into the shared material makes meshes sharing one show a single bake.
+    // A mesh instance's own lightmap goes over the material's lightmap slot and leaves the shared
+    // material untouched.
     {
         const auto assigned = makeTexture(&device);
         const auto baked = makeTexture(&device);

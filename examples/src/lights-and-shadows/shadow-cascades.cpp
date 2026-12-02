@@ -5,13 +5,8 @@
 //
 // Port of upstream lights-and-shadows/shadow-cascades.
 //
-// A low-poly terrain (scaled 30x) under the helipad environment, lit by one white
-// directional light casting four cascaded PCF shadow maps over a 1000-unit shadow
-// distance. The terrain's clouds (every node whose name contains "Icosphere") stop
-// receiving shadows, are each cloned three more times, and circle over the valley
-// every frame. The camera starts at (431.37, 213, 23.86), 470 units from the centre of
-// a tree in the middle of the terrain ("Arbol 2.002"), and orbits that centre under ACES
-// tone mapping and a light-grey clear.
+// A low-poly terrain lit by one directional light casting cascaded shadows, with clouds (which
+// receive no shadow) circling over the valley.
 //
 // Keys stand in for upstream's control panel, over its parameters and ranges:
 //   1-4  cascade count                 D / C  cascade distribution +/- (0..1)
@@ -20,14 +15,10 @@
 //   ; / '  PCSS penumbra size -/+ (0..0.2)    , / .  PCSS penumbra falloff -/+ (1..10)
 //
 // DEVIATIONS:
-// - No "Every Frame" toggle and no per-cascade shadowUpdateOverrides. Upstream can
-//   refresh the nearest cascade every frame and the others every 5/10/15 frames; the
-//   engine has no per-cascade update override, and LightComponent::syncToLight forces
-//   SHADOWUPDATE_REALTIME on every shadow-casting light each frame. All cascades update
-//   every frame, which is upstream's default (everyFrame: true).
-// - Filter types. Upstream offers PCF1/3/5 in 16F and 32F, VSM 16F/32F and PCSS; the
-//   engine implements the 32F PCF kernels, VSM_16F and PCSS_32F, so T cycles those five.
-// - The cloud order is shuffled with a fixed seed rather than Math.random(), so the
+// - No "Every Frame" toggle: there is no per-cascade update override, so every cascade updates
+//   every frame (upstream's default).
+// - Filter types: the engine has the 32F PCF kernels, VSM_16F and PCSS_32F; T cycles those five.
+// - The cloud order is shuffled with a fixed seed, so screenshots are comparable.
 //   cloud layout is the same on every run and screenshots are comparable.
 //
 // @credit Terrain Low Poly by Sketchfab, CC BY 4.0
@@ -58,7 +49,6 @@ public:
 protected:
     bool create() override
     {
-        // Setup skydome
         scene()->setSkyboxMip(3);
         scene()->setSkyboxRotation(Quaternion::fromEulerAngles(0.0f, -70.0f, 0.0f));
 
@@ -78,7 +68,6 @@ protected:
         }
         scene()->setEnvAtlas(envAtlasTexture);
 
-        // Instantiate the terrain
         _terrainAsset = std::make_unique<Asset>(
             "terrain", AssetType::CONTAINER, assetPath("models/terrain.glb"));
         ContainerResource* terrainContainer = _terrainAsset->resourceAs<ContainerResource>();
@@ -108,7 +97,6 @@ protected:
             return isCloud;
         });
 
-        // Clone some additional clouds
         for (auto* node : srcClouds) {
             auto* cloud = dynamic_cast<Entity*>(node);
             if (!cloud || !cloud->parent()) {
@@ -133,7 +121,6 @@ protected:
             spdlog::warn("Focus tree 'Arbol 2.002' not found; orbiting the origin");
         }
 
-        // Camera
         auto* camera = createCamera(Vector3(300.0f, 160.0f, 25.0f));
         if (auto* cameraComp = camera->findComponent<CameraComponent>();
             cameraComp && cameraComp->camera()) {
@@ -152,13 +139,12 @@ protected:
             _controls->storeResetState();
         }
 
-        // Create a directional light casting cascaded shadows
         auto* dirLight = createDirectionalLight(Vector3(45.0f, 350.0f, 20.0f),
             Color(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, true);
         dirLight->setName("Cascaded Light");
         _light = dirLight->findComponent<LightComponent>();
         if (_light) {
-            // Authoring values; see AGENTS.md "Shadow bias convention".
+            // Authoring values; see the shadow bias convention in ARCHITECTURE.md.
             _light->setShadowBias(0.3f);
             _light->setShadowNormalBias(0.2f);
             _light->setShadowDistance(1000.0f);
@@ -175,7 +161,6 @@ protected:
     {
         _time += dt;
 
-        // Move the clouds around
         const auto count = static_cast<float>(_clouds.size());
         for (size_t index = 0; index < _clouds.size(); ++index) {
             const float radialOffset = (static_cast<float>(index) / count) * (6.24f / kCloudSpeed);

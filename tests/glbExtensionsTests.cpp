@@ -3,21 +3,10 @@
 //
 // Created by Arnis Lektauers on 25.09.2026
 //
-// These glTF extensions, checked through BOTH halves of the load pipeline on a model
-// built in memory:
-//
-//  - KHR_materials_sheen / _specular / _iridescence / _diffuse_transmission / _anisotropy land on the
-//    StandardMaterial, and the two uniforms they feed pack as the shaders expect:
-//    the metalness workflow's non-metal F0 and the
-//    anisotropy direction (cos, sin). The defaults must pack to EXACTLY 0.04 and
-//    (1, 0), the constants they stand in for, or every frame without them moves. The
-//    anisotropy texture is read, on the UV set it names, and a primitive with the file's
-//    own tangents marks its material to lay the anisotropy on them.
-//  - EXT_mesh_gpu_instancing: one TRS matrix per instance, in the NODE's space, so
-//    the instanced bounds follow the node.
-//  - KHR_materials_variants: names, apply, unmapped primitives untouched, reset.
-//  - KHR_gaussian_splatting: splat primitives become a GSplatComponent, with the
-//    activated values packed as the PLY loader packs its own.
+// glTF extensions through both halves of the load pipeline, on a model built in memory: the
+// material extensions (sheen, specular, iridescence, diffuse transmission, anisotropy and its map
+// and mesh tangents; the defaults must pack to EXACTLY 0.04 and (1, 0)), EXT_mesh_gpu_instancing
+// in the node's space, KHR_materials_variants, and KHR_gaussian_splatting packed as the PLY loader.
 
 #include <cmath>
 #include <cstring>
@@ -127,9 +116,8 @@ namespace
         triangleMesh.primitives.push_back(triangle);
         model.meshes.push_back(triangleMesh);
 
-        // Mesh 1: two gaussian splats with one band of SH. Splat 0 is turned 90
-        // degrees about +Z with scale (1, 2, 3), so its covariance diagonal is
-        // (4, 1, 9); both are half opaque with a zero DC coefficient (grey 0.5).
+        // Mesh 1: two splats with one SH band. Splat 0 is turned 90 degrees about +Z with scale
+        // (1, 2, 3), so its covariance diagonal is (4, 1, 9); both half opaque, DC 0 (grey 0.5).
         const float h = std::sqrt(0.5f);
         tinygltf::Primitive splat;
         splat.mode = TINYGLTF_MODE_POINTS;
@@ -270,8 +258,8 @@ namespace
                   nearStrict(m[16], 2.0f, kTolerance) && nearStrict(m[16 + 13], 5.0f, kTolerance),
                 "the matrices are the instances' TRS, column-major");
         }
-        // Triangle bounds (0..1, 0..1); instances add the scaled copy at y 5..7, so
-        // the local union is x 0..2, y 0..7 — carried to world through the node.
+        // Triangle bounds 0..1; the scaled copy adds y 5..7: local union x 0..2, y 0..7, carried
+        // to world through the node.
         BoundingBox box = mi->aabb();
         check(nearStrict(box.center().getX() - box.halfExtents().getX(), 10.0f, kTolerance) &&
               nearStrict(box.center().getX() + box.halfExtents().getX(), 12.0f, kTolerance) &&

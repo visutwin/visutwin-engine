@@ -3,14 +3,10 @@
 //
 // Created by Arnis Lektauers on 30.09.2026
 //
-// A text element's auto fit and max lines (the cases of upstream's
-// text-element.test.mjs for autoFitWidth / autoFitHeight / minFontSize / maxFontSize and
-// maxLines), on the shipped Roboto font.
-//
-// Those cases' test font gives some of their expectations as literals (a 50-unit box fits 'ab\nab'
-// at 24). Here those are held by what makes them right on ANY font: the fitted size is the
-// largest one the text fits at — at that size it fits, one size up it does not, measured by the
-// layout itself — and the width fit is floor(32 x width / text width).
+// A text element's auto fit and max lines (upstream's text-element cases for autoFitWidth /
+// autoFitHeight / min / maxFontSize and maxLines), on the shipped Roboto font. Upstream's
+// font-specific literals are held by what makes them right on any font: the fitted size fits and
+// one size up does not, and the width fit is floor(32 x width / text width).
 
 #include <algorithm>
 #include <cmath>

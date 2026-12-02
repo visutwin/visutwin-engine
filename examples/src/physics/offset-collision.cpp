@@ -5,15 +5,10 @@
 //
 // Port of upstream physics/offset-collision.
 //
-// The bitmoji character playing its idle clip on a 10 x 10 floor, with a STATIC rigid body
-// whose collision is a 0.3 sphere moved 1.25 up by the collision's linear offset: the model's
-// origin is at its feet, the sphere sits on its head. Forty balls (radius 0.2, mass 50,
-// restitution 0.5) are dropped one every half second from 5 m, a few centimetres either side
-// of the head, and bounce off it. An active ball is drawn red, a sleeping one grey, and the
-// offset sphere is drawn as a green wire sphere at the collision's shape position. Helipad sky
-// (mip 2, exposure 2), a shadowed directional light (PCF5, distance 12, 4096 map).
+// A character with a STATIC body whose sphere collision is moved up to its head by the collision's
+// linear offset; balls dropped on it bounce off. The offset sphere is drawn as a green wire.
 //
-// DEVIATION: the balls' x and z come from a fixed-seed generator rather than Math.random(), so
+// DEVIATION: the balls' positions come from a fixed seed, so every run drops them the same way.
 // every run drops them the same way.
 //
 #include <memory>
@@ -60,7 +55,6 @@ protected:
             assetPath("cubemaps/helipad-env-atlas.png"),
             AssetData{.type = TextureType::TEXTURETYPE_RGBP, .mipmaps = false});
 
-        // The sky dome
         scene()->setExposure(2.0f);
         scene()->setSkyboxMip(2);
         if (Texture* helipad = _helipad->resourceAs<Texture>()) {
@@ -79,7 +73,6 @@ protected:
         _red = material(Color(1.0f, 0.3f, 0.3f, 1.0f));
         _gray = material(Color(0.7f, 0.7f, 0.7f, 1.0f));
 
-        // The floor, its top at y = 0
         Entity* floor = createPrimitive("box", _gray.get(), Vector3(0.0f, -0.5f, 0.0f), Vector3(10.0f, 1.0f, 10.0f));
         auto* floorBody = static_cast<RigidBodyComponent*>(floor->addComponent<RigidBodyComponent>());
         floorBody->setType(RigidBodyType::Static);
@@ -88,7 +81,6 @@ protected:
         floorCollision->setType("box");
         floorCollision->setHalfExtents(Vector3(5.0f, 0.5f, 5.0f));
 
-        // The character, idling
         auto* container = _modelAsset->resourceAs<ContainerResource>();
         Entity* model = container ? container->instantiateRenderEntity() : nullptr;
         const auto idle = firstAnimTrack(_idleAsset.get());
@@ -105,7 +97,6 @@ protected:
         anim->loadStateGraph(stateGraph);
         anim->baseLayer()->assignAnimation("Idle", idle);
 
-        // A static body for the head, offset from the model's origin at its feet
         auto* modelBody = static_cast<RigidBodyComponent*>(model->addComponent<RigidBodyComponent>());
         modelBody->setType(RigidBodyType::Static);
         modelBody->setRestitution(0.5f);
@@ -119,7 +110,6 @@ protected:
         const Vector3 target = model->position();
         camera->lookAt(Vector3(target.getX(), target.getY() + 0.75f, target.getZ()));
 
-        // The renderer for the offset collision shape: green, 16 segments, on the World layer
         _wire.emplace(scene().get());
         _wire->setColor(Color(0.0f, 1.0f, 0.0f, 1.0f));
         _wire->setSegments(16);
@@ -138,14 +128,12 @@ protected:
             }
         }
 
-        // Show active balls in red and sleeping ones in grey
         for (auto* ball : _balls) {
             if (auto* render = ball->entity()->findComponent<RenderComponent>()) {
                 render->setMaterial(ball->isActive() ? _red.get() : _gray.get());
             }
         }
 
-        // The offset collision shape, drawn every frame
         _wire->sphere(_head->shapePosition(), 0.3f);
     }
 

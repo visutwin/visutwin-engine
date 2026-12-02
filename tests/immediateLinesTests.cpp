@@ -3,19 +3,11 @@
 //
 // Created by Arnis Lektauers on 13.10.2026
 //
-// Immediate lines and the WireRenderer, on a stub device that keeps its vertex buffers:
-//
-//  - A line goes into the batch for its (layer, depth test), as position and colour per vertex
-//    in the 28-byte layout; drawLine, drawLines and drawLineArrays write exactly what they were
-//    given.
-//  - prepareFrame registers the batch's mesh instance with its layer, uploads the frame's
-//    vertices into a ring slot per frame in flight (consecutive frames into different buffers)
-//    and draws exactly the vertices written; clear hides it and empties the batch, and a batch
-//    that stays nearly empty for 100 frames shrinks back.
-//  - Every WireRenderer shape allocates exactly the vertices it writes (upstream's counts), in
-//    the renderer's colour, through its transform; axes are red, green and blue whatever the
-//    colour; a light is drawn in its own colour; a frustum's corners are the projection's.
-//  - The line material says per draw whether the target takes linear HDR.
+// Immediate lines and the WireRenderer on a stub device that keeps its vertex buffers: lines
+// batched per (layer, depth test) in the 28-byte layout; prepareFrame registering the batch,
+// uploading into a ring slot per frame in flight and drawing exactly what was written; clear;
+// shrinking after 100 quiet frames; every WireRenderer shape's vertex count (upstream's), colour
+// and transform; and the line material's per-draw HDR flag.
 
 #include <algorithm>
 #include <cmath>

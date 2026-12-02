@@ -3,17 +3,9 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// The clustered shadow atlas is split by the number of lights it holds, so WHICH lights
-// it holds decides every slot's size. Only a light some camera reaches this frame takes
-// a slot: counted with the ones out of view, eight shadowed spots with two in front of
-// the camera split the atlas 3x3 instead of 2x2, and each visible shadow renders at two
-// thirds of the resolution it could have, for shadows nothing samples.
-//
-// Two things follow and are held here as well: a light culled this frame holds no slot
-// (last frame's rect may belong to another light by now), and a one-shot shadow whose
-// slot changes because the visible set changed is rendered again into its new slot.
-//
-// Rendered by the real engine on a stub device, under the default clustered lighting.
+// The clustered shadow atlas is split by the lights it holds, and only a light some camera reaches
+// this frame takes a slot. A culled light holds no slot, and a one-shot shadow whose slot moves
+// with the visible set renders again. The real engine on a stub device, clustered lighting.
 
 #include <cmath>
 #include <iostream>

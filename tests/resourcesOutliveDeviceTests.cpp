@@ -3,14 +3,9 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// Render targets, vertex buffers and index buffers may outlive the GraphicsDevice they
-// were made on, as textures may (textureOutlivesDeviceTests.cpp): a mesh or a pass held by
-// a global is destroyed after main returns, long after the device. The device detaches each
-// one as it is torn down, releasing its GPU objects while the device can still free them,
-// and the resource forgets the device. Before that, the destructors wrote the freed
-// device's VRAM counters and render-target registry, and a backend target asked the freed
-// device for its native handles. Under the sanitize preset any touch of the freed device
-// here aborts.
+// Render targets, vertex and index buffers may outlive their GraphicsDevice, as textures do: the
+// device detaches each one as it is torn down. Under the sanitize preset any touch of the freed
+// device here aborts.
 
 #include <iostream>
 #include <memory>
@@ -33,8 +28,8 @@ namespace
 {
     bool deviceAlive = false;
 
-    // How many GPU objects each kind released, and how many of those after the device
-    // was gone (which on a real backend frees into a destroyed allocator).
+    // GPU objects released per kind, and how many after the device was gone (on a real backend,
+    // a free into a destroyed allocator).
     struct Releases
     {
         int total = 0;
@@ -224,8 +219,7 @@ int main()
             "each while the device could still free them");
         check(!renderTarget->hasFrameBuffers(), "the target holds no frame buffers");
 
-        // Everything that would reach the device is now a quiet no-op, and the CPU-side
-        // state still works.
+        // Everything that would reach the device is a quiet no-op; CPU-side state still works.
         const std::vector<uint8_t> bytes(4 * 56, 7);
         check(vertices->setData(bytes) && vertexUploads == 0, "setting vertex data keeps the CPU copy, uploads nothing");
         check(vertices->storage()[0] == 7, "and the CPU copy holds it");
@@ -236,7 +230,7 @@ int main()
         renderTarget->resize(128, 64);
         check(renderTarget->width() == 64 && renderTarget->height() == 32, "resizing the target does nothing");
 
-        // The crash this guards: destroying them touched the freed device.
+        // Destroying them must not touch the freed device.
         vertices.reset();
         storage.reset();
         indices.reset();
@@ -268,8 +262,8 @@ int main()
 
     std::cout << "\nshaders are counted, and may outlive their device\n";
     {
-        // Shaders are not registered with the device (nothing detaches them); each one
-        // co-owns the device's live-shader counter instead.
+        // Shaders are not registered (nothing detaches them); each co-owns the device's
+        // live-shader counter.
         auto device = std::make_unique<StubGraphicsDevice>();
         ShaderDefinition definition;
         definition.name = "counted";

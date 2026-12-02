@@ -5,30 +5,19 @@
 //
 // Port of upstream compute/texture-gen.
 //
-// Two trefoil knots, each painted with a texture a compute shader generates every frame, both
-// dispatched in one compute pass. The kernel bends the texel's position with a few waves that
-// repeat a whole number of times across the texture (so it tiles without seams), colours it from a
-// cosine palette flowing over time with thin bright contour lines, and lays the white of the
-// upstream logo (read by texel, the white on grey) over it. The second knot's texture uses the
-// opposite colours of the palette and flows slower. The textures repeat along the knots, as
-// their diffuse and emissive maps (glossy paint, gloss 0.7, that also glows a little); the knots
-// turn slowly in opposite directions. The product studio's environment (intensity 0.3) under a
-// camera rendering no skybox against a dark clear colour; a soft key light and two rim lights.
-// The camera frame (4x MSAA, neutral tone mapping) adds bloom and a vignette; the textures show
-// side by side in the bottom right corner; the HUD shows the compute dispatches and passes.
+// Two knots painted with textures a compute shader generates every frame in one compute pass: a
+// seamlessly tiling flowing pattern with contour lines and the logo laid over it.
 //
 // Keys stand in for upstream's controls panel:
 //   , / .        the speed -/+ 0.25 (0 - 3)
 //   [ / ]        the hue -/+ 0.05 (0 - 1)
 //
 // DEVIATIONS:
-// - The kernel is Slang, its bindings at the indices compute.h names: the textures by name
-//   (Metal texture 0 / 1, Vulkan 0 / 1), the uniform block after them (Metal buffer 0, Vulkan 2).
-//   The input is read through a combined sampler on Vulkan and as a plain texture on Metal.
-// - The kernel stores the colour gamma encoded, which the material decodes as every 8-bit colour
-//   map here (upstream stores pow(colour, 2.2) and reads the texture as linear).
-// - The previews are TexturePreviewPasses (examples/texturePreview.h), upstream's TextureRenderer;
-//   there is no "Generated textures" caption above them.
+// - The kernel is Slang, bound by compute.h's name order. The input is a combined sampler on
+//   Vulkan, a plain texture on Metal.
+// - The kernel stores gamma-encoded colour, which the material decodes (upstream stores
+//   pow(colour, 2.2) and reads it as linear).
+// - The previews are TexturePreviewPasses (examples/texturePreview.h); no caption.
 //
 #include <algorithm>
 #include <cmath>
@@ -144,8 +133,7 @@ protected:
         scene()->setEnvAtlas(env);
         scene()->setSkyboxIntensity(0.3f);
 
-        // The camera renders no skybox: the background is the clear colour (linear, as the camera
-        // frame reads it).
+        // No skybox: the background is the clear colour (linear, as the camera frame reads it).
         Entity* camera = createCamera(Vector3(0.0f, 0.5f, 6.5f));
         auto* cameraComponent = camera->findComponent<CameraComponent>();
         Color clear;
@@ -183,8 +171,7 @@ protected:
             return false;
         }
 
-        // Two knots, each with a texture its own compute instance generates; the second in the
-        // opposite colours of the palette, flowing slower.
+        // Two knots, each with its own compute instance; the second in opposite colours, slower.
         createKnot(*knot, -1.4f, 0.0f, 1.0f);
         createKnot(*knot, 1.4f, 0.5f, 0.6f);
         spdlog::info("texture-gen: , . speed, [ ] hue");
@@ -267,8 +254,7 @@ private:
         instance.hue = hue;
         instance.speed = speed;
 
-        // The storage texture, the logo's size so the kernel reads and writes the same texel; it
-        // repeats along the knot.
+        // The storage texture, the logo's size so the kernel reads and writes the same texel.
         TextureOptions options;
         options.name = "GeneratedTexture";
         options.width = _source->width();

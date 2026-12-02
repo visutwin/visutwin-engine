@@ -5,22 +5,13 @@
 //
 // Port of upstream test/two-sided-lighting.
 //
-// Two copies of TwoSidedPlane.glb, a textured plane whose glTF material is double-sided,
-// side by side under the morning env atlas (skybox mip 1, intensity 0.4) and an orange
-// directional light at (45, 30, 0), intensity 2. The left copy keeps the material's
-// normal map, applied through the tangent frame; the right copy uses a clone of the
-// material with the normal map removed, so it is shaded with the interpolated vertex
-// normal. A white omni light (intensity 4, range 10, no shadows), marked by a small
-// emissive sphere, orbits the origin in the XY plane at radius 2 and so passes in front
-// of and behind both planes: each plane's back face must be lit from the viewer's side
-// exactly as its front face is, with and without the normal map. The camera sits at
-// (0, 2, 6), orbiting the origin with ACES tone mapping.
+// Two copies of a double-sided glTF plane, with and without its normal map, and an omni light
+// orbiting through them: each back face must be lit from the viewer's side exactly as its front
+// face is.
 //
-// Upstream's example has no control panel, so there are no keys beyond the orbit camera:
-//   R reset camera | F1 HUD | Esc quit | LMB/RMB orbit, Shift/MMB pan, Wheel zoom
+// No keys beyond the orbit camera (upstream has no control panel).
 //
-// DEVIATION: the camera controls orbit only (no fly mode), as in every example here,
-// where upstream's leave fly mode on.
+// DEVIATION: the camera controls orbit only, where upstream's leave fly mode on.
 //
 #include <cmath>
 #include <memory>
@@ -89,9 +80,8 @@ protected:
         entity->setLocalPosition(-1.1f, 0.0f, 0.0f);
         root()->addChild(entity);
 
-        // The same plane without its normal map, which builds no tangent frame and so is
-        // shaded with the vertex normal. The container's materials are shared by every
-        // instance, so the change goes on a clone.
+        // The same plane without its normal map, shaded with the vertex normal. The container's
+        // materials are shared, so the change goes on a clone.
         Entity* plain = container->instantiateRenderEntity();
         if (!plain) {
             spdlog::error("Failed to instantiate {}", kModel);

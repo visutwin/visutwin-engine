@@ -3,30 +3,19 @@
 //
 // Created by Arnis Lektauers on 23.09.2026
 //
-// Port of upstream test/lightmap-sources (a hidden test example, added with the
-// change that gave a mesh instance its own lightmap slot).
+// Port of upstream test/lightmap-sources (a hidden test example).
 //
-// The two sources of a lightmap side by side, each group a box floating above its
-// own ground plane:
-//   1. "mesh instance": both meshes share ONE plain material and are baked by the
-//      lightmapper, which stores each result on its mesh instance;
-//   2. "material": a material with a lightmap assigned (clouds.jpg standing in for a
-//      baked one, so it is obvious who reads it), not baked;
-//   3. "both": that same material, baked as well — the mesh instance lightmap wins.
-// A baked directional light with an area, plus baked ambient, gives the box a soft
-// shadow on its plane that is visibly IN the lightmap. The scene is static.
-//
-// What it holds: group 1's plane and box share a material, so before lightmaps
-// belonged to mesh instances the plane showed the box's bake (or the other way
-// round) — whichever was applied last. Group 3 must show the bake, not clouds.
+// The two sources of a lightmap, each group a box above its own ground plane:
+//   1. "mesh instance": both meshes share ONE plain material and are baked; each result is
+//      stored on its mesh instance, so the plane must not show the box's bake;
+//   2. "material": a material with a lightmap assigned (clouds.jpg), not baked;
+//   3. "both": that material, baked as well: the mesh instance lightmap wins (no clouds).
 //
 // DEVIATIONS:
-// - The bake is the GpuLightmapper (upstream's own UV-space technique); its options
-//   carry upstream's scene.lightmap* and ambientBake* values.
-// - Upstream's shadowBias 0.2 is in its own units; the authoring value here is 0.05,
-//   as in lights-and-shadows/lights-baked-a-o (0.2 pushes casters away far enough to lose small shadows).
-// - Labels are text elements scaled into world units (ElementComponent::setFontSize
-//   takes an int).
+// - The bake is the GpuLightmapper, its options carrying upstream's scene.lightmap* and
+//   ambientBake* values.
+// - Upstream's shadowBias 0.2 is in its own units; the authoring value here is 0.05.
+// - Labels are text elements scaled into world units (setFontSize takes an int).
 //
 #include <memory>
 #include <string>
@@ -70,9 +59,7 @@ protected:
         }
         _font = std::make_unique<Asset>("label-font", AssetType::FONT, assetPath("fonts/roboto-regular.json"));
 
-        // A dim sky ambient. A lightmap is taken to carry the ambient light already, so
-        // none of the groups adds it at runtime: the baked groups get it baked in, and
-        // the material-only group is lit by its assigned lightmap alone.
+        // A lightmap carries the ambient already, so none of the groups adds it at runtime.
         scene()->setAmbientLight(0.16f, 0.18f, 0.24f);
 
         // The material of the meshes that take their lightmap from the mesh instance.
@@ -80,8 +67,7 @@ protected:
         _plain->setDiffuse(Color(0.8f, 0.8f, 0.8f));
         _plain->setGloss(0.3f);
 
-        // The same material with a lightmap assigned on it, as a glb or the Editor
-        // would. The lightmap samples uv1.
+        // The same material with a lightmap assigned, as a glb would; it samples uv1.
         _withLightmap = std::make_shared<StandardMaterial>();
         _withLightmap->setDiffuse(Color(0.8f, 0.8f, 0.8f));
         _withLightmap->setGloss(0.3f);
@@ -151,10 +137,8 @@ protected:
     }
 
 private:
-    // A box floating above its own ground plane, both rendered with `material`. When
-    // lightmapped, the baker bakes both and the box casts a shadow onto the plane.
-    // DEVIATION: upstream parents the three entities to a group root at x; here they
-    // are placed at x directly under the scene root (createPrimitive's parent).
+    // A box above its own ground plane, both with `material`.
+    // DEVIATION: placed at x directly, where upstream parents them to a group root.
     void createGroup(const std::string& label, const float x, Material* material, const bool lightmapped)
     {
         const auto addMesh = [&](const char* type, const Vector3& position, const Vector3& scale,

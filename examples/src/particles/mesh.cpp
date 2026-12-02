@@ -5,33 +5,16 @@
 //
 // Port of upstream particles/mesh.
 //
-// A fountain of 150 opaque mesh particles — tori, textured through the mesh's own UVs with a
-// procedural diagonal-stripe texture and lit by half-Lambert light-cube lighting — arcs out
-// of a glowing pedestal on a dark stage. Each ring turns to its direction of motion, shoots
-// up at a random local velocity (8-10 up, +/-1.4 sideways), is pulled back down by a linear
-// gravity graph, pops in, holds its size and shrinks away over its 2.5-second life, changing
-// colour from gold through pink to violet. The emitter starts pre-warmed, so the fountain is
-// full from the first frame.
-//
-// The stage: a glossy dark floor fading into the black background through linear fog, a
-// metallic pedestal with a thin emissive ring around its top, a warm omni light spilling the
-// ring's glow onto the floor, a warm key and a cool rim directional light (which, with the
-// ambient light, shade the particles), and the studio environment atlas for the reflections
-// (the camera does not render the skybox layer, so the sky is not visible). The camera renders
-// through a camera frame: 4x MSAA, neutral tone mapping, bloom and a vignette.
+// A pre-warmed fountain of opaque torus mesh particles, textured through the mesh's own UVs, arcs
+// out of a glowing pedestal on a dark stage.
 //
 // Keys stand in for upstream's control panel:
 //   L lighting   M align to motion   T textured   E enabled   [ ] lifetime -/+   - = count -/+
 //
-// Each particle is meant to pick a random colour between colorGraph and colorGraph2; neither
-// upstream's GPU particle path nor this engine samples colorGraph2, so every ring follows
-// colorGraph. The second graph is set anyway, so the authoring carries over unchanged.
+// colorGraph2 is set but never sampled (neither here nor on upstream's GPU path).
 //
-// DEVIATION: upstream loads its torus from torus.glb, which ships with no licence; the
-// port generates the same torus (ring radius 1, tube radius 0.25) with the engine's torus
-// primitive geometry.
-// DEVIATION: upstream renders at up to two pixels per point; the example harness renders at
-// one, as every example here does.
+// DEVIATION: upstream's torus.glb ships with no licence; the same torus is generated here.
+// DEVIATION: upstream renders at up to two pixels per point; the examples render at one.
 //
 #include <algorithm>
 #include <cstdint>
@@ -65,15 +48,13 @@ protected:
 
     bool create() override
     {
-        // A dark stage: the floor fades into the black background, so it has no visible edge
         const Color backgroundColor(0.0f, 0.0f, 0.0f, 1.0f);
         scene()->setFogEnabled(true);
         scene()->setFogType(FogType::FOG_LINEAR);
         scene()->setFogColor(backgroundColor);
         scene()->setFogLinear(10.0f, 28.0f);
 
-        // The environment gives the glossy floor and pedestal their reflections. The camera
-        // does not render the skybox layer, so it is not visible.
+        // The environment gives the floor and pedestal their reflections; the skybox layer is not rendered.
         _envAtlas = std::make_unique<Asset>("env-atlas", AssetType::TEXTURE,
             assetPath("cubemaps/studio-env-atlas.png"),
             AssetData{.type = TextureType::TEXTURETYPE_RGBP, .mipmaps = false});
@@ -82,8 +63,7 @@ protected:
         }
         scene()->setSkyboxIntensity(0.4f);
 
-        // Mesh particles are not lit by the environment, only by the ambient light and the
-        // directional lights
+        // Mesh particles are lit by the ambient and the directional lights only, not the environment
         scene()->setAmbientLight(0.16f, 0.12f, 0.22f);
 
         createCameraAndFrame(backgroundColor);
@@ -105,7 +85,7 @@ protected:
         switch (event.key.key) {
         case SDLK_L: o.lighting = !o.lighting; break;
         case SDLK_M: o.alignToMotion = !o.alignToMotion; break;
-        // Switching the colour map off falls back to white, showing the mesh UVs do the texturing
+        // Without the colour map (white), the mesh UVs do the texturing
         case SDLK_T: o.colorMap = o.colorMap ? nullptr : _stripes.get(); break;
         case SDLK_E: _particles->setEnabled(!_particles->enabled()); return true;
         case SDLK_LEFTBRACKET: o.lifetime = o.lifetime2 = std::max(0.1f, o.lifetime - 0.25f); break;
@@ -132,8 +112,6 @@ private:
             }
             component->setLayers({LAYERID_WORLD, LAYERID_UI});
 
-            // The neutral tone mapping keeps the particle colours, and the bloom makes the
-            // highlights glow
             component->setToneMapping(TONEMAP_NEUTRAL);
             auto& rendering = component->rendering();
             rendering.samples = 4;
@@ -164,12 +142,10 @@ private:
 
     void createStage()
     {
-        // A large glossy floor
         _floorMaterial = createMaterial(Color(0.06f, 0.05f, 0.09f), 0.6f, 0.0f);
         createPrimitive("plane", _floorMaterial.get(), Vector3(0.0f, 0.0f, 0.0f), Vector3(80.0f, 1.0f, 80.0f))
             ->setName("Floor");
 
-        // The pedestal the particles erupt from, with a thin glowing ring around its top
         _pedestalMaterial = createMaterial(Color(0.1f, 0.09f, 0.12f), 0.85f, 0.6f);
         createPrimitive("cylinder", _pedestalMaterial.get(), Vector3(0.0f, 0.4f, 0.0f), Vector3(3.0f, 0.8f, 3.0f))
             ->setName("Pedestal");
@@ -179,7 +155,6 @@ private:
         _ringMaterial->setEmissive(Color(1.0f, 0.55f, 0.3f));
         _ringMaterial->setEmissiveIntensity(8.0f);
 
-        // Ring radius 1.5, tube radius 0.04, 64 segments (and the torus geometry's default 20 sides)
         _ringMesh = createMeshFromGeometry(device(), createTorusGeometry(0.04f, 1.5f, 360.0f, 64, 20));
         auto* ring = new Entity();
         ring->setEngine(engine());
@@ -193,7 +168,6 @@ private:
 
     void createLights()
     {
-        // A warm light above the pedestal, spilling its glow onto the floor
         auto* glow = new Entity();
         glow->setEngine(engine());
         glow->setName("Glow");
@@ -206,8 +180,6 @@ private:
         glow->setLocalPosition(0.0f, 1.5f, 0.0f);
         root()->addChild(glow);
 
-        // A warm key light from the front left, and a cool rim light from behind. These two, and
-        // the ambient light, shade the particles.
         createDirectionalLight(Vector3(45.0f, -30.0f, 30.0f), Color(1.0f, 0.85f, 0.7f), 1.4f, false)
             ->setName("Key Light");
         createDirectionalLight(Vector3(-60.0f, 150.0f, 0.0f), Color(0.45f, 0.55f, 1.0f), 1.2f, false)
@@ -216,9 +188,7 @@ private:
 
     void createStripesTexture()
     {
-        // A procedural texture with diagonal stripes, which shows how the particles are textured
-        // using the mesh UVs. The particle colours tint it. Its bytes are gamma encoded; the
-        // particle program decodes the colour map.
+        // Diagonal stripes, gamma encoded; the particle program decodes the colour map.
         constexpr uint32_t size = 64;
         TextureOptions options;
         options.name = "Stripes";
@@ -242,10 +212,9 @@ private:
 
     void createEmitter()
     {
-        // The particle mesh: a generated torus (see the DEVIATION above).
+        // A generated torus (see the DEVIATION above).
         _torus = createMeshFromGeometry(device(), createTorusGeometry(0.25f, 1.0f, 360.0f, 30, 20));
 
-        // The emitter, at the top of the pedestal
         auto* entity = new Entity();
         entity->setName("Emitter");
         entity->setEngine(engine());
@@ -259,20 +228,17 @@ private:
         o.rate = 0.016f;
         o.preWarm = true;
 
-        // Particles pop in, hold their size, and shrink away as they fall back down
         o.scaleGraph = Curve({0.0f, 0.0f, 0.08f, 0.3f, 0.8f, 0.28f, 1.0f, 0.0f});
         o.scaleGraph2 = Curve({0.0f, 0.0f, 0.08f, 0.2f, 0.8f, 0.18f, 1.0f, 0.0f});
 
-        // Particles shoot upwards with a random sideways spread ...
         o.localVelocityGraph = CurveSet({{0.0f, -1.4f}, {0.0f, 8.0f}, {0.0f, -1.4f}});
         o.localVelocityGraph2 = CurveSet({{0.0f, 1.4f}, {0.0f, 10.0f}, {0.0f, 1.4f}});
 
-        // ... and gravity pulls them back down. The downward velocity grows linearly, so they
-        // fly in arcs.
+        // ... and gravity pulls them back down, linearly growing, so they fly in arcs.
         o.velocityGraph = CurveSet({{0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, -18.0f}, {0.0f, 0.0f}});
         o.velocityGraph.setType(CURVE_LINEAR);
 
-        // Colour from gold to pink to violet over the lifetime (colorGraph2: see the header)
+        // Gold to pink to violet (colorGraph2: see the header)
         o.colorGraph = CurveSet({
             {0.0f, 1.0f, 0.5f, 1.0f, 1.0f, 0.6f},
             {0.0f, 0.75f, 0.5f, 0.35f, 1.0f, 0.3f},
@@ -286,7 +252,6 @@ private:
         o.emitterShape = ParticleEmitterShape::EMITTERSHAPE_SPHERE;
         o.emitterRadius = 0.5f;
 
-        // Mesh and rendering settings
         o.mesh = _torus;
         o.blendType = ParticleBlendType::BLEND_NONE;
         o.depthWrite = true;
@@ -294,7 +259,6 @@ private:
         o.halfLambert = true;
         o.alignToMotion = true;
 
-        // The texture, applied to the mesh particles through the mesh UVs
         o.colorMap = _stripes.get();
         _particles->apply();
         _particles->play();

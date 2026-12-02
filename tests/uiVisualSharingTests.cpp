@@ -3,19 +3,11 @@
 //
 // Created by Arnis Lektauers on 01.10.2026
 //
-// How UI visuals share what they draw with. None of it changes a pixel — a visual with
-// buffers and a material of its own draws the same image — so the frame cannot hold it:
-//   - RangeAllocator hands out runs first-fit and merges what comes back;
-//   - UiGeometryArena puts every block in shared buffers at its own run, writes the
-//     indices absolute, keeps a returned run out of use for maxFramesInFlight frames
-//     (on Metal a frame in flight still reads it), and grows by whole chunks;
-//   - elements whose materials would be equal draw with ONE material, an element
-//     restyled alone keeps its material object, and one restyled back shares again;
-//   - a resize gives the visual new geometry and nothing else: the same mesh
-//     instance, the same material, the same buffers;
-//   - the mask walk is skipped once no element is a mask, after one walk that clears
-//     what the masks left;
-//   - a cloned element does not carry a copy of the source's visual.
+// How UI visuals share buffers and materials (no pixel shows it): RangeAllocator is first-fit and
+// merges returns; UiGeometryArena writes indices absolute, holds a returned run back for
+// maxFramesInFlight frames and grows by chunks; equal materials are one object, restyled alone an
+// element keeps its own; a resize changes only the geometry; the mask walk stops once no element
+// is a mask; a clone does not copy the source's visual.
 
 #include <cstring>
 #include <iostream>
@@ -50,8 +42,8 @@ namespace
 {
     int vertexBuffersCreated = 0;
 
-    // Buffers that keep their bytes on the CPU, so the test can read what was written; a
-    // count of the vertex buffers made, and Metal's three frames in flight.
+    // Buffers that keep their bytes on the CPU, a count of vertex buffers made, and three frames
+    // in flight as on Metal.
     class SharingDevice final : public StubGraphicsDevice
     {
     public:

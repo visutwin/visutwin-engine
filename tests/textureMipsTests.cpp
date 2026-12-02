@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 19.11.2026
 //
-// The mip chains an 8-bit 2D texture gets on the CPU (platform/graphics/textureMips.h,
-// Texture::upload): sizes, the exact 2x2 average, a mean that does not drift down a deep chain
-// (the GPU generators it replaces moved a 2048 texture's mean by two counts), the sRGB colour
-// averaged in linear light with alpha as stored, odd sizes, and the Texture rules: a chain is
-// built only for an 8-bit 2D texture asking for mipmaps with level 0 alone, rebuilt when level 0
-// changes, and never over levels the caller supplied.
+// CPU mip chains of 8-bit 2D textures (platform/graphics/textureMips.h, Texture::upload): sizes,
+// the exact 2x2 average, a mean that does not drift down a deep chain, sRGB averaged in linear
+// light with alpha as stored, odd sizes, and when Texture builds, rebuilds or keeps a chain.
 
 #include <cmath>
 #include <cstdint>
@@ -75,8 +72,7 @@ int main()
 
     std::cout << "the mean down a deep chain\n";
     {
-        // mt19937's raw output is fixed by the standard, a distribution's is not: libc++ and
-        // libstdc++ turn the same engine into different numbers, so the noise is taken modulo.
+        // mt19937's raw output is fixed by the standard, a distribution's is not: noise taken modulo.
         std::mt19937 random(7);
         const auto noise = [&] { return static_cast<int>(random() % 81u) - 40; };
         const uint32_t size = 1024;
@@ -95,9 +91,8 @@ int main()
         }
         check(kept, "as stored, the 1 x 1 is the top level's mean, within rounding");
 
-        // Every level is stored as 8-bit codes, and rounding a linear average to the nearest code
-        // drifts in linear light, so ten levels end up to about 1.2 codes from the exact mean (40
-        // inputs measured). A chain averaging the codes instead lands 1.8 or more away.
+        // Each level stores 8-bit codes, so the linear-light mean drifts by rounding: about 1.2 codes
+        // after ten levels, against 1.8 or more for a chain averaging the codes.
         const auto srgbChain = generateMipChain8(top.data(), size, size, 4, true, 11);
         bool linear = true;
         for (uint32_t c = 0; c < 3; ++c) {

@@ -3,25 +3,11 @@
 //
 // Created by Arnis Lektauers on 03.10.2026
 //
-// What a RigidBodyComponent asks of its body, and when.
-//
-//  - The body is created lazily, on the first simulation sync. A velocity, impulse,
-//    torque impulse, force or torque given before then is held and applied to the body
-//    when it is created, before the step, so a body spawned and launched in one frame
-//    is launched. The getters answer the held velocity meanwhile, and a velocity set
-//    replaces an impulse held before it.
-//  - Mass, friction, restitution and damping update the LIVE body: no rebuild, and an
-//    unchanged value reaches nothing at all. A body that cannot take a new mass in place
-//    is rebuilt with its velocities carried over.
-//  - teleport() before the body exists stops it: nothing held is applied.
-//  - A collision's offsets reach the body description, and a compound collision is made of
-//    its descendants' collision shapes, each placed relative to the compound entity; a child
-//    shape disabled or enabled rebuilds the compound's body.
-//  - Only an active body is in the world. Disabling the component, its entity, a parent
-//    or the sibling collision component destroys the body at once; enabled again, it is
-//    recreated at the entity's CURRENT transform, at rest.
-//
-// The components run against a world of recording bodies, so every call is visible.
+// What a RigidBodyComponent asks of its body, against a world of recording bodies: lazy creation
+// with velocities, impulses, forces and torques held and applied before the first step; live
+// updates of mass, friction, restitution and damping (unchanged values reach nothing, a refused
+// mass rebuilds with velocities kept); teleport() dropping what is held; collision offsets and
+// compounds of descendants; and only an ACTIVE body in the world, recreated at rest where it is.
 
 #include <algorithm>
 #include <iostream>
@@ -388,9 +374,9 @@ int main()
                 "the body sits at the entity and carries the offset in its own space");
         }
 
-        // A compound turned a quarter turn about Y: a seat at its origin, a leg one level down
-        // under a corner (beneath an entity with no collision), a part with a body of its own,
-        // which is not the compound's, and a disabled part.
+        // A compound turned a quarter turn about Y: a seat, a leg one level down under a corner
+        // (beneath an entity with no collision), a part with its own body (not the compound's)
+        // and a disabled part.
         RigidBodyComponent* chair = addDynamicBody(root);
         Entity* chairEntity = chair->entity();
         addCollision(chairEntity, "compound");

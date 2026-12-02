@@ -3,13 +3,9 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The element builder the UI examples share: the stand-in for upstream's
-// `entity.addComponent('element', {...})`, whose data object ElementProps mirrors.
-//
-// A field left unset keeps the element's own default, which is upstream's. An example
-// whose elements share a look (a light colour, a centred anchor, its font) passes that
-// once as `defaults`: every field a call leaves unset is taken from it, so the call sites
-// name only what differs, as upstream's do.
+// The element builder the UI examples share, standing in for upstream's
+// `entity.addComponent('element', {...})`. Unset fields come from `defaults`, else the
+// element's own (upstream's) defaults.
 //
 #pragma once
 
@@ -28,8 +24,7 @@
 
 namespace visutwin::canvas
 {
-    /// The element properties the examples set. Unset fields keep the element's defaults:
-    /// a group, white, anchored and pivoted at the parent's bottom-left corner and centre.
+    /// The element properties the examples set; unset fields keep the element's defaults.
     struct ElementProps
     {
         std::optional<ElementType> type;
@@ -62,8 +57,8 @@ namespace visutwin::canvas
         std::optional<float> verticalAlign;
     };
 
-    /// `props` with every setting it leaves unset taken from `defaults`. What the element
-    /// shows (sprite, texture, material, text) and useInput are the call's own.
+    /// `props` with unset settings taken from `defaults`; what the element shows (sprite,
+    /// texture, material, text) and useInput are the call's own.
     inline ElementProps withElementDefaults(ElementProps props, const ElementProps& defaults)
     {
         const auto fill = [](auto& field, const auto& fallback) {
@@ -93,10 +88,7 @@ namespace visutwin::canvas
     }
 
     /// An element entity under `parent`, built from `props` (unset fields from `defaults`).
-    ///
-    /// The layout goes through ElementComponent::setup first. A text's settings are all in place before its font, so the text is laid
-    /// out once they are: autoWidth in particular is off before the first layout, which
-    /// would otherwise have sized a fixed-width text to the empty string.
+    /// The font is set last, so autoWidth is off before the first text layout.
     inline ElementComponent* createElement(Engine* engine, Entity* parent, const ElementProps& elementProps,
                                            const ElementProps& defaults = {})
     {

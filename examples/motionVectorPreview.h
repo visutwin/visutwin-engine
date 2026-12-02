@@ -3,10 +3,8 @@
 //
 // Created by Arnis Lektauers on 29.11.2026
 //
-// A motion-vector map shown over the window, for VISUTWIN_MOTION_VECTORS=2: a texel the pass
-// wrote is drawn as its motion around mid grey (red = u, green = v, twenty screen widths to
-// the full range, blue full), and one it left alone dark. The map is asked of the camera every
-// frame: the camera frame recreates it when it is rebuilt or resized.
+// A motion-vector map over the window (VISUTWIN_MOTION_VECTORS=2): motion around mid grey, texels
+// the pass left dark. Asked of the camera every frame, since the camera frame recreates it.
 #pragma once
 
 #include <memory>

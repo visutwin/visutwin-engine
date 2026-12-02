@@ -3,19 +3,10 @@
 //
 // Created by Arnis Lektauers on 17.11.2026
 //
-// A mesh's opacity dither pattern offset (MeshInstance::ditherId). The shaders used to hash
-// the model's translation per draw, so a moving dithered mesh, and its dithered shadow, got a
-// new pattern every frame it moved: a standing fly's wing shadow flickered between two shades.
-// The offset is now fixed at the mesh's first draw and handed to the device with the model
-// matrix. What is checked:
-//
-//  - the CPU hash is the shader's (a function of the translation's bits alone, in [0, 64));
-//  - the offset is fixed at the first request, set and wrapped explicitly, and forgotten;
-//  - the draws hand the device that offset, the same in every pass, and keep it as the mesh
-//    moves.
-//
-// That the CPU hash is bit-identical to the shader's is checked on the GPU by the dithering
-// examples rendering exactly as before (a static mesh keeps its old offset).
+// A mesh's opacity dither offset (MeshInstance::ditherId), fixed at its first draw so a moving
+// mesh keeps its pattern: the CPU hash is the shader's (translation bits alone, in [0, 64)); the
+// offset is fixed, set, wrapped and forgotten; every pass hands the device the same offset as the
+// mesh moves.
 
 #include <cmath>
 #include <iostream>

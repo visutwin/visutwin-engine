@@ -5,19 +5,12 @@
 //
 // Port of upstream misc/annotations.
 //
-// A Mitsubishi F-2 fighter jet over a shadow catcher, under the Shanghai Riverside HDRI shown
-// as a sky dome, carries seven numbered hotspots. A hotspot faces the camera at a constant
-// size on screen, shows through the jet faintly where the jet hides it, turns orange under
-// the mouse, and a click on it opens its tooltip; a click anywhere else closes it. The panel
-// on the right is the control panel: hotspot size, the two colours, and the opacity in
-// front of and behind geometry.
+// A fighter jet with seven hotspots that face the camera, show faintly through the jet, and open a
+// tooltip on click; the panel on the right sets their size, colours and opacities.
 //
 // Model: "Mitsubishi F-2 - Fighter Jet - Free" by bohmerang, Sketchfab, CC BY 4.0.
 //
-// DEVIATIONS:
-// - the control panel is built from engine UI elements (sliders from scrollbars, as in
-//   common-widgets), where upstream's is a PCUI panel; each colour picker is a swatch with an
-//   R, G and B slider.
+// DEVIATION: the control panel is built from engine UI elements, where upstream's is a PCUI panel.
 //
 #include <array>
 #include <cmath>
@@ -101,31 +94,26 @@ protected:
             return false;
         }
 
-        // Setup HDR environment
         _skybox.reset(EnvLighting::generateSkyboxCubemap(device().get(), hdr));
         _envAtlas.reset(EnvLighting::generateAtlas(device().get(), hdr));
         scene()->setSkybox(_skybox.get());
         scene()->setEnvAtlas(_envAtlas.get());
 
-        // Setup sky dome
         scene()->setSkyType(SKYTYPE_DOME);
         scene()->sky()->node()->setLocalScale(Vector3(50.0f, 50.0f, 50.0f));
         scene()->sky()->node()->setLocalPosition(Vector3(0.0f, 0.0f, 0.0f));
         scene()->sky()->setCenter(Vector3(0.0f, 0.1f, 0.0f));
 
-        // Create camera entity
         Entity* camera = createCamera(Vector3(12.0f, 8.3f, 4.5f));
         auto* cameraComponent = camera->findComponent<CameraComponent>();
         cameraComponent->camera()->setClearColor(Color(0.5f, 0.6f, 0.9f, 1.0f));
         cameraComponent->camera()->setFarClip(500.0f);
         cameraComponent->setToneMapping(TONEMAP_ACES2);
 
-        // Add camera controls
         CameraControls* controls = addOrbitControls(camera, Vector3(-1.0f, 1.5f, 0.0f));
         controls->setPitchRange(Vector2(-90.0f, 0.0f));
         controls->setZoomRange(Vector2(5.0f, 25.0f));
 
-        // Create directional light
         Entity* light = createDirectionalLight(Vector3(0.0f, 0.0f, 0.0f), Color(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, true);
         auto* lightComponent = light->findComponent<LightComponent>();
         lightComponent->setShadowDistance(30.0f);
@@ -133,7 +121,6 @@ protected:
         lightComponent->setShadowResolution(1024);
         lightComponent->setShadowType(SHADOW_VSM_16F);
 
-        // Create a wrapper entity for the jet fighter
         auto* jetFighter = new Entity();
         jetFighter->setEngine(engine());
         jetFighter->setName("jet-fighter");
@@ -141,7 +128,6 @@ protected:
         jetFighter->setLocalEulerAngles(0.0f, 0.0f, 3.0f);   // under the root, local is world
         root()->addChild(jetFighter);
 
-        // Instantiate the model as a child of the wrapper
         Entity* jetModel = jet->instantiateRenderEntity();
         jetModel->setEngine(engine());
         for (auto* render : jetModel->findComponents<RenderComponent>()) {
@@ -149,12 +135,10 @@ protected:
         }
         jetFighter->addChild(jetModel);
 
-        // Add annotation manager to the jet fighter entity
         jetFighter->addComponent<ScriptComponent>();
         _manager = jetFighter->script()->create<AnnotationManager>();
         _manager->setFonts(_font, _bold);
 
-        // Add annotations to the jet fighter
         const std::array<AnnotationDef, 7> annotations{{
             {Vector3(5.5f, 1.2f, 0.0f), "1", "Cockpit Canopy",
              "Transparent canopy offering visibility and housing the pilot's controls."},
@@ -175,7 +159,6 @@ protected:
             jetFighter->addChild(createAnnotation(def));
         }
 
-        // Create shadow catcher
         auto* shadowCatcher = new Entity();
         shadowCatcher->setEngine(engine());
         shadowCatcher->setName("shadowCatcher");
@@ -197,7 +180,6 @@ protected:
     }
 
 private:
-    // Create an annotation entity
     Entity* createAnnotation(const AnnotationDef& def) const
     {
         auto* entity = new Entity();
@@ -205,8 +187,7 @@ private:
         entity->setName(std::string("annotation") + def.label);
         entity->setLocalPosition(def.position);
         entity->addComponent<ScriptComponent>();
-        // The script initializes, and registers with the manager, once the entity is added
-        // to the scene, by which time its properties are set
+        // The script registers with the manager once the entity is in the scene, after its properties are set.
         auto* annotation = entity->script()->create<Annotation>();
         annotation->setLabel(def.label);
         annotation->setTitle(def.title);
@@ -240,8 +221,7 @@ private:
     /// A row of the panel: its label on the left, and the group its widget goes in on the right.
     Entity* row(const std::string& label)
     {
-        // Anchored to one corner: setting the position of an element whose anchors are
-        // split re-derives its margins
+        // Anchored to one corner: positioning an element with split anchors re-derives its margins.
         ElementComponent* group = createElement(_panel->entity(),
             {.type = ElementType::Group, .anchor = Vector4(0.0f, 1.0f, 0.0f, 1.0f), .pivot = Vector2(0.0f, 1.0f),
              .width = PANEL_WIDTH - 24.0f, .height = ROW_HEIGHT});
@@ -342,7 +322,6 @@ private:
         header->entity()->setLocalPosition(12.0f, -10.0f, 0.0f);
         _nextRowY = 36.0f;
 
-        // Set default values for controls
         slider("Hotspot Size", 10.0f, 50.0f, 0, [this](const float v) { _manager->setHotspotSize(v); })
             ->setValue((25.0f - 10.0f) / 40.0f);
         colorPicker("Hotspot Color", Color(0.8f, 0.8f, 0.8f, 1.0f),

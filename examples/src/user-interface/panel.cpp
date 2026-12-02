@@ -93,9 +93,8 @@ protected:
         _screen = createScreen();
         Entity* screenEntity = _screen->entity();
 
-        // Sprites from the UI kit's texture atlas (ui-atlas.mjs). Its panel frame is 128 x 128
-        // pixels with 32 pixel borders, so at 2 pixels per unit the corners stay 16 units wide,
-        // whatever the size of the panel
+        // Sprites from the UI kit's atlas: 32-pixel borders at 2 pixels per unit keep the corners
+        // 16 units wide at any panel size
         auto atlas = std::make_shared<TextureAtlas>();
         atlas->setTexture(atlasTexture);
         const Vector2 centre(0.5f, 0.5f);

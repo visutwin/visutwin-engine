@@ -5,12 +5,8 @@
 //
 // Port of upstream test/contact-hardening-shadows.
 //
-// The animated robot-arm.glb (scale 3, idle clip at speed 0.1) stands on a large
-// metallic plane under the dimmed helipad environment. Three PCSS shadow casters
-// take turns every 5 seconds: a green "area" spot with a bright emissive plane
-// showing its source, a white one-cascade directional light, and a red omni with a
-// small emissive sphere. All three circle the arm. The camera starts at
-// (-1, 9.35, 23.75) and orbits (0.85, 1.3, 0.16), the centre of the arm, 25 units away.
+// An animated robot arm on a metallic plane; three PCSS shadow casters (an area spot, a
+// directional light and an omni) circle it, taking turns every 5 seconds.
 //
 // Model credit: "Black Honey Robotic Arm" (Sketchfab), CC BY 4.0,
 // https://sketchfab.com/3d-models/black-honey-robotic-arm-c50671f2a8e74de2a2e687103fdc93ab
@@ -21,25 +17,17 @@
 //   1/2/3 = toggle the area / point / directional light while not cycling
 //   P     = switch all three lights between PCSS_32F and PCF5_32F
 //
-// DEVIATION: under PCF5_32F the spot and omni filter with the 3x3 kernel; the
-// engine's local shadow paths have one kernel. The directional takes the 5x5.
-// DEVIATION: the area spot's shadowBias is 0, where upstream leaves the default
-// 0.05. Upstream's spot shader compares the stored depth with no bias of its own.
-// This engine's non-clustered local-shadow shader subtracts shadowBias * 20 from
-// the receiver depth, 0.01 at the default. With near 0.01 and range 150, the arm
-// and the floor sit only about 0.0006 apart in depth, so every fragment passed
-// and the spot cast no visible shadow under PCSS or PCF.
-// DEVIATION: the directional penumbraSize is 0.02, where upstream uses 1. In this
-// engine the directional penumbra is world-space, penumbraSize multiplied by the
-// cascade's caster depth range. At 1 the shadow disappears, at 0.1 it is barely
-// visible, and 0.02 comes closest to upstream's soft but visible shadow.
-// DEVIATION: the anim component is driven by a state graph, so upstream's
-// assignAnimation('Idle', ...) becomes a one-state graph. Upstream sets the speed
-// on the component (0.1), and this port does the same.
-// DEVIATION: upstream loads the area-light LUT JSON and playcanvas-cube.glb. The
-// LUTs are built into this engine, and upstream never uses the cube, so neither is
-// loaded. upstream's ambientLuminance = 0 has no counterpart here: the ambient
-// colour is already black.
+// DEVIATION: under PCF5_32F the spot and omni filter with the 3x3 kernel (the local shadow paths
+// have one kernel); the directional takes the 5x5.
+// DEVIATION: the area spot's shadowBias is 0 (upstream: the default 0.05). The PCSS spot shader
+// subtracts the bias from the receiver depth, which at near 0.01 and range 150 exceeds the depth
+// gap between the arm and the floor and erases the shadow.
+// DEVIATION: the directional penumbraSize is 0.02 (upstream: 1): here it scales the cascade's
+// world-space caster depth range, and 0.02 comes closest to upstream's look.
+// DEVIATION: the anim component is a state graph, so assignAnimation('Idle') is a one-state
+// graph.
+// DEVIATION: the area-light LUTs are built in, and the unused playcanvas-cube.glb is not loaded.
+// Upstream's ambientLuminance = 0 has no counterpart: the ambient colour is already black.
 //
 #include <cmath>
 #include <memory>
@@ -155,9 +143,7 @@ protected:
         _areaLight->setLocalEulerAngles(45.0f, 90.0f, 0.0f);
         _areaLight->setLocalPosition(4.0f, 7.0f, 0.0f);
 
-        // Emissive material that is the light source colour. No light reaches it
-        // (useLighting off) and the diffuse is black, so the ambient adds nothing
-        // either and it draws as its emission alone.
+        // Draws as its emission alone: no lighting, black diffuse.
         _brightMaterial = std::make_shared<StandardMaterial>();
         _brightMaterial->setDiffuse(Color(0.0f, 0.0f, 0.0f, 1.0f));
         _brightMaterial->setEmissive(_area->color());

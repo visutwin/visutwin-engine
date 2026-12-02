@@ -129,8 +129,7 @@ protected:
         title->setSpacing(1.15f);
         title->entity()->setLocalPosition(0.0f, 230.0f, 0.0f);
 
-        // Tint buttons: the tints replace the image's color, so they are lighter and darker
-        // oranges
+        // Tint buttons: the tints replace the image's colour
         const ButtonProps tints{.hoverTint = Color(1.0f, 0.7f, 0.45f, 1.0f),
                                 .pressedTint = Color(0.8f, 0.4f, 0.1f, 1.0f),
                                 .inactiveTint = Color(0.3f, 0.32f, 0.37f, 1.0f)};
@@ -203,9 +202,8 @@ private:
         return element;
     }
 
-    /// Create a menu button: an image element that receives input, a button component that
-    /// changes the image as the button is hovered and pressed, and a label without input, so
-    /// that clicks on the label go to the button.
+    /// A menu button: an image that receives input, a button component that changes it, and a
+    /// label without input, so clicks on the label go to the button.
     ButtonComponent* createButton(const std::string& text, const float y, const std::shared_ptr<Sprite>& sprite,
                                   const std::optional<Color>& color, const ButtonProps& props)
     {
@@ -251,8 +249,7 @@ private:
 
     void say(const std::string& text) { _status->setText(text); }
 
-    // Use a portrait reference resolution on portrait canvases, and scale to whichever axis
-    // has less room, so the whole menu stays on screen
+    // A portrait reference resolution on portrait canvases, scaled to the axis with less room
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

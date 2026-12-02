@@ -3,22 +3,13 @@
 //
 // Created by Arnis Lektauers on 30.11.2026
 //
-// The gaussian splat GPU sort (GSplatGpuSorter, the program `gsplat-sort`) on a real device of
-// this build's backend: 6,000 splat centres on a lattice whose depths and bins are exact in
-// float, sorted for a camera looking down +z through a matrix written by hand, then the order
-// buffer and the indirect draw's arguments read back.
-//   - the instance count is the number of centres inside the cull limit, and the other
-//     arguments are the draw's;
-//   - the order is exactly a stable sort of those centres by bin, farthest first: every bin
-//     here holds fewer splats than the kernels put in index order, so nothing is left to the
-//     order the threads ran in;
-//   - a second sort of the same view in a later frame gives the same order.
+// The splat GPU sort (GSplatGpuSorter, `gsplat-sort`) on the real device: 6,000 centres on a
+// lattice whose depths and bins are exact in float, sorted for a hand-written camera matrix. The
+// instance count is the centres inside the cull limit, the order exactly a stable sort by bin,
+// farthest first (every bin holds fewer splats than the kernels order by index), and a later frame
+// sorts the same. Label `gpu`.
 //
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION
@@ -87,7 +78,7 @@ int main()
         }
 
         // Centres on a lattice: x in eighths either side of the cull limit, z in eighths over
-        // 32 units, many centres per depth.
+        // 32 units, many per depth.
         constexpr uint32_t kCount = 6000;
         constexpr uint32_t kWords = 10;
         std::vector<Vector3> centers(kCount);

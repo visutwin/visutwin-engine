@@ -9,9 +9,8 @@
 // and a radio group made from buttons, a progress bar whose fill follows its anchor, and a
 // modal dialog that asks before the settings are reset.
 //
-// DEVIATION: upstream cancels the touchend of the canvas, so a browser's emulated mouse events
-// after a tap cannot click whatever is behind a dialog button that closed; the element input
-// here drops the mouse events SDL synthesizes from touches, so there is nothing to cancel.
+// DEVIATION: upstream cancels the canvas's touchend so emulated mouse events cannot click behind a
+// closed dialog; the element input here drops SDL's touch-synthesized mouse events instead.
 //
 #include <algorithm>
 #include <array>
@@ -99,8 +98,7 @@ protected:
         _parts = std::make_shared<Sprite>(atlas,
             std::vector<std::string>{"knob", "checkbox", "check", "radio", "radio-dot"});
 
-        // The settings panel, and its rows. Each row has its label anchored to its left edge and
-        // its widget to its right edge, so both follow the row's width, which follows the panel's
+        // The settings rows: label anchored left, widget right, so both follow the panel's width
         _settings = createElement(screenEntity, {.sprite = _panel, .color = PANEL, .width = 640.0f, .height = 580.0f});
         createElement(_settings->entity(), {.type = ElementType::Text, .font = _bold, .text = "Settings", .fontSize = 40})
             ->entity()->setLocalPosition(0.0f, 236.0f, 0.0f);
@@ -128,8 +126,7 @@ protected:
             _musicToggle->entity()->findByName("check")->setEnabled(_musicOn);
         });
 
-        // A radio group: a group element of such buttons, of which only one is on at a time. It is
-        // under its label, so that it fits narrow panels too
+        // A radio group: buttons of which only one is on, under its label to fit narrow panels
         ElementComponent* difficulty = createElement(row("Difficulty", 10.0f), {.type = ElementType::Group,
             .anchor = LEFT_ANCHOR, .pivot = LEFT_PIVOT, .width = 0.0f});
         difficulty->entity()->setLocalPosition(0.0f, -56.0f, 0.0f);
@@ -150,8 +147,7 @@ protected:
             });
         }
 
-        // A progress bar: the fill's right anchor follows the value, so it takes that share of the
-        // track, and the track keeps a border inside the bar
+        // A progress bar: the fill's right anchor follows the value
         _bar = createElement(row("Update 1.2", -126.0f), {.sprite = _track, .color = DARK, .anchor = RIGHT_ANCHOR,
                                                           .pivot = RIGHT_PIVOT, .height = 30.0f});
         ElementComponent* fillTrack = createElement(_bar->entity(), {.type = ElementType::Group,
@@ -159,8 +155,8 @@ protected:
         _fill = createElement(fillTrack->entity(), {.sprite = _track, .color = ORANGE, .anchor = STRETCH_ANCHOR,
                                                     .margin = Vector4(0.0f, 0.0f, 0.0f, 0.0f)});
 
-        // The dialog covers the rest of the screen, and is last in the hierarchy, so it is drawn on
-        // top and receives input first. Its backdrop catches every press that misses the panel
+        // The dialog is last in the hierarchy, so it draws on top and gets input first; its
+        // backdrop catches every press that misses the panel
         _dialog = createElement(screenEntity, {.type = ElementType::Group, .anchor = STRETCH_ANCHOR,
                                                .margin = Vector4(0.0f, 0.0f, 0.0f, 0.0f)})->entity();
         ElementComponent* backdrop = createElement(_dialog, {.color = Color(0.0f, 0.0f, 0.0f, 1.0f), .opacity = 0.6f,
@@ -214,8 +210,7 @@ private:
         return entity->entity();
     }
 
-    // A button whose look shows its state: a box or a ring, and a mark in it while it is on. The
-    // mark is the frame after the box's
+    // A button showing its state: a box or ring, with the next frame's mark while it is on
     ButtonComponent* createCheck(Entity* parent, const int frame, const Vector4& anchor, const Vector2& pivot)
     {
         ElementComponent* element = createElement(parent, {.sprite = _parts, .spriteFrame = frame, .color = MUTED,
@@ -258,8 +253,8 @@ private:
         }
     }
 
-    // A narrower panel on portrait canvases, which the rows follow. The slider's handle is a
-    // fraction of its track, so it is set for each length to keep the knob round
+    // A narrower panel on portrait canvases; the slider's handle fraction is set per length to
+    // keep the knob round
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

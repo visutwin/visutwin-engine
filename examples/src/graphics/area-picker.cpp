@@ -5,25 +5,15 @@
 //
 // Port of upstream graphics/area-picker.
 //
-// 300 clay-coloured shapes (box, sphere, cylinder, capsule, cone, torus; gloss 0.45) are scattered
-// in a ball of radius 16, at random sizes and rotations. A quarter-resolution Picker renders their
-// ids (and depth) offscreen every frame, and four screen areas are scanned: a tall amber rectangle,
-// a wide cyan strip, a small magenta square and a 1 x 1 red probe at the mouse. The objects inside
-// each glow with the area's colour (their emissive, bloomed), and each area is outlined in its
-// colour. Left-click places a green marker at the picked world point (the marker opts out of
-// picking); right-click stops the auto-orbit and hands the camera to orbit controls. The lights
-// ride with the camera: a warm key light with soft shadows fitted to the ball, and a cool rim light
-// from behind. The studio environment (intensity 0.2) gives reflections; the camera (neutral tone
-// mapping, bloom, vignette) renders no skybox against a dark clear colour. The picker's id and
-// depth buffers are shown in the bottom right corner.
+// 300 shapes scattered in a ball; a quarter-resolution Picker renders their ids and depth every
+// frame and four screen areas (one a 1 x 1 probe at the mouse) highlight the objects inside them.
+// Left-click marks the picked world point; right-click hands the camera to orbit controls.
 //
 // DEVIATIONS:
-// - The picker reads its buffers back synchronously (getSelection, getWorldPoint) where upstream's
-//   are promises; the areas show no object counts, and the buffer previews have no captions.
-// - The outlines are camera-parented unlit rods on the IMMEDIATE layer (upstream draws HTML boxes
-//   over the canvas); the previews are TexturePreviewPasses (upstream's TextureRenderer).
-// - The scattering comes from a fixed-seed generator (mulberry32, seed 1) rather than
-//   Math.random(), so every run is the same.
+// - The picker reads back synchronously where upstream's are promises; no counts or captions.
+// - The outlines are camera-parented unlit rods on the IMMEDIATE layer (upstream draws HTML
+//   boxes); the previews are TexturePreviewPasses.
+// - The scattering comes from a fixed-seed mulberry32, so every run is the same.
 //
 #include <algorithm>
 #include <array>
@@ -53,9 +43,8 @@ constexpr int WINDOW_HEIGHT = 700;
 constexpr float PICKER_SCALE = 0.25f;
 constexpr float CAMERA_ORBIT_RADIUS = 40.0f;
 
-// Screen-space rectangle outline: four thin unlit rods on the IMMEDIATE layer,
-// parented to the camera and positioned in camera-local space at a fixed
-// distance so they stay glued to the given window-pixel rectangle.
+// Four thin unlit rods parented to the camera at a fixed distance, glued to a window-pixel
+// rectangle.
 class RectOutline
 {
 public:
@@ -63,7 +52,6 @@ public:
         : _cameraComponent(cameraComponent)
     {
         _material = std::make_shared<StandardMaterial>();
-        // A flat colour, as an immediate line draws: no light, ambient or fog.
         _material->setUnlit(true);
         _material->setDiffuse(color);
         auto depthState = std::make_shared<DepthState>();
@@ -98,7 +86,6 @@ public:
         const float halfH = distance * std::tan(fovRad * 0.5f);
         const float halfW = halfH * (windowW / windowH);
 
-        // Window pixels -> camera-local units on the z = -distance plane.
         const auto toLocalX = [&](const float px) { return (px / windowW - 0.5f) * 2.0f * halfW; };
         const auto toLocalY = [&](const float py) { return (0.5f - py / windowH) * 2.0f * halfH; };
 
@@ -157,7 +144,6 @@ protected:
         }
         scene()->setSkyboxIntensity(0.2f);
 
-        // Neutral clay colours, so the highlight colours stand out.
         const std::array<const char*, 5> palette = {"#e6e1d8", "#bdb8b0", "#8e939b", "#5f656e", "#3c4149"};
         const std::array<const char*, 6> shapes = {"box", "sphere", "cylinder", "capsule", "cone", "torus"};
         uint32_t seed = 1;
@@ -175,7 +161,7 @@ protected:
                 position = Vector3(unit() * 2.0f - 1.0f, unit() * 2.0f - 1.0f, unit() * 2.0f - 1.0f);
             } while (position.lengthSquared() > 1.0f);
             const char* shape = shapes[static_cast<size_t>(unit() * shapes.size()) % shapes.size()];
-            // Each object has its own material, as the highlight changes its emissive colour.
+// A material per object: the highlight changes its emissive colour.
             auto material = std::make_shared<StandardMaterial>();
             material->setDiffuse(Color().fromString(palette[static_cast<size_t>(unit() * palette.size()) % palette.size()]));
             material->setUseMetalness(true);
@@ -188,7 +174,6 @@ protected:
             entity->setLocalScale(scale, scale, scale);
         }
 
-        // The marker of the picked world point, which is not pickable itself.
         auto markerMaterial = std::make_shared<StandardMaterial>();
         markerMaterial->setDiffuse(Color(0.0f, 0.0f, 0.0f, 1.0f));
         markerMaterial->setEmissive(Color().fromString("#7dff6b"));
@@ -202,7 +187,6 @@ protected:
         }
         _marker->setEnabled(false);
 
-        // The camera auto-orbits until the first right-click.
         _cameraEntity = createCamera(Vector3(0.0f, 0.0f, CAMERA_ORBIT_RADIUS));
         _cameraComponent = _cameraEntity->findComponent<CameraComponent>();
         Color clear;
@@ -218,7 +202,7 @@ protected:
         rendering.vignetteIntensity = 0.4f;
         _cameraComponent->setRendering(rendering);
 
-        // The lights ride with the camera, so the lighting looks the same from every side.
+// The lights ride with the camera, so the lighting looks the same from every side.
         Entity* key = createCameraLight("#ffe0bd", 2.2f, Vector3(50.0f, -40.0f, 0.0f));
         if (auto* light = key->findComponent<LightComponent>()) {
             light->setCastShadows(true);
@@ -230,7 +214,6 @@ protected:
         }
         createCameraLight("#7fa8ff", 1.6f, Vector3(-50.0f, -30.0f, 0.0f));
 
-        // A quarter-resolution picker, with depth for the world point.
         _picker = std::make_unique<Picker>(engine(),
             static_cast<int>(WINDOW_WIDTH * PICKER_SCALE),
             static_cast<int>(WINDOW_HEIGHT * PICKER_SCALE), true);
@@ -259,7 +242,6 @@ protected:
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_RIGHT) {
             if (_autoRotate) {
                 _autoRotate = false;
-                // CameraControls attaches at the camera's current pose (no jump).
                 addOrbitControls(_cameraEntity, Vector3(0.0f, 0.0f, 0.0f));
             }
             return true;
@@ -281,7 +263,6 @@ protected:
             std::max(1, static_cast<int>(static_cast<float>(windowH) * PICKER_SCALE)));
         _picker->prepare(_cameraComponent, scene().get(), _pickerLayers);
 
-        // Take the previous highlights off.
         for (auto* material : _highlightedMaterials) {
             material->setEmissive(Color(0.0f, 0.0f, 0.0f, 1.0f));
         }
@@ -318,7 +299,6 @@ protected:
             }
         }
 
-        // The picker's buffers side by side in the bottom right corner.
         updatePreview(_colorPreview, _picker->colorBuffer(), 0.725f, fw, fh);
         updatePreview(_depthPreview, _picker->depthBuffer(), 0.835f, fw, fh);
     }
@@ -331,7 +311,7 @@ protected:
                 preview->reset();
             }
         }
-        // Both borrow the engine's entities and render targets.
+// Both borrow the engine's entities and render targets.
         _outlines.clear();
         _picker.reset();
     }
@@ -385,7 +365,6 @@ private:
     float _mouseX = 0.0f;
     float _mouseY = 0.0f;
 
-    // Auto-orbit until the first right-click hands control to CameraControls.
     bool _autoRotate = true;
     float _time = 0.0f;
 };

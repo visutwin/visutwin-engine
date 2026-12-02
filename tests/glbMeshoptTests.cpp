@@ -3,19 +3,10 @@
 //
 // Created by Arnis Lektauers on 19.10.2026
 //
-// EXT_meshopt_compression and KHR_meshopt_compression: a file whose buffer views are
-// meshopt compressed must load to the same geometry as the same file stored plain.
-//
-// One 32 x 32 grid is written twice, as a GLB with plain buffer views and as a GLB whose
-// views are compressed into the binary chunk behind a FALLBACK buffer that has no data
-// (what gltfpack writes), and once more as glTF JSON whose fallback buffer names a file
-// that does not exist. Every mode is used (ATTRIBUTES, TRIANGLES, INDICES) and every
-// filter (OCTAHEDRAL normals, EXPONENTIAL uvs, COLOR colours, QUATERNION in a view
-// nothing references), split between the EXT and KHR names. The fallback buffer is
-// larger than the binary chunk, which tinygltf refuses when it reads the buffer itself.
-//
-// Lossless streams (positions, both index modes) must come back byte for byte; filtered
-// ones are compared with the source values at the filter's precision.
+// EXT_ / KHR_meshopt_compression: one 32 x 32 grid stored plain, compressed into a GLB behind a
+// data-less FALLBACK buffer larger than the binary chunk (as gltfpack writes), and as glTF JSON
+// whose fallback names a missing file, over every mode and filter. Lossless streams must come back
+// byte for byte, filtered ones at the filter's precision.
 
 #include <algorithm>
 #include <cmath>
@@ -118,8 +109,7 @@ namespace
         positions.extension = "EXT_meshopt_compression";
         positions.target = 34962;
 
-        // The filtered streams: the plain file holds what the decoder's filter outputs,
-        // quantised the same way, so both files describe one mesh.
+        // The plain file holds what the decoder's filter outputs, quantised alike: one mesh.
         auto& normals = streams[1];
         normals.encoded.resize(kVertices * 4);
         meshopt_encodeFilterOct(normals.encoded.data(), kVertices, 4, 8, s.normals.data());

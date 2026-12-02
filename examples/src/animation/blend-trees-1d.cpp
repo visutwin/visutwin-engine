@@ -5,10 +5,7 @@
 //
 // Port of upstream animation/blend-trees-1d.
 //
-// The bitmoji character driven by an anim state graph whose one "Movement" state is a 1D blend
-// tree on the float parameter `blend`: Idle at 0 and the win dance at 1 (played at 0.85 speed).
-// The blend starts at 0, all idle. Helipad sky (mip 2, exposure 2), a shadowed directional light
-// (PCF5, distance 6), the camera 3 units in front at chest height.
+// The bitmoji character on a 1D blend tree over `blend`: Idle at 0, the win dance at 1.
 //
 // Keys stand in for upstream's slider (0 .. 1):
 //   [ / ]  blend -/+ 0.1

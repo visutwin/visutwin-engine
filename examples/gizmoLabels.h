@@ -3,13 +3,10 @@
 //
 // Created by Arnis Lektauers on 24.10.2026
 //
-// Draws the labels a gizmo leaves each frame (GizmoReadout: a transform gizmo's readout, a
-// handle gizmo's handle values) as UI text on a near-black panel, centred on the label's x
-// with its top edge at y, in 12-point text with the labels' colours.
+// Draws the labels a gizmo leaves each frame (GizmoReadout) as UI text on a near-black panel.
 //
-// DEVIATIONS: upstream's are HTML elements in 12px monospace with bold labels; here they are UI
-// text elements in Roboto, one weight. Roboto has no θ or ⌀, so a label's θ shows as A (an
-// angle) and its ⌀ as Ø.
+// DEVIATION: Roboto UI text instead of upstream's HTML monospace; Roboto lacks θ and ⌀, so they
+// show as A and Ø.
 //
 #pragma once
 
@@ -72,8 +69,7 @@ namespace visutwin::canvas
             std::string markup;
         };
 
-        // A panel anchored at the screen's top-left corner, its pivot the top of its centre, so
-        // a label's position places it directly.
+        // Anchored top-left, pivot at the top centre, so a label's position places it directly.
         Label& take(const size_t index)
         {
             while (_labels.size() <= index) {

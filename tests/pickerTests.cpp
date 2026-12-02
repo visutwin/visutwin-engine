@@ -3,24 +3,9 @@
 //
 // Created by Arnis Lektauers on 24.09.2026
 //
-// Picker::getWorldPoint casts its ray through the CENTRE of the pixel it reads.
-// A ray through the integer
-// coordinate passes the pixel's top-left corner, so every picked point sits half a
-// pick-buffer pixel off the surface point that pixel shows.
-//
-// The check needs no access to the picker's internals: a camera looking straight at a
-// centred box over an EVEN buffer puts pixels 49 and 50 either side of the screen
-// centre, so their points must mirror each other — which only holds when both rays go
-// through pixel centres. Corner rays put pixel 50 exactly on the axis and pixel 49 a
-// whole pixel to the left.
-//
-// It also catches a ray running BACKWARDS: built from the far plane toward the camera
-// (NDC z 1 taken for the near plane under a GL-style projection), the nearest hit is
-// the far side of the object.
-//
-// A mesh instance that opts out (setPick(false)) is not a candidate either.
-// And a mesh instance that is not visible (setVisible(false), as a batched source is)
-// is not drawn, so it must not be picked either.
+// Picker::getWorldPoint casts through pixel CENTRES: over an even buffer, pixels 49 and 50 of a
+// centred box mirror each other only then (corner rays put 50 on the axis). A ray run backwards
+// from the far plane hits the far side. setPick(false) and invisible instances are not candidates.
 
 #include <cmath>
 #include <iostream>
@@ -90,10 +75,8 @@ int main()
             "pixels 49 and 50 mirror each other about the screen centre");
         check(std::fabs(above->getY() + right->getY()) < 1e-4f,
             "and rows 49 and 50 do too");
-        // The picker intersects bounding SPHERES (a recorded deviation), here the one
-        // around the box's world AABB: centre 0, radius |(2, 2, 0.5)|. The hit must be
-        // on its CAMERA side; a ray run from the far plane back toward the camera hits
-        // the far side (z = -2.87) instead.
+        // The fallback intersects bounding SPHERES: centre 0, radius |(2, 2, 0.5)| around the
+        // box's AABB. The hit must be on its CAMERA side, not the far side (z = -2.87).
         const float radius = std::sqrt(2.0f * 2.0f + 2.0f * 2.0f + 0.5f * 0.5f);
         const float x = right->getX();
         const float y = right->getY();
@@ -131,9 +114,8 @@ int main()
         }
     }
 
-    // A picker outliving its camera: the camera's entity destroyed after a prepare left the
-    // picker holding a freed component, read by its destructor (AddressSanitizer's
-    // heap-use-after-free) and by any later pick.
+    // A picker outliving its camera's entity must not read the freed component, in a later
+    // pick or its destructor.
     {
         Entity* doomed = addEntity(*engine);
         doomed->setLocalPosition(0.0f, 0.0f, 10.0f);
@@ -149,9 +131,8 @@ int main()
         check(true, "and is freed without reaching the camera");
     }
 
-    // The picker empties its private layer before each prepare. Handing a layer its own list to
-    // remove erased from the vector being iterated: past its end (AddressSanitizer's
-    // container-overflow), and half the old clones stayed listed after they were freed.
+    // The picker empties its private layer before each prepare without erasing from the list
+    // it iterates.
     {
         Layer layer("Pick", 1);
         auto box = std::make_shared<StandardMaterial>();

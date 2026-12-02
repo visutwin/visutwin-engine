@@ -5,18 +5,12 @@
 //
 // Port of upstream lights-and-shadows/clustered-spot-shadows.
 //
-// Ten cookie-projecting spot lights circle a field of tumbled cubes, every one of
-// them casting a real shadow. Without clustered lighting the engine can only carry
-// a handful of shadow-casting local lights at once; with it, each spot renders into
-// its own slice of the local shadow atlas and the clustered fragment shader samples
-// the slice the light says it owns. This is the only example that exercises that
-// atlas. The camera starts at (0, 150, 300) and orbits the centre of the ground.
+// Ten cookie-projecting spot lights circle a field of tumbled cubes, each casting its shadow into
+// its own slot of the clustered shadow atlas.
 //
-// DEVIATIONS from upstream: every light takes the heart cookie through its alpha
-// (upstream gives half the lights its channels.png test texture instead, on a random
-// channel; that texture is not in this repo), and upstream's controls panel,
-// static-light mode and atlas debug overlay are left out. The atlas itself is upstream's: one packed 2D texture split into a slot
-// per light, at the 1024 resolution its panel opens on.
+// DEVIATIONS: every light takes the heart cookie through its alpha (upstream's channels.png is not
+// in this repo), and upstream's controls panel, static-light mode and atlas debug overlay are left
+// out.
 //
 #include <cmath>
 #include <memory>
@@ -64,8 +58,7 @@ protected:
         _cookie = std::make_unique<Asset>("heart", AssetType::TEXTURE,
             assetPath("textures/heart.png"));
 
-        // Clustered lighting, sized for a scene where every light overlaps the
-        // middle: a coarse grid but a generous per-cell budget.
+        // Every light overlaps the middle: a coarse grid with a generous per-cell budget.
         scene()->setClusteredLightingEnabled(true);
         auto& lighting = scene()->lighting();
         lighting.cellsX = 12;
@@ -149,9 +142,7 @@ protected:
             const float z = 130.0f * std::cos(angle + _time);
             Entity* light = _lights[i];
             light->setLocalPosition(x, 100.0f, z);
-            // A light shines down its entity's -Y axis, so aiming it is lookAt
-            // (which orients -Z) plus a quarter turn, the same as every spot in
-            // this port.
+            // A light shines down its -Y axis: lookAt (which orients -Z) plus a quarter turn.
             light->lookAt(Vector3(x, 0.0f, z), Vector3(1.0f, 0.0f, 0.0f));
             light->rotateLocal(90.0f, 0.0f, 0.0f);
         }
@@ -181,7 +172,6 @@ private:
             light->setCookieChannel(CookieChannel::COOKIE_CHANNEL_A);
         }
 
-        // A small emissive cone marks where each light is.
         auto material = std::make_shared<StandardMaterial>();
         material->setEmissive(color);
         _materials.push_back(material);

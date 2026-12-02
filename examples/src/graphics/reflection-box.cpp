@@ -5,16 +5,9 @@
 //
 // Port of upstream graphics/reflection-box.
 //
-// A reflection probe renders the room (area-lights-room.glb) into a cubemap at runtime, every 10th
-// frame, prefiltered into a 512 environment atlas that the room, the statue and the objects in it
-// reflect and are lit by, each as its OWN atlas (StandardMaterial::setEnvAtlas). Box projection
-// maps the reflections onto the inside of the room (centre (0, 3.25, 0), half extents (8, 3.25, 9),
-// where the probe renders from), so they line up with what they reflect. The probe renders in HDR,
-// so the reflections keep the brightness of the glowing doors, the screen above the middle door and
-// a drifting orb light. A bumpy chrome sphere and a spinning gold torus are on a layer the probe
-// does not render, so they are not in the reflections. Turned off, the reflections leave the
-// materials a small constant ambient light. Three door spot lights and the orb's omni light cast
-// shadows; the camera frame (4x MSAA, ACES) adds bloom and a vignette.
+// A reflection probe renders the room into an HDR cubemap every 10th frame, prefiltered into an
+// atlas the room and its objects reflect (StandardMaterial::setEnvAtlas), box projected so the
+// reflections line up. A chrome sphere and a gold torus are on a layer the probe does not render.
 //
 // Keys stand in for upstream's controls panel:
 //   R            reflections on or off
@@ -27,15 +20,13 @@
 //   Space        pause the animation
 //
 // DEVIATIONS:
-// - The screen shows a still of upstream's video (sample-video-still.jpg, its frame at 2 s): there
-//   are no video textures here.
-// - The probe is the engine's ReflectionProbe (HDR), standing in for upstream's cubemapRenderer
-//   script; it also installs itself as the scene's probe, read as linear.
+// - The screen shows a still of upstream's video: there are no video textures here.
+// - The probe is the engine's ReflectionProbe (HDR), which also installs itself as the scene's
+//   probe; upstream uses its cubemapRenderer script.
 // - The atlas is RGBP, the engine's atlas encoding, where upstream asks for RGBM.
-// - There is no cubemap preview (upstream's showCubemap draws the probe's faces).
-// - The glTF materials are found from the instantiated meshes rather than the container's list.
-// - Our glTF materials keep gloss as 1 - roughness (upstream's loader sets glossInvert and stores the
-//   roughness), so the floor's roughness is written as 1 - roughness.
+// - There is no cubemap preview.
+// - The glTF materials are found from the instantiated meshes, not the container's list.
+// - glTF gloss is 1 - roughness here, so the floor's roughness is written as 1 - roughness.
 //
 #include <algorithm>
 #include <cmath>
@@ -92,13 +83,11 @@ protected:
         lighting.shadowsEnabled = true;
         lighting.shadowAtlasResolution = 2048;
 
-        // A layer for what the probe does not render, lit by the lights on both layers.
         const auto layers = scene()->layers();
         const auto worldLayer = layers->getLayerById(LAYERID_WORLD);
         layers->insert(std::make_shared<Layer>("Excluded", LAYERID_EXCLUDED), layers->getTransparentIndex(worldLayer) + 1);
         const std::vector<int> lightLayers = {LAYERID_WORLD, LAYERID_EXCLUDED};
 
-        // The environment atlas each capture is prefiltered into.
         TextureOptions atlasOptions;
         atlasOptions.name = "reflection-box-atlas";
         atlasOptions.width = 512;
@@ -114,8 +103,7 @@ protected:
         _envAtlas->setEncoding(TextureEncoding::RGBP);
         _envAtlas->upload();
 
-        // The probe, constructed before the main camera so its faces render first: the World
-        // layer from the centre of the room's box, in HDR.
+// Built before the main camera, so its faces render first.
         _probe = std::make_unique<ReflectionProbe>(engine(), 256, true);
         _probe->setPosition(Vector3(0.0f, 3.25f, 0.0f));
         _probe->setLayers({LAYERID_WORLD});
@@ -123,7 +111,6 @@ protected:
         _probe->setClearColor(kSkyColor);
         _probe->setDynamic(false);
 
-        // The room and the statue, both reflecting the room.
         Entity* room = roomContainer->instantiateRenderEntity();
         room->setEngine(engine());
         root()->addChild(room);
@@ -153,8 +140,7 @@ protected:
             return false;
         }
 
-        // The bumpy chrome sphere on the centre pedestal and a gold torus spinning on the right
-        // one, both kept out of the probe.
+// Kept out of the probe.
         _sphereMaterial = createReflectiveMaterial(Color(0.95f, 0.95f, 0.95f, 1.0f));
         _sphereMaterial->setNormalMap(normal);
         _sphereMaterial->setNormalMapTiling(Vector2(5.0f, 5.0f));
@@ -174,8 +160,7 @@ protected:
         torus->setLocalPosition(0.0f, 0.0f, 0.0f);
         torus->setLocalEulerAngles(90.0f, 0.0f, 0.0f);
 
-        // The glowing doors, each with a shadowed spot light shining into the room (down its -Y
-        // axis, turned to face the room).
+// Each spot light shines down its -Y axis, turned to face the room.
         const struct
         {
             float x;
@@ -207,7 +192,6 @@ protected:
             root()->addChild(light);
         }
 
-        // The screen above the middle door, in a dark frame.
         auto screenMaterial = createEmissiveMaterial(Color(1.0f, 1.0f, 1.0f, 1.0f), 1.2f);
         screenMaterial->setEmissiveMap(video);
         Entity* screen = createPrimitive("plane", screenMaterial.get(), Vector3(0.0f, 4.75f, -8.58f),
@@ -218,7 +202,6 @@ protected:
         _materials.push_back(frameMaterial);
         createPrimitive("box", frameMaterial.get(), Vector3(0.0f, 4.75f, -8.62f), Vector3(3.5f, 2.01f, 0.06f));
 
-        // A glowing orb drifting around the room, which the probe renders into the reflections.
         _orb = createPrimitive("sphere", createEmissiveMaterial(Color(0.8f, 0.88f, 1.0f, 1.0f), 6.0f).get(),
             Vector3(0.0f, 2.2f, 3.7f), Vector3(0.4f, 0.4f, 0.4f));
         _orb->setName("Orb");
@@ -236,10 +219,9 @@ protected:
             lc->setShadowNormalBias(0.05f);
         }
 
-        // With the reflections off, a small constant ambient light, tinted by the sky.
+// The ambient light left when the reflections are off.
         scene()->setAmbientLight(0.04f, 0.045f, 0.055f);
 
-        // The camera at the front of the room, looking at the doors.
         Entity* camera = createCamera(Vector3(1.3f, 2.5f, 6.8f));
         auto* cameraComponent = camera->findComponent<CameraComponent>();
         cameraComponent->setLayers({LAYERID_WORLD, LAYERID_EXCLUDED, LAYERID_UI});
@@ -303,12 +285,10 @@ protected:
             _time += dt;
         }
 
-        // The orb circles the pedestals, bobbing up and down, and the torus spins.
         const float orbAngle = _time * 0.4f;
         _orb->setPosition(std::sin(orbAngle) * 5.5f, 2.2f + std::sin(_time * 1.1f) * 0.6f, 0.5f + std::cos(orbAngle) * 3.2f);
         _torusPivot->setLocalEulerAngles(0.0f, _time * 40.0f, 0.0f);
 
-        // The probe renders every few frames, or just once, while the reflections are on.
         if (_reflections) {
             bool render = false;
             if (_updateFrequency == 0) {
@@ -327,8 +307,7 @@ protected:
 
     void postRender() override
     {
-        // A capture just rendered: build its mips, then prefilter it into the atlas the
-        // materials reflect until the next one. An HDR capture is linear already.
+// An HDR capture is linear already.
         _probe->update();
         if (_captureThisFrame) {
             _captureThisFrame = false;
@@ -346,8 +325,7 @@ protected:
     }
 
 private:
-    // A metallic material reflecting the probe's atlas; the gloss is the roughness, as the
-    // room's materials have it.
+// The gloss is the roughness, as the room's glTF materials have it.
     std::shared_ptr<StandardMaterial> createReflectiveMaterial(const Color& color)
     {
         auto material = std::make_shared<StandardMaterial>();

@@ -5,22 +5,15 @@
 //
 // Port of upstream camera-frame/volumetric-fog-local-lights.
 //
-// The low-poly terrain (scaled 30x) at dusk under a dim helipad sky, with its clouds
-// circling over the valley, an orange pillar casting a long shaft, and volumetric
-// height fog lit by a dim moon (a shadowed directional light), three sweeping
-// shadowed spot lights with a linear falloff (volumetric scattering 15) and four omni
-// lights drifting above the terrain, each marked by an emissive sphere. The camera
-// frame renders with TAA, ACES, sharpening and a subtle bloom; the fog's local lights
-// sample the clustered shadow atlas (2048). The camera orbits the tree "Arbol 2.002"
-// at (-4.47, 37.15, 27.63) from (-391.99, 86.28, 289.01), out to 600.
+// The low-poly terrain at dusk in volumetric height fog lit by a dim moon, sweeping shadowed spot
+// lights and drifting omni lights; the fog's local lights sample the clustered shadow atlas.
 //
 // Keys stand in for upstream's control panel:
 //   F fog on/off   O omni lights   S spot lights   H spot shadows   A animate lights
 //   T TAA          [ / ] fog density -/+           ; / ' local intensity -/+
 //
-// DEVIATIONS:
-// - The cloud order is shuffled with a fixed seed rather than Math.random(), so every run
-//   has the same layout (as shadow-cascades does).
+// DEVIATION: the clouds are shuffled with a fixed seed rather than Math.random(), so every run
+// has the same layout.
 //
 // @credit Terrain Low Poly by Sketchfab, CC BY 4.0
 //
@@ -73,8 +66,7 @@ protected:
         }
         scene()->setEnvAtlas(envAtlasTexture);
 
-        // The fog's local lights sample the clustered lighting's shadow atlas; a larger one
-        // gives the shadows of the beams more detail.
+        // A larger clustered shadow atlas gives the beams' shadows in the fog more detail.
         scene()->lighting().shadowAtlasResolution = 2048;
 
         // The terrain
@@ -133,8 +125,7 @@ protected:
         pillar->setLocalPosition(180.0f, 50.0f, 110.0f);
         root()->addChild(pillar);
 
-        // The camera, orbiting a tree in the middle of the valley at distance 470, yaw 304
-        // and pitch -6, framing the view over the lit valley.
+        // The camera, orbiting a tree in the middle of the valley.
         Vector3 focusPoint(0.0f, 0.0f, 0.0f);
         if (auto* tree = dynamic_cast<Entity*>(terrain->findByName("Arbol 2.002"))) {
             focusPoint = entityBounds(tree).center();
@@ -163,9 +154,8 @@ protected:
             light->setShadowDistance(1000.0f);
         }
 
-        // Sweeping spot lights with a linear falloff, which keeps their beams bright over the
-        // whole range of the light. Their narrow beams cross only a short part of each view
-        // ray, so they scatter considerably more than the omni lights' wide volumes.
+        // Sweeping spots with a linear falloff; their narrow beams cross little of each view ray,
+        // so they scatter much more than the omni lights.
         const std::array<Color, 3> spotColors = {Color(0.3f, 0.7f, 1.0f, 1.0f),
             Color(1.0f, 0.35f, 0.7f, 1.0f), Color(1.0f, 0.8f, 0.35f, 1.0f)};
         for (size_t index = 0; index < spotColors.size(); ++index) {
@@ -260,9 +250,8 @@ protected:
                 -5.0f + radius * std::cos(cloudTime * kCloudSpeed));
         }
 
-        // Sweep the spot lights over the terrain, orbiting high above it and aiming at a target
-        // which circles the valley at a different rate. A spot shines down its negative Y axis,
-        // so the entity is turned after aiming it.
+        // Sweep the spots over the terrain toward a target circling the valley at another rate; a
+        // spot shines down its -Y, so the entity is turned after aiming.
         for (size_t index = 0; index < _spots.size(); ++index) {
             const float phase = (static_cast<float>(index) / static_cast<float>(_spots.size())) * kPi * 2.0f;
             _spots[index]->setLocalPosition(250.0f * std::sin(phase + _lightTime * 0.15f), 145.0f,

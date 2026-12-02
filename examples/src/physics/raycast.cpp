@@ -5,28 +5,14 @@
 //
 // Port of upstream physics/raycast.
 //
-// Two rows of static physics shapes (box, capsule, cone, cylinder, sphere) at
-// x = 1, 3, 5, 7, 9 and y = +2 / -2, green on a lavender clear colour, lit by one
-// directional light at euler (45, 30, 0) and ambient 0.2. Every frame all shapes
-// reset to green, then two horizontal rays from x = 0 to x = 10 bob with
-// 1.2 * sin(t) around each row: the top one uses raycastFirst and paints only the
-// nearest hit red, the bottom one uses raycastAll and paints every shape it passes
-// through. White lines draw the rays and a blue line 0.3 long shows the surface
-// normal at each hit. World-space labels "raycastFirst" and "raycastAll" sit above
-// the rows.
-//
-// The raycasts go through a real PhysicsWorld (Jolt), supplied in configure() — not
-// the CPU fallback over collision bounds.
+// Two rows of static shapes crossed by bobbing rays: the top one uses raycastFirst and paints the
+// nearest hit red, the bottom one raycastAll and paints every hit, with a normal line at each. The
+// raycasts go through a real PhysicsWorld (Jolt), not the CPU fallback.
 //
 // DEVIATIONS:
-// - Upstream draws the rays and normals with app.drawLine (1-pixel hardware lines).
-//   This port has no immediate line drawing, so they are WideLines one pixel wide
-//   in a WideLineRenderer. To match drawLine's one-frame lifetime, the normal lines
-//   are removed from the renderer at the start of every frame and one is added per
-//   hit, so the segment count changes from frame to frame.
-// - ElementComponent::setFontSize takes an int, so upstream's 0.5 font size is
-//   expressed as fontSize 64 on an entity scaled by 0.5 / 64 — the same size in
-//   world units (see materials/material-anisotropic.cpp).
+// - Upstream's app.drawLine rays and normals are one-pixel WideLines; the normal lines are rebuilt
+//   every frame to match drawLine's one-frame lifetime.
+// - setFontSize takes an int, so upstream's 0.5 is font size 64 on an entity scaled by 0.5 / 64.
 //
 #include <cmath>
 #include <memory>
@@ -116,7 +102,6 @@ protected:
     {
         _time += dt;
 
-        // Reset all shapes to green.
         for (auto* render : _renders) {
             render->setMaterial(_green.get());
         }
@@ -133,7 +118,6 @@ protected:
         Vector3 start(0.0f, y, 0.0f);
         Vector3 end(10.0f, y, 0.0f);
 
-        // Render the ray used in the raycast.
         _rayFirst.setPoints({start, end}, white, kLineWidthPixels);
 
         if (const auto result = _rigidbodySystem->raycastFirst(start, end); result.has_value()) {
@@ -168,8 +152,7 @@ private:
 
     void createPhysicalShape(const std::string& type, const float x, const float y, const float z)
     {
-        // The position is set before the static rigid body exists,
-        // because static bodies are never moved after creation.
+        // Positioned before the static body exists: static bodies are never moved after creation.
         auto* entity = createPrimitive(type.c_str(), _green.get(), Vector3(x, y, z));
         if (auto* render = entity->findComponent<RenderComponent>()) {
             _renders.push_back(render);
@@ -191,9 +174,7 @@ private:
             render->setMaterial(_red.get());
         }
 
-        // Render the normal on the surface from the hit point.
-        // The lines are pooled only so the renderer's raw pointers stay valid; the
-        // pool grows to the most hits seen in one frame.
+        // The lines are pooled only so the renderer's raw pointers stay valid.
         if (_normalLinesInUse == _normalLines.size()) {
             _normalLines.push_back(std::make_unique<WideLine>());
         }
@@ -226,9 +207,8 @@ private:
             element->setHeight(static_cast<float>(kFontSize));
             element->setWidth(static_cast<float>(kFontSize) * 16.0f);
             element->setPivot(Vector2(0.0f, 0.5f));
-            // Upstream's element sizes itself to the text (autoWidth), so pivot x 0
-            // starts the text at the entity. This box is wider than the line, and
-            // left alignment is what puts the text at the same place.
+            // Upstream's element sizes itself to the text, starting it at the entity; this box is wider, and
+            // left alignment puts the text at the same place.
             element->setHorizontalAlign(ElementHorizontalAlign::Left);
             element->setText(message);
         }

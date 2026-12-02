@@ -5,15 +5,8 @@
 //
 // Port of upstream graphics/batching-dynamic.
 //
-// A kinetic sculpture: about 700 small metal shapes float in a hexagonal grid filling a circle
-// of radius 4, in rings of gold, silver and copper from the centre out, rising and falling in
-// patterns - a wave, a ripple, a spiral, a saddle and a dome - each lasting 9 seconds, the last 3
-// blending into the next, every shape spinning slowly. All of them are in one DYNAMIC batch group
-// (split above 20 units, which the sculpture never reaches), so they render in a handful of draw
-// calls while moving every frame. The studio environment atlas lights the metal, though the
-// camera (fov 55, ACES) renders no skybox: the sculpture floats in a dark room, its floor fading
-// into the black through linear fog (14 - 34). A sun with a shadow fitted to the sculpture's
-// bounds shines from above.
+// About 700 metal shapes rising and falling in patterns, all in one DYNAMIC batch group, so they
+// render in a handful of draw calls while moving every frame.
 //
 // Keys stand in for upstream's controls panel:
 //   B            batching on or off (off: one draw call per shape)
@@ -22,9 +15,8 @@
 //   , / .        the speed -/+ 0.25 (0 - 3)
 //
 // DEVIATIONS:
-// - Each shape's starting spin comes from a fixed-seed generator (mulberry32, seed 1) rather than
-//   Math.random(), so every run is the same.
-// - The draw-call count is the performance HUD's (upstream shows it in its panel).
+// - Each shape's starting spin comes from a fixed-seed mulberry32, so every run is the same.
+// - The draw-call count is the performance HUD's.
 //
 #include <algorithm>
 #include <array>
@@ -122,12 +114,10 @@ protected:
         scene()->setFogColor(Color(0.0f, 0.0f, 0.0f, 1.0f));
         scene()->setFogLinear(14.0f, 34.0f);
 
-        // Gold, silver and copper, in rings from the centre out.
         _metals = {createMaterial(Color(1.0f, 0.77f, 0.34f, 1.0f), 0.85f, 1.0f),
             createMaterial(Color(0.95f, 0.95f, 0.95f, 1.0f), 0.9f, 1.0f),
             createMaterial(Color(0.95f, 0.55f, 0.4f, 1.0f), 0.85f, 1.0f)};
 
-        // The floor.
         _floorMaterial = createMaterial(Color(0.07f, 0.07f, 0.07f, 1.0f), 0.3f, 0.0f);
         Entity* floor = createPrimitive("plane", _floorMaterial.get(), Vector3(0.0f, 0.0f, 0.0f),
             Vector3(100.0f, 1.0f, 100.0f));
@@ -135,10 +125,9 @@ protected:
             render->setCastShadows(false);
         }
 
-        // A dynamic batch group, so its meshes can move every frame.
+// Dynamic, so its meshes can move every frame.
         engine()->batcher()->addGroup(BatchGroup(kBatchGroupId, "Sculpture", true, 20.0f, {}));
 
-        // The shapes in a hexagonal grid filling a circle.
         uint32_t seed = 1;
         const auto unit = [&seed] {
             // mulberry32
@@ -171,7 +160,6 @@ protected:
             }
         }
 
-        // The sun, its shadow fitted to the sculpture and the floor around it.
         auto* sun = new Entity();
         sun->setName("Sun");
         sun->setEngine(engine());
@@ -189,7 +177,6 @@ protected:
         sun->setLocalEulerAngles(50.0f, 30.0f, 0.0f);
         root()->addChild(sun);
 
-        // The camera renders no skybox, so the studio is not seen.
         Entity* camera = createCamera(Vector3(0.0f, 4.8f, 10.0f));
         auto* cameraComponent = camera->findComponent<CameraComponent>();
         cameraComponent->setLayers({LAYERID_WORLD, LAYERID_IMMEDIATE, LAYERID_UI});
@@ -233,7 +220,6 @@ protected:
     {
         _time += dt * _speed;
 
-        // In the cycle, each pattern lasts a while, its last seconds blending into the next.
         constexpr int kCycle = 5;
         Pattern from = _pattern == kCycle ? nullptr : kPatterns[static_cast<size_t>(_pattern)];
         Pattern to = from;
@@ -246,7 +232,6 @@ protected:
             blend = smoothstep(kPatternDuration - kBlendDuration, kPatternDuration, elapsed);
         }
 
-        // Each shape at its height, spinning slowly.
         for (const auto& item : _items) {
             const float a = from(item, _time);
             const float height = a + (to(item, _time) - a) * blend;
@@ -266,8 +251,7 @@ private:
         return material;
     }
 
-    // The shapes take the chosen one (a new shape enters the batches again), and the batch
-    // group, or none: without it each shape is a draw call of its own.
+// A new shape enters the batches again; without the group each shape is a draw call of its own.
     void applySettings()
     {
         for (auto& item : _items) {

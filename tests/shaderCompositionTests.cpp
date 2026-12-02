@@ -3,20 +3,10 @@
 //
 // Created by Arnis Lektauers on 25.09.2026
 //
-// Shader composition contracts that only ever broke silently:
-//
-//  - The forward chunk registry is the files the forward and shadow programs #include:
-//    every chunk they include is in it, and every chunk in it is included by one of them
-//    (an override of a chunk nobody includes would change nothing, and say nothing).
-//  - A chunk override resolves material > registry > default, as the files the program is
-//    compiled with.
-//  - A variant's key changes exactly when an override that feeds it changes, so a new
-//    override compiles a new variant and an unchanged one reuses the cache.
-//  - useLighting(false) keeps the lit pipeline with no lights (VT_FEATURE_NO_LIGHTS, no
-//    clustered lights), setUnlit is the fully unlit path, and vertex colours are linear
-//    unless vertexColorGamma (or variant bit 35) says otherwise.
-//
-// CPU only: nothing is compiled.
+// Shader composition contracts that break silently, CPU only: the forward chunk registry equals
+// the chunks the forward and shadow programs include; overrides resolve material > registry >
+// default; a variant key changes exactly with the overrides feeding it; and the feature switches
+// below (no lights, unlit, vertex colour gamma, maps and frame switches) pick their variants.
 
 #include <filesystem>
 #include <fstream>
@@ -151,9 +141,8 @@ int main()
         msl.chunks().remove("common-utils");
         check(ProgramLibraryTestAccess::key(msl, &a) == base, "and removing it returns to the old key");
 
-        // A planar reflection map is a variant of its own (it replaces the environment's
-        // reflections), turns specular on, and packs its camera's view-projection by columns
-        // with log2 of its width (the coarsest mip a rough surface reads).
+        // A planar reflection map is a variant of its own, turns specular on, and packs its
+        // camera's view-projection by columns with log2 of its width (the coarsest mip read).
         {
             TextureOptions options;
             options.width = 256;

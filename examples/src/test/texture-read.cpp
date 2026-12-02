@@ -5,24 +5,17 @@
 //
 // Port of upstream test/texture-read (a hidden test example).
 //
-// A round trip through Texture::read for the normalised 8-bit formats R8, RG8 and RGBA8. For
-// each format a 4 x 4 texture (no mipmaps, nearest filtering, clamped addressing) is filled
-// with the pattern (i * 17 + 31) % 256 over its bytes, uploaded, read back from the GPU and
-// compared byte for byte; the length of what comes back is checked first. Each result goes
-// to the log, and the screen shows three overlays on an empty (black) frame: the backend
-// ("Device: METAL" or "VULKAN") at the top centre in white on translucent black, the verdict
-// in the middle ("ALL TESTS PASSED" on green, "TESTS FAILED" on red, size 32, bold), and
-// below it the formats that passed or the first mismatch of each that failed.
+// A Texture::read round trip for R8, RG8 and RGBA8: a 4 x 4 texture filled with a pattern,
+// uploaded, read back and compared byte for byte (length first). Results in the log and on
+// screen.
 //
-// The tests run once, from create(), before the first frame: a read is blocking, and
-// neither backend can read back while a frame is recording.
+// The tests run once, from create(), before the first frame: a read blocks, and neither backend
+// can read back while a frame is recording.
 //
 // DEVIATIONS:
-// - the HTML overlays are UI elements on a screen at one unit per window point; their
-//   corners are square (no border radius), Arial is Liberation Sans (metrically the same)
-//   and the monospace details are Liberation Sans too, since no monospace font ships.
-// - a texture is filled through setLevelData and upload() where upstream locks and
-//   unlocks it.
+// - The HTML overlays are UI elements on a screen at one unit per window point, with square
+//   corners, in Liberation Sans (no monospace font ships).
+// - A texture is filled through setLevelData and upload() where upstream locks and unlocks it.
 //
 #include <cstdint>
 #include <memory>
@@ -197,7 +190,6 @@ private:
         const std::string name = formatInfo.name;
         spdlog::info("Testing format: {}", name);
 
-        // Create the texture.
         TextureOptions options;
         options.name = "Test_" + name;
         options.width = kTexWidth;
@@ -210,12 +202,10 @@ private:
         texture->setAddressU(ADDRESS_CLAMP_TO_EDGE);
         texture->setAddressV(ADDRESS_CLAMP_TO_EDGE);
 
-        // Write the data and upload it.
         const std::vector<uint8_t> expectedData = generateTestData(kTexWidth, kTexHeight, formatInfo.channels);
         texture->setLevelData(0, expectedData.data(), expectedData.size());
         texture->upload();
 
-        // Read it back from the GPU.
         std::vector<uint8_t> readData;
         if (!texture->read(readData, 0, 0, kTexWidth, kTexHeight)) {
             const std::string error = "Texture::read failed";
@@ -231,7 +221,6 @@ private:
             return {name, false, error};
         }
 
-        // Compare.
         for (size_t i = 0; i < expectedData.size(); ++i) {
             if (expectedData[i] != readData[i]) {
                 const std::string error = "Mismatch at index " + std::to_string(i) + ": expected " +

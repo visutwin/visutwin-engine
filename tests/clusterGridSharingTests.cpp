@@ -3,21 +3,10 @@
 //
 // Created by Arnis Lektauers on 25.09.2026
 //
-// One cluster grid per DISTINCT light set (Renderer::clustersForLightSet).
-//
-// The local-light list is per (camera, layer), so the grid has to be too. What this
-// replaced built ONE grid from whichever layer rendered first and skipped the whole
-// block, binding included, for every layer after: a layer with different lights was
-// lit by another layer's cells, and a layer with NO clustered lights kept the previous
-// layer's buffers bound and stayed lit by them. Now grids are keyed on an
-// order-independent hash of the light set and pooled across frames, and every layer
-// binds its own grid or zeroes the params.
-//
-// Also the light masks: a light that affects neither dynamic nor lightmapped meshes (a
-// MASK_BAKE light) stays out of the grid, and each clustered light carries its dynamic
-// and lightmapped bits for the shader to accept per draw.
-//
-// CPU only: a stub device records what the renderer binds.
+// One cluster grid per DISTINCT light set (Renderer::clustersForLightSet), keyed on an
+// order-independent hash and pooled across frames; every layer binds its own grid or zeroes the
+// params. A MASK_BAKE light stays out of the grid, and each clustered light carries its dynamic
+// and lightmapped bits. CPU only: a stub device records what the renderer binds.
 
 #include <iostream>
 #include <memory>
@@ -119,8 +108,8 @@ int main()
     {
         renderer.resetClusters();
         worldGrid = RendererTestAccess::grid(renderer, keyAB, twoLights);
-        // A second layer seeing the same lights. Handing it a DIFFERENT list under the
-        // same key shows whether the grid was rebuilt: it must not be.
+        // A second layer seeing the same lights, handed a DIFFERENT list under the same key: the
+        // grid must not be rebuilt.
         WorldClusters* again = RendererTestAccess::grid(renderer, keyAB, oneLight);
         check(again == worldGrid, "two layers with the same light set share ONE grid");
         check(worldGrid->lightCount() == 2, "and it is built once, not rebuilt for the second layer");

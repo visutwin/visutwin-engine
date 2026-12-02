@@ -3,13 +3,9 @@
 //
 // Created by Arnis Lektauers on 06.11.2026
 //
-// The process-wide side of the bindless table (platform/graphics/bindlessResidency.h) on
-// the stub device: a texture takes an index on first use and keeps it, its entry's version
-// moves when its GPU object is recreated and when it dies, a freed index is reused by the
-// next texture, the sampler registry hands index 0 to the default state and a new index to
-// another; and the lanes a material packs (materialMapLanes.h): a map on a combined row
-// keeps its texture's sampler state, a map on any other row reads through sampler 0, and a
-// mesh instance's own lightmap lands in the lightmap lane of its override block.
+// The bindless registry (bindlessResidency.h) on the stub device: indices taken on first use and
+// kept, versions moved on recreation and death, freed indices reused, the sampler registry; and
+// the lanes a material packs (materialMapLanes.h), with an instance's lightmap over its lane.
 #include <memory>
 #include <vector>
 
@@ -142,8 +138,8 @@ int main()
         check(cube->bindlessIndex() == 0, "a cube map packs lane 0");
     }
 
-    // Sampler registry: the default state is index 0, another state a new index, the same
-    // state the same index.
+    // Sampler registry: the default state is index 0, another state a new index, the same state
+    // the same index.
     {
         const TextureSamplerState defaultState = BindlessSamplers::defaultState();
         check(BindlessSamplers::indexOf(defaultState) == 0, "the default sampler state is index 0");
@@ -193,8 +189,8 @@ int main()
         check(bindlessLaneTexture(lane(custom.packedMapLanes(), 0)) == clampMap->bindlessIndex(),
             "a custom-block material's slots pack lanes too");
 
-        // The draw's lanes: the bound material's, with the instance lightmap written over the
-        // lightmap lane, and nothing for no material.
+        // The draw's lanes: the material's, with the instance lightmap over the lightmap lane;
+        // nothing without a material.
         auto lightMap = std::make_shared<Texture>(device.get(), options());
         auto shared = std::make_shared<StandardMaterial>();
         device->setMaterial(nullptr);

@@ -3,17 +3,10 @@
 //
 // Created by Arnis Lektauers on 02.10.2026
 //
-// The CPU halves of a batch of small ports, each against upstream's own numbers:
-//
-//  - Camera::worldToScreen inverts Camera::screenToWorld through the camera rect, y down.
-//  - Camera::physicalExposure is 1 / (1.2 * 2^EV100), and Scene::exposureFor takes it
-//    only under physical units.
-//  - BlendState::noBlend / DepthState::noDepth are shared no-blend / no-depth states.
-//  - AnimClip fires its track's events once each as playback passes them: forward,
-//    through a loop wrap inside one step, and backwards.
-//  - A non-looping AnimClip pauses only when a step crosses the end it plays toward, so a
-//    zero-dt update at either end leaves it playing.
-//  - BlueNoise walks its tile from a seed to the expected values.
+// The CPU halves of small ports, against upstream's own numbers: worldToScreen / screenToWorld,
+// physicalExposure = 1 / (1.2 * 2^EV100) only under physical units, the shared no-blend / no-depth
+// states, AnimClip events (forward, across a loop wrap, backwards), a non-looping clip pausing only
+// when a step crosses its end, and the BlueNoise walk.
 
 #include <cmath>
 #include <iostream>

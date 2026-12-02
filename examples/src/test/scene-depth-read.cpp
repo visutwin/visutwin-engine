@@ -5,22 +5,16 @@
 //
 // Port of upstream test/scene-depth-read (a hidden test example).
 //
-// A functional test of SceneDepthReader. Three boxes (2 units) stand with their front faces 10, 15
-// and 20 units from an orthographic camera (height 6, near 0.1, far 100), each at a height of its
-// own, so a read mirrored vertically would land on empty space; the depth of each is read back over
-// a 4 x 4 patch of samples centred on it, and a fourth patch is read from the empty space above
-// them. Every sample on a box must be its distance (to half a unit) and every sample above them
-// infinite. Run once for each producer of the camera's depth: the depth grab
-// (requestSceneDepthMap), a camera frame's scene pass (depth of field, single-sampled), and its
-// depth prepass (the same at 4x MSAA). The encoding each delivered is reported beside the result,
-// and the whole run ends PASSED or FAILED, on screen and in the log.
+// A functional test of SceneDepthReader: three boxes at 10, 15 and 20 units from an orthographic
+// camera, each at its own height (a vertically mirrored read lands on empty space), read over a
+// 4 x 4 patch each, plus a patch of empty space above. Every box sample must be its distance (to
+// half a unit), every empty one infinite. Run once per depth producer: the depth grab, a camera
+// frame's scene pass, and its MSAA prepass; the run ends PASSED or FAILED, on screen and in the log.
 //
 // DEVIATIONS:
 // - Every producer here stores depth buffer values, so all three phases report the non-linear
-//   encoding, where upstream's scene pass stores reciprocal depth and its prepass linear depth.
-//   The three producers are still each read, through the reader's one decode.
-// - The camera frame is the camera component's (depth of field, its MSAA sample count) where
-//   upstream builds a CameraFrame; the scene-texture phase needs no splat setting.
+//   encoding (upstream: reciprocal in the scene pass, linear in the prepass).
+// - The camera frame is the camera component's (depth of field), not a built CameraFrame.
 // - A read is delivered to a callback at a later frame, where upstream returns a promise.
 //
 #include <algorithm>
@@ -101,8 +95,8 @@ protected:
         }
         createDirectionalLight(Vector3(45.0f, 30.0f, 0.0f), Color(1.0f, 1.0f, 1.0f, 1.0f), 1.0f);
 
-        // Orthographic, so a sample's depth is its distance along the view direction wherever the
-        // box sits on screen, which makes the expected values exact
+        // Orthographic: a sample's depth is its distance along the view wherever it sits on
+        // screen, which makes the expected values exact
         Entity* camera = createCamera(Vector3(0.0f, 0.0f, 0.0f));
         _camera = camera->findComponent<CameraComponent>();
         Camera* cam = _camera->camera();

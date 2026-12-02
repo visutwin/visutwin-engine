@@ -5,12 +5,8 @@
 //
 // Port of upstream camera-frame/anti-aliasing.
 //
-// The scene of camera-frame/taa — the PBR house (scaled 100x) under the table-mountain env
-// atlas (skybox mip 0, exposure 2.5), a shadow-casting directional light, a cube orbiting the
-// house — plus a sign of thin slanted light bars on a dark board in front of the house, a high
-// contrast test of how well each method smooths edges. The camera frame tone maps with ACES;
-// SMAA (SmaaEffect) is registered on the camera and enabled when a method uses it. The camera
-// orbits the house's bounds centre (0, -1.15, -8.05) from (0, 43.33, -237.13), out to 400.
+// camera-frame/taa's scene plus a sign of thin slanted light bars, a high-contrast edge test for
+// each anti-aliasing method; SMAA (SmaaEffect) is registered and enabled when a method uses it.
 //
 // Keys stand in for upstream's controls panel, over the same parameters:
 //   M      the method, cycled: none, SMAA low / medium / high / ultra, TAA, TAA upscale (from
@@ -20,8 +16,7 @@
 //   - / =  render target scale -/+ 0.05, 0.25..1
 //   S      sharpness, cycled 0 / 0.25 / 0.5 / 0.75 / 1
 //   B      bloom on (0.02) / off
-// VISUTWIN_AA_METHOD=n and VISUTWIN_AA_DEBUG=n start at method n and debug view n of those
-// lists, for a capture, which no key reaches.
+// VISUTWIN_AA_METHOD=n and VISUTWIN_AA_DEBUG=n start at method n and debug view n, for a capture.
 //
 #include <algorithm>
 #include <array>
@@ -113,8 +108,8 @@ protected:
         houseEntity->setLocalScale(100, 100, 100);
         root()->addChild(houseEntity);
 
-        // Frame the house: its bounds centre, seen from the direction of (0, 40, -220) at
-        // 1.5 x its largest half extent over sin(fov / 2).
+        // Frame the house: its bounds centre, from the direction of (0, 40, -220), at 1.5 x its
+        // largest half extent over sin(fov / 2).
         constexpr float fov = 80.0f;
         const auto houseBbox = entityBounds(houseEntity);
         const Vector3 pivot = houseBbox.center();
@@ -137,9 +132,8 @@ protected:
             controls->storeResetState();
         }
 
-        // A sign of thin slanted bars in front of the house, a high contrast test of how well each
-        // method smooths the edges. It stands still, facing the camera as it starts: TAA
-        // reprojects a pixel's history from the camera's motion alone.
+        // A sign of thin slanted bars in front of the house. It stands still: TAA reprojects from
+        // the camera's motion alone.
         _darkMaterial = createUnlitMaterial(Color(0.1f, 0.1f, 0.1f, 1.0f));
         _lightMaterial = createUnlitMaterial(Color(0.6f, 0.6f, 0.6f, 1.0f));
 
@@ -178,8 +172,7 @@ protected:
 
         if (_cameraComp) {
             _cameraComp->setToneMapping(TONEMAP_ACES);
-            // SMAA is not part of the camera frame by default: it is added, and enabled when
-            // selected.
+            // SMAA is not part of the camera frame by default: added, and enabled when selected.
             _smaa = std::make_shared<SmaaEffect>();
             _cameraComp->addFrameEffect(_smaa);
         }

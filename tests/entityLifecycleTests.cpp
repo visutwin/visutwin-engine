@@ -3,17 +3,9 @@
 //
 // Created by Arnis Lektauers on 06.09.2026
 //
-// Entity lifecycle ordering. None of these is visible in a rendered frame, which
-// is why they need a test:
-//
-//  - enable/disable dispatched in Component::order(), lowest first, disable in
-//    reverse. Iterating an unordered_map instead could enable a rigid body after
-//    a component that moves it, in an order that varies per run.
-//  - Entity::destroy() tears down descendants first, then disables in order, then
-//    releases components in the reverse of creation. Without it, components die
-//    in container order with no disable pass at all.
-//  - onPostStateChange() runs after every component has seen the state change;
-//    a hook that is declared and never called fails it.
+// Entity lifecycle order: enable / disable in Component::order() (disable reversed), destroy()
+// tearing down descendants first then releasing components in reverse creation order through
+// their systems with one onDisable each, and onPostStateChange after every component.
 
 #include <iostream>
 #include <memory>
@@ -32,12 +24,11 @@ namespace
 {
     std::vector<std::string> events;
 
-    /// Records what happens to it, so ordering can be asserted rather than eyeballed.
+    /// Records what happens to it.
     class ProbeComponent : public Component
     {
     public:
-        // No system and no entity: this test exercises Entity's dispatch order, and
-        // Component's own base does not touch either during enable/disable.
+        // No system and no entity: Component's base touches neither during enable / disable.
         ProbeComponent(std::string tag, const int order)
             : Component(nullptr, nullptr), _tag(std::move(tag)), _order(order) {}
 
@@ -55,8 +46,7 @@ namespace
         int _order;
     };
 
-    /// A component that belongs to a real system, so teardown can be checked to go
-    /// THROUGH that system rather than around it.
+    /// A component of a real system, so teardown can be checked to go THROUGH the system.
     class OwnedComponent : public Component
     {
     public:
@@ -96,8 +86,7 @@ int main()
 {
     std::cout << "entity lifecycle ordering\n";
 
-    // "body" carries order -1 like RigidBodyComponent; the other two default to 0
-    // and must keep the order they were added in.
+    // "body" has order -1 like RigidBodyComponent; the other two keep their insertion order.
     {
         events.clear();
         auto entity = std::make_unique<Entity>();
@@ -121,8 +110,7 @@ int main()
             "disable runs in REVERSE order, so the body is torn down last");
     }
 
-    // destroy(): descendants before ancestors, and components released in the
-    // reverse of the order they were created.
+    // destroy(): descendants first, components released in reverse creation order.
     {
         events.clear();
         auto parent = std::make_unique<Entity>();
@@ -190,8 +178,7 @@ int main()
             "the surviving component is still dispatched to");
     }
 
-    // Teardown must deliver exactly ONE onDisable per component: destroy() sweeps
-    // them in order, and the per-component release must not repeat it.
+    // Exactly ONE onDisable per component on teardown.
     {
         events.clear();
         auto entity = std::make_unique<Entity>();
@@ -211,9 +198,7 @@ int main()
             "and disables it before releasing it");
     }
 
-    // Destroying an entity must announce each component through the system that
-    // owns it. A teardown that clears the containers directly leaves a system caching
-    // its components hearing nothing until the component's destructor runs.
+    // Destroying an entity announces each component through its owning system.
     {
         events.clear();
         OwnedSystem system;

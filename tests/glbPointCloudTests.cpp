@@ -3,19 +3,10 @@
 //
 // Created by Arnis Lektauers on 24.09.2026
 //
-// A glTF POINTS primitive is a point cloud: position plus COLOR_0, drawn unlit with
-// vertex colours, on every load path: the synchronous parse() and the two
-// asynchronous ones (createFromModel, and prepareFromModel + createFromPrepared,
-// which is what loadAsync uses). A path with its own copy of the vertex extraction
-// pushes POINTS through the triangle layout, with no colours and no point variant.
-// All three run one pipeline, and this pins what it builds:
-//   - without animations, every cloud is baked into WORLD space and merged into ONE
-//     draw under a synthetic root node, and a leaf node that held only points is
-//     skipped;
-//   - with animations, each cloud stays in its node's LOCAL space as its own
-//     payload, so animating the node still moves it.
-// The model is built in memory: a triangle under node "Tri", and a two-point cloud
-// under node "Points", translated by (10, 0, 0).
+// A glTF POINTS primitive is an unlit, vertex-coloured point cloud on every load path. Without
+// animations every cloud is baked to WORLD space and merged into ONE draw (a points-only leaf
+// skipped); with animations each stays a payload in its node's LOCAL space. The model: a triangle
+// under "Tri", a two-point cloud under "Points" translated by (10, 0, 0).
 
 #include <cstdint>
 #include <cstring>

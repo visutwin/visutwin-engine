@@ -5,30 +5,19 @@
 //
 // Port of upstream gaussian-splatting/simple-sh.
 //
-// A captured skull splat whose colour changes with the view direction: the compressed
-// PLY carries spherical-harmonics bands beyond the base colour, which the splat shader
-// evaluates per splat along the ray from the camera. The skull sits at (-1.5, 0.05, 0),
-// turned (180, 90, 0) and scaled 0.7, on a 10 x 1 x 10 box ground (diffuse
-// (0.5, 0.5, 0.4), gloss 0.2, metalness 0.5, receive-only) whose top is at y = 0.05. A
-// white directional light at (55, 90, 20) casts a 2048 PCSS shadow (intensity 0.5, bias
-// 0.2, normal bias 0.05, distance 10, penumbra 0.05 with falloff 4, 16 samples and 16
-// blocker samples), which the skull casts, its splats clipped at alpha 0.1. The camera
-// clears to grey 0.2, tone-maps ACES and orbits a pivot 0.2 above the skull from a
-// distance of 4 at yaw 32 and pitch -10, out to 60. The back buffer is not multisampled. Turn the camera around the skull to see the SH colour
-// shift.
+// A captured skull splat whose colour changes with the view direction: its spherical-harmonics
+// bands are evaluated per splat along the camera ray. The skull casts a PCSS shadow onto a box
+// ground, its splats clipped at alpha 0.1. Orbit the skull to see the SH colour shift.
+//
 //
 // No keys beyond the orbit camera's (drag to orbit, wheel to zoom, R to reset).
-// VISUTWIN_GSPLAT_PLY=<path> loads another PLY in the skull's place (a band-4 file, say,
-// to check the SH path on both backends).
+// VISUTWIN_GSPLAT_PLY=<path> loads another PLY in the skull's place (a band-4 file, say).
 //
 // DEVIATIONS:
-// - upstream's control panel picks the splat renderer (auto, raster with CPU sort,
-//   raster with GPU sort) of its unified splat path. This engine has the classic path
-//   only (one instanced draw per splat set with a background CPU depth sort), which is
-//   upstream's CPU-sort raster renderer in effect, so there is nothing to choose and no
-//   key for it.
-// - upstream sets its splat alpha clip of 0.1 scene-wide; here it is the skull's own
-//   (GSplatComponent::setAlphaClip). It applies to the shadow alone, as there.
+// - upstream's control panel picks the splat renderer (CPU or GPU sort); this port keeps the CPU
+//   sort (GSplatComponent::setGpuSort is not offered on a key).
+// - the alpha clip of 0.1 is the skull's own (GSplatComponent::setAlphaClip), not scene-wide;
+//   it applies to the shadow alone, as upstream's.
 // - upstream caps the pixel ratio at 2; the examples render at one pixel per point.
 //
 #include <cmath>
@@ -100,8 +89,7 @@ protected:
 
         auto* gsplatComponent = static_cast<GSplatComponent*>(skull->addComponent<GSplatComponent>());
         gsplatComponent->setResource(splatResource);
-        // The skull casts the light's shadow onto the ground, its footprints clipped where
-        // their gaussian alpha falls below 0.1.
+        // The skull casts the light's shadow, its footprints clipped below gaussian alpha 0.1.
         gsplatComponent->setCastShadows(true);
         gsplatComponent->setAlphaClip(0.1f);
 
@@ -114,8 +102,7 @@ protected:
         // -----------------------------------------------------------------------
         // Camera with orbit controls
         // -----------------------------------------------------------------------
-        // The camera starts at the orbit pose (yaw 32, pitch -10, distance 4 from the
-        // pivot); CameraControls takes its orbit distance and angles from that position.
+        // Start at the orbit pose; CameraControls derives its distance and angles from it.
         const float yawRad = kOrbitYaw * DEG_TO_RAD;
         const float pitchRad = kOrbitPitch * DEG_TO_RAD;
         auto* cameraEntity = createCamera(Vector3(

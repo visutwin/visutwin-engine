@@ -5,17 +5,9 @@
 //
 // Port of upstream camera-frame/volumetric-fog-shafts.
 //
-// Shafts of light cast through the holes of a slowly tumbling carbon 60 sphere (a
-// cage of hexagons and pentagons, scaled to a radius of 90) by the volumetric fog.
-// Two shadowed spot lights, pale blue and warm orange, orbit the sphere at its own
-// height 240 units out and shine straight through it (range 600, linear falloff,
-// cones 14 / 23 degrees); a shadowed warm omni light at its centre, marked by a small
-// emissive sphere, radiates out through the holes with a fifth of the scattering.
-// There is no environment lighting and no directional light: the local lights alone
-// light the sphere and, through the clustered shadow atlas (4096) and cookie atlas
-// (2048), the fog. The camera frame renders with TAA, neutral tone mapping,
-// sharpening and a subtle bloom, and the fog has no height falloff and a faint blue
-// ambient term.
+// Light shafts through the holes of a tumbling carbon 60 sphere in volumetric fog: two shadowed
+// spot lights orbiting it and an omni light at its centre, with no environment or directional
+// light; the fog reads the clustered shadow and cookie atlases.
 //
 // Keys stand in for upstream's control panel:
 //   Lights:  1 spot lights   2 omni light   3 shadows   4 video cookie   5 animate
@@ -27,11 +19,8 @@
 //   R reset the camera, F1 statistics, Esc quit; drag to orbit, wheel to zoom.
 //
 // DEVIATIONS:
-// - The optional spot-light cookie is a video upstream (a 1280x720 MP4 played through
-//   an HTML video element and uploaded every frame). This engine has no video
-//   decoding and the repository carries no video, so the cookie is an animated 320x180
-//   test pattern generated on the CPU, advanced by the frame time and uploaded every
-//   frame while the cookie is on.
+// - upstream's optional spot cookie is an MP4 video; with no video decoding here it is an
+//   animated 320x180 test pattern generated on the CPU and uploaded every frame.
 // - upstream caps the pixel ratio at 2; the examples render at one pixel per point.
 //
 // @credit CARBON 60 SPHERE by Random13, CC BY 4.0
@@ -60,13 +49,11 @@ namespace
 {
     constexpr float kPi = std::numbers::pi_v<float>;
 
-    // The model is roughly 52 units in radius; it is scaled to the size the scene is
-    // built around.
+    // The model is roughly 52 units in radius; scaled to the size the scene is built around.
     constexpr float kSphereModelRadius = 52.0f;
     constexpr float kSphereRadius = 90.0f;
 
-    // The spot lights orbit the sphere at its own height, so their centre rays run
-    // parallel to the ground and shine straight through the cage.
+    // The spots orbit at the sphere's height, so their centre rays shine straight through it.
     constexpr float kSpotOrbitRadius = 240.0f;
 
     // The video stand-in keeps the video's 16:9.
@@ -83,8 +70,8 @@ public:
 protected:
     bool create() override
     {
-        // The lights sample both the shadow and the cookie atlas of the clustered lighting.
-        // A large shadow atlas keeps the many small holes of the sphere sharp in the shafts.
+        // The lights sample the clustered shadow and cookie atlases; a large shadow atlas keeps
+        // the sphere's many small holes sharp in the shafts.
         auto& lighting = scene()->lighting();
         lighting.shadowAtlasResolution = 4096;
         lighting.cookieAtlasResolution = 2048;
@@ -115,8 +102,7 @@ protected:
         _sphere->setLocalScale(sphereScale, sphereScale, sphereScale);
         root()->addChild(_sphere);
 
-        // The video stand-in, an optional cookie of the spot lights, so that the pattern
-        // inside the shafts animates.
+        // The video stand-in, an optional spot cookie animating the shafts.
         TextureOptions cookieOptions;
         cookieOptions.name = "videoCookie";
         cookieOptions.width = kVideoWidth;
@@ -131,8 +117,7 @@ protected:
         _videoPixels.resize(static_cast<size_t>(kVideoWidth) * kVideoHeight * 4);
         updateVideoCookie(0.0f);
 
-        // Two spot lights orbiting the sphere, both aimed at its centre. The cones are
-        // wide enough to cover the whole sphere, so the holes shape the shafts.
+        // Two spots orbiting the sphere, aimed at its centre, cones wide enough to cover it.
         const std::array<Color, 2> spotColors = {Color(0.5f, 0.8f, 1.0f, 1.0f), Color(1.0f, 0.75f, 0.5f, 1.0f)};
         for (size_t index = 0; index < spotColors.size(); ++index) {
             auto* spot = new Entity();
@@ -158,11 +143,8 @@ protected:
             _spotLights.push_back(light);
         }
 
-        // A single omni light at the centre of the sphere, its light radiating out through
-        // the holes; it is given no cookie. Spreading its energy over every direction rather
-        // than into a narrow cone, it needs a fraction of the spot lights' scattering: much
-        // above 0.2 the glow right around the light brightens faster than the distant
-        // shafts, which then lose definition.
+        // An omni light at the centre, radiating through the holes, with no cookie. It needs a
+        // fraction of the spots' scattering: above about 0.2 its near glow drowns the shafts.
         _omni = new Entity();
         _omni->setName("Omni");
         _omni->setEngine(engine());
@@ -211,8 +193,7 @@ protected:
             controls->storeResetState();
         }
 
-        // The camera frame: TAA and the volumetric fog. No directional light reaches the
-        // fog; the local lights light it on their own.
+        // The camera frame: TAA and the fog, lit by the local lights alone.
         if (_cameraComponent) {
             _cameraComponent->setToneMapping(TONEMAP_NEUTRAL);
             auto rendering = _cameraComponent->rendering();
@@ -231,8 +212,8 @@ protected:
             fog.ambientColor[2] = 0.8f;
             fog.ambientIntensity = 0.004f;
 
-            // With no directional light the main march only accumulates the flat ambient
-            // term and the extinction, so a low number of steps is enough for it.
+            // With no directional light the main march only accumulates ambient and extinction:
+            // few steps suffice.
             fog.steps = 10;
         }
         applySettings();
@@ -255,8 +236,7 @@ protected:
         }
         updateLights();
 
-        // The video plays on whether or not the lights animate; its next frame is uploaded
-        // while the spot lights project it.
+        // The video plays on whether or not the lights animate.
         _videoTime += dt;
         if (_cookie) {
             updateVideoCookie(_videoTime);
@@ -320,10 +300,8 @@ private:
             _cameraComponent->setTaaEnabled(_taa);
             auto& fog = _cameraComponent->volumetricFog();
 
-            // Upstream's fog contributes nothing at all, not even its ambient term or its
-            // extinction, while no light feeds it; with no directional light in the scene
-            // that is whenever both local light types are off. This engine's fog would still
-            // march them, so it is switched off then.
+            // Upstream's fog contributes nothing while no light feeds it; this engine's would still
+            // march, so it is switched off when both local light types are off.
             fog.enabled = _fogEnabled && (_spot || _omniOn);
             fog.density = _density;
             fog.anisotropy = _anisotropy;
@@ -361,8 +339,8 @@ private:
             _sphere->setLocalEulerAngles(_lightTime * 3.0f, _lightTime * 7.0f, 0.0f);
         }
 
-        // Orbit the spot lights around the sphere, both aiming at its centre. A spot shines
-        // down its negative Y axis, so the entity is turned after aiming it.
+        // Orbit the spots around the sphere, aimed at its centre; a spot shines down its -Y, so
+        // the entity is turned after aiming.
         for (size_t index = 0; index < _spots.size(); ++index) {
             const float angle = (static_cast<float>(index) / static_cast<float>(_spots.size())) * kPi * 2.0f +
                 _lightTime * 0.25f;
@@ -429,9 +407,8 @@ private:
     bool _cookie = false;
     bool _animate = true;
 
-    // Volumetric fog panel. The shadow map texels of the cage are extruded along each
-    // beam, and enough steps are needed for the march to average them out rather than
-    // alias on them.
+    // Volumetric fog panel. Enough steps average out the cage's shadow texels extruded along each
+    // beam rather than aliasing on them.
     bool _fogEnabled = true;
     float _density = 0.0015f;
     float _extinction = 1.0f;

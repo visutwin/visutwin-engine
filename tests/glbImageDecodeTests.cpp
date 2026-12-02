@@ -3,16 +3,9 @@
 //
 // Created by Arnis Lektauers on 01.10.2026
 //
-// A glTF's images are decoded by GlbParser::prepareFromModel, all at once, one per
-// thread. tinygltf's image callback (GlbParser::loadImageData) decodes nothing: it keeps
-// each image's encoded bytes, marked `as_is`. Decoding in the callback decodes a model's
-// images one after another on the loading thread, which is three quarters of what a
-// textured model takes to load.
-//
-// What must hold is that every image comes out exactly as the one-at-a-time path made
-// it — RGBA8 whatever the file's channel count, top row first as the file stores it (glTF's
-// UV origin is the image's top-left corner, as every texture's here) — and that images
-// decoded side by side do not end up in each other's slots.
+// A glTF's images are decoded in prepareFromModel, one per thread; the tinygltf callback keeps the
+// encoded bytes (`as_is`). Every image must come out RGBA8, top row first as stored, and images
+// decoded side by side stay in their own slots.
 
 #include <cstdint>
 #include <iostream>
@@ -222,7 +215,7 @@ int main()
         check(colour.srgb && !normal.srgb, "only the colour map is sRGB");
         check(colour.mipLevels.size() == 2 && normal.mipLevels.size() == 2 &&
             colour.mipLevels[1].size() == 4, "each has its chain down to 1 x 1");
-        // black and white average to linear 0.5, sRGB code 188; as stored, 128 (a half, to even)
+        // black and white average to linear 0.5, sRGB code 188; unconverted, 128 (a half, to even)
         check(!colour.mipLevels.empty() && colour.mipLevels[0][0] == 188 && colour.mipLevels[0][3] == 255,
             "the colour map's colour averages in linear light, its alpha as stored");
         check(!normal.mipLevels.empty() && normal.mipLevels[0][0] == 128, "the normal map's as stored");

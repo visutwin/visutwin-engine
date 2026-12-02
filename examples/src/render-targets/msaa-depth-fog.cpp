@@ -5,18 +5,9 @@
 //
 // Port of upstream render-targets/msaa-depth-fog.
 //
-// Fog computed per sample from a multisampled depth texture, against fog from a resolved depth.
-// A camera renders rows of thin emissive pillars receding into the distance into a 4x
-// multisampled RGBA16F colour texture and a multisampled depth texture; at the end of the pass
-// the depth is also resolved into a single-sampled R32F texture (RenderTargetOptions::
-// depthResolveBuffer) by the selected mode. A compose pass shows two fog techniques side by side:
-// on the left one fog value from the resolved depth for the whole pixel, over the averaged colour,
-// whose fog boundary cannot match the antialiased colour at the silhouettes whichever resolve mode
-// made the depth; on the right every sample fogged at its own depth and then averaged, which
-// matches exactly. Fog is 1 - exp(-density x linear depth) toward (0.48, 0.52, 0.6). A white line
-// marks the split. 60 pillars (0.12 x 4, emissive 2.5, four colours) stand over a dark ground; the
-// camera (near 0.5, far 60) sways about (0, 0.5, 3). The target is rendered at a fifth of the
-// window's resolution and shown with no filtering.
+// Fog per sample from a multisampled depth texture, against fog from a depth resolved
+// (RenderTargetOptions::depthResolveBuffer, by the selected mode): from the resolved depth (left)
+// the fog boundary cannot match the antialiased silhouettes, per sample (right) it matches exactly.
 //
 // Keys standing in for upstream's controls panel:
 //   Left / Right  split -/+ 0.05 (0 .. 1, 0.5 to begin with)
@@ -174,8 +165,7 @@ public:
 protected:
     bool create() override
     {
-        // Rows of thin emissive pillars receding into the distance - high contrast depth
-        // discontinuities at their silhouettes, the worst case for fog from resolved depth
+        // High-contrast depth discontinuities at the silhouettes, the worst case for resolved-depth fog
         const std::array<Color, 4> pillarColors{Color(1.0f, 0.5f, 0.2f, 1.0f), Color(0.3f, 0.7f, 1.0f, 1.0f),
             Color(0.9f, 0.9f, 0.6f, 1.0f), Color(0.5f, 1.0f, 0.6f, 1.0f)};
         for (int i = 0; i < 60; ++i) {
@@ -199,8 +189,6 @@ protected:
             Vector3(60.0f, 1.0f, 60.0f));
         ground->setName("ground");
 
-        // The render target: multisampled colour and depth textures, with the depth also resolved
-        // into a single-sampled R32F texture at the end of the pass, by the selected mode
         const auto [width, height] = targetSize();
         _msColor = createTexture("msColor", width, height, PixelFormat::PIXELFORMAT_RGBA16F, 4);
         _msDepth = createTexture("msDepth", width, height, PixelFormat::PIXELFORMAT_DEPTH, 4);
@@ -214,7 +202,6 @@ protected:
         options.depthResolveMode = kModes[_mode];
         _sceneRt = device()->createRenderTarget(options);
 
-        // The scene camera rendering into the multisampled target
         _camera = createCamera(Vector3(0.0f, 0.5f, 3.0f));
         _camera->setName("camScene");
         auto* component = _camera->findComponent<CameraComponent>();
@@ -223,7 +210,6 @@ protected:
         component->camera()->setFarClip(kFar);
         component->camera()->setRenderTarget(_sceneRt);
 
-        // The compose pass, a fullscreen shader combining the two fog techniques side by side
         _compose = std::make_shared<ComposePass>(device());
         _compose->init(nullptr);
         _compose->msColor = _msColor.get();
@@ -258,14 +244,12 @@ protected:
             }
         }
 
-        // Sway the camera
         if (_animate) {
             _time += dt;
             _camera->setLocalPosition(std::sin(_time * 0.3f) * 0.8f, 0.5f + std::sin(_time * 0.13f) * 0.3f, 3.0f);
         }
 
-        // Keep the target in step with the window and the pixel scale: resizing it resizes the
-        // multisampled colour and depth and the depth resolve buffer
+        // Resizing the target resizes its multisampled colour and depth and the depth resolve buffer
         const auto [width, height] = targetSize();
         _sceneRt->resize(width, height);
         // The depth resolve mode can be changed at any time

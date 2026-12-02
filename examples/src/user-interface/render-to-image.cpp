@@ -9,10 +9,8 @@
 // of its own, into a render target, and an image element shows its texture, behind the card's
 // text and buttons like any other image. Press Attack to see the portrait move.
 //
-// DEVIATIONS from upstream:
-//  - the render texture is PIXELFORMAT_RGBA8, not SRGBA8: the engine has no sRGB pixel formats.
-//    The target is written gamma-encoded and the image element decodes its texture as sRGB, so
-//    the portrait comes out the same. RENDERTARGET_ORIGIN_TOP is the only origin here.
+// DEVIATION: the render texture is RGBA8, not SRGBA8 (no sRGB formats here): the target is written
+// gamma-encoded and the image element decodes it, so the portrait comes out the same.
 //
 #include <memory>
 #include <optional>
@@ -112,9 +110,8 @@ protected:
         scene()->layers()->pushOpaque(previewLayer);
         scene()->layers()->pushTransparent(previewLayer);
 
-        // The preview camera renders before the main camera, whose priority is 0, so the texture is
-        // ready when the interface is drawn. Its transparent clear color keeps the portrait's
-        // background clear
+        // The preview camera renders before the main one (priority 0), so the texture is ready;
+        // a transparent clear keeps the portrait's background clear
         auto* previewCamera = createCamera(Vector3(0.0f, 1.1f, 5.2f));
         previewCamera->setName("preview camera");
         auto* previewCameraComp = previewCamera->findComponent<CameraComponent>();
@@ -129,8 +126,8 @@ protected:
         _character = knight->instantiateRenderEntity();
         _character->setEngine(engine());
         root()->addChild(_character);
-        // The container plays its first clip on a legacy animation component when it has clips;
-        // the anim component below drives the character instead
+        // The container plays its first clip on a legacy animation component; the anim component
+        // below drives the character instead
         if (auto* legacy = _character->findComponent<AnimationComponent>()) {
             legacy->setPlaying(false);
             legacy->setEnabled(false);
@@ -171,8 +168,7 @@ protected:
         const Vector4 topLeft(0.0f, 1.0f, 0.0f, 1.0f);
         const Vector2 topLeftPivot(0.0f, 1.0f);
 
-        // The card: a frame whose mask crops the portrait, an image of the rendered texture, and the
-        // character's details
+        // The card: a frame whose mask crops the portrait, the rendered image and the details
         _card = createElement(screenEntity, {.sprite = panel, .color = PANEL, .width = 720.0f, .height = 440.0f});
         _frame = createElement(_card->entity(), {.sprite = panel, .color = Color(0.3f, 0.35f, 0.5f, 1.0f),
                                                  .width = 360.0f, .height = 400.0f});

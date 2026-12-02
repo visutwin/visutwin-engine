@@ -3,22 +3,13 @@
 //
 // Created by Arnis Lektauers on 21.10.2026
 //
-// A compute kernel reading a camera's scene maps through the `vtscenemaps` module, on a real
-// device of this build's backend. A frame clears a colour and a depth target, a ComputePass
-// after it runs a kernel that writes what the module returns into a buffer, and the buffer
-// is compared with the values the clears and the camera imply: the linear depth, the clip
-// planes, the world position under a texel (against the camera's own inverse
-// view-projection), a loaded and a filtered colour, and the gamma decode the handle asks for.
+// A compute kernel reading a camera's scene maps through `vtscenemaps` on the real device, after a
+// frame clearing colour and depth: linear depth, clip planes, world position, loaded and filtered
+// colour and the gamma decode, all as the clears and the camera imply. Holds the module's fixed
+// slots (Metal texture 30 / 31, sampler 15, buffer 30; Vulkan set 1). Needs the source tree at
+// run time. Label `gpu`.
 //
-// It holds the fixed slots the module and Compute share (Metal texture 30 / 31, sampler 15,
-// buffer 30; Vulkan set 1), which no other test reaches, and that the maps are read as they
-// were rendered in the same frame. A Slang kernel, so it needs the source tree at run time.
-//
-// It needs a GPU and a window, so it carries the `gpu` label, which the CI test presets
-// exclude; run it with `ctest --preset gpu` (or `ctest -L gpu` in a Vulkan build).
-//
-// The metal-cpp *_PRIVATE_IMPLEMENTATION translation unit of this executable: a program
-// linking the static engine supplies it (see examples/exampleApp.cpp).
+// This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
 #define MTL_PRIVATE_IMPLEMENTATION

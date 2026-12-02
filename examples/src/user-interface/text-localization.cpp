@@ -9,10 +9,8 @@
 // current locale. A message with a number picks its plural form with getPluralText, the price is
 // formatted for the locale, and Français asks for fr-CA, which falls back to fr-FR.
 //
-// DEVIATION: upstream formats the price with the browser's Intl.NumberFormat, which C++ does not
-// have. formatPrice below writes exactly what Intl writes for the four locales and currencies the
-// buttons can reach (checked against a browser): "$0.99", and "0,99 €" / "0,99 zł" with a
-// no-break space (U+00A0) before the symbol.
+// DEVIATION: C++ has no Intl.NumberFormat; formatPrice writes exactly what Intl writes for the
+// four locales and currencies the buttons reach, with a no-break space (U+00A0) before "€" / "zł".
 //
 #include <array>
 #include <cmath>
@@ -46,8 +44,7 @@ namespace
     const Color LIGHT(0.95f, 0.96f, 0.98f, 1.0f);
     const Color MUTED(0.6f, 0.64f, 0.72f, 1.0f);
 
-    // Intl.NumberFormat(locale, {style: 'currency', currency}).format(value) for the locales and
-    // currencies this example reaches; see the header.
+    // Intl.NumberFormat currency formatting for the locales this example reaches; see the header.
     std::string formatPrice(const std::string& locale, const std::string& currency, const double value)
     {
         const long cents = std::lround(value * 100.0);

@@ -5,12 +5,8 @@
 //
 // Port of upstream gizmos/icon.
 //
-// Icons mark entities that have nothing else to see or click, such as lights and cameras; click
-// one to focus the camera on it. One entity per icon stands at (0, 1, 0), of which the selected
-// one is enabled: a camera (rendering nothing), a warm omni light (range 2), a particle system
-// (not playing), an anim component and a script component. The IconGizmo is attached to all of
-// them, in a layer that keeps the scene depth; the camera starts at 3 x its aspect on each axis
-// (zoom 2..20).
+// IconGizmo icons mark entities with nothing else to see (lights, cameras ...); clicking one
+// focuses the camera on it.
 //
 // Keys stand in for upstream's controls panel:
 //   1-5    the entity: light, camera, particle system, anim, script
@@ -21,10 +17,10 @@
 //
 // DEVIATIONS:
 // - No controls panel: keys toggle the settings, and the theme keeps its defaults.
-// - There are no audio listener or sound components here, so their two entities are left out.
+// - No audio listener or sound components here, so their two entities are left out.
 // - The particle system's component is disabled where upstream's does not auto-play: an icon
 //   follows the component's presence, not its state.
-// - The camera controls have no `sceneSize` here; with fly off it changes nothing upstream shows.
+// - The camera controls have no `sceneSize`; with fly off it changes nothing.
 //
 #include <algorithm>
 #include <array>
@@ -105,7 +101,6 @@ protected:
         watch(_gizmo.get());
         _gizmo->attach(std::vector<GraphNode*>(_entities.begin(), _entities.end()));
 
-        // clicking an icon focuses the camera on its entity
         _gizmo->on(IconGizmo::EVENT_ICONSELECT, [this](GraphNode* node) {
             if (_controls && node) {
                 _controls->focus(node->position(), false);

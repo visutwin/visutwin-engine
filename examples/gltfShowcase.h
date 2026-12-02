@@ -3,12 +3,9 @@
 //
 // Created by Arnis Lektauers on 13.10.2026
 //
-// The shape several material examples share: one glTF model placed in the scene, lit by an
-// environment atlas (and optionally a directional light), seen by an orbit camera that frames
-// the whole scene: the pivot is the centre of the scene's bounds, the camera first looks at it
-// from where it was authored (which sets the pitch), and the example then sets the pitch, yaw and
-// distance, or keeps the framing distance (1.5 x the largest half extent over sin(fov / 2),
-// clamped to the maximum zoom). CameraControls starts in orbit mode at that pose.
+// The shape several material examples share: one glTF model lit by an environment atlas (and
+// optionally a directional light), seen by an orbit camera framing the scene's bounds, then posed
+// by the example's pitch, yaw and distance.
 //
 #pragma once
 
@@ -99,8 +96,7 @@ namespace visutwin::canvas
             _model->setLocalScale(o.modelScale.getX(), o.modelScale.getY(), o.modelScale.getZ());
             root()->addChild(_model);
 
-            // The start: the pivot at the scene's centre, the pitch from looking at it from the
-            // authored position, then the example's yaw and distance.
+            // Pivot at the scene's centre, pitch from the authored position, then the example's pose.
             const BoundingBox bounds = entityBounds(_model);
             const Vector3 pivot = bounds.center();
             const Vector3 toPivot = (pivot - o.cameraPosition).normalized();

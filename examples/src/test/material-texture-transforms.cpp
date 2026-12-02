@@ -5,42 +5,26 @@
 //
 // Port of upstream test/material-texture-transforms.
 //
-// A visual test of per-map texture transforms on StandardMaterial. Three procedural
-// 256x256 textures share one asymmetric arrow (point at the top, shaft at the bottom):
-// the diffuse texture colours the arrow in four quadrants (red, green, blue, yellow)
-// on a near-black ground, strokes its outline 14 px wide and labels it "UV"; the opacity
-// texture is the arrow in white on black, sampled through its red channel; the
-// emissive texture is a dim arrow with a white dot near its tip. Four double-sided
-// vertical cards stand on a grey ground plane: the diffuse source, the opacity source
-// (alpha test 0.5), the emissive source (black diffuse, emissive intensity 2) and the
-// combined output, which carries all three maps. Every map has the same tiling
-// (0.94, 0.92), offset (0.04, 0.05) and rotation (4 degrees), so the combined card must
-// show the three inputs exactly aligned: the cut-out edge on the stroke, the dot inside
-// the tip. Only the combined card casts a shadow, from a directional light at
-// (48, -32, 0), intensity 2.2, shadow distance 18 at 2048. The camera is fixed at
-// (0, 4.1, 10.8) looking at (0, 1.4, 0), fov 48, far clip 40.
+// Per-map texture transforms on StandardMaterial: procedural diffuse, opacity and emissive
+// textures share one asymmetric arrow, shown on three source cards and a combined card carrying
+// all three maps under the same transform. The combined card must show the inputs exactly
+// aligned: the cut-out edge on the stroke, the dot inside the tip.
 //
 // Keys, standing in for upstream's control panel:
-//   1 same transforms on / off: off adds i x 0.0001 to the x offset of map i
-//     (diffuse 0, opacity 1, emissive 2), which upstream groups into separate transform
-//     uniforms; both modes must produce the same aligned result
-//   2 animate on / off: the tiling, offset x and offset y follow slow sine waves
+//   1 same transforms on / off: off adds i x 0.0001 to the x offset of map i, which upstream
+//     groups into separate uniforms; both modes must give the same aligned result
+//   2 animate on / off: the tiling and offsets follow slow sine waves
 //   3 shader trace on / off (see the DEVIATION below)
 //   F1 HUD | Esc quit
 //
 // DEVIATIONS:
-// - upstream draws the textures on an HTML canvas. Here they are rasterised on the CPU
-//   with 4x4 supersampling: the arrow polygon, its 14 px mitred stroke, the quadrants
-//   and the dot follow upstream's coordinates exactly, but the "UV" label is not a font:
-//   it is two hand-built glyph shapes sized like upstream's bold 34 px sans-serif,
-//   centred at x 128 on baseline 175.
-// - upstream's "Trace shaders" toggle enables its TRACEID_SHADER_ALLOC trace, which this
-//   engine does not have. Key 3 instead logs every change of the device's live shader
-//   count, which is what that trace would report. Here every map's transform is a
-//   uniform of its own, so changing the grouping allocates no shader either: the
-//   count must stay put in both modes, with or without animation.
-// - upstream's HTML overlay is a log line, printed at start and on every toggle.
-// - upstream caps the device pixel ratio at 2; the examples here render at 1.
+// - The textures are rasterised on the CPU (4x4 supersampling) at upstream's canvas
+//   coordinates; the "UV" label is two hand-built glyph shapes sized like upstream's font.
+// - Key 3 logs every change of the live shader count, standing in for upstream's
+//   TRACEID_SHADER_ALLOC trace. Every map's transform is a uniform of its own, so the count must
+//   stay put in both modes.
+// - Upstream's HTML overlay is a log line, printed at start and on every toggle.
+// - Upstream caps the device pixel ratio at 2; the examples here render at 1.
 //
 #include <array>
 #include <cmath>
@@ -209,9 +193,8 @@ namespace
         return pixels;
     }
 
-    // Repeating, linearly filtered and without mipmaps, as upstream's. The base colour and
-    // emissive maps are decoded from sRGB in the shader and the opacity map is read as
-    // stored, which are upstream's srgb flags.
+    // Repeating, linear, no mipmaps; the base colour and emissive maps are decoded from sRGB in
+    // the shader and the opacity map read as stored, matching upstream's srgb flags.
     std::shared_ptr<Texture> createTexture(GraphicsDevice* device, const char* name,
         const std::vector<uint8_t>& pixels)
     {

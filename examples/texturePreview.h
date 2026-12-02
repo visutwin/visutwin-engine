@@ -3,11 +3,8 @@
 //
 // Created by Arnis Lektauers on 20.10.2026
 //
-// A texture shown in a rectangle of the screen, the stand-in for upstream's TextureRenderer in the
-// examples that preview a texture they render. A pass appended to the frame (Renderer::
-// addAppendPass) draws it into its viewport on the back buffer, as upstream's previews show it:
-// a texture in a float format holds linear colour and is gamma-encoded for the screen, an 8-bit
-// one is shown as stored (upstream decodes it as sRGB and encodes it again).
+// A texture shown in a screen rectangle, standing in for upstream's TextureRenderer: an appended
+// pass draws it on the back buffer, a float texture gamma-encoded, an 8-bit one as stored.
 //
 #pragma once
 
@@ -41,8 +38,7 @@ namespace visutwin::canvas
         {
             prepareShaders();
             const float encode = _texture && isFloatPixelFormat(_texture->format()) ? 1.0f : 0.0f;
-            // A single-channel texture (a depth buffer, a mask) shows its channel as grey: what a
-            // backend returns in the channels it lacks differs.
+            // A single-channel texture shows as grey: backends differ in the channels it lacks.
             const PixelFormat format = _texture ? _texture->format() : PixelFormat::PIXELFORMAT_RGBA8;
             const bool single = format == PixelFormat::PIXELFORMAT_DEPTH || format == PixelFormat::PIXELFORMAT_DEPTH16 ||
                 format == PixelFormat::PIXELFORMAT_DEPTHSTENCIL || format == PixelFormat::PIXELFORMAT_R32F ||

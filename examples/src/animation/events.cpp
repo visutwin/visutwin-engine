@@ -5,14 +5,8 @@
 //
 // Port of upstream animation/events.
 //
-// Animation events: the bitmoji character walks a circle (radius 3, 13.8 degrees a second) over a
-// floor of 11 x 11 boxes, and its walk track carries two events named "foot_step", at a tenth and
-// at six tenths of its duration, as each foot touches the ground, each naming the bone of that foot.
-// The anim component fires the event as playback passes it; the handler lights the box under the
-// foot's bone with a random colour (normalised, emissive intensity 50), which fades by 5% a frame,
-// the five most recent boxes fading at once. The walk plays at 0.62 speed. The camera at (0, 1, 0)
-// follows the character, through a camera frame (4x MSAA, bloom 0.01, neutral tone mapping), under
-// the table mountain environment (skybox mip 2, intensity 0.4, exposure 2).
+// Animation events: the bitmoji character walks a circle over a floor of boxes; two "foot_step"
+// events on its walk track light the box under each foot, the lit boxes fading.
 //
 // DEVIATION: the box colours come from a fixed-seed generator, so every run lights them alike.
 //
@@ -101,7 +95,7 @@ protected:
         _modelParent->addChild(_model);
         root()->addChild(_modelParent);
 
-        // Two events on the walk track, one for each foot step, just as each foot touches the ground
+        // Two foot_step events on the walk track, as each foot touches the ground
         const float duration = walkTrack->duration();
         walkTrack->setEvents({
             AnimEvent{"foot_step", duration * 0.1f, {{"bone", "R_foot0002_bind_JNT"}}},

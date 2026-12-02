@@ -5,14 +5,8 @@
 //
 // Port of upstream gaussian-splatting-fx/shadows.
 //
-// Gaussian splats casting shadows onto a shadow catcher. Two splat models cast as opaque
-// footprints clipped at alpha 0.4 onto a 10 x 10 shadow-catcher plane, under the St Peter's
-// Square night HDR shown as a projected dome (scale 50, centre (0, 0.05, 0)) and lighting the
-// scene through its environment atlas, exposure 0.4. Up to six white directional lights
-// (intensity 1, shadow bias 0.1, normal bias 0.05, distance 20, intensity 0.5, 2048 maps,
-// PCF5) are pitched 55 degrees at azimuths 30, 210, 90, 270, 150 and 330, the first two on,
-// and turn together at 20 degrees a second. The camera (fov 60, ACES, white clear) orbits the
-// first model's bounds centre from (-3, 2, 4), out to 10.
+// Gaussian splats casting shadows, as opaque footprints clipped at alpha 0.4, onto a shadow
+// catcher under up to six turning directional lights and a projected-dome HDR.
 //
 // Keys stand in for upstream's control panel:
 //   0-6    number of lights
@@ -20,21 +14,13 @@
 //   [ / ]  shadow alpha clip -/+ 0.05
 //
 // DEVIATIONS:
-// - upstream casts two copies of its `biker` capture; this uses the CC-BY-4.0 Tamiya DT-03
-//   capture instead (see tamiya-dt03.txt), fitted to the bikers' places as the gsplat example
-//   fits it: scale 0.148, raised to stand on the ground, the second turned 90 degrees from the
-//   first as upstream's second biker is. The capture stands in its display crate, about 1.8
-//   units wide here, so the second stands at x = 1.0 rather than 0.5, clear of the first.
-// - Two directional lights per layer can be shadowed here: a third to sixth light lights the
-//   models but casts nothing (the renderer says so once).
-// - There are no 16-bit PCF maps or a 32-bit VSM: upstream's PCF5_16F default is PCF5_32F, and
-//   the type key steps through the five types this engine has.
-// - The alpha clip is each splat's own (GSplatComponent::setAlphaClip), where upstream sets it
-//   scene-wide; both models take every change.
-// - upstream's toggle for a custom splat vertex shader (animated splat centres) has no
-//   counterpart: the splat program has no chunk to override.
-// - upstream's control panel picks its splat renderer (CPU or GPU sort); this engine has the
-//   one.
+// - upstream's `biker` capture is the CC-BY-4.0 Tamiya DT-03 capture (see tamiya-dt03.txt),
+//   fitted as in gaussian-splatting/simple; it is wider, so the second stands at x = 1.0, not 0.5.
+// - Only two directional lights per layer are shadowed: lights three to six cast nothing.
+// - No 16-bit PCF or 32-bit VSM maps: upstream's PCF5_16F is PCF5_32F; the key cycles five types.
+// - The alpha clip is each splat's own (GSplatComponent::setAlphaClip), not scene-wide.
+// - No custom splat vertex shader toggle: the splat program has no chunk to override.
+// - upstream's panel picks its splat renderer (CPU or GPU sort); this port keeps the CPU sort.
 //
 #include <algorithm>
 #include <array>
@@ -57,16 +43,14 @@ using namespace visutwin::canvas;
 
 namespace
 {
-    // Each light's fixed azimuth, ordered so that the enabled set stays well spread: light 1 is
-    // opposite light 0, and all six are 60 degrees apart.
+    // Each light's azimuth, ordered so the enabled set stays spread: all six 60 degrees apart.
     constexpr std::array<float, 6> kLightAzimuths = {30.0f, 210.0f, 90.0f, 270.0f, 150.0f, 330.0f};
     constexpr std::array<ShadowType, 5> kShadowTypes = {ShadowType::SHADOW_PCF1_32F,
         ShadowType::SHADOW_PCF3_32F, ShadowType::SHADOW_PCF5_32F, ShadowType::SHADOW_VSM_16F,
         ShadowType::SHADOW_PCSS_32F};
     constexpr std::array<const char*, 5> kShadowTypeNames = {"PCF1", "PCF3", "PCF5", "VSM16", "PCSS"};
 
-    // The car fitted to a biker's place (see the gsplat example): its scale, and the offset
-    // that stands it on the ground at the biker's position.
+    // The car fitted to a biker's place (as in gaussian-splatting/simple): scale and ground offset.
     constexpr float kModelScale = 0.148f;
     const Vector3 kModelOffset(-0.049f, 0.443f, -0.031f);
 }

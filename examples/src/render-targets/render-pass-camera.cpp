@@ -5,19 +5,13 @@
 //
 // Port of upstream render-targets/render-pass-camera.
 //
-// Replaces the rendering of a camera with its own render passes (CameraComponent::
-// setRenderPasses). A RenderPassForward renders the World and UI layers with the camera into a
-// texture that follows the size of the window, and a shader-quad pass then draws it to the
-// screen, tinted from yellow to cyan and back. The camera circles the chess board (radius 110,
-// height 45) looking at a point sliding along it, under the helipad env atlas (mip 2) at
-// exposure 5; the board casts and receives no shadows.
+// Replaces a camera's rendering with its own render passes (CameraComponent::setRenderPasses): a
+// RenderPassForward into a window-sized texture, then a tinting shader-quad pass to the screen.
 //
 // Model: "Chess Board" by Idmental, CC BY 4.0
 // (https://sketchfab.com/3d-models/chess-board-901eeeca884f4622ac37b7e8f7cb82c3).
 //
-// DEVIATIONS:
-// - the tint shader is Slang compiled at run time for either backend, where upstream writes GLSL
-//   and WGSL.
+// DEVIATION: the tint shader is Slang compiled at run time, where upstream writes GLSL and WGSL.
 //
 #include <cmath>
 #include <memory>
@@ -123,7 +117,6 @@ protected:
         scene()->setSkyboxMip(2);
         scene()->setExposure(5.0f);
 
-        // The chess board, which neither casts nor receives shadows.
         Entity* boardEntity = board->instantiateRenderEntity();
         boardEntity->setEngine(engine());
         for (auto* render : boardEntity->findComponents<RenderComponent>()) {
@@ -158,8 +151,7 @@ protected:
         targetOptions.name = "RTTarget";
         _target = device()->createRenderTarget(targetOptions);
 
-        // The forward pass renders the World and UI layers with the camera into the texture,
-        // following the size of the back buffer (no resize source).
+        // No resize source: the texture follows the size of the back buffer.
         const auto& layers = scene()->layers();
         _scenePass = std::make_shared<RenderPassForward>(device(), layers.get(), scene().get(),
             engine()->renderer().get(), camera);
@@ -167,11 +159,9 @@ protected:
         _scenePass->addLayer(layers->getLayerById(LAYERID_WORLD).get(), false);
         _scenePass->addLayer(layers->getLayerById(LAYERID_UI).get(), true);
 
-        // The tint pass draws the texture to the back buffer.
         _tintPass = std::make_shared<RenderPassTint>(device(), _texture.get());
         _tintPass->init(nullptr);
 
-        // The two passes replace the camera's default rendering.
         camera->setRenderPasses({_scenePass, _tintPass});
         return true;
     }
@@ -188,7 +178,6 @@ protected:
         _cameraEntity->setLocalPosition(110.0f * std::sin(_angle * 0.2f), 45.0f, 110.0f * std::cos(_angle * 0.2f));
         _cameraEntity->lookAt(focus);
 
-        // From yellow to cyan and back.
         const float t = std::sin(_angle * 0.5f) * 0.5f + 0.5f;
         _tintPass->tint = Color(1.0f - t, 1.0f, t, 1.0f);
     }

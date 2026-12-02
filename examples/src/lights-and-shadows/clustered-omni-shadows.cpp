@@ -5,15 +5,8 @@
 //
 // Port of upstream lights-and-shadows/clustered-omni-shadows.
 //
-// A closed 800 x 400 x 800 room (floor, ceiling and four walls built from boxes) holds
-// seven towers of eight randomly tumbled 25-unit cubes, on two alternating radii. Ten
-// white omni lights, each marked by a small emissive sphere, circle the room on a
-// tilted ring; every one casts a cubemap shadow and projects the christmas cubemap as
-// a cookie. Under clustered lighting each omni renders its six faces into its own slot
-// of the packed shadow atlas, and its cookie is copied into the matching slot of the
-// cookie atlas. Every surface has the same grey, normal-mapped metalness material;
-// the camera (ACES, fov 80) starts at (300, 120, 25) and orbits (0, 190.71, 0), the
-// centre of the scene's bounds (the tumbled towers reach below the floor).
+// Ten omni lights circling a room of tumbled-cube towers, each casting a cubemap shadow into the
+// clustered shadow atlas and projecting a cubemap cookie.
 //
 // Keys (upstream's settings panel):
 //   1      toggle shadows (Shadows On)
@@ -22,12 +15,9 @@
 //   R reset the camera, F1 statistics, Esc quit; drag to orbit, wheel to zoom.
 //
 // DEVIATIONS:
-// - No Filter selector. Upstream offers PCF1/3/5 in 16F and 32F; this engine has no
-//   16-bit shadow formats, and its clustered path has one kernel (a spot or omni light
-//   filters with the 3x3 whatever its type), so the panel's default, PCF3_32F, is the
-//   only filter there is to show.
-// - The towers' tumble comes from a fixed-seed generator instead of Math.random(), so
-//   every run shows the same towers and screenshots are comparable.
+// - No Filter selector: there are no 16-bit shadow formats, and the clustered path has one kernel
+//   (PCF3), the panel's default.
+// - The towers' tumble comes from a fixed seed, so screenshots are comparable.
 // - The atlas debug overlay upstream draws on WebGPU is left out.
 //
 #include <algorithm>
@@ -76,7 +66,6 @@ protected:
         _normalMap = std::make_unique<Asset>("normal", AssetType::TEXTURE,
             assetPath("textures/normal-map.png"));
 
-        // Clustered lighting, sized to handle many lights.
         scene()->setClusteredLightingEnabled(true);
         auto& lighting = scene()->lighting();
         lighting.cellsX = 16;
@@ -88,11 +77,9 @@ protected:
         lighting.shadowAtlasResolution = 1300;
         lighting.cookieAtlasResolution = 2048;
 
-        // The floor and ceiling.
         createRoomPrimitive(Vector3(0.0f, 0.0f, 0.0f), Vector3(800.0f, 2.0f, 800.0f));
         createRoomPrimitive(Vector3(0.0f, 400.0f, 0.0f), Vector3(800.0f, 2.0f, 800.0f));
 
-        // The walls.
         createRoomPrimitive(Vector3(400.0f, 200.0f, 0.0f), Vector3(2.0f, 400.0f, 800.0f));
         createRoomPrimitive(Vector3(-400.0f, 200.0f, 0.0f), Vector3(2.0f, 400.0f, 800.0f));
         createRoomPrimitive(Vector3(0.0f, 200.0f, 400.0f), Vector3(800.0f, 400.0f, 0.0f));
@@ -116,8 +103,7 @@ protected:
             }
         }
 
-        // The omni cookie. No mipmaps: only the top level is copied into the
-        // clustered cookie atlas.
+        // No mipmaps: only the top level is copied into the cookie atlas.
         AssetData xmasData{.mipmaps = false};
         for (size_t i = 0; i < kXmasFaceFiles.size(); ++i) {
             xmasData.faces[i] = assetPath("cubemaps/xmas_faces/" + std::string(kXmasFaceFiles[i]) + ".png");
@@ -208,7 +194,6 @@ private:
             light->setCookieChannel(CookieChannel::COOKIE_CHANNEL_RGB);
         }
 
-        // A small emissive sphere marks the light.
         auto material = std::make_shared<StandardMaterial>();
         material->setEmissive(Color(1.0f, 1.0f, 1.0f, 1.0f));
         _materials.push_back(material);

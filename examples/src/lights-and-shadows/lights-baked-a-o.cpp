@@ -3,23 +3,14 @@
 //
 // Created by Arnis Lektauers on 14.07.2026
 //
-// Port of upstream's lights-and-shadows/lights-baked-a-o: the house.glb scene
-// — which ships with a generated UV1 channel unwrapped for lightmapping and
-// stripped textures — is lit by a directional sun, a yellow omni and a red spot and
-// baked on the GPU (GpuLightmapper, a UV-space render) into per-mesh
-// lightmaps: soft directional shadows from 15 virtual copies of the sun, ambient
-// occlusion from 20 virtual sky lights shaped by the occlusion contrast and
-// brightness, then the bilateral denoise and dilate. The helipad env atlas provides
-// the skybox and the ambient that the occlusion darkens. Each house mesh is masked
-// out of realtime lighting (MASK_AFFECT_LIGHTMAPPED), so its whole look comes from
-// the bake. Upstream's HUD becomes keys, each re-baking as the HUD does; L toggles the
-// lightmaps ON/OFF. C runs the CPU ray-traced baker instead (a reference, not
-// upstream's). Esc quits. The camera starts at (41.67, 20.45, 41.67) and orbits the
-// centre of the house's bounds, out to a distance of 60.
+// Port of upstream lights-and-shadows/lights-baked-a-o: house.glb (a UV1 unwrap, no textures)
+// baked on the GPU with soft sun shadows and ambient occlusion from virtual sky lights; the house is
+// masked out of realtime lighting, so its look comes from the bake alone. Upstream's HUD toggles
+// are keys, each re-baking; L toggles the lightmaps, C runs the CPU ray-traced baker (a reference,
+// not upstream's). Esc quits.
 //
-// DEVIATIONS: the HUD's numeric fields (sample counts, contrast, brightness, filter range
-// and smoothness) keep their default values, only its toggles are keys; the lights'
-// shadow bias is 0.05 where upstream's is 0.2 (see addBakeLight).
+// DEVIATIONS: the HUD's numeric fields keep their defaults; the lights' shadow bias is 0.05 where
+// upstream's is 0.2 (see addBakeLight).
 //
 #include <algorithm>
 #include <chrono>
@@ -44,8 +35,7 @@ using namespace visutwin::canvas;
 
 const Color AMBIENT_LIGHT(0.1f, 0.3f, 0.4f, 1.0f);
 
-// A light entity's euler angles to the world direction it emits along. Lights point
-// down their node's -Y axis (the same convention the spot shadow camera corrects for).
+// A light entity's euler angles to the world direction it emits along (down its -Y axis).
 Vector3 eulerToDirection(const float x, const float y, const float z)
 {
     return (Quaternion::fromEulerAngles(x, y, z) * Vector3(0.0f, -1.0f, 0.0f)).normalized();
@@ -88,14 +78,12 @@ protected:
         scene()->setSkyboxIntensity(0.6f);
         scene()->setAmbientLight(AMBIENT_LIGHT.r, AMBIENT_LIGHT.g, AMBIENT_LIGHT.b);
 
-        // Helipad environment atlas: skybox + ambient (main source of ambient light).
         _helipad = std::make_unique<Asset>(
             "helipad-env-atlas",
             AssetType::TEXTURE,
             assetPath("cubemaps/helipad-env-atlas.png"),
             AssetData{ .type = TextureType::TEXTURETYPE_RGBP, .mipmaps = false }
         );
-        // House scene: has a generated UV1 lightmap channel + stripped textures.
         _house = std::make_unique<Asset>(
             "house", AssetType::CONTAINER, assetPath("models/house.glb"));
 
@@ -106,7 +94,6 @@ protected:
         }
         scene()->setEnvAtlas(helipadTexture);
 
-        // Instantiate the house (unwrapped UV1 for lightmapping), scaled up.
         ContainerResource* houseContainer = _house->resourceAs<ContainerResource>();
         if (!houseContainer) {
             spdlog::error("Failed to load house model");
@@ -118,19 +105,14 @@ protected:
 
         _houseBounds = entityBounds(houseEntity);
 
-        // Every renderable mesh of the house.
         _houseMeshes = collectMeshInstances(houseEntity);
         spdlog::info("House has {} mesh instance(s)", _houseMeshes.size());
 
         // ── Bake the house lightmaps ─────────────────────────────────────────────
         _lightmapper = std::make_unique<Lightmapper>(device().get());
 
-        // JS: lightDirectional — euler (-55, 0, -30), color (0.7,0.7,0.5), intensity 1.6,
-        //     bake with bakeNumSamples 15 over a bakeArea of 10 degrees (soft shadows).
-        // Upstream creates these as real light entities with affectDynamic:false /
-        // affectLightmapped:true / bake:true. The equivalent here is MASK_BAKE, which keeps
-        // them out of realtime lighting while the GPU bake (which renders the mesh under
-        // MASK_BAKE) still sees them. The CPU baker takes its own copies of the same values.
+        // Upstream's bake-only lights (affectDynamic false, bake true) are MASK_BAKE here. The CPU baker
+        // takes its own copies of the same values.
         _directionalLight = addBakeLight("Directional", LightType::LIGHTTYPE_DIRECTIONAL,
             Color(0.7f, 0.7f, 0.5f), 1.6f, Vector3(0.0f, 0.0f, 0.0f), Vector3(-55.0f, 0.0f, -30.0f), 0.0f);
         _directionalLight->setShadowDistance(100.0f);
@@ -146,9 +128,7 @@ protected:
 
         _gpuBakeStart = std::chrono::steady_clock::now();
 
-        // GPU baker (a UV-space render). Needs the lights to exist as real scene
-        // LightComponents, since the bake evaluates the ordinary lit pipeline; the CPU baker
-        // instead takes its own light descriptions below.
+        // The GPU bake renders the ordinary lit pipeline, so it needs real LightComponents.
         _gpuLightmapper = std::make_unique<GpuLightmapper>(engine());
         _helipadTexture = helipadTexture;
 
@@ -160,7 +140,6 @@ protected:
         _sun.bakeNumSamples = 15;
         _sun.bakeArea = 10.0f;
 
-        // JS: lightOmni — yellow, position (-4, 10, 5), range 25, intensity 0.9, bake: true
         _omni.type = LightType::LIGHTTYPE_OMNI;
         _omni.position = Vector3(-4.0f, 10.0f, 5.0f);
         _omni.color = Color(1.0f, 1.0f, 0.0f, 1.0f);
@@ -168,8 +147,7 @@ protected:
         _omni.range = 25.0f;
         _omni.castShadows = true;
 
-        // JS: lightSpot — red, position (-5, 10, -7.5), range 10, intensity 2.5, bake: true.
-        // The spot keeps its default rotation, which points straight down.
+        // The spot keeps its default rotation, pointing straight down.
         _spot.type = LightType::LIGHTTYPE_SPOT;
         _spot.position = Vector3(-5.0f, 10.0f, -7.5f);
         _spot.direction = Vector3(0.0f, -1.0f, 0.0f);
@@ -178,8 +156,6 @@ protected:
         _spot.range = 10.0f;
         _spot.castShadows = true;
 
-        // JS: app.scene.lightmapMode = BAKE_COLOR; lightmapMaxResolution = 1024;
-        //     lightmapSizeMultiplier = 512; plus the HUD defaults for ambient + filter.
         _bakeOptions.sizeMultiplier = 512.0f;
         _bakeOptions.maxResolution = 1024;
         _bakeOptions.ambient = AMBIENT_LIGHT;               // scene ambient, baked in
@@ -198,10 +174,8 @@ protected:
         spdlog::info("Baking house lightmaps on the GPU ({} meshes)...", _houseMeshes.size());
         gpuRebake();
 
-        // JS: camera clearColor (0.4, 0.45, 0.5), farClip 100, nearClip 1, orbiting the house.
-        // The start position frames the house: along (40, 20, 40) from its centre, at 1.5 x
-        // the largest half extent over sin(fov / 2), capped at 60, which comes to
-        // (41.67, 20.45, 41.67).
+        // The start position frames the house: along (40, 20, 40) from its centre, at 1.5 x the largest
+        // half extent over sin(fov / 2), capped at 60.
         const Vector3 houseCenter = _houseBounds.center();
         const Vector3 houseHalf = _houseBounds.halfExtents();
         const float houseRadius = std::max({houseHalf.getX(), houseHalf.getY(), houseHalf.getZ()});
@@ -215,7 +189,6 @@ protected:
             cameraComponent->camera()->setFarClip(100.0f);
         }
 
-        // Drag to orbit, wheel to zoom.
         camera->lookAt(_houseBounds.center());
         if (auto* cameraControls = addOrbitControls(camera, _houseBounds.center())) {
             cameraControls->setPitchRange(Vector2(-90.0f, 90.0f));
@@ -259,8 +232,7 @@ protected:
             spdlog::info("Lightmap filter: {}", _filterEnabled ? "on" : "off");
             break;
         case SDLK_6:
-            // data.ambient.cubemap: the env atlas on or off; off, the constant ambient
-            // colour is what the ambient bake occludes.
+            // Without the env atlas, the constant ambient colour is what the ambient bake occludes.
             _cubemapEnabled = !_cubemapEnabled;
             scene()->setEnvAtlas(_cubemapEnabled ? _helipadTexture : nullptr);
             spdlog::info("Cubemap: {}", _cubemapEnabled ? "on" : "off");
@@ -294,12 +266,10 @@ protected:
 
     void postRender() override
     {
-        // Collect a GPU bake once its frame has rendered (same pattern as ReflectionProbe).
         if (_gpuLightmapper->baking() && _gpuLightmapper->update()) {
             const auto gpuMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - _gpuBakeStart).count();
             spdlog::info("GPU bake duration: {} ms", gpuMs);
-            // Same order as _houseMeshes, which is what bake() was given.
             _bakedLightmaps = _gpuLightmapper->lightmaps();
             _lightmapOn = true;
         }
@@ -307,7 +277,6 @@ protected:
 
     void destroy() override
     {
-        // Both hold engine/device resources.
         _gpuLightmapper.reset();
         _lightmapper.reset();
     }
@@ -329,10 +298,8 @@ private:
         light->setColor(color);
         light->setIntensity(intensity);
         light->setCastShadows(true);
-        // DEVIATION: upstream's shadowBias 0.2 is in its own units; here setShadowBias takes
-        // the 0..1 authoring value and the pass applies bias * -1000 as a polygon offset, so
-        // 0.2 would push casters ~4x further than the engine's usual 0.05 and erase the
-        // small ones (the tree and the car lost their shadows entirely).
+        // DEVIATION: upstream's shadowBias 0.2 becomes a polygon offset of bias * -1000 here, which erases
+        // small casters' shadows; 0.05 is the engine's usual value.
         light->setShadowBias(0.05f);
         light->setShadowNormalBias(0.05f);   // JS: normalOffsetBias 0.05
         light->setShadowType(ShadowType::SHADOW_PCF3_32F);
@@ -343,8 +310,7 @@ private:
         return light;
     }
 
-    // Re-bake with the current flags, whenever a setting changes, and report the
-    // duration.
+    // Re-bake with the current flags and report the duration.
     void rebake()
     {
         _lightmapper->clear();
@@ -380,21 +346,17 @@ private:
                 continue;
             }
             mi->setMask(MASK_AFFECT_LIGHTMAPPED);
-            // Each mesh instance owns its bake, so submeshes that
-            // share one material each show their own bake.
+            // Each mesh instance owns its bake, so submeshes sharing a material show their own.
             mi->setLightMap(lightmap);
             _bakedLightmaps[i] = std::move(lightmap);
             ++baked;
         }
         const auto bakeMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - bakeStart).count();
-        // JS: data.stats.duration
         spdlog::info("Bake duration: {} ms ({} lightmapped mesh(es))", bakeMs, baked);
     }
 
-    // The GPU bake costs a single frame, so it is what
-    // the example starts with; the CPU ray-traced bake (rebake(), key C) stays available
-    // as the higher-quality reference — true AO and soft shadows for seconds of work.
+    // The GPU bake costs a single frame; the CPU bake (key C) is the slower reference.
     void gpuRebake()
     {
         _directionalLight->setEnabled(_directionalEnabled);
@@ -404,18 +366,13 @@ private:
         GpuLightmapper::Options gpuOptions;
         gpuOptions.lightmapSizeMultiplier = 512.0f;   // JS: app.scene.lightmapSizeMultiplier
         gpuOptions.lightmapMaxResolution = 1024;      // JS: app.scene.lightmapMaxResolution
-        // JS: the directional light bakes with bakeNumSamples 15 over a bakeArea of 10
-        // degrees — soft-edged shadows rather than one hard shadow map.
         gpuOptions.directionalBakeNumSamples = 15;
         gpuOptions.directionalBakeArea = 10.0f;
-        // JS: data.ambient — ambientBake with 20 virtual sky lights over spherePart 0.4
-        // (1 with the hemisphere off), occlusion contrast -0.6 and brightness -0.5.
         gpuOptions.ambientBake = _ambientBakeEnabled;
         gpuOptions.ambientBakeNumSamples = 20;
         gpuOptions.ambientBakeSpherePart = _hemisphereEnabled ? 0.4f : 1.0f;
         gpuOptions.ambientBakeOcclusionContrast = -0.6f;
         gpuOptions.ambientBakeOcclusionBrightness = -0.5f;
-        // JS: data.settings — lightmapFilterEnabled, range 10, smoothness 0.2.
         gpuOptions.lightmapFilterEnabled = _filterEnabled;
         gpuOptions.lightmapFilterRange = 10.0f;
         gpuOptions.lightmapFilterSmoothness = 0.2f;
@@ -442,8 +399,7 @@ private:
     LightComponent* _omniLight = nullptr;
     LightComponent* _spotLight = nullptr;
 
-    // The last bake, one per house mesh in _houseMeshes order, from whichever baker
-    // ran last, so the ON/OFF toggle can put them back.
+    // The last bake, in _houseMeshes order, so the ON/OFF toggle can put them back.
     std::vector<std::shared_ptr<Texture>> _bakedLightmaps;
 
     std::chrono::steady_clock::time_point _gpuBakeStart;

@@ -76,8 +76,7 @@ namespace
         return Vector3(m.getElement(0, 0), m.getElement(0, 1), m.getElement(0, 2)).normalized();
     }
 
-    // Same observation, but through rotation() — the cached quaternion — so that a
-    // stale cache is visible. worldAxisX() reads the matrix and would not notice.
+    // The same through rotation(), the cached quaternion, so a stale cache is visible.
     bool expectRotationAxis(GraphNode* node, const Vector3& expected,
         const std::string_view message)
     {
@@ -271,10 +270,9 @@ int main()
             "rotateLocal matches rotate from identity");
     }
 
-    // ...but they diverge once the node is already tilted. Roll 90 about Z, which puts
-    // the node's +X along world +Y and its own Y along world -X. Then yaw 90:
-    //   world-space: turns about WORLD Y, which +X is now parallel to -> +X unmoved
-    //   local-space: turns about the node's OWN Y (world -X)          -> +X ends at -Z
+    // ...but they diverge once tilted. Roll 90 about Z (+X along world +Y), then yaw 90:
+    //   world-space: about WORLD Y, parallel to +X        -> +X unmoved
+    //   local-space: about the node's OWN Y (world -X)    -> +X ends at -Z
     {
         auto worldNode = std::make_unique<GraphNode>("tilted-world");
         worldNode->rotate(0.0f, 0.0f, 90.0f);
@@ -289,8 +287,7 @@ int main()
             "rotateLocal turns about the node's own axis");
     }
 
-    // Under a rotated parent, rotate() must still act in WORLD space: the parent's
-    // 90-degree yaw is undone before the rotation is stored as local.
+    // Under a rotated parent, rotate() still acts in WORLD space.
     {
         auto parent = std::make_unique<GraphNode>("rotated-parent");
         parent->setLocalEulerAngles(0.0f, 90.0f, 0.0f);
@@ -303,9 +300,7 @@ int main()
             "rotate under a rotated parent cancels the parent yaw in world space");
     }
 
-    // The world rotation is CACHED alongside the world transform, so these guard the
-    // invalidation rather than the maths: a stale cache returns a plausible-looking
-    // orientation and would otherwise fail silently.
+    // The world rotation is CACHED with the world transform: these guard the invalidation.
     {
         auto node = std::make_unique<GraphNode>("cache-invalidate");
         node->rotation();                                   // prime the cache
@@ -326,8 +321,7 @@ int main()
         passed &= stable;
     }
 
-    // A parent's rotation must invalidate the child's cached world rotation, which is
-    // the case a per-node dirty flag gets wrong if it does not propagate downwards.
+    // A parent's rotation invalidates the child's cached world rotation.
     {
         auto parent = std::make_unique<GraphNode>("cache-parent");
         auto child = std::make_unique<GraphNode>("cache-child");
@@ -340,10 +334,8 @@ int main()
             "a parent rotation invalidates the child's cached world rotation");
     }
 
-    // Removing a child leaves a hole that children() closes in order, instead of a find
-    // and erase (a scan and a shift per removal). The order of the rest, the removal of
-    // a child that is no longer there, a child deleted while still attached, and a
-    // removal made while walking the parent are what the holes must not break.
+    // Removing a child leaves a hole children() closes in order: the order of the rest, removing
+    // a child no longer there, deleting one still attached, and a removal mid-walk.
     {
         auto parent = std::make_unique<GraphNode>("holes-parent");
         std::vector<GraphNode*> kids;
@@ -401,9 +393,8 @@ int main()
         passed &= expect(names() == "kid4 walk0 walk2 ", "which the next read closes");
     }
 
-    // Moving a node from one parent to another notifies its subtree only when its
-    // enabled-in-hierarchy state actually changes; detaching it (removeChild) still
-    // disables it, which the detach checks above pin.
+    // Reparenting notifies the subtree only when its enabled-in-hierarchy state changes;
+    // removeChild still disables it.
     {
         auto rootA = std::make_unique<GraphNode>("move-root-a");
         auto rootB = std::make_unique<GraphNode>("move-root-b");

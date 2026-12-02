@@ -5,16 +5,9 @@
 //
 // Port of upstream render-targets/render-pass-procedural-texture.
 //
-// Generates the textures of a material on the GPU with two render passes attached to no camera.
-// The first renders an animated, tiling domain-warped noise into a texture, its colour in rgb and
-// the surface height in alpha; the second renders a normal map from that height (a Sobel filter).
-// Both run at the start of the frame, before the cameras sample them: every frame while the
-// pattern animates, and otherwise only when a setting changes. Their mipmaps are regenerated each
-// time they render. A box, a sphere resting on it (its texture tiled twice around) and a 3 x 3
-// ground use the textures, under the helipad env atlas (mip 2, intensity 0.7), a directional
-// light (1.2, PCF3 at 2048, distance 12) and ACES. The two textures are shown in the bottom right
-// corner. The camera starts at (0.4, 2.2, 4.6) and orbits (0.4, 0.9, 0) between 5 and 80
-// degrees above the horizon, 2 to 12 units away.
+// Generates a material's textures on the GPU with two passes attached to no camera: a tiling
+// domain-warped noise (colour in rgb, height in alpha), then a Sobel normal map from the height.
+// They render only while the pattern animates or a setting changes, their mips regenerated each time.
 //
 // Keys stand in for upstream's controls panel:
 //   Space  animate on / off
@@ -26,14 +19,11 @@
 //   H      the texture previews on / off
 //
 // DEVIATIONS:
-// - the passes render as passes at the START of the frame graph (Renderer::addPrependPass),
-//   enabled only when their output changes, where upstream renders them from the "prerender"
-//   event: that event fires before a frame has begun here, where a pass cannot record on Vulkan.
-// - the colour texture is RGBA16F on both backends (both render to half float); upstream falls
-//   back to an sRGB 8-bit format, which this engine does not have.
-// - upstream's TextureRenderer is a TexturePreviewPass per preview (examples/texturePreview.h),
-//   appended to the frame with the rectangle as its viewport: the float colour texture is
-//   gamma-encoded for the screen, the 8-bit normal map shown as stored, as upstream's are.
+// - the passes run at the START of the frame graph (Renderer::addPrependPass), enabled only when their
+//   output changes; upstream's "prerender" event fires here before a frame has begun, where a pass
+//   cannot record on Vulkan.
+// - the colour texture is RGBA16F; upstream falls back to an sRGB 8-bit format this engine lacks.
+// - upstream's TextureRenderer is a TexturePreviewPass per preview (examples/texturePreview.h).
 // - anisotropy is the engine's material sampler's, not the textures' own 8.
 //
 #include <algorithm>
@@ -207,7 +197,6 @@ float4 normalMapFragment(QuadVarying input) : SV_Target0
         float params[4];
     };
 
-    // The colours of the pattern, sRGB: base, mid, high and veins.
     struct Palette
     {
         const char* name;
@@ -226,9 +215,7 @@ float4 normalMapFragment(QuadVarying input) : SV_Target0
         explicit RenderPassPattern(const std::shared_ptr<GraphicsDevice>& device) : RenderPassShaderQuad(device) {}
 
         float time = 0.0f;
-        // whole, so the noise tiles
         float scale = 4.0f;
-        // linear
         std::array<std::array<float, 3>, 4> colors{};
 
         void prepareShaders() override
@@ -336,7 +323,6 @@ protected:
         cube->setName("Cube");
         cube->setLocalEulerAngles(0.0f, 30.0f, 0.0f);
 
-        // A finely tessellated sphere resting on the cube, its poles facing sideways.
         _sphereMesh = createMeshFromGeometry(device(), createSphereGeometry(0.5f, 64, 64));
         auto* sphere = new Entity();
         sphere->setName("Sphere");
@@ -434,8 +420,7 @@ protected:
             _patternDirty = true;
         }
 
-        // The passes render this frame only when their output changes; the normals follow the
-        // pattern.
+        // The passes render this frame only when their output changes.
         _patternPass->setEnabled(_patternDirty);
         if (_patternDirty) {
             _normalsDirty = true;
@@ -444,12 +429,10 @@ protected:
         _normalMapPass->setEnabled(_normalsDirty);
         _normalsDirty = false;
 
-        // Slowly spin the objects around their own axis.
         for (size_t i = 0; i < _objects.size(); ++i) {
             _objects[i]->rotateLocal(0.0f, (10.0f + 4.0f * static_cast<float>(i)) * dt, 0.0f);
         }
 
-        // Square previews at the bottom right, sized by the shorter side of the screen.
         _colorPreview->setEnabled(_preview);
         _normalPreview->setEnabled(_preview);
         if (_preview) {
@@ -487,12 +470,10 @@ private:
         options.width = static_cast<uint32_t>(size);
         options.height = static_cast<uint32_t>(size);
         options.format = format;
-        // regenerated after each pass rendering to the texture
         options.mipmaps = true;
         options.minFilter = FilterMode::FILTER_LINEAR_MIPMAP_LINEAR;
         options.magFilter = FilterMode::FILTER_LINEAR;
         auto texture = std::make_shared<Texture>(device().get(), options);
-        // the pattern tiles, and repeats over the objects
         texture->setAddressU(ADDRESS_REPEAT);
         texture->setAddressV(ADDRESS_REPEAT);
         return texture;
@@ -508,7 +489,6 @@ private:
         return device()->createRenderTarget(options);
     }
 
-    // A material using the generated textures, tiled by the given amount.
     std::shared_ptr<StandardMaterial> createMaterial(const float tilingU, const float tilingV)
     {
         auto material = std::make_shared<StandardMaterial>();
@@ -527,7 +507,6 @@ private:
         _patternPass->scale = static_cast<float>(_scale);
         const auto& palette = kPalettes[_paletteIndex].colors;
         for (size_t i = 0; i < palette.size(); ++i) {
-            // sRGB to linear
             const float rgb[3] = {static_cast<float>((palette[i] >> 16) & 0xff) / 255.0f,
                 static_cast<float>((palette[i] >> 8) & 0xff) / 255.0f, static_cast<float>(palette[i] & 0xff) / 255.0f};
             for (int c = 0; c < 3; ++c) {

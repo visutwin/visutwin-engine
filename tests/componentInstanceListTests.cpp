@@ -3,27 +3,12 @@
 //
 // Created by Arnis Lektauers on 30.09.2026
 //
-// A component type's instance list (ComponentInstanceList), and the per-engine registry
-// that keeps one per type (ComponentRegistry, behind Engine::components()).
-//
-// Its ORDER is a contract — creation order is the order draws of equal sort key keep,
-// lights take their slots in and scripts run in — and nothing on screen shows a list that
-// quietly reordered itself, so it is held here. A removal is a slot lookup that leaves a
-// hole, closed in order on the next read, rather than std::erase on a plain vector (a
-// scan and a shift per component, so destroying K of N costs K x N). Three things the
-// hole scheme must not break:
-//
-//  - the survivors keep their creation order whatever order the others went in;
-//  - a component destroyed WHILE the list is being walked shows as a null entry, never as
-//    a dangling pointer and never by shifting a live component past the walker;
-//  - an engine's RenderComponent list, the one the renderer sweeps, behaves the same
-//    through real components on real entities.
-//
-// And the registry's own contract: two engines in one process see only their own
-// components; a component built in no engine's hierarchy (as the glTF container builds
-// its entities) joins an engine's lists when its entity is inserted under that engine's
-// root, at its CREATION position, and moves with its entity to another engine; and a
-// component that outlives its engine is let go rather than left pointing into it.
+// ComponentInstanceList and the per-engine ComponentRegistry. Creation ORDER is a contract (draw,
+// light slot and script order follow it). A removal leaves a hole closed on the next read, so
+// survivors keep their order, a component destroyed mid-walk shows as null (never shifted past
+// the walker), and real RenderComponents behave the same. Registry: two engines see only their
+// own components; a component built in no engine joins at its CREATION position when its entity
+// is inserted, moves with it, and is let go when it outlives its engine.
 
 #include <cstddef>
 #include <iostream>
@@ -51,8 +36,7 @@ namespace
     class Probe final : public Component
     {
     public:
-        // No engine, so it joins no registry: listInstance only gives it its creation
-        // serial, and the test keeps the list itself.
+        // No engine, so no registry: listInstance only gives it its creation serial.
         explicit Probe(const int id, const bool listNow = true) : Component(nullptr, nullptr), id(id)
         {
             listInstance(this);
@@ -144,9 +128,8 @@ int main()
             probes.push_back(std::make_unique<Probe>(i));
         }
 
-        // The walker destroys the component AFTER the one it is on, then the LAST one.
-        // An erase that shifts the rest down makes the walk skip a live component and run
-        // one slot past the new end.
+        // The walker destroys the component AFTER the one it is on, then the LAST one: an erase
+        // that shifted the rest would skip a live component and overrun the new end.
         std::vector<int> visited;
         int nulls = 0;
         const auto& items = Probe::list.items();

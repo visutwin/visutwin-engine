@@ -3,16 +3,10 @@
 //
 // Created by Arnis Lektauers on 07.11.2026
 //
-// A (camera, layer) cull set is kept across frames and reused while nothing it reads
-// changed (cullVersion.h): a static scene skips the sweep and the sort. Every input
-// the sweep or the sort reads is moved here in turn — a transform, a material, a mask,
-// visibility, layers, an entity's and a parent's enabled state, an instance added and
-// one destroyed, a batch, a mesh's bounds, a material's alpha mode, the camera's pose
-// and mask — and each must re-cull the frame it moves and reuse again the frame after.
-// The draw counts say the re-cull saw the change, and the material switch count says
-// the kept draw ORDER is the sorted one (the boxes are created A, B, A and draw A, A, B).
-// VISUTWIN_CULL_CHECK is on for the whole run, so every reused set and order is also
-// held against a fresh sweep and sort inside the renderer.
+// Cull set reuse (cullVersion.h): every input the sweep or the sort reads is moved in turn, and
+// each must re-cull the frame it moves and reuse the frame after. The draw counts show the re-cull
+// saw the change, the material switch count that the kept ORDER is the sorted one (created A, B, A,
+// drawn A, A, B). VISUTWIN_CULL_CHECK is on throughout.
 
 #include <cstdlib>
 #include <iostream>
@@ -120,8 +114,7 @@ int main()
     const int steadyReuse = second.reused;
     check(runFrame(*engine).reused == steadyReuse, "a third frame reuses the same sets");
 
-    // Moves one input, checks the next frame re-culls (nothing reused) and draws
-    // `forward` draws, then that the frame after reuses again.
+    // Moves one input: the next frame re-culls and draws `forward` draws, the one after reuses.
     const auto moved = [&](const std::string& what, const int forward) {
         const Frame changed = runFrame(*engine);
         check(changed.reused == 0 && changed.forward == forward,
@@ -158,8 +151,7 @@ int main()
     mesh1->mesh()->setAabb(BoundingBox(Vector3(0.0f, 0.0f, 0.0f), Vector3(0.75f, 0.75f, 0.75f)));
     moved("a mesh's bounds", 3);
 
-    // A write of the value already held is not a change: the HUD and the immediate
-    // lines write theirs every frame, and a scene with a HUD must still reuse.
+    // A write of the value already held is no change (the HUD writes every frame).
     mesh1->mesh()->setAabb(BoundingBox(Vector3(0.0f, 0.0f, 0.0f), Vector3(0.75f, 0.75f, 0.75f)));
     mesh1->setVisible(true);
     mesh1->setMask(MASK_AFFECT_DYNAMIC);

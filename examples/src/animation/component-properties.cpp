@@ -5,24 +5,14 @@
 //
 // Port of upstream animation/component-properties.
 //
-// The anim component animating the properties of OTHER components. Two spot lights (range 15,
-// cones 5 and 10 degrees, black to begin with) hang 10 units above a box (half a unit, the grey
-// logo texture) on a 15 x 15 plane, children of an entity "lights" that carries the anim component.
-// Two clips drive both lights' colour (a light component property) and their rotation (the
-// entity's localEulerAngles), by paths from the anim component's entity:
-//   Static         both green and pointing straight down
-//   Flash          both flashing red (full and 0.4, every half second) while they sweep in
-//                  opposite directions: tilted 4 degrees about X (one minus 4) and turning 180
-//                  degrees about Y and back over two seconds
-// The scene starts in Static; the camera at (7, 10, 7) looks at the origin and clears to black.
+// The anim component animating OTHER components' properties: two spot lights' colour (a light
+// property) and rotation (localEulerAngles), in a Static and a Flash clip.
 //
-// Keys standing in for upstream's controls panel:
+// Keys:
 //   F  switch between Static and Flash
 //
-// DEVIATIONS:
-// - The clips are built as AnimTracks here, where upstream opens its clip data through an
-//   AnimClipHandler; their keys, curves and interpolation are upstream's.
-// - The scene's lights are clustered (the engine's default), as upstream's.
+// DEVIATION: the clips are built as AnimTracks, where upstream loads clip data through an
+// AnimClipHandler; keys, curves and interpolation are upstream's.
 //
 #include <memory>
 #include <string>

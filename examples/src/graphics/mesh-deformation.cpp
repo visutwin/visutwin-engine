@@ -5,25 +5,10 @@
 //
 // Port of upstream graphics/mesh-deformation.
 //
-// The statue, deformed on the CPU every frame, in a dark studio. Each vertex keeps its height and
-// is pushed round a circle in x and z (sin and cos of one phase), in the mesh's own space: with t
-// the vertex's height between the lowest and highest vertex of all the meshes, the phase is
-// 1.5 x time + 4 t and the radius 0.09 x that height range x t^2, so the base stays anchored and a
-// wave runs up the statue, swaying it most at the top. Only the positions change; the normals stay
-// as loaded.
-//
-// The helipad environment atlas (skybox mip 2, intensity 0.35, exposure 1) gives only soft ambient
-// light: the skybox layer is disabled and the camera clears to a dark blue grey. A warm key light
-// (50, 35, intensity 2.2) casts soft VSM shadows of the statue onto itself (2048, blur 15, distance
-// four statue heights, bias 0.2, normal offset 0.1), and a cool rim light (20, 215, intensity 1.6)
-// lights it from behind. The camera (field of view 40) renders through a camera frame with ACES
-// tone mapping, bloom 0.02 and a vignette of intensity 0.6, and circles the statue at 1.9 statue
-// heights, at 0.7 of its height, looking just below the centre of its bounds.
-//
-// Each mesh keeps its loaded positions, and a mesh several instances share is deformed once. A
-// deformed mesh is drawn from vertex buffers of its own, one per frame in flight, so a frame the
-// GPU is still drawing never has its vertices rewritten under it, and its bounds follow the
-// deformed positions.
+// The statue deformed on the CPU every frame: a wave of circular sway in x and z runs up it in
+// the mesh's space, anchored at the base. A mesh shared by instances is deformed once, into
+// vertex buffers of its own, one per frame in flight, so the GPU never reads vertices being
+// rewritten.
 //
 #include <algorithm>
 #include <cmath>
@@ -55,7 +40,7 @@ namespace
         Mesh* mesh = nullptr;
         // The loaded positions, xyz per vertex
         std::vector<float> srcPositions;
-        // The loaded vertices, rewritten with the deformed positions every frame
+// Rewritten with the deformed positions every frame.
         std::vector<uint8_t> vertices;
         size_t stride = 0;
         size_t positionOffset = 0;
@@ -83,8 +68,7 @@ protected:
             return false;
         }
 
-        // Dark studio look: the environment only provides soft ambient light, the skybox itself
-        // is hidden
+// The environment gives only soft ambient light; the skybox is hidden.
         const Color backgroundColor(0.035f, 0.04f, 0.06f, 1.0f);
         scene()->setSkyboxMip(2);
         scene()->setExposure(1.0f);
@@ -96,8 +80,6 @@ protected:
             }
         }
 
-        // The hierarchy of entities with render components that is the statue, casting and
-        // receiving shadows
         Entity* entity = statue->instantiateRenderEntity();
         if (!entity) {
             spdlog::error("The statue has no render entity");
@@ -109,11 +91,9 @@ protected:
             render->setReceiveShadows(true);
         }
 
-        // World space bounds of the statue, used to frame the camera
         _bounds = entityBounds(entity);
         _height = _bounds.halfExtents().getY() * 2.0f;
 
-        // The camera, where the orbit starts, with tone mapping, bloom and a vignette
         _camera = createCamera(Vector3(0.0f, _height * 0.7f, _height * 1.9f));
         if (auto* component = _camera->findComponent<CameraComponent>(); component && component->camera()) {
             component->camera()->setClearColor(backgroundColor);
@@ -126,7 +106,6 @@ protected:
             component->setRendering(rendering);
         }
 
-        // Key light with soft self-shadowing
         Entity* key = createDirectionalLight(Vector3(50.0f, 35.0f, 0.0f), Color(1.0f, 0.93f, 0.82f, 1.0f), 2.2f, true);
         key->setName("key");
         if (auto* light = key->findComponent<LightComponent>()) {
@@ -138,11 +117,9 @@ protected:
             light->setShadowNormalBias(0.1f);
         }
 
-        // Cool rim light from behind
         Entity* rim = createDirectionalLight(Vector3(20.0f, 215.0f, 0.0f), Color(0.35f, 0.55f, 1.0f, 1.0f), 1.6f);
         rim->setName("rim");
 
-        // Collect the positions of every mesh to work on, each mesh once
         const int bufferCount = std::max(1, device()->maxFramesInFlight());
         std::unordered_set<Mesh*> seen;
         for (auto* render : entity->findComponents<RenderComponent>()) {
@@ -158,7 +135,6 @@ protected:
         }
         spdlog::info("Deforming {} meshes", _meshes.size());
 
-        // The statue is anchored at its base: the deformation grows towards the top
         float minY = std::numeric_limits<float>::infinity();
         float maxY = -std::numeric_limits<float>::infinity();
         for (const DeformedMesh& deformed : _meshes) {
@@ -178,7 +154,6 @@ protected:
     {
         _time += dt;
 
-        // Orbit the camera
         const float r = _height * 1.9f;
         _camera->setLocalPosition(r * std::sin(_time * 0.15f), _height * 0.7f, r * std::cos(_time * 0.15f));
         const Vector3& center = _bounds.center();
@@ -189,14 +164,11 @@ protected:
         }
         ++_bufferIndex;
 
-        // Modify the mesh positions every frame
         for (DeformedMesh& deformed : _meshes) {
             const size_t count = deformed.srcPositions.size() / 3;
             Vector3 min;
             Vector3 max;
             for (size_t k = 0; k < count; ++k) {
-                // A wave travels up the statue, displacing x and z (a circular sway), with the
-                // amount growing towards the top
                 const float* src = &deformed.srcPositions[k * 3];
                 const float y = src[1];
                 const float t = (y - _minY) / _range;
@@ -219,8 +191,7 @@ protected:
     }
 
 private:
-    // A mesh's loaded vertices and positions, and the buffers it is deformed into. Nothing for a
-    // mesh with no CPU copy of its vertices or with positions that are not three floats.
+// Nothing for a mesh with no CPU copy of its vertices or positions that are not three floats.
     std::optional<DeformedMesh> collect(Mesh* mesh, const int bufferCount) const
     {
         const auto source = mesh->getVertexBuffer();

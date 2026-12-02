@@ -3,10 +3,9 @@
 //
 // Created by Arnis Lektauers on 30.09.2026
 //
-// Localization: upstream's i18n.test.mjs, case for case (less its asset cases — localization
-// assets are not ported), then a text element's `key`: its text
-// follows the locale and data added later, setText clears it, a clone keeps it, and the
-// text-localization example's data resolves fr-CA through fr-FR with Polish plural forms.
+// Localization: upstream's i18n.test.mjs case for case (less its asset cases), then a text
+// element's `key`: follows the locale and later data, cleared by setText, kept by a clone, and the
+// text-localization example's fr-CA through fr-FR fallback with Polish plurals.
 
 #include <cmath>
 #include <iostream>

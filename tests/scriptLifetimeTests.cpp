@@ -3,16 +3,10 @@
 //
 // Created by Arnis Lektauers on 24.09.2026
 //
-// A script may, from inside its own update, create another script on the same
-// component or destroy its own entity. Loops that range-iterate the script vector
-// let the first reallocate the vector under the loop and the second free the
-// component — and the running script — mid-loop: both undefined behaviour that
-// usually still "works". The sanitizer build (CI's macos-sanitize job) turns either
-// into a hard failure; the checks here pin what must happen instead:
-//   - a script created mid-update runs in the same pass, and the scripts after it
-//     are still updated;
-//   - after a script destroys its entity, no later script on it runs, and the
-//     script that did it can still touch its own members until it returns.
+// A script may create a sibling script or destroy its own entity from inside its update: a script
+// created mid-update runs in the same pass with the rest still updated, and after the entity goes
+// no later script runs while the running one keeps its members until it returns. The sanitize
+// build turns a range-iterating loop into a failure here.
 
 #include <iostream>
 #include <memory>
@@ -45,7 +39,7 @@ namespace
             if (!_spawned) {
                 _spawned = true;
                 // The component holds two scripts with room for two: this third one
-                // reallocates the vector the component is iterating.
+                // reallocates the vector being iterated.
                 entity()->findComponent<ScriptComponent>()->create("late");
             }
         }
@@ -75,8 +69,8 @@ namespace
         {
             ran.push_back("destroyer");
             entity()->destroy();
-            // Still inside this script's method, with the component gone: its own
-            // members must still be alive until it returns.
+            // Still inside this script's method with the component gone: its own members
+            // must stay alive until it returns.
             _afterDestroy = 42;
             ran.push_back(_afterDestroy == 42 ? "destroyer-returned" : "destroyer-corrupt");
         }

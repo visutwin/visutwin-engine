@@ -5,14 +5,11 @@
 //
 // Port of upstream user-interface/input-events.
 //
-// A map that drops a marker wherever the ground is pressed, under a HUD. The HUD is a group
-// element filling the screen with input off; its toolbar holds three tools (Pin, Treasure,
-// Danger), each an image with an icon. Hovering a tool names it above the toolbar, and ONE
-// click listener on the toolbar handles all three tools, because element events bubble up
-// from the element that was hit, which the event names. The game reads the mouse and touch
-// DEVICES, as game code does, so without help a press on the HUD drops a marker behind it
-// too. Tick "Keep HUD taps from the game" and the HUD's mousedown / touchstart handler stops
-// those presses propagating, which keeps them from the devices as well.
+// A map that drops a marker wherever the ground is pressed, under a HUD toolbar of three tools.
+// ONE click listener on the toolbar handles all three, as element events bubble up from the hit
+// element. The game reads the mouse and touch DEVICES, so a press on the HUD drops a marker
+// behind it too unless "Keep HUD taps from the game" is ticked: the HUD's handler then stops the
+// presses propagating, which keeps them from the devices as well.
 //
 #include <algorithm>
 #include <array>
@@ -125,9 +122,8 @@ protected:
         _icons = std::make_shared<Sprite>(
             atlas, std::vector<std::string>{"icon-pin", "icon-star", "icon-flame", "checkbox", "check"});
 
-        // The HUD is a group element that fills the screen, with input off, so that only its
-        // panels stop presses from reaching the game. The toolbar is one of them, at the
-        // bottom of the screen
+        // The HUD is a group filling the screen with input off, so only its panels (the toolbar
+        // at the bottom) stop presses from reaching the game
         _hud = createElement(screenEntity, {.type = ElementType::Group, .anchor = Vector4(0.0f, 0.0f, 1.0f, 1.0f),
                                             .margin = none});
         ElementComponent* toolbar = createElement(_hud->entity(), {
@@ -144,8 +140,7 @@ protected:
             _buttons.push_back(button);
         }
 
-        // The name of the tool under the pointer, above the toolbar. Hovering is a mouse
-        // extra: a tap chooses the tool, and shows its name too
+        // The name of the tool under the pointer; a tap chooses the tool and shows it too
         _label = createElement(_hud->entity(), {.type = ElementType::Text, .anchor = Vector4(0.5f, 0.0f, 0.5f, 0.0f),
                                                 .pivot = Vector2(0.5f, 0.0f), .fontSize = 26});
         _label->entity()->setLocalPosition(0.0f, 140.0f, 0.0f);
@@ -154,8 +149,7 @@ protected:
             _buttons[i]->on("mouseleave", [this]() { show(_tool); });
         }
 
-        // One listener on the toolbar handles the clicks of all its buttons: events bubble up
-        // from the element that was hit, which the event names
+        // One listener handles all the buttons' clicks: events bubble up from the hit element
         toolbar->on("click", [this](ElementInputEvent* event) {
             const auto it = std::find(_buttons.begin(), _buttons.end(), event->element);
             if (it != _buttons.end()) {
@@ -164,8 +158,8 @@ protected:
         });
         choose(0);
 
-        // Stop presses on the HUD from propagating, which keeps them from the mouse and touch
-        // devices too. The checkbox turns it on and off, to compare
+        // Stopping propagation keeps a press from the mouse and touch devices too; the checkbox
+        // toggles it, to compare
         const auto block = [this](ElementInputEvent* event) {
             if (_blocking) {
                 event->stopPropagation();
@@ -196,12 +190,10 @@ protected:
                                                 .pivot = Vector2(1.0f, 1.0f), .text = "Markers dropped: 0",
                                                 .fontSize = 26});
 
-        // The game's input: a press on the ground drops a marker of the current tool there. It
-        // reads the mouse and touch devices, as game code does, rather than element events
+        // The game's input reads the mouse and touch devices, not element events
         if (Mouse* mouse = engine()->mouse()) {
             mouse->on("mousedown", [this](const MouseEvent& event) {
-                // A tap is followed by emulated mouse events, which would drop a second
-                // marker; they carry fromTouch
+                // A tap's emulated mouse events (fromTouch) would drop a second marker
                 if (!event.fromTouch) {
                     drop(event.x, event.y);
                 }
@@ -282,8 +274,8 @@ private:
                   nearPoint.getZ() + (farPoint.getZ() - nearPoint.getZ()) * t, _tool);
     }
 
-    // On portrait canvases, use a portrait reference resolution, fit the map to the width of
-    // the view, and move the count below the option
+    // On portrait canvases: a portrait reference resolution, the map fitted to the view's width,
+    // the count below the option
     void layout()
     {
         const auto [w, h] = engine()->canvasSize();

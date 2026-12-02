@@ -5,15 +5,10 @@
 //
 // Port of upstream graphics/hierarchy.
 //
-// A deep entity hierarchy: under one dummy root, six levels of 2x2 grids of boxes and spheres,
-// each entity parented to the one it grows out of, every level smaller (scale 1.7, less 0.25 a
-// level) and closer together (spacing 7, times 0.7 a level) than the one before - 5460 entities,
-// each with its own StandardMaterial of a random diffuse colour. Every frame each entity's local
-// rotation is set to the same time-driven rotation, so the rotations compound down the
-// hierarchy. One omni light (range 150) and an ambient of 0.2 light it; the camera is fixed.
+// A deep hierarchy of 5460 boxes and spheres, every entity given the same time-driven local
+// rotation, so the rotations compound down the hierarchy.
 //
-// DEVIATION: upstream picks the shapes and colours with Math.random; this port draws them from
-// a fixed-seed std::mt19937 in the same order, so the scene is the same in every run.
+// DEVIATION: a fixed-seed std::mt19937 picks the shapes and colours, so every run is the same.
 //
 #include <memory>
 #include <random>
@@ -35,12 +30,10 @@ protected:
     {
         scene()->setAmbientLight(0.2f, 0.2f, 0.2f);
 
-        // Dummy root entity
         auto* hierarchyRoot = new Entity();
         hierarchyRoot->setEngine(engine());
         root()->addChild(hierarchyRoot);
 
-        // Generate the hierarchy of child entities
         constexpr int levels = 5;
         constexpr int gridSize = 2;
         constexpr float scale = 1.7f;
@@ -49,14 +42,12 @@ protected:
         createChildren(hierarchyRoot, gridSize, scale, scaleDelta, spacing, levels);
         spdlog::info("number of created entities: {}", _entities.size());
 
-        // The main camera
         auto* camera = createCamera(Vector3(0.0f, 40.0f, 90.0f));
         if (auto* component = camera->findComponent<CameraComponent>(); component && component->camera()) {
             component->camera()->setClearColor(Color(0.1f, 0.1f, 0.1f, 1.0f));
         }
         camera->lookAt(Vector3(0.0f, 5.0f, 0.0f));
 
-        // An omni light
         auto* light = new Entity();
         light->setEngine(engine());
         if (auto* component = static_cast<LightComponent*>(light->addComponent<LightComponent>())) {
@@ -74,7 +65,6 @@ protected:
     {
         _time += dt;
 
-        // One rotation changing with time, applied to every entity
         const Quaternion rotation = Quaternion::fromEulerAngles(_time * 5.0f, _time * 13.0f, _time * 6.0f);
         for (Entity* entity : _entities) {
             entity->setLocalRotation(rotation);
@@ -82,7 +72,6 @@ protected:
     }
 
 private:
-    // A primitive of the given shape, with a material of its own of a random colour
     Entity* createShape(const char* type, const Vector3& position, const float scale)
     {
         auto material = std::make_shared<StandardMaterial>();

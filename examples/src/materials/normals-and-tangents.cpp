@@ -5,12 +5,8 @@
 //
 // Port of upstream materials/normals-and-tangents.
 //
-// Khronos' NormalTangentTest: a grid of spheres whose normal map, read through the mesh's
-// own tangents, should light every sphere the same way: a bump lit from the top right, the
-// same on the front and back faces. Helipad sky (turned 70 degrees, intensity 1.5), ACES, and
-// a white shadow-casting directional light at (45, 180, 0) (bias 0.2, normal offset 0.05, a
-// 2048 map). The model is turned 90 degrees, moved to (0, 0, 1) and scaled by 0.8; the orbit
-// camera is set level with it (pitch 0) at yaw 90 and distance 3.
+// Khronos' NormalTangentTest: spheres whose normal map, read through the mesh's own tangents,
+// should light every sphere alike, front and back faces too.
 //
 #include "gltfShowcase.h"
 

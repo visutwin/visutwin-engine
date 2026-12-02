@@ -5,23 +5,14 @@
 //
 // Port of upstream physics/falling-shapes.
 //
-// A floor with restitution 0.5, and forty dynamic shapes dropped onto it one
-// every 0.2 seconds from ten metres up, spinning, each a random pick from box, sphere,
-// capsule, cylinder and a torus with a `mesh` collision volume. Every frame an active
-// body is drawn red and a sleeping one grey.
+// Forty dynamic shapes dropped onto a floor, active bodies drawn red and sleeping ones grey. The
+// engine owns no simulation: configure() supplies a PhysicsWorld through AppOptions.
 //
-// The two lines that matter are in configure(): the engine owns no simulation, so
-// an application supplies a PhysicsWorld through AppOptions, the same way it
-// supplies component systems.
+// DEVIATION: upstream's torus.glb has no stated licence, so the torus is generated at its size. Its
+// dynamic `mesh` collision is simulated as the mesh's convex hull.
 //
-// DEVIATION: upstream's torus comes from torus.glb, whose licence upstream does not
-// state, so it is generated here with upstream's TorusGeometry at the glb's size
-// (ring radius 1, tube radius 0.25). Its `mesh` collision volume is a dynamic body,
-// which Jolt simulates as the convex hull of the mesh (see CollisionComponent).
-//
-// A reproduced upstream quirk: upstream's physics engine reports its STATIC floor as
-// active, so the floor is drawn red; Jolt's static bodies are never active, so the
-// example counts a static body as active itself.
+// A reproduced upstream quirk: upstream reports its STATIC floor as active (red); Jolt's never is, so
+// the example counts a static body as active itself.
 //
 #include <memory>
 #include <random>
@@ -62,7 +53,6 @@ protected:
         _red = material(Color(1.0f, 0.3f, 0.3f, 1.0f));
         _gray = material(Color(0.7f, 0.7f, 0.7f, 1.0f));
 
-        // Floor: a 10 x 1 x 10 static box that other bodies bounce off.
         {
             Entity* floor = createPrimitive("box", _gray.get(), Vector3(0.0f, 0.0f, 0.0f),
                 Vector3(10.0f, 1.0f, 10.0f));
@@ -111,7 +101,6 @@ protected:
             }
         }
 
-        // Show active bodies in red and sleeping bodies in grey.
         for (auto* body : _bodies) {
             auto* render = body->entity()->findComponent<RenderComponent>();
             if (!render || render->meshInstances().empty()) {
@@ -125,8 +114,7 @@ protected:
 private:
     static constexpr float kInterval = 0.2f;
 
-    // A random spin in [-5, 5) rad/s per axis, given before the body exists and applied
-    // when it is created.
+    // A random spin per axis, given before the body exists and applied when it is created.
     void spin(RigidBodyComponent* body)
     {
         std::uniform_real_distribution<float> rate(-5.0f, 5.0f);

@@ -5,13 +5,8 @@
 //
 // Port of upstream graphics/mesh-morph-many.
 //
-// The Khronos MorphStressTest model (one node, one mesh of two primitives, eight morph
-// targets each) at the origin under the helipad environment atlas (skybox mip 2, exposure
-// 1.2). A shadow-casting directional light aimed at (45, 45, 0) degrees (shadow bias 0.5,
-// normal offset bias 0.2, shadow distance 25) lights it, and the camera sits at (0, 4, 9)
-// looking at the origin. Every frame the eight weights of the SECOND primitive's morph
-// instance follow |sin(time + i * 0.4)|, so all eight targets are active at once with
-// staggered phases; the first primitive keeps its file weights, as upstream leaves it.
+// The Khronos MorphStressTest model; the eight weights of the SECOND primitive's morph instance
+// follow staggered sine curves, all active at once, and the first keeps its file weights.
 //
 // Model: MorphStressTest by Ed Mackey, CC BY 4.0.
 //
@@ -47,12 +42,10 @@ protected:
             return false;
         }
 
-        // The sky dome.
         scene()->setSkyboxMip(2);
         scene()->setExposure(1.2f);
         scene()->setEnvAtlas(helipad);
 
-        // An instance of the morph target model.
         Entity* morphEntity = container->instantiateRenderEntity();
         if (!morphEntity) {
             spdlog::error("morph-stress-test.glb has no renderable content");
@@ -60,7 +53,6 @@ protected:
         }
         root()->addChild(morphEntity);
 
-        // The morph instance the weights are applied to: the second primitive's.
         if (auto* render = morphEntity->findComponent<RenderComponent>()) {
             const auto& meshInstances = render->meshInstances();
             if (meshInstances.size() > 1 && meshInstances[1]) {
@@ -72,7 +64,6 @@ protected:
             return false;
         }
 
-        // A shadow-casting directional light.
         auto* lightEntity = createDirectionalLight(Vector3(45.0f, 45.0f, 0.0f),
             Color(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, true);
         if (auto* light = lightEntity->findComponent<LightComponent>()) {
@@ -81,7 +72,6 @@ protected:
             light->setShadowDistance(25.0f);
         }
 
-        // The camera.
         auto* camera = createCamera(Vector3(0.0f, 4.0f, 9.0f));
         camera->lookAt(Vector3(0.0f, 0.0f, 0.0f));
 
@@ -93,7 +83,6 @@ protected:
     {
         _time += dt;
 
-        // Modify the weights of all morph targets along a sine curve.
         const int targetsCount = _morphInstance->morph()->targetCount();
         for (int i = 0; i < targetsCount; ++i) {
             _morphInstance->setWeight(i, std::abs(std::sin(_time + static_cast<float>(i) * 0.4f)));

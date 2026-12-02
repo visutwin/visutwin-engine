@@ -3,17 +3,9 @@
 //
 // Created by Arnis Lektauers on 24.09.2026
 //
-// A dynamic body on an entity with a negative scale, or under a mirrored ancestor,
-// must keep the entity's orientation across physics steps. The
-// rotation read from a mirrored world transform is NOT the entity's rotation:
-// Quaternion::fromMatrix4 negates the X axis of a mirrored basis to make it a rotation,
-// and a pair of negative scale factors reads as a 180-degree turn. The body is created
-// with that rotation, so writing it back as the WORLD rotation baked the correction into
-// the local rotation and the entity turned on its first step.
-//
-// A stub world holds each body at the pose it was created with and, per step, turns it
-// by a set world-space rotation. With no turn, one step must leave every entity's world
-// transform where it was; with a turn, the entity's basis must turn by exactly that.
+// A dynamic body on a mirrored entity must keep its orientation across steps: the rotation read
+// from a mirrored world transform is not the entity's (fromMatrix4 negates X; two negative scales
+// read as a 180-degree turn). A stub world holds each body still or turns it by a set rotation.
 
 #include <cmath>
 #include <iostream>

@@ -5,21 +5,14 @@
 //
 // Port of upstream physics/compound-collision.
 //
-// A chair is one dynamic rigid body (mass 10, friction 0.5, restitution 0.5) whose collision
-// is a COMPOUND: no shape of its own, made of the collision shapes of its children, each where
-// its entity sits: a seat box, a back box, two short front legs and two long back legs
-// (cylinders). The render boxes and cylinders are grandchildren, scaled to match, so the
-// collision entities keep unit scale. A chair falls at once, and every quarter second a clone
-// of it is dropped from 1-3 m, up to twenty. Every frame the render components under an active
-// body are drawn red, those under a sleeping one grey. A 10 x 10 static ground, a shadowed
-// directional light (distance 8), grey ambient, the camera 7 m back and 4 up looking 30
-// degrees down.
+// A chair whose rigid body has a COMPOUND collision made of its children's shapes (seat, back, four
+// legs); the render primitives are grandchildren, so the collision entities keep unit scale. Clones
+// drop every quarter second; active bodies are drawn red, sleeping ones grey.
 //
 // DEVIATIONS:
-// - The clones' positions come from a fixed-seed generator rather than Math.random(), so
-//   every run drops them the same way.
-// - Upstream's physics engine reports its STATIC ground as active, so the ground is drawn red;
-//   Jolt's static bodies are never active, so a static body counts as active here.
+// - The clones' positions come from a fixed seed, so every run drops them the same way.
+// - Upstream reports its STATIC ground as active (red); Jolt's never is, so a static body counts as
+//   active here.
 //
 #include <memory>
 #include <random>
@@ -58,7 +51,6 @@ protected:
         _red = material(Color(0.7f, 0.3f, 0.3f, 1.0f));
         _gray = material(Color(0.7f, 0.7f, 0.7f, 1.0f));
 
-        // The chair: a compound of a seat, a back and four legs
         _chair = addEntity(root(), "Chair", Vector3(0.0f, 1.0f, 0.0f));
         addCollision(_chair, "compound");
         auto* chairBody = static_cast<RigidBodyComponent*>(_chair->addComponent<RigidBodyComponent>());
@@ -73,7 +65,6 @@ protected:
         addLeg(_chair, "Leg 3", Vector3(0.2f, 0.0f, -0.2f), 1.0f);
         addLeg(_chair, "Leg 4", Vector3(-0.2f, 0.0f, -0.2f), 1.0f);
 
-        // The ground
         Entity* ground = addEntity(root(), "Ground", Vector3(0.0f, -0.5f, 0.0f));
         auto* groundCollision = addCollision(ground, "box");
         groundCollision->setHalfExtents(Vector3(5.0f, 0.5f, 5.0f));
@@ -104,7 +95,6 @@ protected:
             _time = 0.0f;
         }
 
-        // Show the parts of active bodies in red and of sleeping ones in grey
         for (auto* body : engine()->components().instances<RigidBodyComponent>()) {
             if (!body || !body->entity()) {
                 continue;

@@ -5,30 +5,17 @@
 //
 // Port of upstream lights-and-shadows/clustered-light-cookies.
 //
-// Dynamic cookie textures under clustered lighting. The chess board, at a quarter of
-// its authored size and neither casting nor receiving shadows, is lit only by four
-// unshadowed spot lights, one 20 units above the centre of each quadrant and aimed
-// straight down. Two of them (warm orange) project a procedural 256x256 cookie of
-// moving rings and spokes, regenerated every 10 frames; the other two (white) project
-// a stand-in for a video, a 16:9 animated test pattern uploaded every frame. Every
-// clustered cookie lives in one shared cookie atlas (2048), which is drawn in the
-// bottom-left corner so the copies into it can be seen directly. The camera starts at
-// (0, 50, 70) and orbits the centre of the board's bounds.
+// Four unshadowed clustered spot lights project cookies onto a chess board: two a procedural
+// cookie regenerated every 10 frames, two a video stand-in uploaded every frame. The shared cookie
+// atlas is drawn in the bottom-left corner.
 //
-// Keys: upstream has no control panel. The orbit camera takes the mouse (drag to
-// orbit, wheel to zoom) and R resets the view.
+// Keys: none of upstream's; orbit camera, R resets the view.
 //
 // DEVIATIONS:
-// - upstream's second cookie is a video (a 1280x720 MP4 played through an HTML
-//   video element). This engine has no video decoding and the repository carries no
-//   video, so that cookie is an animated 320x180 test pattern generated on the CPU
-//   and uploaded every frame, advanced by the frame time.
-// - `textures.draw(cookieAtlas, 0.05, 0.75, 0.2, 0.2)` has no immediate equivalent:
-//   the atlas preview is a RenderPassDownsample appended to the frame graph with the
-//   same viewport-fraction rectangle, so it draws over everything, once the atlas
-//   exists (the first frame with a cookie light creates it). The copy shows the atlas's
-//   raw values, where upstream's texture renderer gamma-encodes the linear atlas for
-//   display, so the preview reads darker in its mid-tones.
+// - upstream's second cookie is an MP4 video; there is no video decoding here, so it is an animated
+//   test pattern generated on the CPU.
+// - the atlas preview is a RenderPassDownsample appended to the frame graph, showing the atlas's raw
+//   (linear) values, where upstream's texture renderer gamma-encodes them.
 //
 #include <algorithm>
 #include <array>
@@ -62,8 +49,7 @@ namespace
     constexpr float kQuadrantOffset = 11.0f;
     constexpr float kLightHeight = 20.0f;
 
-    // The atlas preview: left and top edge, width and height, as fractions of the
-    // window.
+    // The atlas preview: left and top edge, width and height, as fractions of the window.
     constexpr float kPreviewX = 0.05f;
     constexpr float kPreviewY = 0.75f;
     constexpr float kPreviewW = 0.2f;
@@ -111,18 +97,15 @@ public:
 protected:
     bool create() override
     {
-        // Clustered lighting is what routes the cookies through the shared cookie atlas.
         scene()->setClusteredLightingEnabled(true);
 
-        // Cookies are off by default under clustered lighting; shadows are not needed.
+        // Cookies are off by default under clustered lighting.
         auto& lighting = scene()->lighting();
         lighting.cookiesEnabled = true;
         lighting.shadowsEnabled = false;
 
-        // Resolution of the cookie atlas holding every cookie.
         lighting.cookieAtlasResolution = 2048;
 
-        // The chess board: the board and its pieces are what the cookies project onto.
         _boardAsset = std::make_unique<Asset>(
             "board", AssetType::CONTAINER, assetPath("models/chess-board.glb"));
         ContainerResource* container = _boardAsset->resourceAs<ContainerResource>();
@@ -155,7 +138,6 @@ protected:
         _videoPixels.resize(static_cast<size_t>(kVideoWidth) * kVideoHeight * 4);
         updateVideoCookie(0.0f);
 
-        // Four spot lights, one per quadrant of the board.
         for (size_t i = 0; i < kQuadrants.size(); ++i) {
             createSpotLight(static_cast<int>(i), kQuadrants[i]);
         }
@@ -169,8 +151,6 @@ protected:
             comp->setToneMapping(TONEMAP_ACES);
         }
 
-        // The orbit camera pivots on the board's bounds centre and keeps the camera
-        // where it was placed.
         const Vector3 focus = entityBounds(board).center();
         camera->lookAt(focus);
         auto* controls = addOrbitControls(camera, focus);
@@ -188,13 +168,11 @@ protected:
         ++_frame;
         _videoTime += dt;
 
-        // Regenerate the procedural cookie every 10 frames, a little further on each time.
         if (_frame % 10 == 0) {
             _phase += 0.35f;
             updateProceduralCookie(_phase);
         }
 
-        // Upload the next frame of the video stand-in every frame.
         updateVideoCookie(_videoTime);
 
         updateAtlasPreview();
@@ -230,9 +208,8 @@ private:
             light->setCookieIntensity(1.0f);
         }
 
-        // Above the quadrant centre, aimed straight down: lookAt with +X as up (the
-        // default up is parallel to the view direction), then a quarter turn so the
-        // cone, which points down the entity's -Y, follows the aimed -Z.
+        // lookAt with +X as up (the default up is parallel to the view), then a quarter turn so the cone
+        // (down -Y) follows the aimed -Z.
         const float x = quadrant.x * kQuadrantOffset;
         const float z = quadrant.z * kQuadrantOffset;
         entity->setLocalPosition(x, kLightHeight, z);
@@ -241,8 +218,7 @@ private:
         root()->addChild(entity);
     }
 
-    // Moving concentric rings times rotating spokes, faded to black at the edge;
-    // `phase` shifts each regeneration so the content changes but stays recognizable.
+    // Moving rings times rotating spokes, faded at the edge; `phase` advances each regeneration.
     void updateProceduralCookie(const float phase)
     {
         const float half = static_cast<float>(kCookieSize) * 0.5f;
@@ -270,8 +246,6 @@ private:
         _proceduralCookie->upload();
     }
 
-    // The video stand-in: seven colour bars scrolling sideways, with a bright disc
-    // circling the middle of the frame.
     void updateVideoCookie(const float time)
     {
         static constexpr std::array<std::array<uint8_t, 3>, 7> kBars = {{

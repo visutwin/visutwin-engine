@@ -3,14 +3,8 @@
 //
 // Created by Arnis Lektauers on 12.09.2026
 //
-// The cluster grid is sized from the union of these bounds and the shader ignores any
-// fragment outside it, so a bound that is too SMALL drops lighting on surfaces the
-// light really reaches, and one that is too LARGE only coarsens every cell in the
-// scene. Neither reads as an obvious defect in a render — the first looks like a
-// falloff, the second like nothing at all — so the property is checked here.
-//
-// A spot bounded by its whole range SPHERE instead of its cone is, at a 20-degree cone,
-// about thirty times the volume the light can light, and the grid pays for all of it.
+// Light bounds size the cluster grid: one too small drops lighting (reads as a falloff), one too
+// large coarsens every cell (reads as nothing), so containment and tightness are checked here.
 //
 #include <cmath>
 #include <cstdio>
@@ -46,8 +40,7 @@ int main()
     constexpr float degToRad = std::numbers::pi_v<float> / 180.0f;
 
     // ── Containment: every point the spot lights is inside its bound ─────────
-    // The property that matters. Sampled over the spherical sector rather than
-    // asserted against a formula, so it holds whatever the bound is spelled as.
+    // Sampled over the spherical sector, whatever the bound is spelled as.
     {
         const Vector3 apex(2.0f, -1.0f, 3.0f);
         const Vector3 axis = Vector3(0.3f, -1.0f, 0.45f).normalized();
@@ -83,7 +76,7 @@ int main()
         }
     }
 
-    // ── Tightness, which is the reason for the change ────────────────────────
+    // ── Tightness ────────────────────────────────────────────────────────────
     {
         const Vector3 apex(0.0f, 0.0f, 0.0f);
         const Vector3 axis(0.0f, -1.0f, 0.0f);
@@ -99,8 +92,7 @@ int main()
         check(volume(full) >= volume(sphere) * 0.99f,
             "a 180-degree spot is bounded by its whole range sphere");
 
-        // Wider cones bound more. Monotonic, with no step where the formula switches
-        // from the in-cone case to the rim case.
+        // Wider cones bound more, with no step where the formula switches case.
         float previous = 0.0f;
         bool monotonic = true;
         for (int degrees = 5; degrees <= 180; degrees += 5) {
@@ -116,9 +108,7 @@ int main()
     }
 
     // ── The bound follows the light's direction ──────────────────────────────
-    // A spot aimed down reaches below its apex and barely above it. Getting this
-    // backwards would bound the wrong half of the scene, and the grid would simply
-    // not cover what the light lights.
+    // A spot aimed down reaches below its apex and barely above it.
     {
         const BoundingBox down = spotConeAabb(Vector3(0.0f), Vector3(0.0f, -1.0f, 0.0f),
             10.0f, 15.0f);

@@ -3,15 +3,10 @@
 //
 // Created by Arnis Lektauers on 18.10.2026
 //
-// A directional light's shadow bounds (Light::setShadowBounds): one shadow map fitted to a
-// world box as seen from the light, rendered once a frame and sampled by every camera, in
-// place of cascades fitted to each camera.
-//
-// Checked through the real renderer on a stub device: that two cameras share ONE shadow (one
-// fit, one pass) where without bounds each renders its own; that the map holds the bounds
-// inside its border, with its depth range reaching toward the light to every caster that can
-// shadow the bounds and none behind them; and that a cached shadow renders again only when the
-// bounds move. A render of one camera looks right with most of this broken.
+// Directional shadow bounds (Light::setShadowBounds), through the real renderer on a stub device:
+// two cameras share ONE fit and pass; the map holds the bounds inside its border, its depth range
+// reaching toward the light to every caster that can shadow them and none behind; a cached shadow
+// renders again only when the bounds move.
 
 #include <iostream>
 #include <memory>
@@ -118,8 +113,7 @@ int main()
     lightComponent->setNumCascades(2);
     lightComponent->setShadowResolution(512);
 
-    // A caster in the bounds, one high above them (toward the light), one below them (behind
-    // the bounds along the light) and one to the side.
+    // Casters in the bounds, high above them (toward the light), below them and to the side.
     auto material = std::make_shared<StandardMaterial>();
     const auto addBox = [&](const std::string& name, const Vector3& position) {
         Entity* box = addEntity(*engine, name);

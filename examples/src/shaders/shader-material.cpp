@@ -5,17 +5,11 @@
 //
 // Port of upstream shaders/shader-material.
 //
-// A unit box at the origin drawn with a ShaderMaterial of its own: the vertex stage passes the
-// box's object-space position remapped from [-0.5, 0.5] towards [0, 1] as a colour, and the
-// fragment stage multiplies the logo texture (sampled raw, as a non-sRGB texture asset) by that
-// colour plus an animated `amount`, a sine running from 0 to 1 four radians a second. The output
-// is written as it is, with no gamma encoding. The box turns by euler (10, 20, 30) degrees a
-// second in world space; the camera at (0, 0, 3) looks down -Z and clears to (0.5, 0.6, 0.9).
-// There is no light (the shader does no lighting) and there are no controls.
+// A box drawn with a ShaderMaterial that tints the logo texture by its object-space position and
+// an animated amount. The output is written without gamma encoding, as upstream's.
 //
-// DEVIATION: the shader is Slang (one source for both backends), a ShaderMaterial over
-// getOrCreateSlangShaderFromSource; the texture is the material's base colour map and `amount`
-// travels in the material's own uniform block.
+// DEVIATION: the shader is Slang, a ShaderMaterial over getOrCreateSlangShaderFromSource; the
+// texture is the base colour map and `amount` is in the material's own block.
 //
 #include <cmath>
 #include <memory>

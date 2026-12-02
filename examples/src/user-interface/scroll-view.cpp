@@ -112,15 +112,13 @@ protected:
 
         _title = createElement(screenEntity, {.type = ElementType::Text, .font = _bold, .text = "Leaderboard"});
 
-        // The scroll view, on a panel, and its viewport: a mask that shows the content only inside
-        // it. The viewport leaves room on the right for the scrollbar
+        // The scroll view on a panel, and its viewport: a mask leaving room for the scrollbar
         _scrollView = createElement(screenEntity, {.sprite = _panel, .color = PANEL, .width = 560.0f, .height = 540.0f});
         _viewport = createElement(_scrollView->entity(), {.sprite = _panel, .anchor = Vector4(0.0f, 0.0f, 1.0f, 1.0f),
             .margin = Vector4(8.0f, 8.0f, 32.0f, 8.0f), .mask = true});
 
-        // The content hangs from the top edge of the viewport, as wide as the viewport. A layout
-        // group stacks the rows in it, and each layout makes the content as tall as its rows and
-        // padding
+        // The content hangs from the viewport's top edge; a layout group stacks the rows and makes
+        // the content as tall as them
         _content = createElement(_viewport->entity(), {.type = ElementType::Group,
             .anchor = Vector4(0.0f, 1.0f, 1.0f, 1.0f), .pivot = Vector2(0.0f, 1.0f),
             .margin = Vector4(0.0f, 0.0f, 0.0f, 0.0f), .useInput = true});
@@ -166,8 +164,7 @@ protected:
             createRow(_content->entity(), i + 1, players[i].first, players[i].second, {});
         }
 
-        // Your rank, pinned to the bottom of the scroll view. It shows while your row is out of
-        // view, which the scroll view's set:scroll event tells whenever the content moves
+        // Your rank, pinned to the bottom while your row is out of view (the set:scroll event)
         _pin = createRow(_scrollView->entity(), ME + 1, "You", players[ME].second,
             {.anchor = Vector4(0.5f, 0.0f, 0.5f, 0.0f), .pivot = Vector2(0.5f, 0.0f), .useInput = true});
         _view->on("set:scroll", [this](const Vector2& scroll) {
@@ -176,8 +173,7 @@ protected:
             _pin->entity()->setEnabled(TOP < offset || TOP + 64.0f > offset + visible);
         });
 
-        // Tapping the pin scrolls your row into the middle of the view. The scroll position goes
-        // from 0 at the top of the content to 1 at the bottom
+        // Tapping the pin centres your row; the scroll position runs 0 (top) to 1 (bottom)
         _pin->on("click", [this]() {
             const float visible = _viewport->calculatedHeight();
             const float y = (TOP + 32.0f - visible / 2.0f) / (_content->calculatedHeight() - visible);

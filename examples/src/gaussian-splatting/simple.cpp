@@ -3,16 +3,11 @@
 //
 // Created by Arnis Lektauers on 21.03.2026
 //
-// Gaussian splatting example — port of upstream's gaussian-splatting/simple:
-// a captured splat on a shadow-receiving ground plane under a PCSS directional
-// light. Rendered via the classic gsplat path: instanced screen-space EWA quads
-// with a background CPU depth sorter for back-to-front blending. The camera orbits
-// a pivot above the subject from a distance of 4 at yaw 32 and pitch -10, out to 60.
+// Port of upstream's gaussian-splatting/simple: a captured splat on a shadow-receiving ground
+// under a PCSS directional light, through the classic gsplat path (instanced EWA quads, CPU sort).
 //
-// DEVIATION: upstream uses its own `biker` capture, whose licence is not
-// documented. This uses a CC-BY-4.0 capture instead (see tamiya-dt03.txt), so
-// the splat's own transform is fitted to that model rather than copied; the
-// surrounding scene matches upstream value for value.
+// DEVIATION: upstream's `biker` capture has no documented licence; this uses a CC-BY-4.0 capture
+// (see tamiya-dt03.txt), its transform fitted to it; the rest of the scene is upstream's.
 //
 #include <cmath>
 #include <memory>
@@ -28,15 +23,12 @@
 
 using namespace visutwin::canvas;
 
-// Scene layout (the ground is 10x10 centred on the origin,
-// so its top surface is at y = -0.45 + 0.5 = 0.05 and the subject stands on it).
+// Scene layout: the ground's top is at y = -0.45 + 0.5 = 0.05.
 constexpr float GROUND_TOP = 0.05f;
 constexpr float SUBJECT_X = -1.5f;
 
-// Fitted to this capture: a 180-degree flip about X puts it the right way up (raw
-// 3DGS captures are Y-down), and the
-// scale brings the ~17.6-unit capture down to a ~2.6-unit subject so the orbit
-// framing carries over. Offsets centre it and rest it on the ground.
+// Fitted to this capture: a 180-degree flip about X (raw 3DGS captures are Y-down), a scale from
+// ~17.6 units to a ~2.6-unit subject so the orbit framing carries over, and offsets to ground it.
 constexpr float SPLAT_SCALE = 0.148f;
 
 constexpr float ORBIT_DISTANCE = 4.0f;
@@ -59,9 +51,7 @@ protected:
     {
         spdlog::info("*** Gaussian Splatting Example ***");
 
-        // No environment at all — the splat carries its own colour and
-        // the ground is lit by the directional light alone. Tone mapping is ACES and
-        // exposure stays at the default 1.
+        // No environment: the splat carries its own colour; the light alone lights the ground.
         scene()->setToneMapping(TONEMAP_ACES);
 
         // -----------------------------------------------------------------------
@@ -84,15 +74,13 @@ protected:
         gsplatComponent->setResource(splatResource);
 
         // Flip upright and stand it on the ground at the subject offset.
-        // DEVIATION: upstream sets castShadows on the gsplat component; GSplatComponent
-        // has no such option here, so the splat lights nothing and casts no shadow (the
-        // ground still catches the light itself). Upstream notes gsplats are unlit there too.
+        // DEVIATION: upstream sets castShadows on the gsplat component; this port does not, so
+        // the splat casts no shadow.
         modelEntity->setLocalEulerAngles(180.0f, 0.0f, 0.0f);
         modelEntity->setLocalScale(SPLAT_SCALE, SPLAT_SCALE, SPLAT_SCALE);
         modelEntity->setLocalPosition(SUBJECT_X - 0.049f, GROUND_TOP + 0.443f, -0.031f);
 
-        // Orbit target: upstream pivots one unit above its subject's base — scaled here
-        // to this subject's height so the same framing reads the same.
+        // Orbit target: upstream's one unit above the base, scaled to this subject's height.
         _pivot = Vector3(SUBJECT_X, GROUND_TOP + 0.5f, 0.0f);
 
         // -----------------------------------------------------------------------
@@ -115,8 +103,7 @@ protected:
         }
 
         // Ground plane to receive the shadow.
-        // GOTCHA: on StandardMaterial the diffuse/metalness/gloss setters are the ones
-        // updateUniforms() reads; setBaseColorFactor and friends get overwritten.
+        // StandardMaterial's own setters (setDiffuse ...), not the base factors (AGENTS.md).
         _groundMaterial = std::make_shared<StandardMaterial>();
         _groundMaterial->setDiffuse(Color(0.5f, 0.5f, 0.4f));
         _groundMaterial->setGloss(0.2f);
@@ -133,9 +120,8 @@ protected:
         // -----------------------------------------------------------------------
         // Camera with orbit controls
         // -----------------------------------------------------------------------
-        // Place the camera at the initial orbit pose, then hand that pose to
-        // CameraControls: setFocusPoint derives the orbit distance and angles from the
-        // camera's CURRENT position without moving it, so the exact pose survives.
+        // Place the camera at the orbit pose; setFocusPoint derives the orbit from the CURRENT
+        // position without moving it.
         const float yawRad = ORBIT_YAW * DEG_TO_RAD;
         const float pitchRad = ORBIT_PITCH * DEG_TO_RAD;
         auto* cameraEntity = createCamera(Vector3(

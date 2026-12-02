@@ -5,16 +5,12 @@
 //
 // Port of upstream camera/orbit.
 //
-// The statue under the helipad environment atlas (ambient 0.4, skybox mip 1 at
-// intensity 0.4) and one default directional light at euler (45, 30, 0). The
-// camera starts at (0, 20, 30) with orbit controls focused on the centre of the
-// statue's bounding box, fly mode off, and move speeds scaled by the scene size.
+// The statue under the helipad environment, seen by orbit controls focused on its bounds' centre.
 //
 // LMB / RMB orbit, Shift / MMB pan, Wheel / Pinch zoom, F focus, L look, R reset.
 //
-// DEVIATION: upstream's controls panel (rotate/move/zoom speeds, damping, pitch,
-// yaw and zoom ranges, zoom scale min) has no counterpart; the camera runs with
-// CameraControls' defaults, which are upstream's.
+// DEVIATION: upstream's controls panel is not ported; the camera runs with CameraControls'
+// defaults (upstream's).
 //
 #include <memory>
 

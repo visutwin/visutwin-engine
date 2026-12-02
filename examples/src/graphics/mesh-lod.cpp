@@ -3,20 +3,10 @@
 //
 // Created by Arnis Lektauers on 01.12.2026
 //
-// An original scene: upstream has no mesh simplification, so there is no example to port. It
-// shows generateRenderLods simplifying a dense model into levels of detail and choosing a
-// level by camera distance, each level taking over where its error projects to under a pixel.
-//
-// A field of 4 x 8 Stanford dragons (the model of loaders/compressed-meshes), 1.6 of the model's
-// width apart, on a grey ground receiving shadows. Every dragon is given the same generated
-// chain (one MeshLodCache): up to five levels after the source, each with half the triangles
-// of the one before, switching where its error is one pixel on a 1080-pixel-high view of the
-// camera's field of view, with a crossfade over 15% of each switch distance. The scene is lit by
-// the helipad environment and a shadow-casting directional light of 1.5.
-//
-// The camera, a model height up and looking down the field, dollies from in front of the first
-// row to beyond the last and back over 24 seconds, so the nearest dragons draw their source
-// while the far rows step down through the levels; the HUD's triangle count shows the saving.
+// An original scene (upstream has no mesh simplification): generateRenderLods simplifies the
+// Stanford dragon into levels of detail, shared by a field of dragons through one MeshLodCache,
+// each level taking over where its error projects to under a pixel. A dollying camera steps the
+// far rows down the levels; the HUD's triangle count shows the saving.
 //
 // Keys:
 //   1  levels tinted by number (green, yellow, orange, red, magenta, violet) / their own material
@@ -90,7 +80,6 @@ protected:
             _tints.push_back(std::move(material));
         }
 
-        // The field, centred across x and running away from the camera down -z.
         for (int row = 0; row < kRows; ++row) {
             for (int column = 0; column < kColumns; ++column) {
                 Entity* dragon = container->instantiateRenderEntity();
@@ -110,7 +99,6 @@ protected:
         for (int row = 0; row < kRows; ++row) {
             for (int column = 0; column < kColumns; ++column) {
                 Entity* dragon = _dragons[static_cast<size_t>(row * kColumns + column)];
-                // Standing on the ground at y = 0.
                 dragon->setLocalPosition((static_cast<float>(column) - (kColumns - 1) * 0.5f) * _step,
                     -(_bounds.center().getY() - _bounds.halfExtents().getY()), -static_cast<float>(row) * _step);
             }
@@ -180,7 +168,6 @@ private:
 
     void placeCamera()
     {
-        // A cosine from in front of the first row to beyond the last and back: slow at the ends.
         const float nearZ = _step * 1.5f;
         const float farZ = -_step * static_cast<float>(kRows + 1);
         const float phase = 0.5f - 0.5f * std::cos(_time / kDollyPeriod * 2.0f * std::numbers::pi_v<float>);
@@ -192,7 +179,7 @@ private:
 
     void applyLevels()
     {
-        // Back to the sources first, untinted, so the tint is applied to what is there now.
+// Back to the sources first, so the tint is applied to what is there now.
         const bool tinted = _tinted;
         _tinted = false;
         applyTint();

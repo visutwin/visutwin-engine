@@ -3,17 +3,10 @@
 //
 // Created by Arnis Lektauers on 25.09.2026
 //
-// FrameGraph::compile on a stub device: the load/store contract it derives between
-// passes that share a target, pass merging, before-pass ordering, and that its edits
-// to a PERSISTENT pass's attachment flags last one frame. Also the onBefore / onAfter
-// callbacks: where a pass runs them, and that the graph merges no pass across one. And the
-// ComputePass (its dispatch, its place between device passes, that nothing merges across it)
-// and a camera's after-passes, scheduled by the real renderer.
-//
-// Passes persist across frames while the graph is rebuilt every frame. A compile() that
-// raises a store or drops a cubemap mip generation and never puts it back makes one
-// frame's adjacency stick to a pass for good. compile() records each edit and undoes it
-// at the next compile, leaving alone any flag the pass changed itself.
+// FrameGraph::compile on a stub device: the load / store contract between passes on one target,
+// merging, before-pass order, onBefore / onAfter callbacks (no merge across one), ComputePass, a
+// camera's after-passes through the real renderer, and that the graph's edits to a persistent
+// pass's flags last one frame (undone at the next compile, leaving the pass's own changes alone).
 
 #include <iostream>
 #include <memory>
@@ -53,9 +46,8 @@ namespace
 {
     std::shared_ptr<GraphicsDevice> device;
 
-    // A pass on `target` (null = back buffer) that DISCARDS its colour and depth unless
-    // told otherwise: what an MSAA or intermediate pass looks like, so a raised store is
-    // visible. `clear` makes it clear both, i.e. not read what an earlier pass left.
+    // A pass on `target` (null = back buffer) that DISCARDS colour and depth unless told otherwise,
+    // so a raised store is visible; `clear` makes it clear both.
     std::shared_ptr<RenderPass> pass(const std::shared_ptr<RenderTarget>& target, const bool clear)
     {
         auto p = std::make_shared<RenderPass>(device);
@@ -167,8 +159,7 @@ int main()
     colourOptions.mipmaps = false;
     Texture colour(device.get(), colourOptions);
     const auto target = makeTarget(&colour);
-    // A pass on another target between two passes keeps them from MERGING, which would
-    // end the first with the second's stores: the store propagation cases use one.
+    // A pass on another target keeps two passes from merging; the store propagation cases use one.
     Texture otherColour(device.get(), colourOptions);
     const auto otherTarget = makeTarget(&otherColour);
     const auto between = [&] { return pass(otherTarget, true); };
@@ -230,8 +221,8 @@ int main()
         check(compose->colorArrayOps()[0]->store, "and the store the next frame's adjacency needs is back");
     }
     {
-        // A chain of three takes the third pass's end, and a store the last pass needs
-        // (a later pass reads the target) reaches the first.
+        // A chain of three takes the third's end, and a store the last pass needs reaches the
+        // first.
         auto a = pass(target, true);
         auto b = pass(target, false);
         auto c = pass(target, false);
@@ -247,8 +238,8 @@ int main()
         auto parent = pass(target, false);
         parent->addBeforePass(child);
         compile({parent});
-        // Store propagation says who ran first: the loading parent raises the store of
-        // the pass BEFORE it. (A pass with before-passes never merges, by design.)
+        // The loading parent raises the store of the pass BEFORE it (a pass with before-passes
+        // never merges).
         check(child->colorArrayOps()[0]->store && !parent->skipStart(),
             "a before-pass runs BEFORE its parent, and the parent does not merge into it");
         auto disabled = pass(target, true);

@@ -3,14 +3,11 @@
 //
 // Created by Arnis Lektauers on 15.11.2026
 //
-// AnimComponent's offscreen update and evaluation interval. A component is VISIBLE when its
-// root's deformed render version (set by the renderer as it draws a skinned or morphed mesh
-// beneath it) is the frame just drawn. Not visible, STATE advances the state graph and evaluates
-// nothing, NONE does not update at all; an evaluation interval evaluates every Nth update, spread
-// by phase over the components sharing it, and evaluates at once a component seen again.
-//
-// The rig is one node "Bone" (rest position (1, 2, 3)) under "Root", driven by a looping
-// two-second track that moves x linearly from 0 to 20, so the bone's x is ten times the clip time.
+// AnimComponent's offscreen update and evaluation interval. Visible means the root's deformed
+// render version is the frame just drawn. Unseen, STATE advances the state graph without
+// evaluating and NONE does not update; an interval evaluates every Nth update by phase, and at
+// once for a component seen again. "Bone" (rest (1, 2, 3)) under "Root" loops a two-second track,
+// x = 10 x clip time.
 
 #include <iostream>
 #include <memory>

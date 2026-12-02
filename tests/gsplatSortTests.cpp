@@ -3,13 +3,9 @@
 //
 // Created by Arnis Lektauers on 03.09.2026
 //
-// The splat sorter orders by dot(localCentre, sortDirection). That has to agree
-// with the true world-space depth dot(model * localCentre, cameraForward) up to a
-// positive scale and a constant offset, or a transformed splat sorts wrongly
-// against the rest of the scene.
-//
-// Transforming the view direction by the inverse model matrix — the older form —
-// only satisfies that under a UNIFORM scale, which is what this checks.
+// The splat sorter's key dot(localCentre, sortDirection) must agree with the world depth up to a
+// positive scale and an offset, under NON-uniform scale too (an inverse-model view direction holds
+// only under uniform scale).
 //
 #include <cmath>
 #include <cstdio>
@@ -33,9 +29,8 @@ namespace
             Quaternion::fromEulerAngles(0.0f, yawDegrees, 0.0f), scale);
     }
 
-    // Largest deviation between the sorter's key and the true depth, both mapped
-    // onto a common scale, over random local points. Zero means the ordering is
-    // exact for every camera angle.
+    // Largest deviation between the sorter's key and the true depth after an affine fit, over
+    // random local points; zero is an exact ordering.
     float depthError(const Matrix4& model, const Vector3& cameraForward)
     {
         const Vector3 direction = GSplatInstance::sortDirection(model, cameraForward);
@@ -51,8 +46,7 @@ namespace
             truths.push_back(world.dot(cameraForward));
         }
 
-        // Fit the positive scale and offset the two representations may differ by,
-        // then report the residual: any affine agreement is a correct ordering.
+        // Fit the scale and offset the two may differ by; any affine agreement orders correctly.
         const auto range = [](const std::vector<float>& v) {
             float lo = v[0], hi = v[0];
             for (const float x : v) { lo = std::min(lo, x); hi = std::max(hi, x); }
@@ -96,8 +90,7 @@ int main()
         check(error < 1e-5f, name);
     }
 
-    // The ordering must also hold as the camera swings around: the older form's
-    // error is a function of the view direction, so a single angle can hide it.
+    // Across camera angles: the error depends on the view direction.
     const Matrix4 flattened = makeTransform({4.0f, 0.2f, 4.0f}, Vector3(0.0f, 0.0f, 0.0f), 0.0f);
     for (int i = 0; i < 16; ++i) {
         const float angle = static_cast<float>(i) * 6.2831853f / 16.0f;

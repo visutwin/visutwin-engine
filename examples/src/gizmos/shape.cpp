@@ -5,10 +5,8 @@
 //
 // Port of upstream gizmos/shape.
 //
-// The shape gizmos, one shown at a time at the origin: a box (half extents 0.5), a sphere (radius
-// 0.5), a cone (radius 0.5, height 1), a capsule (radius 0.5, height 2) and a cylinder (radius 0.5,
-// height 2), each with handles that drag its size, in a layer that keeps the scene depth. The
-// camera stops orbiting while a handle is dragged (zoom 1..20).
+// The shape gizmos (box, sphere, cone, capsule, cylinder), one at a time, with handles that
+// drag its size.
 //
 // Keys stand in for upstream's controls panel:
 //   1-5    the shape: box, sphere, cone, capsule, cylinder
@@ -21,11 +19,11 @@
 //   S      snap on / off (lengths by 1)
 //   [ / ]  line thickness -/+ 0.5 (0.5..8)
 //   P      projection, perspective / orthographic
-// It starts on the capsule; VISUTWIN_GIZMO_SHAPE=0-4 starts with another shape, for a capture.
+// VISUTWIN_GIZMO_SHAPE=0-4 starts with another shape than the capsule, for a capture.
 //
 // DEVIATIONS:
 // - No controls panel: keys toggle the settings, and the theme keeps its defaults.
-// - The camera controls have no `sceneSize` here; with fly off it changes nothing upstream shows.
+// - The camera controls have no `sceneSize`; with fly off it changes nothing.
 //
 #include <algorithm>
 #include <array>
@@ -84,7 +82,6 @@ protected:
     }
 
 private:
-    // show one shape at a time
     void show(const size_t index)
     {
         _shown = index;
