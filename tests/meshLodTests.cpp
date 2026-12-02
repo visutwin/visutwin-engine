@@ -14,11 +14,13 @@
 //   - positions and normals at different strides, and the option clamps;
 //   - degenerate distance inputs (zero errors, radius or scale; a field of view of 180+);
 //   - the cache: one chain per mesh and options, the source never kept, erase;
+//   - vertex layouts the simplifier cannot read in place (unaligned, over 256 bytes), repacked;
 //   - a primitive with a base past 0, a negative base, a partial triangle, 32-bit indices;
 //   - a render component: one instance per level on the entity's node with complementary
 //     ranges, the distances worked out again for a new scale or pixel error, a second call
 //     adding nothing, the undo, levels sharing the source's skin and
-//     keeping its clipping and render style, and an entity clone sharing one skin of its own.
+//     keeping its clipping and render style, and an entity clone sharing one skin of its own;
+//   - batching: an entity with levels is left out of its batch group whole.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -28,6 +30,9 @@
 #include <string>
 #include <vector>
 
+#include "framework/batching/batch.h"
+#include "framework/batching/batchGroup.h"
+#include "framework/batching/batchManager.h"
 #include "framework/components/render/primitiveGeometry.h"
 #include "framework/components/render/renderComponent.h"
 #include "framework/components/render/renderComponentSystem.h"
@@ -36,6 +41,7 @@
 #include "framework/entity.h"
 #include "platform/graphics/indexBuffer.h"
 #include "platform/graphics/vertexBuffer.h"
+#include "platform/graphics/vertexFormat.h"
 #include "scene/geometry/meshLod.h"
 #include "scene/materials/standardMaterial.h"
 #include "scene/mesh.h"
@@ -61,6 +67,56 @@ namespace
             std::copy_n(&geometry.normals[i * 3], 3, &vertices[i * 6 + 3]);
         }
         return vertices;
+    }
+
+    // A sphere's positions and normals at `stride` bytes per vertex, the position at
+    // `positionOffset` and the normal at `normalOffset` (bytes; any alignment), with 32-bit
+    // indices and the bounds of `reference`.
+    std::shared_ptr<Mesh> sphereWithLayout(const std::shared_ptr<GraphicsDevice>& device,
+        const PrimitiveGeometry& sphere, const Mesh& reference, const uint32_t stride, const uint32_t positionOffset,
+        const uint32_t normalOffset)
+    {
+        const size_t count = sphere.positions.size() / 3;
+        auto format = std::make_shared<VertexFormat>(static_cast<int>(stride), std::vector<VertexElement>{
+            {VertexSemantic::SEMANTIC_POSITION, VertexDataType::TYPE_FLOAT32, 3, positionOffset},
+            {VertexSemantic::SEMANTIC_NORMAL, VertexDataType::TYPE_FLOAT32, 3, normalOffset}});
+        VertexBufferOptions vertexOptions;
+        vertexOptions.data.assign(count * stride, 0);
+        for (size_t i = 0; i < count; ++i) {
+            std::memcpy(vertexOptions.data.data() + i * stride + positionOffset, &sphere.positions[i * 3],
+                sizeof(float) * 3);
+            std::memcpy(vertexOptions.data.data() + i * stride + normalOffset, &sphere.normals[i * 3],
+                sizeof(float) * 3);
+        }
+        std::vector<uint8_t> indexBytes(sphere.indices.size() * 4);
+        for (size_t i = 0; i < sphere.indices.size(); ++i) {
+            const auto index = static_cast<uint32_t>(sphere.indices[i]);
+            std::memcpy(indexBytes.data() + i * 4, &index, 4);
+        }
+        auto mesh = std::make_shared<Mesh>();
+        mesh->setVertexBuffer(device->createVertexBuffer(format, static_cast<int>(count), vertexOptions));
+        mesh->setIndexBuffer(device->createIndexBuffer(INDEXFORMAT_UINT32, static_cast<int>(sphere.indices.size()),
+            indexBytes), 0);
+        Primitive primitive;
+        primitive.type = PRIMITIVE_TRIANGLES;
+        primitive.count = static_cast<int>(sphere.indices.size());
+        primitive.indexed = true;
+        mesh->setPrimitive(primitive, 0);
+        mesh->setAabb(reference.aabb());
+        return mesh;
+    }
+
+    // A level mesh's 16-bit indices.
+    std::vector<uint32_t> levelIndices(const Mesh& level)
+    {
+        const auto& storage = level.getIndexBuffer(0)->storage();
+        std::vector<uint32_t> indices(storage.size() / 2);
+        for (size_t i = 0; i < indices.size(); ++i) {
+            uint16_t value;
+            std::memcpy(&value, storage.data() + i * 2, 2);
+            indices[i] = value;
+        }
+        return indices;
     }
 
     void checkChain()
@@ -314,11 +370,82 @@ namespace
                   denseChain.meshes[1]->getIndexBuffer(0)->format() == INDEXFORMAT_UINT32,
             "a mesh of more than 65535 vertices gets 32-bit level indices");
 
+        // Vertex layouts the simplifier cannot read in place: floats at odd offsets in a 27-byte
+        // vertex, and a 300-byte vertex (past its 256-byte stride limit). Both are repacked, so
+        // each chain is exactly the one simplified from tightly interleaved floats.
+        const PrimitiveGeometry layoutSphere = createSphereGeometry(1.0f, 48, 48);
+        const std::vector<float> tight = interleave(layoutSphere);
+        const std::vector<uint32_t> layoutIndices(layoutSphere.indices.begin(), layoutSphere.indices.end());
+        const auto oracle = simplifyLodChain(tight.data(), sizeof(float) * 6, tight.data() + 3, sizeof(float) * 6,
+            layoutSphere.positions.size() / 3, layoutIndices, MeshLodOptions{});
+        struct Layout { uint32_t stride, positionOffset, normalOffset; const char* what; };
+        for (const Layout layout : {Layout{27, 1, 14, "an unaligned 27-byte vertex"},
+                 Layout{300, 8, 280, "a 300-byte vertex"}}) {
+            const auto odd = sphereWithLayout(device, layoutSphere, *mesh, layout.stride, layout.positionOffset,
+                layout.normalOffset);
+            const MeshLodChain oddChain = generateMeshLods(device.get(), odd);
+            bool same = oracle.size() > 1 && oddChain.levelCount() == oracle.size();
+            for (size_t level = 1; same && level < oracle.size(); ++level) {
+                same = levelIndices(*oddChain.meshes[level]) == oracle[level].indices &&
+                    near(oddChain.errors[level], oracle[level].error, 1e-6f);
+            }
+            check(same, std::string(layout.what) + " is repacked and simplifies as tight floats, normals included");
+        }
+
         // A mesh whose vertices are not on the CPU cannot be simplified.
         auto noIndices = std::make_shared<StubGraphicsDevice>(StubGraphicsDevice::Options{.cpuBuffers = true});
         const auto bare = createMeshFromGeometry(noIndices, createSphereGeometry(1.0f, 48, 48));
         check(bare && generateMeshLods(noIndices.get(), bare).levelCount() == 1,
             "a mesh whose indices are not on the CPU keeps its one level");
+    }
+
+    void checkBatching()
+    {
+        std::cout << "batching\n";
+        auto device = std::make_shared<StubGraphicsDevice>(StubGraphicsDevice::Options{.cpuBuffers = true,
+            .keepIndexData = true});
+        auto engine = makeTestEngine<RenderComponentSystem>(device);
+        constexpr int kGroup = 7;
+        engine->batcher()->addGroup(BatchGroup(kGroup, "spheres", /*dynamic*/ false));
+        auto material = std::make_shared<StandardMaterial>();
+        std::vector<RenderComponent*> renders;
+        for (int i = 0; i < 3; ++i) {
+            auto owned = std::make_unique<Entity>();
+            Entity* entity = owned.get();
+            entity->setEngine(engine.get());
+            engine->root()->addChild(std::move(owned));
+            entity->setLocalPosition(static_cast<float>(i) * 3.0f, 0.0f, 0.0f);
+            auto* render = static_cast<RenderComponent*>(entity->addComponent<RenderComponent>());
+            render->setMaterial(material.get());
+            render->setType("sphere");
+            render->setBatchGroupId(kGroup);
+            renders.push_back(render);
+        }
+        // The levels are instances of the component, in its batch group like the source.
+        const RenderLods lods = generateRenderLods(*renders[2]);
+        check(!lods.levels.empty() && lods.levels.front()->batchGroupId() == kGroup,
+            "the third sphere's levels are in the batch group");
+        engine->batcher()->prepare(engine->scene().get());
+
+        std::vector<const MeshInstance*> batched;
+        for (const auto& batch : engine->batcher()->batches()) {
+            if (batch && batch->batchGroupId == kGroup) {
+                batched.insert(batched.end(), batch->origMeshInstances.begin(), batch->origMeshInstances.end());
+            }
+        }
+        const auto isBatched = [&batched](const MeshInstance* instance) {
+            return std::find(batched.begin(), batched.end(), instance) != batched.end();
+        };
+        check(batched.size() == 2 && isBatched(renders[0]->meshInstances().front()) &&
+                  isBatched(renders[1]->meshInstances().front()),
+            "the two spheres without levels are merged");
+        bool leftOut = true;
+        for (const MeshInstance* instance : renders[2]->meshInstances()) {
+            leftOut = leftOut && !isBatched(instance);
+        }
+        check(leftOut && renders[2]->meshInstances().size() == 1 + lods.levels.size(),
+            "the sphere with levels is left out whole, its source and every level drawn on their own");
+        engine->destroy();
     }
 
     void checkRenderComponent()
@@ -451,5 +578,6 @@ int main()
     checkDistances();
     checkMeshes();
     checkRenderComponent();
+    checkBatching();
     return finish("mesh lods");
 }
