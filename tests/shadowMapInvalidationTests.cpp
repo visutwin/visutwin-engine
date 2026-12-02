@@ -100,10 +100,6 @@ namespace
     bool checkCastShadows()
     {
         Light light(nullptr);
-        // castShadows() folds the mask in, and a bare Light defaults to MASK_NONE; this stands in
-        // for the MASK_AFFECT_DYNAMIC a LightComponent pushes. NOTE: upstream defaults the mask to
-        // MASK_AFFECT_DYNAMIC, this port does not.
-        light.setMask(MaskType::MASK_AFFECT_DYNAMIC);
         light.setCastShadows(true);
         giveShadowMap(light);
 

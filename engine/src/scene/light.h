@@ -318,9 +318,7 @@ namespace visutwin::canvas
 
         bool _castShadows = false;
 
-        // DEVIATION: upstream defaults to MASK_AFFECT_DYNAMIC. castShadows() folds the mask in,
-        // so a Light without a LightComponent never casts; aligning it changes depth-of-field.
-        MaskType _mask = MaskType::MASK_NONE;
+        MaskType _mask = MaskType::MASK_AFFECT_DYNAMIC;
 
         ShadowUpdateType _shadowUpdateMode = ShadowUpdateType::SHADOWUPDATE_NONE;
 

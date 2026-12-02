@@ -1668,13 +1668,8 @@ The cross-cutting traps stay in `AGENTS.md`.
   INSIDE the shadow pass; `Renderer::cullShadowmaps` skips the fit instead, which
   holds the same invariant. The light still joins the per-camera list, because the
   forward pass reads its matrices through it.
-  Note that `castShadows()` folds the MASK in, so a bare `Light` — one not driven by
-  a `LightComponent`, which pushes its own mask every frame — reports false whatever
-  `setCastShadows` said, because this port defaults `Light::_mask` to `MASK_NONE`
-  where upstream uses `MASK_AFFECT_DYNAMIC`. Aligning that default is not free: it
-  changes `depth-of-field`, whose only light is the environment atlas, so something
-  reads `castShadows()` before the first sync and keeps the answer. It belongs with
-  the defaults alignment rather than with a shadow-map change.
+  `castShadows()` folds the mask in: a light masked `MASK_NONE` or `MASK_BAKE` reports
+  false whatever `setCastShadows` said.
   The resolution is clamped to the device's `maxTextureSize`, or `maxCubeMapSize`
   for an omni — two limits that are NOT the same number on real hardware. It is
   clamped twice on purpose: in `Light::setShadowResolution`, as upstream does, and
