@@ -1304,8 +1304,8 @@ void main() { color0 = vec4(1.0, 1.0, 1.0, 1.0); }
             // Records the clip rule rather than asserting it: this probe's own shader does
             // not remap, unlike every engine vertex stage.
             if (negative[0] != 0) {
-                spdlog::info("Vulkan smoke: negative NDC z now survives — the forward "
-                    "vertex shaders must have gained the [-1,1] -> [0,1] remap");
+                spdlog::info("Vulkan smoke: negative NDC z survives an un-remapped shader — "
+                    "the device clamps depth or does not clip z to [0,1]");
             }
 
             // --------------------------------------------------------------
