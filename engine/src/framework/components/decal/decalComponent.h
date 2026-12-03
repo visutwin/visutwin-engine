@@ -14,6 +14,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
+#include <utility>
 #include <vector>
 
 #include "core/math/color.h"
@@ -33,14 +35,22 @@ namespace visutwin::canvas
         void initializeComponentData() override {}
         void cloneFrom(const Component* source) override;
 
-        /// rgb sRGB colour, alpha coverage. Borrowed: keep it alive and clamp its addressing. Null
-        /// draws the colour alone over the whole box.
+        /// rgb sRGB colour, alpha coverage; clamp its addressing. Borrowed, unless an owner is given,
+        /// which the decal holds while it uses the texture. Null draws the colour alone over the box.
         Texture* texture() const { return _texture; }
-        void setTexture(Texture* texture) { _texture = texture; }
+        void setTexture(Texture* texture, std::shared_ptr<const void> owner = {})
+        {
+            _texture = texture;
+            _textureOwner = std::move(owner);
+        }
 
-        /// Tangent-space; strength 0-1 bends the surface normal toward it.
+        /// Tangent-space; strength 0-1 bends the surface normal toward it. Owned as the texture is.
         Texture* normalMap() const { return _normalMap; }
-        void setNormalMap(Texture* texture) { _normalMap = texture; }
+        void setNormalMap(Texture* texture, std::shared_ptr<const void> owner = {})
+        {
+            _normalMap = texture;
+            _normalMapOwner = std::move(owner);
+        }
         float normalStrength() const { return _normalStrength; }
         void setNormalStrength(const float value) { _normalStrength = std::clamp(value, 0.0f, 1.0f); }
 
@@ -74,6 +84,8 @@ namespace visutwin::canvas
     private:
         Texture* _texture = nullptr;
         Texture* _normalMap = nullptr;
+        std::shared_ptr<const void> _textureOwner;
+        std::shared_ptr<const void> _normalMapOwner;
         Color _color = Color(1.0f, 1.0f, 1.0f, 1.0f);
         float _opacity = 1.0f;
         float _normalStrength = 1.0f;

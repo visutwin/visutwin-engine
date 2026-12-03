@@ -25,6 +25,8 @@ namespace visutwin::canvas
         if (const auto* src = dynamic_cast<const DecalComponent*>(source)) {
             _texture = src->_texture;
             _normalMap = src->_normalMap;
+            _textureOwner = src->_textureOwner;
+            _normalMapOwner = src->_normalMapOwner;
             _color = src->_color;
             _opacity = src->_opacity;
             _normalStrength = src->_normalStrength;

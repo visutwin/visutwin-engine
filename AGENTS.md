@@ -107,7 +107,7 @@ ctest --preset default
   `vt_poll_events` from the SDL events, because the engine's input devices end their press edges
   inside the update. On Linux (checked 2026-11-11, GCC 14, x86-64 in the `linux-vulkan` CI job
   and aarch64 in an arm64 Ubuntu container, where the whole suite runs on the NEON maths)
-  the version script exports the same 78 `vt_*` symbols as the macOS list and nothing else
+  the version script exports exactly the macOS list's `vt_*` symbols (78 then) and nothing else
   (`nm -D --defined-only`); a Debug `.so` is ~500 MB because ELF keeps its DWARF in the
   library (Release: 45 MB). `capi-gpu` runs on a headless Linux box under `xvfb-run` (SDL's
   `offscreen` video driver cannot make a Vulkan surface) and needs a RELEASE build there unless
@@ -3527,7 +3527,13 @@ present, but the rule below never depends on reading it.
   answers null for a freed or `destroying()` entity) or by `Entity::path()`, never by pointer.
   The C API reaches every registered type and property with no code of its own; a component type
   is added and removed by name only when its registration says how (`TypeBuilder::component`,
-  `registerComponent<C>` in `builtinProperties.cpp`).
+  `registerComponent<C>` in `builtinProperties.cpp`). A new feature that is opt-in owes its
+  lines too, or it reaches C++ and the harness but not the C API and VisuTwin.jl. A camera FRAME
+  EFFECT is an object, not a field: its properties sit on the camera (`motionBlur*`), a setting
+  given before the effect exists adds it switched OFF (an inactive effect costs the frame
+  nothing), and `...Enabled` false keeps it with its settings, so set(get()) holds either way. A
+  texture is not a property value: a component holding one by raw pointer gets a C API call
+  that co-owns the resource's owner (`vt_decal_set_texture`, as `vt_material_set_texture`).
 - **An engine is freed only after `Engine::destroy()`.** Its script registry, element input and
   tick callback hold the engine itself, so dropping the last outside `shared_ptr` frees nothing
   and `~Engine` never runs. `destroy()` breaks those cycles and releases the device's program

@@ -51,7 +51,7 @@ extern "C" {
 /* ---- Version and status --------------------------------------------------------------- */
 
 #define VT_API_VERSION_MAJOR 0
-#define VT_API_VERSION_MINOR 6
+#define VT_API_VERSION_MINOR 7
 
 /** The library's API version: (major << 16) | minor. A caller built against major M runs on
  *  a library of major M and any minor at least its own. */
@@ -142,7 +142,7 @@ typedef struct vt_engine_desc
 } vt_engine_desc;
 
 /** An engine with a window (or none, for VT_BACKEND_NULL) and the standard component types:
- *  light, camera, render, script, screen and element. The calling thread becomes its thread. */
+ *  light, camera, render, script, screen, element and decal. The calling thread becomes its thread. */
 VT_API vt_status vt_engine_create(const vt_engine_desc* desc, vt_engine** out);
 
 /** Destroys the engine, every entity in it and its window. NULL does nothing. */
@@ -434,6 +434,12 @@ VT_API vt_status vt_texture_update(vt_engine* engine, vt_resource texture, const
  *  "metalnessMap", "glossMap", "opacityMap" or "aoMap"; texture 0 clears the map. */
 VT_API vt_status vt_material_set_texture(vt_engine* engine, vt_resource material, const char* map,
     vt_resource texture);
+
+/** Puts a texture on a decal component's "image" (rgb sRGB, alpha coverage; none draws the
+ *  decal's colour over its whole box) or "normalMap"; texture 0 clears it. Load an image with
+ *  VT_TEXTURE_CLAMP, or it wraps in from its opposite edge. The decal keeps the texture while it
+ *  uses it. */
+VT_API vt_status vt_decal_set_texture(vt_engine* engine, vt_entity decal, const char* slot, vt_resource texture);
 
 /** Gives up the caller's reference; what the scene still uses stays alive until it does not. */
 VT_API vt_status vt_resource_release(vt_engine* engine, vt_resource resource);

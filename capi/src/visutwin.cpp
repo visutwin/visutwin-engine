@@ -139,6 +139,7 @@ vt_status vt_engine_create(const vt_engine_desc* desc, vt_engine** out)
         appOptions.registerComponentSystem<ScriptComponentSystem>();
         appOptions.registerComponentSystem<ScreenComponentSystem>();
         appOptions.registerComponentSystem<ElementComponentSystem>();
+        appOptions.registerComponentSystem<DecalComponentSystem>();
         engine->elementInput = std::make_shared<ElementInput>();
         appOptions.elementInput = engine->elementInput;
 

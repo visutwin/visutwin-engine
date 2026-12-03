@@ -16,8 +16,12 @@
 
 #include "framework/components/camera/cameraComponent.h"
 #include "framework/components/camera/cameraComponentSystem.h"
+#include "framework/components/decal/decalComponent.h"
+#include "framework/components/decal/decalComponentSystem.h"
 #include "framework/components/element/elementComponent.h"
 #include "framework/components/element/elementComponentSystem.h"
+#include "framework/components/gsplat/gsplatComponent.h"
+#include "framework/components/gsplat/gsplatComponentSystem.h"
 #include "framework/components/light/lightComponent.h"
 #include "framework/components/light/lightComponentSystem.h"
 #include "framework/components/render/renderComponent.h"
@@ -28,6 +32,7 @@
 #include "framework/engine.h"
 #include "framework/entity.h"
 #include "framework/properties/propertyTable.h"
+#include "scene/graphics/motionBlurEffect.h"
 #include "scene/materials/standardMaterial.h"
 #include "scene/scene.h"
 #include "support/check.h"
@@ -134,7 +139,8 @@ int main()
 {
     std::cout << std::unitbuf;
     auto engine = makeTestEngine<RenderComponentSystem, LightComponentSystem, CameraComponentSystem,
-        ScreenComponentSystem, ElementComponentSystem, ScriptComponentSystem>(std::make_shared<StubGraphicsDevice>(StubGraphicsDevice::Options{.cpuBuffers = true}));
+        ScreenComponentSystem, ElementComponentSystem, ScriptComponentSystem, DecalComponentSystem,
+        GSplatComponentSystem>(std::make_shared<StubGraphicsDevice>(StubGraphicsDevice::Options{.cpuBuffers = true}));
     PropertyRegistry& registry = PropertyRegistry::instance();
 
     // --- Entity ids ---------------------------------------------------------------------
@@ -186,6 +192,8 @@ int main()
     material->setGloss(0.3f);
     render->setMaterial(material.get());
     rig->addComponent<ScreenComponent>();
+    rig->addComponent<DecalComponent>();
+    rig->addComponent<GSplatComponent>();
     // Camera controls on the rig, which has a camera (an entity without one is refused).
     check(registry.type("cameraControls")->addTo(*rig), "the rig takes camera controls");
     check(!registry.type("cameraControls")->addTo(*car), "an entity without a camera does not");
@@ -202,7 +210,8 @@ int main()
             sweep(*type, target);
         }
     }
-    for (const char* name : {"node", "light", "camera", "render", "element", "screen", "cameraControls", "scene", "standard"}) {
+    for (const char* name : {"node", "light", "camera", "render", "decal", "gsplat", "element", "screen", "cameraControls", "scene",
+             "standard"}) {
         check(registry.type(name) != nullptr, std::string("the built-in type ") + name + " is registered");
     }
 
@@ -232,6 +241,28 @@ int main()
     check(registry.get(*rig, "torch.intensity", read) == PropertyStatus::NoType &&
         registry.get(*rig, "light.brightness", read) == PropertyStatus::NoProperty &&
         registry.get(*rig, "intensity", read) == PropertyStatus::NoType, "unknown names are told apart");
+    // Motion blur is an effect object: a setting given first adds it switched off, and turning it
+    // off keeps it with its settings.
+    Entity* lens = addTo(engine->root(), newEntity(engine.get(), "Lens"));
+    auto* lensCamera = static_cast<CameraComponent*>(lens->addComponent<CameraComponent>());
+    check(!lensCamera->frameEffect("motionBlur"), "the camera starts with no motion blur effect");
+    check(registry.set(*lens, "camera.motionBlurShutter", PropertyValue(1.5f)) == PropertyStatus::Ok &&
+        lensCamera->frameEffect("motionBlur") && !lensCamera->frameEffect("motionBlur")->active() &&
+        !lensCamera->hasActiveFrameEffect(), "a motion blur setting adds the effect, inactive");
+    check(registry.set(*lens, "camera.motionBlurEnabled", PropertyValue(true)) == PropertyStatus::Ok &&
+        lensCamera->frameEffect("motionBlur")->active() &&
+        std::dynamic_pointer_cast<MotionBlurEffect>(lensCamera->frameEffect("motionBlur"))->shutter == 1.5f,
+        "enabling it activates the effect with the setting given before");
+    check(registry.set(*lens, "camera.motionBlurEnabled", PropertyValue(false)) == PropertyStatus::Ok &&
+        !lensCamera->hasActiveFrameEffect() && registry.get(*lens, "camera.motionBlurShutter", read) == PropertyStatus::Ok &&
+        std::get<float>(read) == 1.5f, "disabling it keeps its settings");
+    check(registry.set(*lens, "camera.contactShadowsEnabled", PropertyValue(true)) == PropertyStatus::Ok &&
+        lensCamera->contactShadows().enabled && lensCamera->onPostprocessing(),
+        "contact shadows switched on through the table give the camera a frame");
+    lensCamera->contactShadows().enabled = false;
+    check(registry.set(*rig, "decal.opacity", PropertyValue(0.25f)) == PropertyStatus::Ok &&
+        rig->findComponent<DecalComponent>()->opacity() == 0.25f, "a decal's opacity is set by name");
+
     check(registry.get(*wheel, "node.parent", read) == PropertyStatus::Ok && std::get<EntityId>(read) == car->id(),
         "node.parent names the parent by id");
 

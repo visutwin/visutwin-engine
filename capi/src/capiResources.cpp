@@ -201,6 +201,45 @@ vt_status vt_texture_update(vt_engine* engine, const vt_resource id, const void*
     });
 }
 
+vt_status vt_decal_set_texture(vt_engine* engine, const vt_entity decalId, const char* slot,
+    const vt_resource textureId)
+{
+    return guarded([&]() -> vt_status {
+        Entity* entity = nullptr;
+        if (const vt_status status = findEntity(engine, decalId, entity); status != VT_OK) {
+            return status;
+        }
+        auto* decal = entity->findComponent<DecalComponent>();
+        if (!decal) {
+            return fail(VT_ERROR_NO_TARGET, "the entity has no decal component");
+        }
+        if (!slot) {
+            return fail(VT_ERROR_INVALID_ARGUMENT, "no slot name");
+        }
+        Texture* texture = nullptr;
+        std::shared_ptr<void> owner;
+        if (textureId != 0) {
+            vt_engine::Resource* textureResource = nullptr;
+            if (const vt_status status = findResource(engine, textureId, vt_engine::ResourceKind::Texture, "texture",
+                    textureResource);
+                status != VT_OK) {
+                return status;
+            }
+            texture = static_cast<Texture*>(textureResource->target);
+            owner = textureResource->owner;
+        }
+        const std::string_view name(slot);
+        if (name == "image") {
+            decal->setTexture(texture, std::move(owner));
+        } else if (name == "normalMap") {
+            decal->setNormalMap(texture, std::move(owner));
+        } else {
+            return fail(VT_ERROR_INVALID_ARGUMENT, std::string("no decal slot ") + slot);
+        }
+        return VT_OK;
+    });
+}
+
 vt_status vt_material_set_texture(vt_engine* engine, const vt_resource materialId, const char* map,
     const vt_resource textureId)
 {

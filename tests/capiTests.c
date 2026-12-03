@@ -380,6 +380,21 @@ int main(void)
             vt_material_set_texture(engine, material, "sheenMap", texture) == VT_ERROR_INVALID_ARGUMENT &&
             vt_material_set_texture(engine, mesh, "diffuseMap", texture) == VT_ERROR_INVALID_ARGUMENT,
             "it goes on a named map of a material, and nowhere else");
+        {
+            vt_entity decal = 0;
+            check(vt_entity_create(engine, 0, "Decal", &decal) == VT_OK && vt_component_add(engine, decal, "decal") == VT_OK &&
+                vt_decal_set_texture(engine, decal, "image", texture) == VT_OK &&
+                vt_decal_set_texture(engine, decal, "normalMap", texture) == VT_OK &&
+                vt_decal_set_texture(engine, decal, "normalMap", 0) == VT_OK,
+                "a decal takes a texture as its image and normal map, and lets one go");
+            check(vt_decal_set_texture(engine, decal, "albedo", texture) == VT_ERROR_INVALID_ARGUMENT &&
+                vt_decal_set_texture(engine, lamp, "image", texture) == VT_ERROR_NO_TARGET &&
+                vt_decal_set_texture(engine, decal, "image", material) == VT_ERROR_INVALID_ARGUMENT,
+                "an unknown slot, an entity without a decal and a resource that is no texture are refused");
+            check(vt_set_float(engine, decal, property("decal.opacity"), 0.5f) == VT_OK &&
+                vt_get_float(engine, decal, property("decal.opacity"), &value) == VT_OK && value == 0.5f,
+                "its settings are properties");
+        }
 
         check(vt_entity_create(engine, 0, "Quad", &quad) == VT_OK && vt_component_add(engine, quad, "render") == VT_OK &&
             vt_render_set_material(engine, quad, material) == VT_OK && vt_render_set_mesh(engine, quad, mesh) == VT_OK &&

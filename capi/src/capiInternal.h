@@ -26,6 +26,8 @@
 
 #include "framework/components/camera/cameraComponent.h"
 #include "framework/components/camera/cameraComponentSystem.h"
+#include "framework/components/decal/decalComponent.h"
+#include "framework/components/decal/decalComponentSystem.h"
 #include "framework/components/render/primitiveGeometry.h"
 #include "framework/components/render/renderComponent.h"
 #include "framework/components/element/elementComponentSystem.h"

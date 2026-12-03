@@ -3,15 +3,17 @@
 //
 // Created by Arnis Lektauers on 09.11.2026
 //
-// The engine's own property types: the entity node, the light, camera, render, element and
-// screen components, the camera controls, the scene and the standard material. A property is named after the getter it reads,
-// so a frontend's name and the C++ one agree.
+// The engine's own property types: the entity node, the light, camera, render, element, screen,
+// decal and splat components, the camera controls, the scene and the standard material. A
+// property is named after the getter it reads, so a frontend's name and the C++ one agree.
 //
 #include "propertyTable.h"
 
 #include "framework/components/camera/cameraComponent.h"
 #include "framework/components/componentSystem.h"
+#include "framework/components/decal/decalComponent.h"
 #include "framework/components/element/elementComponent.h"
+#include "framework/components/gsplat/gsplatComponent.h"
 #include "framework/components/light/lightComponent.h"
 #include "framework/components/render/renderComponent.h"
 #include "framework/components/screen/screenComponent.h"
@@ -20,6 +22,7 @@
 #include "framework/entity.h"
 #include "scene/camera.h"
 #include "scene/constants.h"
+#include "scene/graphics/motionBlurEffect.h"
 #include "scene/materials/standardMaterial.h"
 #include "scene/scene.h"
 
@@ -147,6 +150,31 @@ namespace visutwin::canvas
                     &LightComponent::setVolumetricScattering).range(0, 10, 0.05f);
         }
 
+        std::shared_ptr<MotionBlurEffect> motionBlurOf(const CameraComponent& camera)
+        {
+            return std::dynamic_pointer_cast<MotionBlurEffect>(camera.frameEffect("motionBlur"));
+        }
+
+        // A camera without the effect reads the effect's defaults.
+        const MotionBlurEffect& motionBlurSettings(const CameraComponent& camera)
+        {
+            static const MotionBlurEffect defaults;
+            const auto effect = motionBlurOf(camera);
+            return effect ? *effect : defaults;
+        }
+
+        // A setting given before the effect exists adds it switched off.
+        MotionBlurEffect& ensureMotionBlur(CameraComponent& camera)
+        {
+            auto effect = motionBlurOf(camera);
+            if (!effect) {
+                effect = std::make_shared<MotionBlurEffect>();
+                effect->setEnabled(false);
+                camera.addFrameEffect(effect);
+            }
+            return *effect;
+        }
+
         void registerCamera(PropertyRegistry& registry)
         {
             auto type = registerComponent<CameraComponent>(registry, "camera", "A camera component.");
@@ -201,7 +229,94 @@ namespace visutwin::canvas
                 .property("ssaoEnabled", [](const CameraComponent& c) { return c.ssao().enabled; },
                     [](CameraComponent& c, const bool value) { c.setSsaoEnabled(value); })
                 .property("dofEnabled", [](const CameraComponent& c) { return c.dof().enabled; },
-                    [](CameraComponent& c, const bool value) { c.setDofEnabled(value); });
+                    [](CameraComponent& c, const bool value) { c.setDofEnabled(value); })
+                .property("renderTargetScale", [](const CameraComponent& c) { return c.rendering().renderTargetScale; },
+                    [](CameraComponent& c, const float value) { c.rendering().renderTargetScale = value; })
+                    .range(0.1f, 1, 0.05f).describe("The scene's size relative to the output; under 1, TAA "
+                        "upscaling fills the difference.")
+                .property("taaUpscale", [](const CameraComponent& c) { return c.taa().upscale; },
+                    [](CameraComponent& c, const bool value) { c.taa().upscale = value; })
+                .property("taaMotionVectors", [](const CameraComponent& c) { return c.taa().motionVectors; },
+                    [](CameraComponent& c, const bool value) { c.taa().motionVectors = value; })
+                    .describe("Reproject moving surfaces through a motion-vector map.")
+                .property("taaPlatformScaler", [](const CameraComponent& c) { return c.taa().platformScaler; },
+                    [](CameraComponent& c, const bool value) { c.taa().platformScaler = value; })
+                    .describe("Resolve through the platform's temporal scaler (MetalFX) where there is one.")
+                .property("motionVectors", [](const CameraComponent& c) { return c.rendering().motionVectors; },
+                    [](CameraComponent& c, const bool value) { c.rendering().motionVectors = value; })
+                    .describe("Render a motion-vector map every frame, whether or not TAA asks for one.")
+                .property("ssrHiZ", &CameraComponent::ssrHiZ, &CameraComponent::setSsrHiZ)
+                    .describe("Trace screen-space reflections through the Hi-Z pyramid (under a camera frame).")
+                .property("contactShadowsEnabled", [](const CameraComponent& c) { return c.contactShadows().enabled; },
+                    [](CameraComponent& c, const bool value) { c.contactShadows().enabled = value; })
+                .property("contactShadowsLength", [](const CameraComponent& c) { return c.contactShadows().length; },
+                    [](CameraComponent& c, const float value) { c.contactShadows().length = value; })
+                    .range(0, 100, 0.01f).describe("World units, set to the scene's scale.")
+                .property("contactShadowsThickness",
+                    [](const CameraComponent& c) { return c.contactShadows().thickness; },
+                    [](CameraComponent& c, const float value) { c.contactShadows().thickness = value; })
+                    .range(0, 100, 0.01f).describe("World units; never less than one step is used.")
+                .property("contactShadowsSteps", [](const CameraComponent& c) { return c.contactShadows().steps; },
+                    [](CameraComponent& c, const int value) { c.contactShadows().steps = value; })
+                    .range(4, 64, 1)
+                .property("contactShadowsIntensity",
+                    [](const CameraComponent& c) { return c.contactShadows().intensity; },
+                    [](CameraComponent& c, const float value) { c.contactShadows().intensity = value; })
+                    .range(0, 1, 0.01f)
+                .property("motionBlurEnabled", [](const CameraComponent& c) {
+                        const auto effect = motionBlurOf(c);
+                        return effect && effect->enabled();
+                    },
+                    [](CameraComponent& c, const bool value) {
+                        if (value) {
+                            ensureMotionBlur(c).setEnabled(true);
+                        } else if (const auto effect = motionBlurOf(c)) {
+                            effect->setEnabled(false);
+                        }
+                    })
+                    .describe("A motion blur effect in the camera's frame; its settings are kept while off.")
+                .property("motionBlurShutter",
+                    [](const CameraComponent& c) { return motionBlurSettings(c).shutter; },
+                    [](CameraComponent& c, const float value) { ensureMotionBlur(c).shutter = value; })
+                    .range(0, 4, 0.05f).describe("The fraction of the frame interval the shutter is open.")
+                .property("motionBlurSamples",
+                    [](const CameraComponent& c) { return motionBlurSettings(c).samples; },
+                    [](CameraComponent& c, const int value) { ensureMotionBlur(c).samples = value; })
+                    .range(4, 64, 1)
+                .property("motionBlurMaxBlur",
+                    [](const CameraComponent& c) { return motionBlurSettings(c).maxBlur; },
+                    [](CameraComponent& c, const float value) { ensureMotionBlur(c).maxBlur = value; })
+                    .range(0, 0.2f, 0.005f).describe("The longest blur either side of a pixel, as a fraction of "
+                        "the scene height.");
+        }
+
+        void registerDecal(PropertyRegistry& registry)
+        {
+            auto type = registerComponent<DecalComponent>(registry, "decal",
+                "A projected decal laid onto the surfaces inside the entity's unit box, down its local -Y; "
+                "drawn under clustered lighting only. Its images are set with vt_decal_set_texture.");
+            enabledProperty(type);
+            type.property("color", &DecalComponent::color, &DecalComponent::setColor)
+                    .describe("Authored in gamma space; multiplies the image.")
+                .property("opacity", &DecalComponent::opacity, &DecalComponent::setOpacity).range(0, 1, 0.01f)
+                .property("normalStrength", &DecalComponent::normalStrength, &DecalComponent::setNormalStrength)
+                    .range(0, 1, 0.01f)
+                .property("angleFade", &DecalComponent::angleFade, &DecalComponent::setAngleFade)
+                    .range(0, 1, 0.01f).describe("The cosine from which it fades out toward surfaces at 90 degrees.")
+                .property("edgeFade", &DecalComponent::edgeFade, &DecalComponent::setEdgeFade)
+                    .range(0, 0.5f, 0.01f).describe("The fraction of the box depth it fades over at each end.")
+                .property("priority", &DecalComponent::priority, &DecalComponent::setPriority)
+                    .describe("Higher lies on top.");
+        }
+
+        void registerGSplat(PropertyRegistry& registry)
+        {
+            auto type = registry.registerType<GSplatComponent>("gsplat",
+                "A gaussian splat component; created with its splat data, not by name.",
+                componentOf<GSplatComponent>());
+            enabledProperty(type);
+            type.property("gpuSort", &GSplatComponent::gpuSort, &GSplatComponent::setGpuSort)
+                .describe("Sort and cull on the GPU, per camera, instead of on the sorting thread.");
         }
 
         void registerRender(PropertyRegistry& registry)
@@ -384,6 +499,17 @@ namespace visutwin::canvas
                 .property("skyboxMip", &Scene::skyboxMip, &Scene::setSkyboxMip).range(0, 5, 1)
                 .property("clusteredLighting", &Scene::clusteredLightingEnabled, &Scene::setClusteredLightingEnabled)
                     .describe("Spot and omni lights through the cluster grid (off: at most eight, two shadowed).")
+                .property("clusteredShadows", [](const Scene& s) { return s.lighting().shadowsEnabled; },
+                    [](Scene& s, const bool value) { s.lighting().shadowsEnabled = value; })
+                    .describe("Clustered lights render and sample their shadows.")
+                .property("clusteredCookies", [](const Scene& s) { return s.lighting().cookiesEnabled; },
+                    [](Scene& s, const bool value) { s.lighting().cookiesEnabled = value; })
+                .property("shadowAtlasResolution", [](const Scene& s) { return s.lighting().shadowAtlasResolution; },
+                    [](Scene& s, const int value) { s.lighting().shadowAtlasResolution = value; })
+                    .range(256, 8192, 256).describe("The clustered lights' shadow atlas, resized live.")
+                .property("atlasImportanceSizing", [](const Scene& s) { return s.lighting().atlasImportanceSizing; },
+                    [](Scene& s, const bool value) { s.lighting().atlasImportanceSizing = value; })
+                    .describe("Size each clustered light's atlas slot by how much of the view it covers.")
                 .property("fogEnabled", [](const Scene& s) { return s.fog().enabled; },
                     [](Scene& s, const bool value) { s.setFogEnabled(value); })
                 .property("fogType", [](const Scene& s) { return s.fog().type; },
@@ -461,6 +587,8 @@ namespace visutwin::canvas
         registerLight(registry);
         registerCamera(registry);
         registerRender(registry);
+        registerDecal(registry);
+        registerGSplat(registry);
         registerElement(registry);
         registerScreen(registry);
         registerCameraControls(registry);
