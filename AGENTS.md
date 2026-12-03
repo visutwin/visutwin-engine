@@ -1727,7 +1727,9 @@ present, but the rule below never depends on reading it.
   five frames hangs neither backend. Configure it where it updates, not
   later in the frame: the first update creates the texture from whatever was
   recorded, and a configure that runs afterwards costs a 2048 allocation on frame
-  one and a resize on frame two.
+  one and a resize on frame two. `configure` CLAMPS the resolution to 64 (the smallest
+  importance level) and the device's `maxTextureSize`, the cookie atlas to 4 and the same
+  limit: a value from the property table or the C API is not range-checked on the way in.
 - **The shadow atlas is cleared per RECT, never by the pass.** It holds one-shot
   shadows of static lights beside realtime ones, so a load-action clear would erase
   the former every frame; each face clears its own viewport with a depth-1 triangle
@@ -3531,9 +3533,14 @@ present, but the rule below never depends on reading it.
   lines too, or it reaches C++ and the harness but not the C API and VisuTwin.jl. A camera FRAME
   EFFECT is an object, not a field: its properties sit on the camera (`motionBlur*`), a setting
   given before the effect exists adds it switched OFF (an inactive effect costs the frame
-  nothing), and `...Enabled` false keeps it with its settings, so set(get()) holds either way. A
+  nothing), and `...Enabled` false keeps it with its settings, so set(get()) holds either way.
+  An effect is copied with a cloned camera only through `CameraFrameEffect::cloneSettings()`
+  (motion blur overrides it); one that does not is left off the clone. A property's `range` is
+  metadata, never enforced by `PropertyRegistry::set`: a setter that cannot take any value
+  clamps itself, and the range states the clamp it applies. A
   texture is not a property value: a component holding one by raw pointer gets a C API call
-  that co-owns the resource's owner (`vt_decal_set_texture`, as `vt_material_set_texture`).
+  that co-owns the resource's owner (`vt_decal_set_texture`, as `vt_material_set_texture`),
+  and drops it when the texture is cleared.
 - **An engine is freed only after `Engine::destroy()`.** Its script registry, element input and
   tick callback hold the engine itself, so dropping the last outside `shared_ptr` frees nothing
   and `~Engine` never runs. `destroy()` breaks those cycles and releases the device's program

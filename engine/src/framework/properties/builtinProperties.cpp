@@ -232,8 +232,8 @@ namespace visutwin::canvas
                     [](CameraComponent& c, const bool value) { c.setDofEnabled(value); })
                 .property("renderTargetScale", [](const CameraComponent& c) { return c.rendering().renderTargetScale; },
                     [](CameraComponent& c, const float value) { c.rendering().renderTargetScale = value; })
-                    .range(0.1f, 1, 0.05f).describe("The scene's size relative to the output; under 1, TAA "
-                        "upscaling fills the difference.")
+                    .range(0.25f, 4, 0.05f).describe("The scene's size relative to the output (clamped to "
+                        "0.25-4); under 1, TAA upscaling fills the difference.")
                 .property("taaUpscale", [](const CameraComponent& c) { return c.taa().upscale; },
                     [](CameraComponent& c, const bool value) { c.taa().upscale = value; })
                 .property("taaMotionVectors", [](const CameraComponent& c) { return c.taa().motionVectors; },
@@ -316,7 +316,10 @@ namespace visutwin::canvas
                 componentOf<GSplatComponent>());
             enabledProperty(type);
             type.property("gpuSort", &GSplatComponent::gpuSort, &GSplatComponent::setGpuSort)
-                .describe("Sort and cull on the GPU, per camera, instead of on the sorting thread.");
+                    .describe("Sort and cull on the GPU, per camera, instead of on the sorting thread.")
+                .property("castShadows", &GSplatComponent::castShadows, &GSplatComponent::setCastShadows)
+                .property("alphaClip", &GSplatComponent::alphaClip, &GSplatComponent::setAlphaClip).range(0, 1, 0.01f)
+                    .describe("Higher thins the shadow to the splats' dense cores.");
         }
 
         void registerRender(PropertyRegistry& registry)
@@ -504,9 +507,17 @@ namespace visutwin::canvas
                     .describe("Clustered lights render and sample their shadows.")
                 .property("clusteredCookies", [](const Scene& s) { return s.lighting().cookiesEnabled; },
                     [](Scene& s, const bool value) { s.lighting().cookiesEnabled = value; })
+                .property("cookieAtlasResolution", [](const Scene& s) { return s.lighting().cookieAtlasResolution; },
+                    [](Scene& s, const int value) { s.lighting().cookieAtlasResolution = value; })
+                    .range(4, 16384, 64).describe("The clustered lights' cookie atlas; clamped to the device's "
+                        "texture limit.")
+                .property("clusteredAreaLights", [](const Scene& s) { return s.lighting().areaLightsEnabled; },
+                    [](Scene& s, const bool value) { s.lighting().areaLightsEnabled = value; })
+                    .describe("Shaped clustered lights shade as area lights; off, as punctual ones.")
                 .property("shadowAtlasResolution", [](const Scene& s) { return s.lighting().shadowAtlasResolution; },
                     [](Scene& s, const int value) { s.lighting().shadowAtlasResolution = value; })
-                    .range(256, 8192, 256).describe("The clustered lights' shadow atlas, resized live.")
+                    .range(64, 16384, 64).describe("The clustered lights' shadow atlas, resized live; clamped to "
+                        "64 and the device's texture limit.")
                 .property("atlasImportanceSizing", [](const Scene& s) { return s.lighting().atlasImportanceSizing; },
                     [](Scene& s, const bool value) { s.lighting().atlasImportanceSizing = value; })
                     .describe("Size each clustered light's atlas slot by how much of the view it covers.")

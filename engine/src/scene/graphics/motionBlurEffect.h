@@ -34,6 +34,7 @@ namespace visutwin::canvas
         float maxBlur = 0.03f;
 
         [[nodiscard]] bool active() const override { return enabled() && shutter > 0.0f; }
+        [[nodiscard]] std::shared_ptr<CameraFrameEffect> cloneSettings() const override;
         [[nodiscard]] bool ownsPasses() const override { return true; }
         void createPasses(const CameraFrameEffectResources& resources, CameraFrameEffectPasses& passes) override;
         void destroyPasses() override;

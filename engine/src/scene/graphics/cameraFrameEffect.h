@@ -174,6 +174,10 @@ namespace visutwin::canvas
 
         [[nodiscard]] const std::string& id() const { return _id; }
 
+        /// A new effect with this one's settings, for a cloned camera; null (the default) when the
+        /// effect is not copied with its camera.
+        [[nodiscard]] virtual std::shared_ptr<CameraFrameEffect> cloneSettings() const { return nullptr; }
+
         /// A disabled effect's passes are destroyed at the next rebuild.
         [[nodiscard]] bool enabled() const { return _enabled; }
         void setEnabled(bool value) { _enabled = value; }

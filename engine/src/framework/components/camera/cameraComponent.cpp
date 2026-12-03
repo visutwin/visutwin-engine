@@ -212,6 +212,11 @@ namespace visutwin::canvas
         _volumetricFog = src->_volumetricFog;
         _contactShadows = src->_contactShadows;
         _rendering = src->_rendering;
+        for (const auto& effect : src->_frameEffects) {
+            if (auto copy = effect->cloneSettings()) {
+                addFrameEffect(copy);
+            }
+        }
         // One request of our own; the source's count belongs to its requesters.
         if (src->renderSceneColorMap()) {
             requestSceneColorMap(true);

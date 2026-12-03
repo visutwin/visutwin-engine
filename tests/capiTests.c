@@ -391,6 +391,8 @@ int main(void)
                 vt_decal_set_texture(engine, lamp, "image", texture) == VT_ERROR_NO_TARGET &&
                 vt_decal_set_texture(engine, decal, "image", material) == VT_ERROR_INVALID_ARGUMENT,
                 "an unknown slot, an entity without a decal and a resource that is no texture are refused");
+            check(vt_decal_set_texture(engine, decal, NULL, texture) == VT_ERROR_INVALID_ARGUMENT,
+                "a missing slot name is refused");
             check(vt_set_float(engine, decal, property("decal.opacity"), 0.5f) == VT_OK &&
                 vt_get_float(engine, decal, property("decal.opacity"), &value) == VT_OK && value == 0.5f,
                 "its settings are properties");

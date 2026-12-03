@@ -254,6 +254,7 @@ vt_status vt_material_set_texture(vt_engine* engine, const vt_resource materialI
             return fail(VT_ERROR_INVALID_ARGUMENT, "no map name");
         }
         Texture* texture = nullptr;
+        std::shared_ptr<void> owner;
         if (textureId != 0) {
             vt_engine::Resource* textureResource = nullptr;
             if (const vt_status status = findResource(engine, textureId, vt_engine::ResourceKind::Texture, "texture",
@@ -262,8 +263,7 @@ vt_status vt_material_set_texture(vt_engine* engine, const vt_resource materialI
                 return status;
             }
             texture = static_cast<Texture*>(textureResource->target);
-            // The material holds its maps by raw pointer: it keeps the texture alive itself.
-            static_cast<Material*>(materialResource->target)->retainResource(textureResource->owner);
+            owner = textureResource->owner;
         }
         auto* material = static_cast<StandardMaterial*>(materialResource->target);
         const std::string_view name(map);
@@ -283,6 +283,10 @@ vt_status vt_material_set_texture(vt_engine* engine, const vt_resource materialI
             material->setAoMap(texture);
         } else {
             return fail(VT_ERROR_INVALID_ARGUMENT, std::string("no map ") + map);
+        }
+        // The material holds its maps by raw pointer: it keeps the texture alive itself.
+        if (owner) {
+            material->retainResource(owner);
         }
         return VT_OK;
     });

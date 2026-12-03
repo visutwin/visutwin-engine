@@ -100,6 +100,16 @@ namespace visutwin::canvas
 
     MotionBlurEffect::~MotionBlurEffect() = default;
 
+    std::shared_ptr<CameraFrameEffect> MotionBlurEffect::cloneSettings() const
+    {
+        auto copy = std::make_shared<MotionBlurEffect>();
+        copy->shutter = shutter;
+        copy->samples = samples;
+        copy->maxBlur = maxBlur;
+        copy->setEnabled(enabled());
+        return copy;
+    }
+
     int MotionBlurEffect::tileSize(const float maxBlur, const int sceneHeight)
     {
         return std::clamp(static_cast<int>(std::lround(maxBlur * static_cast<float>(sceneHeight))), 4, 64);

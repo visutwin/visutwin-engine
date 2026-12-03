@@ -263,6 +263,41 @@ int main()
     check(registry.set(*rig, "decal.opacity", PropertyValue(0.25f)) == PropertyStatus::Ok &&
         rig->findComponent<DecalComponent>()->opacity() == 0.25f, "a decal's opacity is set by name");
 
+    // A cloned camera keeps its motion blur, as a copy of its own.
+    registry.set(*lens, "camera.motionBlurEnabled", PropertyValue(true));
+    std::unique_ptr<Entity> lensCopy(lens->clone());
+    const auto copiedBlur =
+        std::dynamic_pointer_cast<MotionBlurEffect>(lensCopy->findComponent<CameraComponent>()->frameEffect("motionBlur"));
+    check(copiedBlur && copiedBlur != lensCamera->frameEffect("motionBlur") && copiedBlur->shutter == 1.5f &&
+        copiedBlur->active(), "a cloned camera keeps its motion blur settings in an effect of its own");
+
+    // A decal keeps a texture's owner only while it holds the texture.
+    {
+        auto owner = std::make_shared<int>(0);
+        auto* decal = rig->findComponent<DecalComponent>();
+        decal->setTexture(nullptr, owner);
+        decal->setNormalMap(nullptr, owner);
+        check(owner.use_count() == 1, "an owner handed over with no texture is not kept");
+    }
+
+    // The scene's lighting settings and the splat's, written with values that are not their defaults.
+    Scene& scene = *engine->scene();
+    check(registry.set(*rig, "gsplat.gpuSort", PropertyValue(true)) == PropertyStatus::Ok &&
+        rig->findComponent<GSplatComponent>()->gpuSort() &&
+        registry.set(*rig, "gsplat.castShadows", PropertyValue(true)) == PropertyStatus::Ok &&
+        rig->findComponent<GSplatComponent>()->castShadows(), "a splat's GPU sort and shadows are set by name");
+    const TypeDesc* sceneType = registry.type("scene");
+    const auto setScene = [&](const char* name, const PropertyValue& value) {
+        return PropertyRegistry::set(*sceneType->property(name), &scene, value) == PropertyStatus::Ok;
+    };
+    check(setScene("shadowAtlasResolution", PropertyValue(1024)) && scene.lighting().shadowAtlasResolution == 1024 &&
+        setScene("cookieAtlasResolution", PropertyValue(512)) && scene.lighting().cookieAtlasResolution == 512 &&
+        setScene("atlasImportanceSizing", PropertyValue(true)) && scene.lighting().atlasImportanceSizing &&
+        setScene("clusteredCookies", PropertyValue(true)) && scene.lighting().cookiesEnabled &&
+        setScene("clusteredAreaLights", PropertyValue(true)) && scene.lighting().areaLightsEnabled &&
+        setScene("clusteredShadows", PropertyValue(false)) && !scene.lighting().shadowsEnabled,
+        "the clustered lighting settings reach the scene");
+
     check(registry.get(*wheel, "node.parent", read) == PropertyStatus::Ok && std::get<EntityId>(read) == car->id(),
         "node.parent names the parent by id");
 

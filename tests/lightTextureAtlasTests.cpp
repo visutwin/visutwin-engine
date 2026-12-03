@@ -20,6 +20,7 @@
 #include "scene/lighting/lightTextureAtlas.h"
 #include "scene/renderer/lightCamera.h"
 #include "support/check.h"
+#include "support/stubDevice.h"
 
 using namespace visutwin::canvas;
 using namespace visutwin::canvas::test;
@@ -249,6 +250,22 @@ namespace
     }
 }
 
+// The resolution a property or the C API hands over is clamped to what a texture can be. Each
+// atlas is created at its size (the stub device cannot resize a render target).
+void checkResolutionBounds()
+{
+    auto device = std::make_shared<StubGraphicsDevice>();
+    const auto createdAt = [&](const int resolution) {
+        LightTextureAtlas atlas(device);
+        atlas.configure(resolution, {});
+        atlas.update({});
+        return atlas.resolution();
+    };
+    check(createdAt(65536) == device->maxTextureSize(), "a resolution past the device's limit is clamped to it");
+    check(createdAt(1) == 64, "a resolution under 64 is raised to 64");
+    check(createdAt(1024) == 1024, "a resolution in range is kept");
+}
+
 int main()
 {
     quietPasses();
@@ -256,5 +273,6 @@ int main()
     checkSplit();
     checkTiles();
     checkFaceLookupAgainstCameras();
+    checkResolutionBounds();
     return finish("light-texture-atlas");
 }

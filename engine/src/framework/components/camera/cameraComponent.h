@@ -323,7 +323,8 @@ namespace visutwin::canvas
         void setRendering(const RenderingSettings& value) { _rendering = value; }
 
         /// Co-owns the effect; a duplicate id is refused with a warning. An active effect makes
-        /// the camera render through a camera frame. Not copied by Entity::clone.
+        /// the camera render through a camera frame. Entity::clone copies an effect only through
+        /// its cloneSettings().
         bool addFrameEffect(const std::shared_ptr<CameraFrameEffect>& effect);
         /// Its passes are destroyed at the frame's next rebuild.
         void removeFrameEffect(const std::shared_ptr<CameraFrameEffect>& effect);

@@ -41,7 +41,7 @@ namespace visutwin::canvas
         void setTexture(Texture* texture, std::shared_ptr<const void> owner = {})
         {
             _texture = texture;
-            _textureOwner = std::move(owner);
+            _textureOwner = texture ? std::move(owner) : nullptr;
         }
 
         /// Tangent-space; strength 0-1 bends the surface normal toward it. Owned as the texture is.
@@ -49,7 +49,7 @@ namespace visutwin::canvas
         void setNormalMap(Texture* texture, std::shared_ptr<const void> owner = {})
         {
             _normalMap = texture;
-            _normalMapOwner = std::move(owner);
+            _normalMapOwner = texture ? std::move(owner) : nullptr;
         }
         float normalStrength() const { return _normalStrength; }
         void setNormalStrength(const float value) { _normalStrength = std::clamp(value, 0.0f, 1.0f); }

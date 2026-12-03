@@ -118,7 +118,8 @@ namespace visutwin::canvas
     void LightTextureAtlas::configure(const int resolution, const std::vector<int>& atlasSplit,
         const bool importanceSizing)
     {
-        _pendingResolution = std::max(1, resolution);
+        // Below 64 no importance level exists; above the device's limit the texture is refused.
+        _pendingResolution = std::clamp(resolution, 64, std::max(64, _device ? _device->maxTextureSize() : 4096));
         _pendingSplit = atlasSplit;
         _importanceSizing = importanceSizing;
     }
@@ -365,7 +366,7 @@ namespace visutwin::canvas
         if (!anyCookieLight && !_cookieTexture) {
             return;
         }
-        const int size = std::max(resolution, 4);
+        const int size = std::clamp(resolution, 4, std::max(4, _device ? _device->maxTextureSize() : 4096));
         if (_cookieTexture) {
             if (static_cast<int>(_cookieTexture->width()) != size) {
                 _cookieRenderTarget->resize(size, size);
