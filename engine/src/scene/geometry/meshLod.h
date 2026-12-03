@@ -36,9 +36,8 @@ namespace visutwin::canvas
         float minReduction = 0.85f;
         /// The most a level may move the surface, as a fraction of the mesh's size.
         float maxError = 0.1f;
-        /// Weight of the vertex NORMALS in the simplifier's error (0: positions alone). Without
-        /// it, vertices with outlier normals (common in scans) are kept and spread visible
-        /// blotches over the larger triangles fanned onto them.
+        /// Weight of the vertex NORMALS in the simplifier's error (0: positions alone); keeps
+        /// outlier normals from pinning vertices.
         float normalWeight = 0.5f;
         /// Removes small disconnected parts whose removal stays within the error.
         bool prune = false;
@@ -118,7 +117,7 @@ namespace visutwin::canvas
         /// The crossfade band beyond each switch, as a fraction of its distance; 0 is hard.
         float band = 0.15f;
         /// Multiplies a level's error before projection: the surface between kept vertices can
-        /// sink further than the reported error (up to 1.8x on a dense sphere).
+        /// sink further than the reported error.
         float errorScale = 2.0f;
     };
 

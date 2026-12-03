@@ -3312,17 +3312,20 @@ present, but the rule below never depends on reading it.
   measures to the bounds' centre, and two levels measuring different distances would leave
   their complementary dithers out of step. (2) The simplifier's error is how far the KEPT
   vertices lie from the replaced faces' planes, not a bound on the surface: between them a level
-  sank up to 1.8 times it on a dense sphere, so the distances take it twice
-  (`LodDistanceOptions::errorScale`), which `tests/meshLodTests.cpp` holds against the sphere.
-  (3) The normals are weighted in the simplifier's error (0.5): at 0, a scan's vertices with
-  outlier normals are kept and the larger triangles fanned onto them spread each into a blotch
-  (dozens on the Stanford dragon's first level, none with the weight). (4) A level's instance
-  SHARES its source's skin and morph instances (`MeshInstance::cloneWithMesh`), so what animates
-  the source animates every level, and takes its lightmap and instancing buffer (the same UV1
-  and instances). (5) A mesh instance with a limiting visibility range is never BATCHED (the
-  batch manager excludes its entity as it does a clipped one): merged, every level would draw.
-  The chain is made on the calling thread (0.8 s for the 201k-triangle dragon's five levels);
-  a `MeshLodCache` keyed on `Mesh::id` shares one chain between the entities drawing a mesh.
+  can sink further than it, so the distances take it twice (`LodDistanceOptions::errorScale`),
+  which `tests/meshLodTests.cpp` holds against a dense sphere. (3) The normals are weighted in
+  the simplifier's error (`normalWeight` 0.5): at 0, a scan's vertices with outlier normals are
+  kept and spread blotches over the triangles fanned onto them. (4) A level's instance SHARES its
+  source's skin and morph instances (`MeshInstance::cloneWithMesh`), so what animates the source
+  animates every level, an entity clone keeps them shared, and the level takes the source's
+  lightmap, instancing buffer, GPU culling, clipping and render style. (5) A mesh instance with
+  a limiting visibility range is never BATCHED (the batch manager excludes its entity as it does
+  a clipped one): merged, every level would draw. The distances use each instance's NODE scale
+  and its instance matrices' as they are at the call; after a rescale (or a new field of view,
+  viewport or pixel error) `updateRenderLodDistances` recomputes them without simplifying again.
+  The chain is made on the calling thread; a `MeshLodCache`, keyed on `Mesh::id` AND the
+  options, shares the levels between the entities drawing a mesh and never holds the source
+  (`chainFor` puts it back as [0]); `erase` a mesh's chains when it is unloaded.
   `graphics/mesh-lod` shows it, `tests/meshLodTests.cpp` holds the chain, the distances, the
   meshes, the cache and a render component.
 - **A projected decal is an ENTRY of the cluster grid, not a draw** (`DecalComponent`, an
