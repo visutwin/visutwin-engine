@@ -148,14 +148,20 @@ namespace visutwin::canvas
         const NS::UInteger height = source->height();
 
         // The drawable is private storage, so it is read through Texture::read's staging helper.
+        const bool half = source->pixelFormat() == MTL::PixelFormatRGBA16Float;
         const NS::UInteger rowPitch = width * 4;
         std::vector<uint8_t> pixels(static_cast<size_t>(rowPitch) * height);
         const gpu::TextureReadRegion region{0, 0, static_cast<uint32_t>(width),
             static_cast<uint32_t>(height), 0, 0};
-        if (!gpu::readMetalTexture(_device, _commandQueue, source, region, 4,
-                pixels.data(), pixels.size())) {
+        std::vector<uint8_t> raw(half ? pixels.size() * 2 : 0);
+        if (!gpu::readMetalTexture(_device, _commandQueue, source, region, half ? 8 : 4,
+                half ? raw.data() : pixels.data(), half ? raw.size() : pixels.size())) {
             _pendingScreenshotPath.clear();
             return;
+        }
+        if (half) {
+            // HDR: already gamma-encoded extended sRGB; the PNG keeps the SDR range.
+            screenshotFromHalfFloat(reinterpret_cast<const uint16_t*>(raw.data()), pixels.data(), width * height);
         }
 
         // The drawable is BGRA8; PNG wants RGBA.

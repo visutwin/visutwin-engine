@@ -10,6 +10,7 @@
 #include <vector>
 #include <cmath>
 #include "vulkanGraphicsDevice.h"
+#include "platform/graphics/displayHeadroom.h"
 #include "platform/graphics/runLoopWait.h"
 
 #include <algorithm>
@@ -107,6 +108,28 @@ namespace visutwin::canvas
                 break;
             }
         }
+        // HDR: half floats in extended sRGB, gamma-encoded as every pass writes, on a display with
+        // headroom (or one the platform cannot ask, where the surface offering it decides). Decided
+        // at the first swapchain, as pipelines are built for the format; a rebuild keeps it.
+        const bool firstSwapchain = _swapchainFormat == VK_FORMAT_UNDEFINED;
+        bool hdr = false;
+        if (_hdrRequested && _swapchainColorspaceExtension && (firstSwapchain || isHdr())) {
+            const double headroom = firstSwapchain ? displayHdrHeadroom(_window) : 0.0;
+            for (const auto& format : formats) {
+                if (format.format == VK_FORMAT_R16G16B16A16_SFLOAT &&
+                    format.colorSpace == VK_COLOR_SPACE_EXTENDED_SRGB_NONLINEAR_EXT && (headroom == 0.0 || headroom > 1.0)) {
+                    surfaceFormat = format;
+                    hdr = true;
+                    break;
+                }
+            }
+            if (firstSwapchain && hdr) {
+                spdlog::info("HDR display output: extended sRGB, up to {:.1f}x SDR white (0: unknown)", headroom);
+            } else if (firstSwapchain) {
+                spdlog::info("HDR display output asked for, but the display or surface has no HDR format: SDR");
+            }
+        }
+        setHdr(hdr);
 
         uint32_t imageCount = caps.minImageCount + 1;
         if (caps.maxImageCount > 0 && imageCount > caps.maxImageCount) {
@@ -587,7 +610,7 @@ namespace visutwin::canvas
         outAllocation = nullptr;
 
         const VkDeviceSize size = static_cast<VkDeviceSize>(_swapchainExtent.width)
-            * _swapchainExtent.height * 4u;
+            * _swapchainExtent.height * (_swapchainFormat == VK_FORMAT_R16G16B16A16_SFLOAT ? 8u : 4u);
         if (size == 0) {
             _pendingScreenshotPath.clear();
             return;
@@ -627,6 +650,16 @@ namespace visutwin::canvas
         }
         vmaInvalidateAllocation(_vmaAllocator, allocation, 0, VK_WHOLE_SIZE);
 
+        if (_swapchainFormat == VK_FORMAT_R16G16B16A16_SFLOAT) {
+            // HDR: already gamma-encoded extended sRGB; the PNG keeps the SDR range.
+            std::vector<uint8_t> pixels(static_cast<size_t>(_swapchainExtent.width) * _swapchainExtent.height * 4u);
+            screenshotFromHalfFloat(static_cast<const uint16_t*>(info.pMappedData), pixels.data(),
+                static_cast<size_t>(_swapchainExtent.width) * _swapchainExtent.height);
+            writeScreenshotPng(_pendingScreenshotPath, _swapchainExtent.width, _swapchainExtent.height,
+                _swapchainExtent.width * 4u, pixels.data(), false);
+            _pendingScreenshotPath.clear();
+            return;
+        }
         // Most macOS/MoltenVK surfaces are BGRA8; PNG wants RGBA.
         const bool swap = _swapchainFormat == VK_FORMAT_B8G8R8A8_UNORM
             || _swapchainFormat == VK_FORMAT_B8G8R8A8_SRGB;

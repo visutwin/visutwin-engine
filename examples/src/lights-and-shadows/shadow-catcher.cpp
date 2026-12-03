@@ -47,7 +47,7 @@ namespace
 class ShadowCatcherExample final: public ExampleApp
 {
 public:
-    ShadowCatcherExample(): ExampleApp({}) {}
+    ShadowCatcherExample(): ExampleApp({.hdrDisplay = true}) {}
 
 protected:
     bool create() override
@@ -83,7 +83,7 @@ protected:
         _cameraComp = _camera->findComponent<CameraComponent>();
         _cameraComp->camera()->setFarClip(500.0f);
         _cameraComp->camera()->setFov(60.0f);
-        _cameraComp->setToneMapping(TONEMAP_ACES);
+        _cameraComp->setToneMapping(device()->isHdr() ? TONEMAP_NONE : TONEMAP_ACES);
 
         CameraControls* controls = addOrbitControls(_camera, entityBounds(_statue).center());
         controls->setPitchRange(Vector2(-90.0f, 90.0f));

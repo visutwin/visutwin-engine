@@ -3878,6 +3878,21 @@ present, but the rule below never depends on reading it.
   draws EVERY text at half its size. Compare text size with upstream's thumbnail as a
   ratio to a
   neighbouring element (a name to its bar), which survives the thumbnail's other aspect.
+- **An HDR back buffer holds gamma-encoded EXTENDED sRGB, so nothing on the way to it may clamp
+  at 1** (`GraphicsDeviceOptions::displayFormat = DisplayFormat::HDR`, upstream's
+  DISPLAYFORMAT_HDR; `GraphicsDevice::isHdr` says whether it is used). The back buffer is then
+  RGBA16F: Metal's layer in `kCGColorSpaceExtendedSRGB` with `wantsExtendedDynamicRangeContent`,
+  Vulkan's swapchain in `VK_COLOR_SPACE_EXTENDED_SRGB_NONLINEAR_EXT` (instance extension
+  `VK_EXT_swapchain_colorspace`; MoltenVK switches its layer to EDR itself). Only on a display
+  with headroom (`displayHdrHeadroom`, the NSScreen's potential EDR value; elsewhere the
+  surface's formats decide), and fixed for the device's life: a swapchain rebuild keeps the
+  choice, since pipelines are built for the format. Every pass writes what it wrote before, gamma
+  encoded, and values above 1 show brighter than SDR white; what produces them is tone mapping
+  NONE (upstream's examples pick it under `isHdr`), so a new output path must not `saturate` its
+  colour (the gamma encode clamps at 0 only). Screenshots convert to 8 bits clamped at SDR white
+  (`screenshotFromHalfFloat`). The six upstream examples that ask for it (`sky`, `mesh-decals`,
+  `clustered-lighting`, `shadow-catcher`, `clustered-area-lights`, `shader-burn`) do here too
+  (`ExampleOptions::hdrDisplay`); `clustered-lighting` is a golden case, held SDR by the script.
 - **The BACK BUFFER is MULTISAMPLED by default (`GraphicsDeviceOptions::antialias`, 4x), as
   upstream's device.** `GraphicsDevice::samples()` is its count, fixed for the device's life,
   and a pass on the back buffer takes its default ops from it (`RenderPass::init`): the colour
@@ -4723,6 +4738,9 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
 
 27. `VISUTWIN_TAA_PLATFORM=1` resolves every camera's TAA through the platform's temporal scaler
     (MetalFX), `=0` through the engine's; with `VISUTWIN_TAA=1` or `=2` for a camera without TAA.
+
+28. `VISUTWIN_DISPLAY_HDR=1` asks any example for an HDR back buffer (`=0` keeps SDR, which the
+    golden script forces); an HDR screenshot logs how many pixels were above SDR white.
 
 Animated examples cannot be screenshot-diffed across shader changes unless they run
 under `VISUTWIN_FIXED_DT`.

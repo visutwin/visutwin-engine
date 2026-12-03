@@ -133,6 +133,7 @@ namespace visutwin::canvas
     {
         _window = options.window;
         _validationEnabled = options.enableValidation;
+        _hdrRequested = options.displayFormat == DisplayFormat::HDR;
         if (_window == nullptr) {
             throw std::invalid_argument(
                 "VulkanGraphicsDevice: window must not be null");
@@ -726,6 +727,17 @@ namespace visutwin::canvas
                 } else {
                     spdlog::warn("Vulkan instance extension {} was asked for and is not available", extension);
                 }
+            }
+        }
+
+        // The extended colour spaces of an HDR swapchain.
+        if (_hdrRequested) {
+            const auto systemInfo = vkb::SystemInfo::get_system_info();
+            if (systemInfo && systemInfo.value().is_extension_available(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME)) {
+                builder.enable_extension(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
+                _swapchainColorspaceExtension = true;
+            } else {
+                spdlog::info("HDR display output asked for, but the Vulkan instance has no extended colour spaces: SDR");
             }
         }
 

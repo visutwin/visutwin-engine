@@ -102,7 +102,7 @@ namespace
 class MeshDecalsExample final: public ExampleApp
 {
 public:
-    MeshDecalsExample(): ExampleApp({}) {}
+    MeshDecalsExample(): ExampleApp({.hdrDisplay = true}) {}
 
 protected:
     bool create() override
@@ -236,7 +236,7 @@ protected:
             if (cc->camera()) {
                 cc->camera()->setClearColor(Color(0.2f, 0.2f, 0.2f, 1.0f));
             }
-            cc->setToneMapping(TONEMAP_ACES);
+            cc->setToneMapping(device()->isHdr() ? TONEMAP_NONE : TONEMAP_ACES);
         }
 
         _decals.resize(NUM_DECALS);

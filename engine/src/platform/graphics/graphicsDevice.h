@@ -911,6 +911,10 @@ namespace visutwin::canvas
         Texture* sceneDepthMap() const { return _sceneDepthMap; }
         void setSceneDepthMap(Texture* depthMap) { _sceneDepthMap = depthMap; }
 
+        /// The back buffer is 16-bit float extended sRGB (DisplayFormat::HDR on an HDR display):
+        /// what is written above 1 is shown brighter than SDR white.
+        bool isHdr() const { return _isHdr; }
+
         /// The back buffer's colour and depth formats, for a copy destination of the back buffer.
         virtual PixelFormat backBufferColorFormat() const
         {
@@ -1079,6 +1083,7 @@ namespace visutwin::canvas
         void setBackBuffer(const std::shared_ptr<RenderTarget>& target) { _backBuffer = target; }
         /** Highest MSAA sample count the backend supports; RenderTarget clamps to it. */
         void setMaxSamples(const int value) { _maxSamples = value > 1 ? value : 1; }
+        void setHdr(const bool value) { _isHdr = value; }
         /** The back buffer's sample count for `antialias`; call after setMaxSamples. */
         int resolveBackBufferSamples(const bool antialias)
         {
@@ -1273,6 +1278,7 @@ namespace visutwin::canvas
         std::array<int, PRIMITIVE_TRIFAN + 1> _primsPerFrame{};
 
         int _maxSamples = 1;
+        bool _isHdr = false;
 
         // Conservative defaults, so an unanswered capability degrades rather than allocates.
         int _maxTextureSize = 4096;

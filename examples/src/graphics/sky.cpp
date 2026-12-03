@@ -75,7 +75,7 @@ class SkyExample final: public ExampleApp
 {
 public:
 // Single-sampled, so the direct path matches the camera frame's.
-    SkyExample(): ExampleApp({.antialias = false}) {}
+    SkyExample(): ExampleApp({.antialias = false, .hdrDisplay = true}) {}
 
 protected:
     bool create() override
@@ -104,7 +104,7 @@ protected:
         }
         _cameraComponent->camera()->setFarClip(500.0f);
         _cameraComponent->camera()->setFov(60.0f);
-        _cameraComponent->setToneMapping(TONEMAP_ACES);
+        _cameraComponent->setToneMapping(device()->isHdr() ? TONEMAP_NONE : TONEMAP_ACES);
 
         if (auto* controls = addOrbitControls(camera, entityBounds(_statue).center())) {
             controls->setPitchRange(Vector2(-90.0f, 90.0f));

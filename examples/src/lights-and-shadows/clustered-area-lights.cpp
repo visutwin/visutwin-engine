@@ -53,7 +53,7 @@ namespace
 class ClusteredAreaLightsExample final : public ExampleApp
 {
 public:
-    ClusteredAreaLightsExample() : ExampleApp({}) {}
+    ClusteredAreaLightsExample() : ExampleApp({.hdrDisplay = true}) {}
 
 protected:
     bool create() override
@@ -153,7 +153,7 @@ protected:
         _cameraComponent->camera()->setClearColor(Color(0.0f, 0.0f, 0.0f, 1.0f));
         _cameraComponent->camera()->setFov(60.0f);
         _cameraComponent->camera()->setFarClip(200.0f);
-        _cameraComponent->setToneMapping(TONEMAP_NEUTRAL);
+        _cameraComponent->setToneMapping(device()->isHdr() ? TONEMAP_NONE : TONEMAP_NEUTRAL);
         if (auto* controls = addOrbitControls(camera, Vector3(0.0f, 0.3f, 0.0f))) {
             controls->setEnableFly(false);
             controls->setPitchRange(Vector2(-80.0f, -2.0f));

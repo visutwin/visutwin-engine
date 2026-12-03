@@ -7,6 +7,7 @@
 //
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -18,4 +19,8 @@ namespace visutwin::canvas
      */
     bool writeScreenshotPng(const std::string& path, uint32_t width, uint32_t height,
         uint32_t rowPitch, const uint8_t* pixels, bool swapRedBlue);
+
+    /// An HDR back buffer's RGBA half floats (gamma-encoded extended sRGB) as 8-bit RGBA, clamped
+    /// to SDR white: `count` pixels, tightly packed. Logs how many pixels were above SDR white.
+    void screenshotFromHalfFloat(const uint16_t* rgbaHalf, uint8_t* rgba8, size_t count);
 }

@@ -286,8 +286,9 @@ namespace visutwin::canvas
             }
             formats.samples = std::max(metalTarget->samples(), 1);
         } else {
-            // Back buffer: BGRA8 + depth-stencil (always attached), at the device's fixed sample count.
-            formats.colors[0] = MTL::PixelFormatBGRA8Unorm;
+            // Back buffer: the drawable's format + depth-stencil (always attached), at the device's
+            // fixed sample count.
+            formats.colors[0] = _device->backBufferPixelFormat();
             formats.colorCount = 1;
             formats.depth = metal::kBackBufferDepthFormat;
             formats.stencil = true;

@@ -117,7 +117,7 @@ float4 burnFragment(Varyings input) : SV_Target0
 class ShaderBurnExample final : public ExampleApp
 {
 public:
-    ShaderBurnExample() : ExampleApp({}) {}
+    ShaderBurnExample() : ExampleApp({.hdrDisplay = true}) {}
 
 protected:
     bool create() override

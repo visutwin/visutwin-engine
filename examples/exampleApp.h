@@ -69,6 +69,9 @@ namespace visutwin::canvas
         /// A multisampled back buffer; off for an example that antialiases its own scene target
         /// or draws gaussian splats, as its upstream counterpart.
         bool antialias = true;
+        /// An HDR back buffer where the display has headroom (DisplayFormat::HDR); then
+        /// device->isHdr() says it is used.
+        bool hdrDisplay = false;
     };
 
     /// Which UI component systems ExampleApp::registerUi adds.

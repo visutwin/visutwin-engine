@@ -956,6 +956,12 @@ backend `#ifdef`:
   executable must define those macros (`tools/generate-env-atlas.cpp` and
   `tests/vulkanSmoke.cpp` carry their own).
 
+**HDR display output, as upstream's.** `ExampleOptions::hdrDisplay` asks for
+`DisplayFormat::HDR` (an RGBA16F extended-sRGB back buffer on a display with headroom, an
+8-bit one otherwise), and an example that does picks tone mapping NONE when
+`device()->isHdr()`, so the scene's range above SDR white reaches the display.
+`VISUTWIN_DISPLAY_HDR=0/1` overrides the example's choice.
+
 **Pixel density and antialiasing, as upstream's examples.** The examples render at ONE pixel
 per point on every display (`setMaxPixelRatio(1)`): a Retina window is drawn at 900x700 and
 scaled up by the system, the density upstream's examples get in a browser by default. The

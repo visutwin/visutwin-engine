@@ -6,8 +6,10 @@
 // MetalGraphicsDevice: construction, teardown, resource creation and capabilities; the rest
 // lives in metalGraphicsDevice<Component>.cpp.
 #include <cmath>
+#include <CoreGraphics/CoreGraphics.h>
 #include "metalGraphicsDevice.h"
 #include "platform/graphics/bindlessTable.h"
+#include "platform/graphics/displayHeadroom.h"
 
 #include "platform/graphics/textureSamplerState.h"
 #include "platform/graphics/runLoopWait.h"
@@ -78,7 +80,24 @@ namespace visutwin::canvas
         assert(_device && "CAMetalLayer has no Metal device");
 
         _metalLayer->setDevice(_device);
-        _metalLayer->setPixelFormat(MTL::PixelFormatBGRA8Unorm);
+        // HDR: half floats in extended sRGB, so the gamma-encoded values the passes write stay valid
+        // and those above 1 show brighter than SDR white. Only on a display with headroom.
+        _backBufferPixelFormat = MTL::PixelFormatBGRA8Unorm;
+        if (options.displayFormat == DisplayFormat::HDR) {
+            const double potential = displayHdrHeadroom(options.window);
+            if (potential > 1.0) {
+                _backBufferPixelFormat = MTL::PixelFormatRGBA16Float;
+                CGColorSpaceRef colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceExtendedSRGB);
+                _metalLayer->setColorspace(colorSpace);
+                CGColorSpaceRelease(colorSpace);
+                _metalLayer->setWantsExtendedDynamicRangeContent(true);
+                setHdr(true);
+                spdlog::info("HDR display output: extended sRGB, up to {:.1f}x SDR white", potential);
+            } else {
+                spdlog::info("HDR display output asked for, but the display has no headroom: SDR");
+            }
+        }
+        _metalLayer->setPixelFormat(_backBufferPixelFormat);
         // DEVIATION: the drawable is not framebuffer-only, so a later back-buffer pass of the
         // frame can load what an earlier one drew (upstream's back buffer persists).
         _metalLayer->setFramebufferOnly(false);

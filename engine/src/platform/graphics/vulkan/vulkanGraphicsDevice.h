@@ -317,6 +317,9 @@ namespace visutwin::canvas
         }
         PixelFormat backBufferColorFormat() const override
         {
+            if (_swapchainFormat == VK_FORMAT_R16G16B16A16_SFLOAT) {
+                return PixelFormat::PIXELFORMAT_RGBA16F;
+            }
             return _swapchainFormat == VK_FORMAT_R8G8B8A8_UNORM
                 ? PixelFormat::PIXELFORMAT_RGBA8 : PixelFormat::PIXELFORMAT_BGRA8;
         }
@@ -582,6 +585,9 @@ namespace visutwin::canvas
         // ── Swapchain ────────────────────────────────────────────────────
         VkSwapchainKHR _swapchain = VK_NULL_HANDLE;
         VkFormat _swapchainFormat = VK_FORMAT_UNDEFINED;
+        // DisplayFormat::HDR asked for, and the instance has the extended colour spaces.
+        bool _hdrRequested = false;
+        bool _swapchainColorspaceExtension = false;
         // Non-null while offline (out-of-frame) work is recording.
         VkCommandBuffer _offlineCommandBuffer = VK_NULL_HANDLE;
         int _offlineDepth = 0;

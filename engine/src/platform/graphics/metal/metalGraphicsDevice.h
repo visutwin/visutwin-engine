@@ -111,11 +111,14 @@ namespace visutwin::canvas
         {
             return PixelFormat::PIXELFORMAT_DEPTHSTENCIL;
         }
-        // The CAMetalLayer is created BGRA8Unorm, and a blit needs matching formats.
+        // A blit needs matching formats.
         PixelFormat backBufferColorFormat() const override
         {
-            return PixelFormat::PIXELFORMAT_BGRA8;
+            return _backBufferPixelFormat == MTL::PixelFormatRGBA16Float ? PixelFormat::PIXELFORMAT_RGBA16F
+                                                                       : PixelFormat::PIXELFORMAT_BGRA8;
         }
+        /// The drawable's format: BGRA8, or RGBA16F under HDR.
+        [[nodiscard]] MTL::PixelFormat backBufferPixelFormat() const { return _backBufferPixelFormat; }
         void setAtmosphereUniforms(const void* data, size_t size) override;
 
         [[nodiscard]] MTL::Device* raw() const { return _device; }
@@ -332,6 +335,7 @@ namespace visutwin::canvas
         MTL::CommandQueue* _commandQueue;
 
         CA::MetalLayer* _metalLayer;
+        MTL::PixelFormat _backBufferPixelFormat = MTL::PixelFormatBGRA8Unorm;
 
         union {
             MTL::RenderCommandEncoder* _renderPassEncoder;

@@ -22,6 +22,17 @@ namespace visutwin::canvas
         WebGPU
     };
 
+    /// What the back buffer holds for the display.
+    enum class DisplayFormat
+    {
+        /// 8-bit, gamma-encoded sRGB: always available.
+        LDR,
+        /// 16-bit float, gamma-encoded EXTENDED sRGB: values above 1 are brighter than SDR white,
+        /// shown as such on a display with HDR headroom. On a display without it the device falls
+        /// back to LDR (GraphicsDevice::isHdr says which).
+        HDR
+    };
+
     struct GraphicsDeviceOptions
     {
         Backend backend{ Backend::Metal };
@@ -50,6 +61,10 @@ namespace visutwin::canvas
         /// Multisample the back buffer (kBackBufferSamples or the device maximum, fixed for the
         /// device's life). A scene with an antialiased target of its own or splats turns it off.
         bool antialias{true};
+
+        /// The back buffer's format. Under HDR, tone mapping NONE keeps the scene's range rather
+        /// than clipping it at SDR white.
+        DisplayFormat displayFormat{DisplayFormat::LDR};
 
         /// Vulkan: extensions enabled beside the engine's where the driver has them, for an API
         /// sharing the device (XrBackend::configureGraphicsDevice fills them).

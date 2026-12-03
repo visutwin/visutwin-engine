@@ -18,7 +18,7 @@ standard one). The examples render at one pixel per point with the same MSAA on 
 display, so the two sets hold the same images today; they stay separate so that a
 density-dependent change is caught rather than averaged. VISUTWIN_MAX_PIXEL_RATIO and
 VISUTWIN_ANTIALIAS, which change what a case renders, are removed from the examples'
-environment. --update writes the set for the density it runs at. A density
+environment, and VISUTWIN_DISPLAY_HDR=0 keeps every case on an SDR back buffer. --update writes the set for the density it runs at. A density
 with no set, or a capture whose size is not its reference's, is SKIPPED; if every
 case is skipped the exit code is 77, which ctest reports as a skip.
 
@@ -101,6 +101,8 @@ def capture(binary: pathlib.Path, backend: str, frame: int, out_png: pathlib.Pat
     # A reference set stands for what its display density renders by default.
     env.pop("VISUTWIN_MAX_PIXEL_RATIO", None)
     env.pop("VISUTWIN_ANTIALIAS", None)
+    # The references are SDR, whatever the display or an example asks for.
+    env["VISUTWIN_DISPLAY_HDR"] = "0"
     env.update({
         "VISUTWIN_BACKEND": backend,
         "VISUTWIN_FIXED_DT": "0.0166667",

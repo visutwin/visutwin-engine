@@ -977,6 +977,13 @@ namespace visutwin::canvas
                 deviceOptions.antialias ? "on" : "off");
         }
 
+        // VISUTWIN_DISPLAY_HDR=0/1 overrides the example's choice.
+        deviceOptions.displayFormat = _options.hdrDisplay ? DisplayFormat::HDR : DisplayFormat::LDR;
+        if (const char* env = std::getenv("VISUTWIN_DISPLAY_HDR"); env && *env) {
+            deviceOptions.displayFormat = *env != '0' ? DisplayFormat::HDR : DisplayFormat::LDR;
+            spdlog::info("HDR display output {} from VISUTWIN_DISPLAY_HDR", *env != '0' ? "asked for" : "off");
+        }
+
         if (_backend == Backend::Metal) {
             deviceOptions.swapChain = SDL_GetRenderMetalLayer(_renderer);
             // VISUTWIN_NO_VSYNC=1 (Metal only; Vulkan always presents FIFO), for CPU timing.

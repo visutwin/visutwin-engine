@@ -467,6 +467,7 @@ if(VISUTWIN_BACKEND_METAL)
         "-framework Metal"
         "-framework MetalKit"
         "-framework MetalFX"
+        "-framework CoreGraphics"
         "-framework AppKit"
         "-framework Foundation"
         "-framework QuartzCore"

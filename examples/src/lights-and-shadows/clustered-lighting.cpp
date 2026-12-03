@@ -131,14 +131,14 @@ class ClusteredLightingExample final: public ExampleApp
 {
 public:
     ClusteredLightingExample()
-        : ExampleApp({.width = 1100, .height = 750}) {}
+        : ExampleApp({.width = 1100, .height = 750, .hdrDisplay = true}) {}
 
 protected:
     bool create() override
     {
         scene()->setClusteredLightingEnabled(true);
         _wire.emplace(scene().get());
-        scene()->setToneMapping(TONEMAP_ACES);
+        scene()->setToneMapping(device()->isHdr() ? TONEMAP_NONE : TONEMAP_ACES);
 
         // Shared by the ground and the cylinder; mipmapped, or the tiled map aliases across the ground.
         _normalMapAsset = std::make_unique<Asset>(
