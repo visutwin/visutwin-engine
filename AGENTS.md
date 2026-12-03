@@ -4056,6 +4056,27 @@ present, but the rule below never depends on reading it.
   map must publish its draw count or TAA never reads it. `VISUTWIN_TAA=1` turns TAA on for any
   example. Design and what
   is not built: ARCHITECTURE.md, design directions, item 5.
+- **TAA may resolve through the platform's temporal scaler, and three conventions decide whether
+  it is right** (`TaaSettings::platformScaler`, off; `GraphicsDevice::createTemporalUpscaler`,
+  MetalFX on Metal, none on Vulkan; `RenderPassTemporalUpscale`). A device without one, or one
+  refusing the scene's formats or scale (a depth with stencil, a scale out of its range), keeps the
+  engine's TAA with one warning: `TaaEffect::createPasses` asks at the frame's scale before adding
+  any pass. The conventions, each checked by flipping it: (1) the JITTER is handed over in render
+  pixels as the image moved, `-jitters[0] * width / 2` right and `+jitters[1] * height / 2` down
+  (the projection's offset moves NDC x by minus itself); the other sign blurs the frame and nothing
+  else. (2) The MOTION texture (`upscale-motion`, RG32F at the render size) holds every pixel's
+  previous position minus its current one in UV, v down, with no jitter: the motion-vector map
+  NEGATED where it marks a surface, the camera's motion from the depth elsewhere, and the scaler
+  scales it by the render size. (3) The scaler is recorded OUTSIDE any device pass, into the open
+  command buffer, from a pass with no target, so it stays in order with the frame; the frame
+  profiler counts its time in the NEXT timed pass. A scaler is built for fixed formats and sizes,
+  so `prepare` makes a new one, and a new output texture, when either changes (resetting the
+  history). Measured on `taa` at half resolution: MetalFX with its motion pass 0.18 ms against the
+  engine's upscale 0.27 ms, sharper (gradient energy 388 against 262, native 487).
+- **`Texture::resize` reallocates the GPU image LAZILY**, at the texture's next upload or bind
+  through the engine (a render target resizes its attachments itself). A texture handed to native
+  code directly (the MetalFX output, written as storage) keeps its old image after a resize, so
+  such a texture is created anew at the new size.
 - **Motion blur is a resolve-stage effect reading two sources of motion, and a frame in which
   nothing moved is a copy.** `MotionBlurEffect` (`scene/graphics/motionBlurEffect.h`, opt-in
   through `addFrameEffect`, the program `motion-blur`, five passes) requires
@@ -4699,6 +4720,9 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
 26. `VISUTWIN_SSR_HIZ=1` traces every camera's screen-space reflections through its Hi-Z
     pyramid; with `VISUTWIN_SSR_FLOOR`, and a camera frame (an example that has one, or
     `VISUTWIN_CONTACT_SHADOWS=0.00001` to give it one).
+
+27. `VISUTWIN_TAA_PLATFORM=1` resolves every camera's TAA through the platform's temporal scaler
+    (MetalFX), `=0` through the engine's; with `VISUTWIN_TAA=1` or `=2` for a camera without TAA.
 
 Animated examples cannot be screenshot-diffed across shader changes unless they run
 under `VISUTWIN_FIXED_DT`.

@@ -20,6 +20,7 @@
 namespace visutwin::canvas
 {
     class RenderPassTAA;
+    class RenderPassTemporalUpscale;
 
     class TaaEffect final : public CameraFrameEffect
     {
@@ -40,12 +41,18 @@ namespace visutwin::canvas
         /// The exposure compose displays with (1 under NONE): the history is blended at it.
         void setDisplayExposure(float value);
 
-        /// While the frame has one.
+        /// While the frame has one; null while the platform's scaler resolves.
         [[nodiscard]] const std::shared_ptr<RenderPassTAA>& pass() const { return _pass; }
+        /// While the platform's scaler resolves (TaaSettings::platformScaler).
+        [[nodiscard]] const std::shared_ptr<RenderPassTemporalUpscale>& platformPass() const { return _platformPass; }
 
     private:
         CameraComponent* _camera = nullptr;
         std::shared_ptr<RenderPassTAA> _pass;
+        std::shared_ptr<RenderPassTemporalUpscale> _platformPass;
+        // The platform refused the scene's formats or scale; the engine's TAA resolves until the
+        // setting is turned off and on.
+        bool _platformRefused = false;
         float _displayExposure = 1.0f;
     };
 }

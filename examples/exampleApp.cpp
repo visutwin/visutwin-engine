@@ -232,6 +232,20 @@ namespace visutwin::canvas
                 cameras);
         }
 
+        // VISUTWIN_TAA_PLATFORM=1 resolves every camera's TAA through the platform's temporal scaler
+        // (MetalFX), =0 through the engine's.
+        if (const char* platform = std::getenv("VISUTWIN_TAA_PLATFORM"); platform && (*platform == '0' || *platform == '1')) {
+            int cameras = 0;
+            for (GraphNode* node : _engine->root()->find([](GraphNode* n) {
+                    auto* e = dynamic_cast<Entity*>(n);
+                    return e && e->findComponent<CameraComponent>() != nullptr; })) {
+                static_cast<Entity*>(node)->findComponent<CameraComponent>()->taa().platformScaler = *platform == '1';
+                ++cameras;
+            }
+            spdlog::info("TAA platform scaler {} on {} camera(s) from VISUTWIN_TAA_PLATFORM",
+                *platform == '1' ? "on" : "off", cameras);
+        }
+
         // VISUTWIN_ATLAS_IMPORTANCE=1: importance-sized clustered atlas slots, any split dropped.
         if (const char* importance = std::getenv("VISUTWIN_ATLAS_IMPORTANCE"); importance && *importance == '1') {
             auto& lighting = _engine->scene()->lighting();

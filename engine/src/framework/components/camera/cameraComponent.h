@@ -54,6 +54,10 @@ namespace visutwin::canvas
         /// renders; off, a moving object smears.
         /// DEVIATION: upstream reprojects through the depth alone; turn this off to compare.
         bool motionVectors = true;
+        /// Resolve through the platform's temporal scaler (MetalFX on Metal) where the device has
+        /// one and takes the scene's formats and scale, with or without upscale; the engine's TAA
+        /// otherwise.
+        bool platformScaler = false;
     };
 
     struct SsaoSettings

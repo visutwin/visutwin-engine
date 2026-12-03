@@ -466,6 +466,7 @@ if(VISUTWIN_BACKEND_METAL)
     target_link_libraries(visutwin-engine PUBLIC
         "-framework Metal"
         "-framework MetalKit"
+        "-framework MetalFX"
         "-framework AppKit"
         "-framework Foundation"
         "-framework QuartzCore"

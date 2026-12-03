@@ -54,6 +54,7 @@ namespace visutwin::canvas
         bool lastSceneLayerIsTransparent = true;
         bool taaEnabled = false;
         bool taaUpscale = false;
+        bool taaPlatformScaler = false;
         // Scene render target scale: >1 supersamples, <1 upscales.
         float renderTargetScale = 1.0f;
         bool bloomEnabled = false;

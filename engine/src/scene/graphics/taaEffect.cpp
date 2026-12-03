@@ -6,9 +6,14 @@
 #include "taaEffect.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "framework/components/camera/cameraComponent.h"
+#include "platform/graphics/graphicsDevice.h"
+#include "platform/graphics/texture.h"
 #include "renderPassTAA.h"
+#include "renderPassTemporalUpscale.h"
+#include "spdlog/spdlog.h"
 
 namespace visutwin::canvas
 {
@@ -31,8 +36,36 @@ namespace visutwin::canvas
 
     void TaaEffect::createPasses(const CameraFrameEffectResources& resources, CameraFrameEffectPasses& passes)
     {
-        // The history survives rebuilds: a kept pass takes the new scene colour and depth.
         const bool upscale = _camera && _camera->taa().upscale;
+        const bool platform = _camera && _camera->taa().platformScaler;
+        if (!platform) {
+            _platformRefused = false;
+        }
+        if (platform && !_platformRefused && resources.device && resources.device->supportsTemporalUpscaler() &&
+            resources.sceneColor) {
+            if (!_platformPass) {
+                _platformPass = std::make_shared<RenderPassTemporalUpscale>(resources.device, _camera);
+            }
+            // Asked here, at the scale the frame renders at, so a refusal falls back before anything
+            // reads the output.
+            const float scale = std::max(_camera->rendering().renderTargetScale, 0.25f);
+            const int width = static_cast<int>(resources.sceneColor->width());
+            const int height = static_cast<int>(resources.sceneColor->height());
+            const int outputWidth = upscale ? std::max(static_cast<int>(std::lround(width / scale)), 1) : width;
+            const int outputHeight = upscale ? std::max(static_cast<int>(std::lround(height / scale)), 1) : height;
+            if (_platformPass->prepare(resources.sceneColor, resources.depth, outputWidth, outputHeight)) {
+                _pass.reset();
+                update();
+                passes.resolve.push_back(_platformPass->motionPass());
+                passes.resolve.push_back(_platformPass);
+                return;
+            }
+            spdlog::warn("TAA: the platform's temporal scaler refused this frame; the engine's TAA resolves it");
+            _platformRefused = true;
+        }
+        _platformPass.reset();
+
+        // The history survives rebuilds: a kept pass takes the new scene colour and depth.
         if (!_pass || _pass->upscale() != upscale) {
             _pass = std::make_shared<RenderPassTAA>(resources.device, resources.sceneColor, _camera, upscale);
         } else {
@@ -49,6 +82,7 @@ namespace visutwin::canvas
         // Released only once TAA is off: a rebuild for anything else keeps the history.
         if (!active()) {
             _pass.reset();
+            _platformPass.reset();
         }
     }
 
@@ -58,10 +92,27 @@ namespace visutwin::canvas
             _pass->setHighQuality(_camera->taa().highQuality);
             _pass->setUseMotionVectors(_camera->taa().motionVectors);
         }
+        if (_platformPass && _camera) {
+            _platformPass->setUseMotionVectors(_camera->taa().motionVectors);
+            _platformPass->setDisplayExposure(_displayExposure);
+        }
     }
 
     void TaaEffect::resolveScene(CameraFrameEffectScene& scene)
     {
+        if (_platformPass) {
+            const bool upscale = _camera && _camera->taa().upscale &&
+                scene.outputWidth > 0 && scene.outputHeight > 0;
+            const int width = upscale ? scene.outputWidth : scene.width;
+            const int height = upscale ? scene.outputHeight : scene.height;
+            // A refusal at this frame's exact sizes leaves the scene unresolved.
+            if (_platformPass->prepare(scene.texture, _platformPass->depth(), width, height)) {
+                scene.texture = _platformPass->output();
+                scene.width = width;
+                scene.height = height;
+            }
+            return;
+        }
         if (!_pass) {
             return;
         }
@@ -87,6 +138,9 @@ namespace visutwin::canvas
         _displayExposure = value;
         if (_pass) {
             _pass->setDisplayExposure(value);
+        }
+        if (_platformPass) {
+            _platformPass->setDisplayExposure(value);
         }
     }
 }

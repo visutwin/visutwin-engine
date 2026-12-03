@@ -41,6 +41,7 @@
 #include "scene/constants.h"
 #include "scene/mesh.h"
 #include "multiDrawCommand.h"
+#include "temporalUpscaler.h"
 #include "core/scopedTimer.h"
 
 namespace visutwin::canvas
@@ -987,6 +988,17 @@ namespace visutwin::canvas
 
         /// True when multiDraw issues a list as ONE draw call; otherwise a draw per sub-draw.
         virtual bool supportsMultiDrawIndirect() const { return false; }
+
+        /// Whether createTemporalUpscaler can make the platform's temporal scaler at all (MetalFX on
+        /// Metal); a given set of formats and sizes may still be refused.
+        virtual bool supportsTemporalUpscaler() const { return false; }
+
+        /// The platform's temporal scaler for `desc`, or null where there is none or it refuses the
+        /// formats or the scale.
+        virtual std::unique_ptr<TemporalUpscaler> createTemporalUpscaler(const TemporalUpscalerDesc& /*desc*/)
+        {
+            return nullptr;
+        }
 
         /// Captures GPU work until endGpuCapture into a trace at `path` (Metal: .gputrace, needs
         /// MTL_CAPTURE_ENABLED=1 before the device exists, and a path that does not exist).

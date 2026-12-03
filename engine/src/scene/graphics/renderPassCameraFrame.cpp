@@ -157,6 +157,7 @@ namespace visutwin::canvas
         // The built-in TAA's switch; its rebuild is the frame's, not part of effectsKey.
         options.taaEnabled = _cameraComponent->taaEffect() && _cameraComponent->taaEffect()->active();
         options.taaUpscale = options.taaEnabled && _cameraComponent->taa().upscale;
+        options.taaPlatformScaler = options.taaEnabled && _cameraComponent->taa().platformScaler;
         options.dofEnabled = dof.enabled;
         options.dofNearBlur = dof.nearBlur;
         options.dofHighQuality = dof.highQuality;
@@ -241,6 +242,7 @@ namespace visutwin::canvas
             options.ssaoBlurEnabled != current.ssaoBlurEnabled ||
             options.taaEnabled != current.taaEnabled ||
             options.taaUpscale != current.taaUpscale ||
+            options.taaPlatformScaler != current.taaPlatformScaler ||
             options.samples != current.samples ||
             options.renderTargetScale != current.renderTargetScale ||
             options.stencil != current.stencil ||

@@ -156,6 +156,8 @@ namespace visutwin::canvas
 
         bool supportsDualSourceBlending() const override { return true; }
         bool supportsIndependentBlending() const override { return true; }
+        bool supportsTemporalUpscaler() const override;
+        std::unique_ptr<TemporalUpscaler> createTemporalUpscaler(const TemporalUpscalerDesc& desc) override;
         bool beginGpuCapture(const std::string& path) override;
         void endGpuCapture() override;
 

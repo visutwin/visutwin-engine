@@ -1878,6 +1878,18 @@ shared by a composition) as `Texture2D`s through `quadSampler`.
   128 Halton (2, 3) offsets, enough to sample every output pixel a render pixel covers.
   Upscaling off is bit-identical to the plain resolve. Moving objects blur or ghost more
   while it upscales. `taa` (modes) and `anti-aliasing` (TAA - Upscale) show it.
+  **The platform's temporal scaler** (`TaaSettings::platformScaler`, off) replaces that resolve,
+  with or without upscaling, where the device has one (`GraphicsDevice::
+  supportsTemporalUpscaler` / `createTemporalUpscaler`, `platform/graphics/temporalUpscaler.h`;
+  MetalFX's temporal scaler on Metal, nothing on Vulkan). `TaaEffect` then adds two resolve
+  passes instead of `RenderPassTAA`: a quad writing every pixel's full motion
+  (`programs/upscale-motion.slang`: the motion-vector map where it marks a surface, the camera's
+  motion from the depth elsewhere, the convention the scaler wants) and
+  `RenderPassTemporalUpscale`, a pass with no target that records the scaler into the open
+  command buffer, reading the scene, its depth, the motion, the jitter in render pixels and the
+  display exposure, and writing an RGBA16F output that the frame reads after it. The scaler keeps
+  its own history. Asked at the frame's scale when the passes are built, a refusal keeps the
+  engine's TAA. `VISUTWIN_TAA_PLATFORM=1` drives it.
 - **Camera jitter** (`cameraJitter()`): the renderer sets a camera that renders through a
   frame to the largest jitter an active effect asks for (`CameraComponent::
   applyFrameEffectJitter`, in `cullMeshInstancesForFrame`, before anything renders); a

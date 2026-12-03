@@ -21,6 +21,7 @@
 #include "framework/engine.h"
 #include "framework/entity.h"
 #include "platform/graphics/renderPass.h"
+#include "platform/graphics/temporalUpscaler.h"
 #include "platform/graphics/texture.h"
 #include "scene/camera.h"
 #include "framework/components/light/lightComponent.h"
@@ -35,6 +36,7 @@
 #include "scene/graphics/renderPassMotionVectors.h"
 #include "scene/graphics/renderPassPrepass.h"
 #include "scene/graphics/renderPassTAA.h"
+#include "scene/graphics/renderPassTemporalUpscale.h"
 #include "scene/graphics/smaaEffect.h"
 #include "scene/graphics/taaEffect.h"
 #include "scene/composition/layerComposition.h"
@@ -159,13 +161,57 @@ namespace
         const auto it = std::find(executed.begin(), executed.end(), label);
         return it == executed.end() ? -1 : static_cast<int>(it - executed.begin());
     }
+
+    // A platform temporal scaler that records what it is given.
+    class ScalerDevice final : public StubGraphicsDevice
+    {
+    public:
+        using StubGraphicsDevice::StubGraphicsDevice;
+
+        bool scaler = false;
+        bool accept = true;
+        int created = 0;
+        int encodes = 0;
+        int resets = 0;
+        TemporalUpscalerDesc lastDesc;
+        TemporalUpscaleInputs lastInputs;
+
+        bool supportsTemporalUpscaler() const override { return scaler; }
+
+        std::unique_ptr<TemporalUpscaler> createTemporalUpscaler(const TemporalUpscalerDesc& desc) override
+        {
+            if (!scaler || !accept) {
+                return nullptr;
+            }
+            ++created;
+            lastDesc = desc;
+            return std::make_unique<Recorder>(this);
+        }
+
+    private:
+        class Recorder final : public TemporalUpscaler
+        {
+        public:
+            explicit Recorder(ScalerDevice* device) : _device(device) {}
+            bool encode(const TemporalUpscaleInputs& inputs) override
+            {
+                ++_device->encodes;
+                _device->resets += inputs.reset ? 1 : 0;
+                _device->lastInputs = inputs;
+                return true;
+            }
+
+        private:
+            ScalerDevice* _device;
+        };
+    };
 }
 
 int main()
 {
     std::cout << std::unitbuf;
 
-    auto device = std::make_shared<StubGraphicsDevice>(StubGraphicsDevice::Options{
+    auto device = std::make_shared<ScalerDevice>(StubGraphicsDevice::Options{
         .size = {64, 48}, .cpuBuffers = true, .recordDraws = true, .renderTargets = true});
     auto engine = makeTestEngine<RenderComponentSystem, CameraComponentSystem, LightComponentSystem>(device);
 
@@ -459,6 +505,54 @@ int main()
         frame();
         check(camera->taaEffect()->pass() && !camera->taaEffect()->pass()->upscale(),
             "and back to a resolving pass without it");
+
+        std::cout << "the platform's temporal scaler\n";
+        taa.upscale = true;
+        taa.platformScaler = true;
+        camera->setTaa(taa);
+        frame();
+        check(camera->taaEffect()->pass() != nullptr && camera->taaEffect()->platformPass() == nullptr,
+            "a device without one keeps the engine's TAA");
+        device->scaler = true;
+        taa.platformScaler = false;
+        camera->setTaa(taa);
+        frame();
+        taa.platformScaler = true;
+        camera->setTaa(taa);
+        frame();
+        frame();
+        const auto platformPass = camera->taaEffect()->platformPass();
+        check(platformPass != nullptr && camera->taaEffect()->pass() == nullptr, "a device with one resolves through it");
+        check(device->created == 1 && device->lastDesc.inputWidth == 32 && device->lastDesc.inputHeight == 24 &&
+              device->lastDesc.outputWidth == 64 && device->lastDesc.outputHeight == 48,
+            "made once, for the render size and the output size");
+        check(platformPass && keep->lastContext.sceneWidth == 64 && keep->lastContext.sceneHeight == 48 &&
+              keep->resolvedFrom == platformPass->output(), "the next effect reads its output at the output size");
+        check(device->encodes == 2 && device->resets == 1, "recorded every frame, dropping the history only first");
+        check(device->lastInputs.motion != nullptr && device->lastInputs.depth != nullptr &&
+              device->lastInputs.color != nullptr && device->lastInputs.output == platformPass->output(),
+            "with the scene, its depth, the motion and the output");
+        {
+            // The projection's offset moves the image by -offset in NDC x, +offset in pixels down.
+            const auto& jitters = camera->camera()->jitters();
+            check(near(device->lastInputs.jitterX, -jitters[0] * 16.0f, 1e-6f) &&
+                  near(device->lastInputs.jitterY, jitters[1] * 12.0f, 1e-6f), "and the jitter in render pixels");
+        }
+        taa.platformScaler = false;
+        camera->setTaa(taa);
+        frame();
+        device->accept = false;
+        taa.platformScaler = true;
+        camera->setTaa(taa);
+        frame();
+        check(camera->taaEffect()->pass() != nullptr && camera->taaEffect()->platformPass() == nullptr,
+            "formats or a scale the platform refuses fall back to the engine's TAA");
+        device->scaler = false;
+        device->accept = true;
+        taa.platformScaler = false;
+        taa.upscale = false;
+        camera->setTaa(taa);
+        frame();
         rendering.renderTargetScale = 1.0f;
         camera->setRendering(rendering);
 
