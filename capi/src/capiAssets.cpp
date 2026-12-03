@@ -3,8 +3,10 @@
 //
 // Created by Arnis Lektauers on 22.11.2026
 //
-// C API: models and loaded textures, the scene environment and entity bounds.
+// C API: models and loaded textures, the scene environment, saved scenes and entity bounds.
 #include "capiInternal.h"
+
+#include "framework/serialization/sceneFile.h"
 
 using namespace visutwin::canvas;
 using namespace visutwin::canvas::capi;
@@ -108,6 +110,59 @@ vt_status vt_scene_set_environment(vt_engine* engine, const vt_resource id)
         }
         engine->engine->scene()->setEnvAtlas(static_cast<Texture*>(resource->target));
         engine->environment = resource->owner;
+        return VT_OK;
+    });
+}
+
+vt_status vt_scene_save(vt_engine* engine, const char* path, uint32_t* warnings)
+{
+    return guarded([&]() -> vt_status {
+        if (const vt_status status = checkEngine(engine); status != VT_OK) {
+            return status;
+        }
+        if (!path) {
+            return fail(VT_ERROR_INVALID_ARGUMENT, "no path");
+        }
+        std::vector<std::string> notes;
+        if (!saveSceneFile(*engine->engine, path, {}, &notes)) {
+            return fail(VT_ERROR_INVALID_ARGUMENT, std::string("cannot write ") + path);
+        }
+        if (warnings) {
+            *warnings = static_cast<uint32_t>(notes.size());
+        }
+        return VT_OK;
+    });
+}
+
+vt_status vt_scene_load(vt_engine* engine, const char* path, const vt_entity parent, uint32_t* warnings)
+{
+    return guarded([&]() -> vt_status {
+        if (const vt_status status = checkEngine(engine); status != VT_OK) {
+            return status;
+        }
+        if (!path) {
+            return fail(VT_ERROR_INVALID_ARGUMENT, "no path");
+        }
+        SceneLoadOptions options;
+        if (parent != 0) {
+            if (const vt_status status = findEntity(engine, parent, options.parent); status != VT_OK) {
+                return status;
+            }
+        }
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error)) {
+            return fail(VT_ERROR_NOT_FOUND, std::string("no file ") + path);
+        }
+        SceneLoadResult result = loadSceneFile(*engine->engine, path, options);
+        if (!result.ok) {
+            return fail(VT_ERROR_INVALID_ARGUMENT, result.error);
+        }
+        if (!result.sceneResources.empty()) {
+            engine->environment = std::const_pointer_cast<void>(result.sceneResources.back());
+        }
+        if (warnings) {
+            *warnings = static_cast<uint32_t>(result.warnings.size());
+        }
         return VT_OK;
     });
 }

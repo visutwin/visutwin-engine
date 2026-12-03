@@ -176,7 +176,8 @@ namespace visutwin::canvas
     }
 
     std::optional<Resource> Asset::resource() {
-        if (_resources.empty()) {
+        const bool loadingNow = _resources.empty();
+        if (loadingNow) {
             // Once per load: resource() is also the cheap accessor callers poll.
             spdlog::info("Asset::resource loading '{}' type '{}'", _name, _type);
             if (_type == AssetType::CONTAINER) {
@@ -423,14 +424,33 @@ namespace visutwin::canvas
         }
 
         if (!_resources.empty()) {
+            if (loadingNow) {
+                markSource(observe(_resources[0]));
+            }
             return observe(_resources[0]);
         }
         return std::nullopt;
     }
 
+    void Asset::markSource(const Resource& resource) const
+    {
+        if (_file.empty()) {
+            return;
+        }
+        if (Texture* const* texture = std::get_if<Texture*>(&resource); texture && *texture && _type == AssetType::TEXTURE) {
+            (*texture)->setSourceFile(_file);
+        } else if (ContainerResource* const* container = std::get_if<ContainerResource*>(&resource);
+            container && *container) {
+            (*container)->setSourceFile(_file);
+        }
+    }
+
     void Asset::finishLoad(const std::optional<Resource>& result)
     {
         _loading = false;
+        if (result) {
+            markSource(*result);
+        }
         // Move out first: a callback may call loadAsync() again re-entrantly.
         auto callbacks = std::move(_pendingCallbacks);
         _pendingCallbacks.clear();

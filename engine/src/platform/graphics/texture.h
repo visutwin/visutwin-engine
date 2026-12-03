@@ -217,6 +217,10 @@ namespace visutwin::canvas
         gpu::HardwareTexture* impl() const { return _impl.get(); }
 
         const std::string& name() const { return _name; }
+        /// The image file the texture was loaded from (a texture asset), empty for one made in code
+        /// or inside a model; a saved scene names the texture by it.
+        const std::string& sourceFile() const { return _sourceFile; }
+        void setSourceFile(std::string file) { _sourceFile = std::move(file); }
         TextureEncoding encoding() const { return _encoding; }
         void setEncoding(TextureEncoding value) { _encoding = value; }
 
@@ -261,6 +265,7 @@ namespace visutwin::canvas
         static uint32_t _nextId;
 
         std::string _name;
+        std::string _sourceFile;
         TextureEncoding _encoding = TextureEncoding::Default;
 
         GraphicsDevice* _device;

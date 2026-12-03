@@ -181,6 +181,15 @@ namespace visutwin::canvas
 
         const std::unordered_map<ComponentTypeID, Component*>& components() const { return _components; }
 
+        /// The model file this entity's tree was instantiated from: set on the instance's root only.
+        /// A saved scene loads the file again instead of writing the tree out.
+        const std::string& sourceAsset() const { return _sourceAsset; }
+        void setSourceAsset(std::string file) { _sourceAsset = std::move(file); }
+        /// Part of a model's instance: a loaded scene finds it among the model's entities by name
+        /// rather than creating it.
+        [[nodiscard]] bool fromAsset() const { return _fromAsset; }
+        void setFromAsset(const bool value) { _fromAsset = value; }
+
         /** Walks up the hierarchy: parser-built entities may not have _engine set themselves. */
         Engine* findEngine() const;
 
@@ -193,6 +202,8 @@ namespace visutwin::canvas
 
         bool _destroying = false;
         bool _excludedFromClone = false;
+        bool _fromAsset = false;
+        std::string _sourceAsset;
 
         std::unordered_map<ComponentTypeID, Component*> _components;
         std::vector<std::unique_ptr<Component>> _componentStorage;

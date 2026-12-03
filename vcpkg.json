@@ -16,6 +16,7 @@
     { "name": "tinygltf"                              },
     { "name": "draco"                                 },
     { "name": "meshoptimizer"                         },
+    { "name": "nlohmann-json"                         },
     { "name": "assimp"                                },
     { "name": "boost-core"                            },
     { "name": "shader-slang"                         }

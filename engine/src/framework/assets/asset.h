@@ -130,6 +130,9 @@ namespace visutwin::canvas
 
         static Resource observe(const OwnedResource& resource);
 
+        // Tells a texture or container which file it came from, for a saved scene.
+        void markSource(const Resource& resource) const;
+
         // The closure already pushed the resource; this clears _loading and fires the callbacks.
         void finishLoad(const std::optional<Resource>& result);
 

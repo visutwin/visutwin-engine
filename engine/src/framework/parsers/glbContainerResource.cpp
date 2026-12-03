@@ -116,6 +116,13 @@ namespace visutwin::canvas
 
     Entity* GlbContainerResource::instantiateRenderEntity()
     {
+        Entity* root = buildRenderEntity();
+        markInstance(root);
+        return root;
+    }
+
+    Entity* GlbContainerResource::buildRenderEntity()
+    {
         if (_nodePayloads.empty()) {
             return instantiateWithoutNodes();
         }

@@ -44,7 +44,8 @@ using namespace visutwin::canvas::test;
 
 namespace
 {
-    bool closeTo(const float a, const float b) { return std::abs(a - b) <= 1e-4f * std::max(1.0f, std::abs(a)); }
+    // An infinity (an unbounded range) equals only itself.
+    bool closeTo(const float a, const float b) { return a == b || std::abs(a - b) <= 1e-4f * std::max(1.0f, std::abs(a)); }
 
     // Equal, floats to rounding (a rotation goes through a quaternion and back).
     bool valuesEqual(const PropertyValue& a, const PropertyValue& b)

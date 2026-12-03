@@ -274,7 +274,7 @@ ctest --preset default
 
 ## Dependencies (vcpkg)
 
-**Core:** SDL3 (3.4+), spdlog (1.17+, bundled fmt, `default-features: false`), tinyobjloader, tinygltf (header-only, use `find_path`), draco, meshoptimizer (glTF meshopt decoding only), libwebp (`default-features: false`, the decoder only: a glTF's `EXT_texture_webp` images), assimp, basisu (`basisu::basisu_encoder` — transcoder + encoder + CLI tool), boost-core
+**Core:** SDL3 (3.4+), spdlog (1.17+, bundled fmt, `default-features: false`), tinyobjloader, tinygltf (header-only, use `find_path`), draco, meshoptimizer (glTF meshopt decoding only), nlohmann-json (saved scenes), libwebp (`default-features: false`, the decoder only: a glTF's `EXT_texture_webp` images), assimp, basisu (`basisu::basisu_encoder` — transcoder + encoder + CLI tool), boost-core
 
 **Vendored:** metal-cpp, stb
 
@@ -3541,6 +3541,17 @@ present, but the rule below never depends on reading it.
   texture is not a property value: a component holding one by raw pointer gets a C API call
   that co-owns the resource's owner (`vt_decal_set_texture`, as `vt_material_set_texture`),
   and drops it when the texture is cleared.
+- **A saved scene is the property table plus four tables, so what the table does not hold is
+  not saved** (`framework/serialization/sceneFile.h`; ARCHITECTURE.md, saved scenes). Three
+  things follow for new code. (1) A component's state that should survive a save is a
+  registered property, and its getter must report what its setter keeps: a member default the
+  setter would turn into something else (the camera controls' farthest zoom read 0 and came
+  back infinite) changes a scene on every save. (2) The saver reads defaults from a scratch entity
+  given every component type, so adding a component to an entity outside the hierarchy must
+  have no lasting effect. (3) A texture loaded from a file outside `Asset` sets
+  `Texture::sourceFile` itself, a new material map gets a line in `kMaterialMaps`, and anything
+  else that instantiates a model marks the instance (`ContainerResource::markInstance`), or a
+  saved scene leaves it out or writes the model's whole tree.
 - **An engine is freed only after `Engine::destroy()`.** Its script registry, element input and
   tick callback hold the engine itself, so dropping the last outside `shared_ptr` frees nothing
   and `~Engine` never runs. `destroy()` breaks those cycles and releases the device's program

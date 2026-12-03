@@ -1453,6 +1453,42 @@ Upstream's `ScreenComponent` and `ElementComponent` layout
 - stb's vertical-flip flag is **thread-local**. Setting the global one does not
   affect a loader-thread decode.
 
+### Saved scenes (`framework/serialization/sceneFile.h`)
+
+`saveScene` / `saveSceneFile` write the children of an entity (the root by default) and the
+scene's settings as one JSON document (`"format": "visutwin-scene"`, `"version": 1`, through
+nlohmann's `ordered_json`); `loadScene` / `loadSceneFile` create them under a parent. The C API
+calls are `vt_scene_save` / `vt_scene_load`, VisuTwin.jl's `savescene` / `loadscene!`.
+
+- **Everything an entity carries goes through the property table.** Each entity is its saved
+  `id`, `"properties"` (`"type.property"` to the text `formatPropertyValue` writes, so floats are
+  exact), `"components"` (the component types to add by name) and `"children"`. Only what
+  differs from a fresh object is written: the defaults are read once per save from ONE scratch
+  entity given every component type in the table's order (so the camera controls find their
+  camera), then destroyed. A load applies a type's properties in the table's order, and entity
+  references (`ValueType::EntityRef`) after every entity exists, remapped to the new ids; a
+  reference to an entity that was not saved is dropped with a warning.
+- **What no property holds has a table**: `"textures"` (by file, with the encoding, sRGB, mips,
+  addressing and filters; `Texture::sourceFile`, which `Asset` sets), `"materials"` (standard
+  materials: their `standard.*` properties and the seven maps `vt_material_set_texture` knows,
+  shared by index), `"meshes"` (a mesh in the packed 56-byte triangle layout, its vertices and
+  32-bit indices base64-encoded) and the scene's `"envAtlas"`. A render component names its
+  meshes and materials by index; a primitive one material; a decal its two images.
+- **A model is a file, not its tree.** `ContainerResource::instantiateRenderEntity` marks every
+  entity it makes `fromAsset` and the root with the file (`sourceAsset`); a clone copies both.
+  The root is written as `"asset"`, its model's entities as `"fromAsset"` with ALL their
+  properties (a model's value, not a fresh component's, is what they reset to), and a model's
+  materials with all of theirs. Loading instantiates the file and finds each saved entity among
+  its parent's model entities by name; an entity removed from the model comes back, and one the
+  model no longer has loses its edits with a warning. A part moved out of its model is written
+  whole.
+- **Left out, with a warning each**: components the table does not describe, scripts other
+  than the camera controls, materials that are not standard ones, images with no file (made in
+  memory, embedded in a model outside its model), skinned, morphed or instanced meshes, and
+  meshes in another layout. UI visuals (`excludedFromClone`) are rebuilt, not saved.
+- Files are written relative to the scene file's directory when the two share a directory
+  below the root, otherwise by their whole path, and found relative to it on load.
+
 ### Shader creation and caches
 
 - A pass creates its shaders in `RenderPass::prepareShaders()`, which the frame graph

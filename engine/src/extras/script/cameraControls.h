@@ -12,6 +12,8 @@
 //
 #pragma once
 
+#include <limits>
+
 #include <array>
 #include <memory>
 #include <string>
@@ -174,7 +176,8 @@ namespace visutwin::canvas
         float _startZoomDist = 0.0f;
         Vector2 _pitchRange = Vector2(-360.0f, 360.0f);
         Vector2 _yawRange = Vector2(-360.0f, 360.0f);
-        Vector2 _zoomRange = Vector2(0.01f, 0.0f);
+        // No farthest distance: what setZoomRange makes of a maximum at or below the minimum.
+        Vector2 _zoomRange = Vector2(0.01f, std::numeric_limits<float>::infinity());
 
         float _moveSpeed = 10.0f;
         float _moveFastSpeed = 20.0f;

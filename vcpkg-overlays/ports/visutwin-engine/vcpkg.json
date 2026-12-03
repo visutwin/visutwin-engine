@@ -16,6 +16,7 @@
     "tinygltf",
     "draco",
     "meshoptimizer",
+    "nlohmann-json",
     "assimp",
     "boost-core",
     "shader-slang",

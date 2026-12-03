@@ -39,6 +39,8 @@ namespace visutwin::canvas
             return static_cast<T*>(create(T::scriptName()));
         }
 
+        [[nodiscard]] size_t scriptCount() const { return _scripts.size(); }
+
         Script* get(const std::string& name) const
         {
             const auto it = _scriptsIndex.find(name);

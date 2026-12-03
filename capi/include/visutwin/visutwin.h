@@ -51,7 +51,7 @@ extern "C" {
 /* ---- Version and status --------------------------------------------------------------- */
 
 #define VT_API_VERSION_MAJOR 0
-#define VT_API_VERSION_MINOR 7
+#define VT_API_VERSION_MINOR 8
 
 /** The library's API version: (major << 16) | minor. A caller built against major M runs on
  *  a library of major M and any minor at least its own. */
@@ -452,6 +452,22 @@ VT_API vt_status vt_resource_release(vt_engine* engine, vt_resource resource);
  *  light.enabled turn them on); its lights are photometric, shining as authored under
  *  scene.physicalUnits. The model's resources live as long as its entities. */
 VT_API vt_status vt_gltf_load(vt_engine* engine, const char* path, vt_entity parent, vt_entity* out);
+
+/* ---- Scenes ----------------------------------------------------------------------------- */
+
+/** Writes every entity under the root, with the scene's settings and environment, to a JSON file:
+ *  each entity's properties and components, the standard materials, the images they and the decals
+ *  read (by file, relative to the scene file), the meshes made with vt_mesh_create (embedded) and
+ *  the glTF models (by file, with the edits made to their entities). What cannot be saved (other
+ *  scripts, images made in memory, skinned meshes) is left out and counted in *warnings (may be
+ *  NULL), each logged. */
+VT_API vt_status vt_scene_save(vt_engine* engine, const char* path, uint32_t* warnings);
+
+/** Adds the entities of a vt_scene_save file below `parent` (0 for the root) and applies its scene
+ *  settings and environment. References between the saved entities follow them; files are found
+ *  relative to the scene file. *warnings (may be NULL) counts what could not be restored, each
+ *  logged. VT_ERROR_INVALID_ARGUMENT when the file is not a scene this engine reads. */
+VT_API vt_status vt_scene_load(vt_engine* engine, const char* path, vt_entity parent, uint32_t* warnings);
 
 /* ---- What an entity draws -------------------------------------------------------------- */
 

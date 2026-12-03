@@ -295,6 +295,8 @@ namespace visutwin::canvas
         cloned->setLocalRotation(localRotation());
         cloned->setLocalScale(localScale());
         cloned->setEnabled(enabledLocal());
+        cloned->_fromAsset = _fromAsset;
+        cloned->_sourceAsset = _sourceAsset;
         // Not in a hierarchy yet: adding the clone to a parent fires onEnable.
 
         // Components in CREATION order, not the map's.

@@ -140,6 +140,7 @@ namespace visutwin::canvas
         Entity* instantiateRenderEntity() override;
 
     private:
+        Entity* buildRenderEntity();
         // instantiateRenderEntity()'s stages, in the order it runs them.
         Entity* instantiateWithoutNodes() const;
         /// The node's entity; its mesh instances are recorded for the skin pass.

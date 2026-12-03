@@ -500,6 +500,8 @@ namespace visutwin::canvas
                     .describe("Lights shine with their luminance and cameras expose by aperture, shutter and ISO.")
                 .property("skyboxIntensity", &Scene::skyboxIntensity, &Scene::setSkyboxIntensity).range(0, 10, 0.05f)
                 .property("skyboxMip", &Scene::skyboxMip, &Scene::setSkyboxMip).range(0, 5, 1)
+                .property("skyboxRotation", &Scene::skyboxRotation, &Scene::setSkyboxRotation)
+                    .describe("Turns the sky and the environment it lights the scene with.")
                 .property("clusteredLighting", &Scene::clusteredLightingEnabled, &Scene::setClusteredLightingEnabled)
                     .describe("Spot and omni lights through the cluster grid (off: at most eight, two shadowed).")
                 .property("clusteredShadows", [](const Scene& s) { return s.lighting().shadowsEnabled; },
