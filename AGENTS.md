@@ -147,8 +147,8 @@ ctest --preset default
   because Release drops the assert and a Release build warns where Debug does not.
 - **Golden images are LOCAL ONLY** (`tools/golden_images.py`, `ctest --preset golden`
   on the `examples` build for Metal; the script with `--backend vulkan` on a Release
-  Vulkan examples build — a Debug one runs the validation layer and is far slower). Nine
-  deterministic examples render under `VISUTWIN_FIXED_DT`, are downscaled 4x and
+  Vulkan examples build — a Debug one runs the validation layer and is far slower). Fourteen
+  deterministic cases render under `VISUTWIN_FIXED_DT`, are downscaled 4x and
   compared with `tests/golden/<backend>/<density>x/`: one reference set PER DISPLAY DENSITY
   (2x Retina, 1x a standard monitor), picked from the "Display pixel density" line the
   example harness logs. The examples render the SAME frame on both (one pixel per point,
@@ -157,7 +157,12 @@ ctest --preset default
   external 1x monitor, or a sleeping display that comes back at 1x); `VISUTWIN_DISPLAY=<n>`
   opens the examples on display n instead (SDL's order, logged with each display's density),
   so both sets are captured on one machine without rearranging its displays. The script strips
-  `VISUTWIN_ANTIALIAS` and `VISUTWIN_MAX_PIXEL_RATIO` from the examples' environment. A density with no set
+  `VISUTWIN_ANTIALIAS` and `VISUTWIN_MAX_PIXEL_RATIO` from the examples' environment and forces
+  SDR. A case may reuse an example with harness switches (`"env"`) under its own reference
+  name (`"id"`), which is how the opt-in features are held (decals, mesh LOD, contact shadows,
+  motion blur, importance-sized atlas slots); such a case is only worth having if the frame
+  WITHOUT the switch fails it, so check that before adding one (contact shadows needed a
+  20-unit march to clear the limits). A density with no set
   SKIPS its cases. There is NO `examples` BUILD preset: `ctest --preset golden` only runs the
   script, so build the tree first with `cmake --build build-examples` (the shaders are
   compiled into the engine, so a stale examples tree renders the OLD shaders and says nothing). `--update` writes the set for the density it runs at, so a rendering change
@@ -4118,7 +4123,9 @@ present, but the rule below never depends on reading it.
 - **Screen-space contact shadows are a MASK a camera frame renders before its scene pass, read
   by the opaque forward draws through the bindless table.** `CameraComponent::contactShadows()`
   (off; `length` and `thickness` in WORLD units, so they are set to the scene's scale: 0.3 on a
-  1.8-unit character, 5 in `ambient-occlusion`'s lab) gives the camera a frame, forces its depth
+  1.8-unit character, 5 in `ambient-occlusion`'s lab, with the thickness scaled TOO: keep it
+  above the march's stride, length / steps, or the steps jump over every occluder and the mask
+  stays 1 with nothing logged, as length 5 does at the default thickness of 0.1) gives the camera a frame, forces its depth
   prepass (`prepassRenders`) and adds `RenderPassContactShadows` (the program
   `contact-shadows`) after it: an RG8 mask, one channel per light, of a march of the depth
   toward the first two active, shadow-casting directional lights that light one of the camera's

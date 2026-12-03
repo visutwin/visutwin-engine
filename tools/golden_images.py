@@ -66,6 +66,19 @@ CASES = [
     # position accumulate — Vulkan's depth-only pipelines forced LessEqual until
     # 2026-09-24). Every static scene renders the atlas the same either way.
     {"example": "lights-and-shadows/clustered-spot-shadows", "frame": 60},
+    # Features off by default, each through its own example or harness switch; "id" names the
+    # reference when a case reuses another case's example.
+    {"example": "graphics/clustered-decals", "frame": 90},
+    {"example": "graphics/mesh-lod", "frame": 90},
+    # Contact shadows mostly darken what the shadow map already darkened, so only a long march
+    # moves enough of the downscaled frame for a lost mask to fail the case.
+    {"example": "camera-frame/ambient-occlusion", "frame": 90,
+     "id": "camera-frame/ambient-occlusion-contact-shadows",
+     "env": {"VISUTWIN_CONTACT_SHADOWS": "20,8,64"}},
+    {"example": "graphics/batching-dynamic", "frame": 150, "id": "graphics/batching-dynamic-motion-blur",
+     "env": {"VISUTWIN_MOTION_BLUR": "1"}},
+    {"example": "lights-and-shadows/clustered-spot-shadows", "frame": 60,
+     "id": "lights-and-shadows/clustered-spot-shadows-importance", "env": {"VISUTWIN_ATLAS_IMPORTANCE": "1"}},
 ]
 
 DOWNSCALE = 4
@@ -95,7 +108,7 @@ def example_binary(examples_dir: pathlib.Path, example: str) -> pathlib.Path:
 
 
 def capture(binary: pathlib.Path, backend: str, frame: int, out_png: pathlib.Path,
-            log_path: pathlib.Path, timeout: float) -> bool:
+            log_path: pathlib.Path, timeout: float, extra_env=None) -> bool:
     """Run one example until its screenshot is written, then stop it."""
     env = dict(os.environ)
     # A reference set stands for what its display density renders by default.
@@ -109,6 +122,7 @@ def capture(binary: pathlib.Path, backend: str, frame: int, out_png: pathlib.Pat
         "VISUTWIN_SCREENSHOT": str(out_png),
         "VISUTWIN_SCREENSHOT_FRAME": str(frame),
     })
+    env.update(extra_env or {})
     with open(log_path, "wb") as log:
         process = subprocess.Popen([str(binary)], env=env, stdout=log, stderr=subprocess.STDOUT,
                                    cwd=str(ROOT), start_new_session=True)
@@ -164,14 +178,14 @@ def main() -> int:
                         help="the build's examples directory (holds <category>/<name>.app)")
     parser.add_argument("--backend", required=True, choices=["metal", "vulkan"])
     parser.add_argument("--update", action="store_true", help="capture and store new references")
-    parser.add_argument("--only", default="", help="comma-separated example ids, <category>/<name>")
+    parser.add_argument("--only", default="", help="comma-separated case ids (<category>/<name>, or a case's \"id\")")
     parser.add_argument("--out", type=pathlib.Path, default=None,
                         help="where failing captures go (default: <examples-dir>/golden-failures)")
     parser.add_argument("--timeout", type=float, default=90.0, help="seconds per example")
     args = parser.parse_args()
 
     only = {name for name in args.only.split(",") if name}
-    cases = [case for case in CASES if not only or case["example"] in only]
+    cases = [case for case in CASES if not only or case.get("id", case["example"]) in only]
     backend_dir = GOLDEN_DIR / args.backend
     manifests = {}   # reference set -> its manifest, read once, written back by --update
 
@@ -187,15 +201,16 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="visutwin-golden-") as scratch_name:
         scratch = pathlib.Path(scratch_name)
         for case in cases:
-            example = case["example"]
-            binary = example_binary(args.examples_dir, example)
+            # The reference's name; the binary is always the case's example.
+            example = case.get("id", case["example"])
+            binary = example_binary(args.examples_dir, case["example"])
             if not binary.exists():
                 failures.append(f"{example}: no binary at {binary}")
                 continue
             flat = example.replace("/", "_")
             shot = scratch / f"{flat}.png"
             log = scratch / f"{flat}.log"
-            if not capture(binary, args.backend, case["frame"], shot, log, args.timeout):
+            if not capture(binary, args.backend, case["frame"], shot, log, args.timeout, case.get("env")):
                 failures.append(f"{example}: no screenshot within {args.timeout:.0f} s (log below)\n"
                                 + log.read_text(errors="replace")[-2000:])
                 continue
