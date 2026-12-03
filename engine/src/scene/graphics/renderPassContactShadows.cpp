@@ -125,9 +125,12 @@ namespace visutwin::canvas
             toLight[2] = _toLight[i][2];
             toLight[3] = _lights[i] ? 1.0f : 0.0f;
         }
-        uniforms.params[0] = std::max(settings.length, 0.0f);
-        uniforms.params[1] = std::max(settings.thickness, 1e-4f);
-        uniforms.params[2] = static_cast<float>(std::clamp(settings.steps, 4, 64));
+        const float length = std::max(settings.length, 0.0f);
+        const int steps = std::clamp(settings.steps, 4, 64);
+        uniforms.params[0] = length;
+        // Never thinner than one step: a thinner window is jumped over and the mask stays lit.
+        uniforms.params[1] = std::max({settings.thickness, length / static_cast<float>(steps), 1e-4f});
+        uniforms.params[2] = static_cast<float>(steps);
         uniforms.params[3] = std::clamp(settings.intensity, 0.0f, 1.0f);
         uniforms.cameraParams[0] = camera->nearClip();
         uniforms.cameraParams[1] = camera->farClip();

@@ -135,8 +135,9 @@ before the third test point was added and not looked at again afterwards.
 For every pixel of the depth the program rebuilds the world position, steps `length` toward
 the light, projects each step back to the screen and compares linear depths: a step behind
 the depth there by more than the depth's error (0.2% of the distance plus 2% of the
-thickness) and less than `thickness` is occluded, fading out over the last quarter of the
-march. The steps start at an interleaved-gradient-noise fraction of a step, moved every frame
+thickness) and by less than `thickness` beyond that error is occluded, fading out over the
+last quarter of the march. The pass raises the thickness to one step (`length / steps`) when it
+is less, so no step jumps the window. The steps start at an interleaved-gradient-noise fraction of a step, moved every frame
 under a jittered camera. The result is an RG8 mask, one channel per light, for the first two
 active, shadow-casting directional lights lighting one of the camera's layers.
 

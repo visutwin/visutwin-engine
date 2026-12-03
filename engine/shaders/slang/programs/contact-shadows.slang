@@ -4,9 +4,10 @@
 // Created by Arnis Lektauers on 30.11.2026
 //
 // Screen-space contact shadows (RenderPassContactShadows): a short world-space march from each
-// surface toward a directional light, each step projected back; a step behind the depth by less
-// than the occluder thickness is shadowed. r and g hold each light's reaching fraction (1 when
-// unmarched). The start is jittered per pixel and frame (interleaved gradient noise) for TAA.
+// surface toward a directional light, each step projected back; a step behind the depth by more
+// than its error and by less than the occluder thickness beyond that is shadowed. r and g hold
+// each light's reaching fraction (1 when unmarched). The start is jittered per pixel and frame
+// (interleaved gradient noise) for TAA.
 import vtquad;
 #include "bindings.slang"
 
@@ -50,9 +51,11 @@ float marchToward(float3 world, float3 toLight, float noise)
         }
         const float rayDepth = linearDepth(ndc.z * 0.5 + 0.5);
         const float sceneDepth = linearDepth(depthTexture.SampleLevel(uv, 0.0));
-        // Behind the depth by more than its error and less than the thickness.
+        // Behind the depth by more than its error, and by less than the thickness beyond it: a
+        // window ending at the thickness itself closes wherever the error outgrows it, far away.
         const float behind = rayDepth - sceneDepth;
-        if (behind > 0.002 * rayDepth + 0.02 * u.params.y && behind < u.params.y) {
+        const float depthError = 0.002 * rayDepth + 0.02 * u.params.y;
+        if (behind > depthError && behind < depthError + u.params.y) {
             // An occluder near the march's end fades in, so the shadow has no hard end.
             return 1.0 - u.params.w * (1.0 - smoothstep(0.75, 1.0, t));
         }

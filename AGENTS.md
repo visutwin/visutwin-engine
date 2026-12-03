@@ -4123,9 +4123,7 @@ present, but the rule below never depends on reading it.
 - **Screen-space contact shadows are a MASK a camera frame renders before its scene pass, read
   by the opaque forward draws through the bindless table.** `CameraComponent::contactShadows()`
   (off; `length` and `thickness` in WORLD units, so they are set to the scene's scale: 0.3 on a
-  1.8-unit character, 5 in `ambient-occlusion`'s lab, with the thickness scaled TOO: keep it
-  above the march's stride, length / steps, or the steps jump over every occluder and the mask
-  stays 1 with nothing logged, as length 5 does at the default thickness of 0.1) gives the camera a frame, forces its depth
+  1.8-unit character, 5 in `ambient-occlusion`'s lab) gives the camera a frame, forces its depth
   prepass (`prepassRenders`) and adds `RenderPassContactShadows` (the program
   `contact-shadows`) after it: an RG8 mask, one channel per light, of a march of the depth
   toward the first two active, shadow-casting directional lights that light one of the camera's
@@ -4143,7 +4141,13 @@ present, but the rule below never depends on reading it.
   the prepass drew. The pass takes the prepass's own view-projection (`prepassViewProjection`),
   since the camera's stored matrices are the previous frame's until its forward pass runs.
   Compare a capture with one at `VISUTWIN_CONTACT_SHADOWS=0.00001`, not with the setting unset:
-  the setting gives a camera a frame, which alone moves most pixels by a count.
+  the setting gives a camera a frame, which alone moves most pixels by a count. A step counts as
+  occluded when it lies behind the depth by more than the depth's error (0.002 x its depth) and
+  by less than the thickness BEYOND that error, and the pass never takes a thickness under one
+  step (length / steps). Measured from the surface instead, a window narrower than the error
+  closes far from the camera, and a thinner one than a step is jumped over: either way the mask
+  stays 1 with nothing logged (length 5 in `ambient-occlusion` found nothing at the default
+  thickness, and longer marches found less).
   `tests/cameraFrameEffectTests.cpp` holds the pass, the lights and the teardown.
 - **A fragment loop is serial: many taps in FEW fragments is slow whatever the tap count per
   frame.** The motion blur's tile maximum as one pass (a 21 x 21 loop in each of 1,462
