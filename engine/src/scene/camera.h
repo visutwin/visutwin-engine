@@ -380,6 +380,16 @@ namespace visutwin::canvas
         bool gpuOcclusionInFrame() const { return _gpuOcclusionInFrame; }
         void setGpuOcclusionInFrame(const bool value) { _gpuOcclusionInFrame = value; }
 
+        /// Without a camera frame, GPU occlusion culls in TWO phases (on by default): the graph-build
+        /// cull tests the previous frame's pyramid, and what it dropped for occlusion alone is tested
+        /// again against this frame's, after the depth grab, and drawn by a late pass. Off, what
+        /// comes into view is drawn a frame late.
+        bool gpuOcclusionSecondPhase() const { return _gpuOcclusionSecondPhase; }
+        void setGpuOcclusionSecondPhase(const bool value) { _gpuOcclusionSecondPhase = value; }
+        /// The frame whose graph-build cull marked instances for the second phase.
+        int occlusionRejectedVersion() const { return _occlusionRejectedVersion; }
+        void setOcclusionRejectedVersion(const int version) { _occlusionRejectedVersion = version; }
+
         /// This camera's scene map handles (sceneMapHandles.h): stable for its life, shareable
         /// past it.
         const std::shared_ptr<SceneDepthMapHandle>& sceneDepthMapHandle() const { return _sceneDepthMapHandle; }
@@ -553,6 +563,8 @@ namespace visutwin::canvas
         std::shared_ptr<HiZMapHandle> _hiZMapHandle = std::make_shared<HiZMapHandle>();
         std::shared_ptr<RenderPassHiZ> _renderPassHiZ;
         bool _gpuOcclusionInFrame = false;
+        bool _gpuOcclusionSecondPhase = true;
+        int _occlusionRejectedVersion = -1;
         bool _sceneColorMapMipmaps = true;
         MipmapFilter _sceneColorMapMipmapFilter = MipmapFilter::MIPMAPFILTER_BOX;
 

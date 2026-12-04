@@ -369,6 +369,8 @@ namespace visutwin::canvas
             bool clusteredEnabled;
             // The camera's dither jitter.
             float lodJitter[2] = {0.0f, 0.0f};
+            // The late pass of a two-phase occlusion cull: draws the late sets.
+            bool lateOcclusion = false;
         };
 
         /// The inputs ProgramLibrary::bindMaterial resolves from; consecutive draws agreeing on
@@ -528,7 +530,16 @@ namespace visutwin::canvas
             MeshInstance* meshInstance = entry.meshInstance;
 
             const MeshInstance::GpuCullOutput* culled = meshInstance && meshInstance->gpuCullingEnabled()
-                ? meshInstance->culledOutput(view.camera, device.renderVersion()) : nullptr;
+                ? (ctx.lateOcclusion ? meshInstance->lateCulledOutput(view.camera, device.renderVersion())
+                                     : meshInstance->culledOutput(view.camera, device.renderVersion()))
+                : nullptr;
+            if (ctx.lateOcclusion && !culled) {
+                return;
+            }
+            const auto& culledInstances = culled && ctx.lateOcclusion ? culled->lateCompacted
+                : culled ? culled->compacted : instData.vertexBuffer;
+            void* culledArgs = !culled ? nullptr : ctx.lateOcclusion ? culled->culler->lateIndirectArgsNativeBuffer()
+                : culled->culler->indirectArgsNativeBuffer();
             // Arguments a kernel wrote this frame for this camera (MeshInstance::setIndirect).
             const int indirectSlot = meshInstance && !culled && !variant.dynamicBatch &&
                     !meshInstance->skinInstance() && !meshInstance->morphInstance()
@@ -546,14 +557,14 @@ namespace visutwin::canvas
                 device.draw(entry.primitive, entry.indexBuffer, 0, indirectSlot, true, true);
             } else if (culled && meshInstance->multiMesh()) {
                 // Every member's compacted range, counted by its own command: one indirect multi-draw.
-                device.setVertexBuffer(culled->compacted, 5);
-                device.setIndirectDrawBuffer(culled->culler->indirectArgsNativeBuffer());
+                device.setVertexBuffer(culledInstances, 5);
+                device.setIndirectDrawBuffer(culledArgs);
                 device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
                 device.multiDrawIndirect(entry.primitive, entry.indexBuffer, 0, meshInstance->multiMesh()->memberCount());
             } else if (culled) {
                 // GPU-culled for this camera: the compacted set, counted by the cull's indirect arguments.
-                device.setVertexBuffer(culled->compacted, 5);
-                device.setIndirectDrawBuffer(culled->culler->indirectArgsNativeBuffer());
+                device.setVertexBuffer(culledInstances, 5);
+                device.setIndirectDrawBuffer(culledArgs);
                 // Instances live in the node's space, so the node's world matrix is the model.
                 device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
                 device.draw(entry.primitive, entry.indexBuffer, 0, 0, true, true);
@@ -1035,55 +1046,80 @@ namespace visutwin::canvas
         const SortMode sortMode = transparent ? layer->transparentSortMode() : layer->opaqueSortMode();
         const bool reuseOrder = order.valid && order.mode == sortMode;
 
-        collectDrawEntries(reuseOrder ? order.instances : bucket, view,
-            defaultMaterial.get(), _device->renderVersion(), drawEntryPool, drawEntries);
-        if (!reuseOrder) {
-            {
+        // The late pass draws only the instances its cull revealed, and leaves the kept order alone.
+        const bool lateOcclusion = _lateOcclusionCamera == camera;
+        if (lateOcclusion && transparent) {
+            return;
+        }
+        if (lateOcclusion) {
+            static thread_local std::vector<MeshInstance*> lateBucket;
+            lateBucket.clear();
+            for (MeshInstance* meshInstance : reuseOrder ? order.instances : bucket) {
+                if (meshInstance && meshInstance->gpuCullingEnabled() &&
+                    meshInstance->lateCulledOutput(camera, _device->renderVersion())) {
+                    lateBucket.push_back(meshInstance);
+                }
+            }
+            if (lateBucket.empty()) {
+                return;
+            }
+            collectDrawEntries(lateBucket, view, defaultMaterial.get(), _device->renderVersion(), drawEntryPool,
+                drawEntries);
+            if (!reuseOrder) {
                 const ScopedMilliseconds sortTimer(counters.sortTime);
                 sortDrawEntries(drawEntries, *layer, transparent);
             }
-            bool keep = sortMode != SortMode::SORTMODE_CUSTOM && drawEntries.size() == bucket.size();
-            for (const ForwardDrawEntry* entry : drawEntries) {
-                if (!keep) {
-                    break;
+        } else {
+            collectDrawEntries(reuseOrder ? order.instances : bucket, view,
+                defaultMaterial.get(), _device->renderVersion(), drawEntryPool, drawEntries);
+            if (!reuseOrder) {
+                {
+                    const ScopedMilliseconds sortTimer(counters.sortTime);
+                    sortDrawEntries(drawEntries, *layer, transparent);
                 }
-                keep = entry->meshInstance && !entry->meshInstance->calculateSortDistance();
-            }
-            order.valid = keep;
-            order.mode = sortMode;
-            order.instances.clear();
-            if (keep) {
-                order.instances.reserve(drawEntries.size());
+                bool keep = sortMode != SortMode::SORTMODE_CUSTOM && drawEntries.size() == bucket.size();
                 for (const ForwardDrawEntry* entry : drawEntries) {
-                    order.instances.push_back(entry->meshInstance);
+                    if (!keep) {
+                        break;
+                    }
+                    keep = entry->meshInstance && !entry->meshInstance->calculateSortDistance();
                 }
-            }
-        } else if (_cullCheck) {
-            // Sort the bucket afresh and hold the reused order to it.
-            static thread_local ObjectPool<ForwardDrawEntry> checkPool(256);
-            static thread_local std::vector<ForwardDrawEntry*> checkEntries;
-            checkPool.freeAll();
-            checkEntries.clear();
-            collectDrawEntries(bucket, view, defaultMaterial.get(), _device->renderVersion(), checkPool, checkEntries);
-            sortDrawEntries(checkEntries, *layer, transparent);
-            // The first collect claimed this frame's drawOncePerFrame instances, so the
-            // second has none of them: compare the orders without them.
-            const auto claimedOnce = [](const ForwardDrawEntry* entry) {
-                return entry->meshInstance && entry->meshInstance->drawOncePerFrame();
-            };
-            std::erase_if(checkEntries, claimedOnce);
-            static thread_local std::vector<ForwardDrawEntry*> drawnEntries;
-            drawnEntries.assign(drawEntries.begin(), drawEntries.end());
-            std::erase_if(drawnEntries, claimedOnce);
-            bool same = checkEntries.size() == drawnEntries.size();
-            for (size_t i = 0; i < checkEntries.size() && same; ++i) {
-                same = checkEntries[i]->meshInstance == drawnEntries[i]->meshInstance;
-            }
-            if (!same) {
-                ++_cullCheckMismatches;
-                spdlog::error("[Renderer] VISUTWIN_CULL_CHECK: the reused {} draw order of camera {} layer {} "
-                    "differs from a fresh sort ({} vs {} entries)", transparent ? "transparent" : "opaque",
-                    static_cast<const void*>(camera), layer->id(), drawEntries.size(), checkEntries.size());
+                order.valid = keep;
+                order.mode = sortMode;
+                order.instances.clear();
+                if (keep) {
+                    order.instances.reserve(drawEntries.size());
+                    for (const ForwardDrawEntry* entry : drawEntries) {
+                        order.instances.push_back(entry->meshInstance);
+                    }
+                }
+            } else if (_cullCheck) {
+                // Sort the bucket afresh and hold the reused order to it.
+                static thread_local ObjectPool<ForwardDrawEntry> checkPool(256);
+                static thread_local std::vector<ForwardDrawEntry*> checkEntries;
+                checkPool.freeAll();
+                checkEntries.clear();
+                collectDrawEntries(bucket, view, defaultMaterial.get(), _device->renderVersion(), checkPool, checkEntries);
+                sortDrawEntries(checkEntries, *layer, transparent);
+                // The first collect claimed this frame's drawOncePerFrame instances, so the
+                // second has none of them: compare the orders without them.
+                const auto claimedOnce = [](const ForwardDrawEntry* entry) {
+                    return entry->meshInstance && entry->meshInstance->drawOncePerFrame();
+                };
+                std::erase_if(checkEntries, claimedOnce);
+                static thread_local std::vector<ForwardDrawEntry*> drawnEntries;
+                drawnEntries.assign(drawEntries.begin(), drawEntries.end());
+                std::erase_if(drawnEntries, claimedOnce);
+                bool same = checkEntries.size() == drawnEntries.size();
+                for (size_t i = 0; i < checkEntries.size() && same; ++i) {
+                    same = checkEntries[i]->meshInstance == drawnEntries[i]->meshInstance;
+                }
+                if (!same) {
+                    ++_cullCheckMismatches;
+                    spdlog::error("[Renderer] VISUTWIN_CULL_CHECK: the reused {} draw order of camera {} layer {} "
+                        "differs from a fresh sort ({} vs {} entries)", transparent ? "transparent" : "opaque",
+                        static_cast<const void*>(camera), layer->id(), drawEntries.size(), checkEntries.size());
+                }
             }
         }
 
@@ -1130,6 +1166,7 @@ namespace visutwin::canvas
             .transparent = transparent,
             .clusteredEnabled = clusteredEnabled,
             .lodJitter = {ditherJitter.getX(), ditherJitter.getY()},
+            .lateOcclusion = lateOcclusion,
         }, drawEntries);
     }
 }

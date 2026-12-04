@@ -56,6 +56,9 @@ namespace visutwin::canvas
         [[nodiscard]] CameraComponent* camera() const { return _camera; }
         const std::vector<RenderAction*>& renderActions() const { return _renderActions; }
 
+        /// Whether "prerender:layer" / "postrender:layer" fire for each action (on by default).
+        void setLayerEvents(const bool fire) { _layerEvents = fire; }
+
         // Forward shaders output linear HDR (no tone mapping, no gamma).
         void setHdrPass(bool hdr) { _hdrPass = hdr; }
         bool hdrPass() const { return _hdrPass; }
@@ -86,6 +89,7 @@ namespace visutwin::canvas
         bool _lastView = true;
 
         bool _hdrPass = false;
+        bool _layerEvents = true;
         bool _linearOutput = false;   // set between before() and after(): this pass writes linear
 
         // Runtime parity checks for pass ordering.

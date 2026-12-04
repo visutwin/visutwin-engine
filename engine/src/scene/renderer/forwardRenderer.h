@@ -9,6 +9,7 @@
 
 #include <map>
 #include <utility>
+#include <vector>
 
 #include "renderPassOit.h"
 #include "../graphics/gaussianMipmaps.h"
@@ -85,7 +86,12 @@ namespace visutwin::canvas
             RenderTarget* renderTarget, int startIndex, int endIndex);
         void addCameraFramePass(FrameGraph* frameGraph, LayerComposition* layerComposition,
             int startIndex, int endIndex);
-        void addGrabPasses(FrameGraph* frameGraph, const RenderAction& depthLayerAction);
+        /// The camera's grabs after its depth layer (action `depthIndex`), with the late pass of a
+        /// two-phase occlusion cull between the depth grab and the colour grab.
+        void addGrabPasses(FrameGraph* frameGraph, LayerComposition* layerComposition, int depthIndex);
+        /// The actions a late pass of the camera's two-phase occlusion cull draws: none unless its
+        /// graph-build cull marked instances for the second phase this frame.
+        std::vector<RenderAction*> occlusionLateActions(LayerComposition* layerComposition, int depthIndex) const;
 
         /// The view index of the multi-view block being added, or -1.
         int _blockViewIndex = -1;

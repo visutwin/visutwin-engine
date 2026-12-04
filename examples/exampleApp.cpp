@@ -402,9 +402,11 @@ namespace visutwin::canvas
         }
 
         // VISUTWIN_GPU_CULL=1 GPU-culls every instanced mesh instance, 2 adds occlusion (and
-        // requests the Hi-Z pyramid). The frames must match the ones without it.
-        if (const char* gpuCull = std::getenv("VISUTWIN_GPU_CULL"); gpuCull && (*gpuCull == '1' || *gpuCull == '2')) {
-            const bool occlusion = *gpuCull == '2';
+        // requests the Hi-Z pyramid), 3 occlusion without the second phase (what comes into view
+        // a frame late). The frames must match the ones without it.
+        if (const char* gpuCull = std::getenv("VISUTWIN_GPU_CULL");
+            gpuCull && (*gpuCull == '1' || *gpuCull == '2' || *gpuCull == '3')) {
+            const bool occlusion = *gpuCull != '1';
             int culled = 0;
             for (auto* render : _engine->components().instances<RenderComponent>()) {
                 for (MeshInstance* meshInstance : render ? render->meshInstances() : std::vector<MeshInstance*>{}) {
@@ -455,6 +457,7 @@ namespace visutwin::canvas
                 for (auto* camera : _engine->components().instances<CameraComponent>()) {
                     if (camera) {
                         camera->requestHiZ(true);
+                        camera->camera()->setGpuOcclusionSecondPhase(*gpuCull == '2');
                         ++cameras;
                     }
                 }
@@ -802,8 +805,10 @@ namespace visutwin::canvas
                     for (const MeshInstance* meshInstance : _gpuCulledInstances) {
                         for (const auto& output : meshInstance->gpuCullOutputs()) {
                             if (output.culler) {
-                                spdlog::warn("GPU_CULL instances {} visible {}", meshInstance->instancingData().count,
-                                    output.culler->visibleCountReadback());
+                                spdlog::warn("GPU_CULL instances {} visible {} late {}",
+                                    meshInstance->instancingData().count, output.culler->visibleCountReadback(),
+                                    output.lateVersion == output.culledVersion
+                                        ? output.culler->visibleCountReadback(0, true) : 0u);
                             }
                         }
                     }

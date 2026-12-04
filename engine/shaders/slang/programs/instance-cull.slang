@@ -9,12 +9,18 @@
 // level where it spans at most 2x2 texels, dropped only when its nearest depth is beyond every
 // covered texel's farthest. Anything uncertain is kept.
 //
+// A two-phase cull: `occlusion-first` also marks in `rejected` the instances only the occlusion
+// test dropped (against the previous frame's pyramid); `late` appends those of them this frame's
+// pyramid shows, into an output and arguments of their own.
+//
 // @variant frustum: CULL_FRUSTUM=1
 // @variant occlusion: CULL_OCCLUSION=1
+// @variant occlusion-first: CULL_OCCLUSION=1 CULL_RECORD_REJECTED=1
+// @variant late: CULL_LATE=1
 import vtdispatch;
 import vtinstancecull;
 import vtinstancerecord;
-#if defined(CULL_OCCLUSION)
+#if defined(CULL_OCCLUSION) || defined(CULL_LATE)
 import vthizocclusion;
 #endif
 
@@ -29,6 +35,14 @@ void instanceCull(uint3 tid : SV_DispatchThreadID)
     }
     const uint index = dispatchThreadIndex(tid, dispatch);
     const float3 center = input[index].columns[3].xyz;
+#if defined(CULL_LATE)
+    if (rejected[index] == 0u || hiZOccluded(center, params.occlusion.y, params.occlusionMatrix)) {
+        return;
+    }
+#else
+#if defined(CULL_RECORD_REJECTED)
+    rejected[index] = 0u;
+#endif
     for (int p = 0; p < 6; ++p) {
         const float4 plane = params.frustumPlanes[p];
         if (dot(plane.xyz, center) + plane.w < -params.boundingSphereRadius) {
@@ -37,8 +51,12 @@ void instanceCull(uint3 tid : SV_DispatchThreadID)
     }
 #if defined(CULL_OCCLUSION)
     if (params.occlusion.x != 0.0 && hiZOccluded(center, params.occlusion.y, params.occlusionMatrix)) {
+#if defined(CULL_RECORD_REJECTED)
+        rejected[index] = 1u;
+#endif
         return;
     }
+#endif
 #endif
     uint slot;
     InterlockedAdd(args[1], 1u, slot);

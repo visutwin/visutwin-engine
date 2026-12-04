@@ -158,6 +158,15 @@ namespace visutwin::canvas
         /// Re-culls after the depth prepass against this frame's pyramid; a no-op without one.
         void cullGpuInstancesInFrame(Camera* camera, const Matrix4& depthViewProjection);
 
+        /// The second phase of a two-phase occlusion cull (Camera::gpuOcclusionSecondPhase): of what
+        /// the graph-build cull dropped for occlusion alone, what this frame's pyramid shows, into
+        /// each output's late set. A no-op without this frame's pyramid.
+        void cullGpuInstancesLate(Camera* camera);
+
+        /// While set, renderForwardLayer for this camera draws only its opaque GPU-culled instances'
+        /// late sets (the late pass of a two-phase occlusion cull).
+        void setLateOcclusionCamera(const Camera* camera) { _lateOcclusionCamera = camera; }
+
         /// Resolves an ASPECT_AUTO camera's aspect before culling.
         void resolveAutoAspectRatio(Camera* camera) const;
 
@@ -248,6 +257,7 @@ namespace visutwin::canvas
         // VISUTWIN_CULL_REUSE=0 turns reuse off.
         bool _cullReuse = true;
         bool _precompileFrame = false;
+        const Camera* _lateOcclusionCamera = nullptr;
         bool _precompileFrustumCulling = false;
         CulledInstances& resolveCulledInstances(Camera* camera, GraphNode* cameraNode, Layer* layer);
         // VISUTWIN_CULL_CHECK
@@ -265,6 +275,10 @@ namespace visutwin::canvas
             float planes[6][4] = {};
             std::shared_ptr<HiZMapHandle> hiZ;
             Matrix4 occlusionViewProjection = Matrix4::identity();
+            /// The first phase of a two-phase cull: mark what occlusion alone drops.
+            bool recordRejected = false;
+            /// The second phase: re-test the marked instances into the late sets.
+            bool late = false;
         };
         void cullGpuInstances(const std::vector<GpuCullView>& views);
         /// One MultiMesh's members for every view; `nodeMatrix` its node's world matrix, column-major.

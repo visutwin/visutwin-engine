@@ -26,39 +26,54 @@ namespace visutwin::canvas
 
         void reserve(uint32_t maxInstances) override;
         void cull(const std::shared_ptr<VertexBuffer>& input, const InstanceCullParams& params,
-            const std::shared_ptr<HiZMapHandle>& hiZ = nullptr) override;
+            const std::shared_ptr<HiZMapHandle>& hiZ = nullptr, bool recordRejected = false) override;
         void cullMulti(const std::shared_ptr<VertexBuffer>& input, const std::shared_ptr<VertexBuffer>& drawIds,
             const std::shared_ptr<VertexBuffer>& members, const MultiCullParams& params,
-            const std::shared_ptr<HiZMapHandle>& hiZ = nullptr) override;
+            const std::shared_ptr<HiZMapHandle>& hiZ = nullptr, bool recordRejected = false) override;
+        void cullLate(const std::shared_ptr<VertexBuffer>& input, const InstanceCullParams& params,
+            const std::shared_ptr<HiZMapHandle>& hiZ) override;
+        void cullMultiLate(const std::shared_ptr<VertexBuffer>& input, const std::shared_ptr<VertexBuffer>& drawIds,
+            const std::shared_ptr<VertexBuffer>& members, const MultiCullParams& params,
+            const std::shared_ptr<HiZMapHandle>& hiZ) override;
         [[nodiscard]] void* compactedNativeBuffer() const override;
         [[nodiscard]] void* indirectArgsNativeBuffer() const override;
+        [[nodiscard]] void* lateCompactedNativeBuffer() const override;
+        [[nodiscard]] void* lateIndirectArgsNativeBuffer() const override;
         [[nodiscard]] uint32_t maxInstances() const override { return _maxInstances; }
-        [[nodiscard]] uint32_t visibleCountReadback(uint32_t command = 0) const override;
+        [[nodiscard]] uint32_t visibleCountReadback(uint32_t command = 0, bool late = false) const override;
 
     private:
+        /// One program's kernels of one phase, bound to that phase's arguments and output.
+        struct Kernel
+        {
+            std::shared_ptr<Shader> shader;
+            std::unique_ptr<Compute> compute;
+            bool late = false;
+        };
+
         bool ensureKernels();
         bool ensureMultiKernels();
-        /// Room for `commands` 20-byte commands; a new buffer is bound to every kernel.
+        /// The late phase's arguments and output, as large as the first phase's.
+        bool ensureLateBuffers();
+        /// Room for `commands` 20-byte commands in each phase's arguments.
         void reserveCommands(uint32_t commands);
+        /// Binds every kernel's arguments, output and rejected flags (after any of them changed).
+        void bindBuffers();
+        Kernel makeKernel(const char* program, const char* variant, const char* name, bool late);
 
         GraphicsDevice* _device;
-        std::shared_ptr<Shader> _resetShader;
-        std::shared_ptr<Shader> _cullShader;
-        // The occlusion variant is a Compute of its own: scene maps add a Vulkan descriptor set,
-        // and the frustum-only cull stays as it was.
-        std::shared_ptr<Shader> _occlusionShader;
-        std::unique_ptr<Compute> _reset;
-        std::unique_ptr<Compute> _cull;
-        std::unique_ptr<Compute> _occlusionCull;
-        std::shared_ptr<Shader> _multiResetShader;
-        std::shared_ptr<Shader> _multiCullShader;
-        std::shared_ptr<Shader> _multiOcclusionShader;
-        std::unique_ptr<Compute> _multiReset;
-        std::unique_ptr<Compute> _multiCull;
-        std::unique_ptr<Compute> _multiOcclusionCull;
-        std::shared_ptr<VertexBuffer> _args;     // 20-byte indexed-indirect arguments, one per command
+        // The occlusion variants are Computes of their own: scene maps add a Vulkan descriptor
+        // set, and the frustum-only cull stays as it was.
+        Kernel _reset, _cull, _occlusionCull, _occlusionFirstCull, _lateReset, _lateCull;
+        Kernel _multiReset, _multiCull, _multiOcclusionCull, _multiOcclusionFirstCull, _multiLateReset,
+            _multiLateCull;
+        bool _multiReady = false;
+        std::shared_ptr<VertexBuffer> _args;       // 20-byte indexed-indirect arguments, one per command
+        std::shared_ptr<VertexBuffer> _lateArgs;
         uint32_t _commandCapacity = 0;
-        std::shared_ptr<VertexBuffer> _output;   // the visible instances, compacted
+        std::shared_ptr<VertexBuffer> _output;     // the visible instances, compacted
+        std::shared_ptr<VertexBuffer> _lateOutput;
+        std::shared_ptr<VertexBuffer> _rejected;   // a uint per instance (vtinstancecull)
         uint32_t _maxInstances = 0;
         bool _unavailable = false;
     };

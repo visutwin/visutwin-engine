@@ -82,16 +82,28 @@ namespace visutwin::canvas
         virtual void reserve(uint32_t maxInstances) = 0;
 
         /// Culls `input` (80-byte InstanceData) into the compacted and indirect buffers. With a
-        /// pyramid and `params.occlusion[0]` set, also drops instances something nearer covers.
+        /// pyramid and `params.occlusion[0]` set, also drops instances something nearer covers;
+        /// with `recordRejected` it marks those for cullLate().
         virtual void cull(const std::shared_ptr<VertexBuffer>& input, const InstanceCullParams& params,
-            const std::shared_ptr<HiZMapHandle>& hiZ = nullptr) = 0;
+            const std::shared_ptr<HiZMapHandle>& hiZ = nullptr, bool recordRejected = false) = 0;
 
         /// Culls several meshes' instances (MultiMesh): instance i belongs to member drawIds[i], and
         /// member m's visible instances land at its firstInstance, counted in command m of the
         /// arguments, which hold one 20-byte command per member.
         virtual void cullMulti(const std::shared_ptr<VertexBuffer>& input,
             const std::shared_ptr<VertexBuffer>& drawIds, const std::shared_ptr<VertexBuffer>& members,
-            const MultiCullParams& params, const std::shared_ptr<HiZMapHandle>& hiZ = nullptr) = 0;
+            const MultiCullParams& params, const std::shared_ptr<HiZMapHandle>& hiZ = nullptr,
+            bool recordRejected = false) = 0;
+
+        /// The second phase of a two-phase cull: of the instances the last cull() with
+        /// `recordRejected` dropped for occlusion alone, those `hiZ` does not hide, into the LATE
+        /// compacted and indirect buffers. `params` as for that cull, with this pyramid's matrix.
+        virtual void cullLate(const std::shared_ptr<VertexBuffer>& input, const InstanceCullParams& params,
+            const std::shared_ptr<HiZMapHandle>& hiZ) = 0;
+        /// cullLate() after a cullMulti() with `recordRejected`.
+        virtual void cullMultiLate(const std::shared_ptr<VertexBuffer>& input,
+            const std::shared_ptr<VertexBuffer>& drawIds, const std::shared_ptr<VertexBuffer>& members,
+            const MultiCullParams& params, const std::shared_ptr<HiZMapHandle>& hiZ) = 0;
 
         /// The native compacted instance buffer, stable unless reserve() grows it.
         [[nodiscard]] virtual void* compactedNativeBuffer() const = 0;
@@ -100,11 +112,15 @@ namespace visutwin::canvas
         /// larger cull may reallocate it).
         [[nodiscard]] virtual void* indirectArgsNativeBuffer() const = 0;
 
+        /// The late phase's buffers, laid out as the first phase's; null until a cullLate().
+        [[nodiscard]] virtual void* lateCompactedNativeBuffer() const = 0;
+        [[nodiscard]] virtual void* lateIndirectArgsNativeBuffer() const = 0;
+
         [[nodiscard]] virtual uint32_t maxInstances() const = 0;
 
-        /// The last visible count of command `command`, read back on the CPU (0 before allocation).
-        /// Diagnostics only.
-        [[nodiscard]] virtual uint32_t visibleCountReadback(uint32_t command = 0) const = 0;
+        /// The last visible count of command `command`, read back on the CPU (0 before allocation),
+        /// of the late phase with `late`. Diagnostics only.
+        [[nodiscard]] virtual uint32_t visibleCountReadback(uint32_t command = 0, bool late = false) const = 0;
 
         /// Normalized planes (inside: dot(n, p) + d >= 0) of a column-major view-projection.
         static void extractFrustumPlanes(const float* vpColMajor, float outPlanes[6][4]);

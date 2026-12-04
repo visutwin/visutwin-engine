@@ -276,13 +276,18 @@ namespace visutwin::canvas
         static int gpuCulledInstanceCount() { return GpuCullingCount::live; }
         float instanceCullRadius() const { return _instanceCullRadius; }
 
-        /// One camera's culler and compacted visible set.
+        /// One camera's culler and compacted visible set; with a two-phase occlusion cull also the
+        /// late set, the instances this frame's pyramid revealed.
         struct GpuCullOutput
         {
             const Camera* camera = nullptr;
             std::unique_ptr<InstanceCuller> culler;
             std::shared_ptr<VertexBuffer> compacted;
+            std::shared_ptr<VertexBuffer> lateCompacted;
             int culledVersion = -1;
+            /// The frame whose first cull marked the instances occlusion alone dropped.
+            int rejectedVersion = -1;
+            int lateVersion = -1;
         };
 
         /// Null when the device cannot cull. Points into a list a later call may grow.
@@ -290,6 +295,10 @@ namespace visutwin::canvas
 
         /// Null when not culled for `camera` this frame: the draw takes every instance.
         const GpuCullOutput* culledOutput(const Camera* camera, int renderVersion) const;
+        /// Null unless the late phase culled for `camera` this frame.
+        const GpuCullOutput* lateCulledOutput(const Camera* camera, int renderVersion) const;
+        /// Wraps the culler's late buffer as `output.lateCompacted` once it exists; false if it cannot.
+        bool wrapLateCompacted(GpuCullOutput& output) const;
 
         /// Drops the outputs not culled since `oldestVersion`.
         void pruneGpuCullOutputs(int oldestVersion);

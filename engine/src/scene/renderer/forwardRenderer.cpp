@@ -17,6 +17,8 @@
 #include "scene/graphics/renderPassCameraFrame.h"
 #include "scene/light.h"
 #include "renderPassForward.h"
+#include "renderPassOcclusionLateDraw.h"
+#include "scene/graphics/renderPassOcclusionCull.h"
 #include "scene/constants.h"
 #include "scene/skinInstance.h"
 
@@ -597,7 +599,7 @@ namespace visutwin::canvas
 
         // depth layer triggers grab passes if enabled
         if (isDepthLayer && !useCameraFrame && !multiView) {
-            addGrabPasses(frameGraph, *lastAction);
+            addGrabPasses(frameGraph, layerComposition, endIndex);
         }
     }
 
@@ -632,20 +634,69 @@ namespace visutwin::canvas
         frameGraph->addRenderPass(cameraFramePass);
     }
 
-    void ForwardRenderer::addGrabPasses(FrameGraph* frameGraph, const RenderAction& depthLayerAction)
+    void ForwardRenderer::addGrabPasses(FrameGraph* frameGraph, LayerComposition* layerComposition,
+        const int depthIndex)
     {
+        const RenderAction& depthLayerAction = *layerComposition->renderActions()[depthIndex];
         CameraComponent* cameraComponent = depthLayerAction.camera;
-        if (cameraComponent->renderSceneColorMap()) {
-            if (const auto colorGrabPass = cameraComponent->camera()->renderPassColorGrab()) {
-                colorGrabPass->setSource(depthLayerAction.renderTarget);
+        const auto colorGrabPass = cameraComponent->renderSceneColorMap()
+            ? cameraComponent->camera()->renderPassColorGrab() : nullptr;
+        const auto depthGrabPass = cameraComponent->renderSceneDepthMap()
+            ? cameraComponent->camera()->renderPassDepthGrab() : nullptr;
+        if (colorGrabPass) {
+            colorGrabPass->setSource(depthLayerAction.renderTarget);
+        }
+        // A late pass goes between the depth grab, which its pyramid is built from, and the colour
+        // grab, which then holds what it drew.
+        const std::vector<RenderAction*> lateActions = depthGrabPass
+            ? occlusionLateActions(layerComposition, depthIndex) : std::vector<RenderAction*>{};
+        if (!lateActions.empty()) {
+            frameGraph->addRenderPass(depthGrabPass);
+            Camera* camera = cameraComponent->camera();
+            frameGraph->addRenderPass(std::make_shared<RenderPassOcclusionCull>(_device, this, camera, true));
+            auto draw = std::make_shared<RenderPassOcclusionLateDraw>(_device, layerComposition, _scene.get(), this,
+                cameraComponent);
+            draw->init(lateActions.front()->renderTarget ? lateActions.front()->renderTarget : camera->renderTarget());
+            draw->setActions(lateActions);
+            frameGraph->addRenderPass(draw);
+            if (colorGrabPass) {
                 frameGraph->addRenderPass(colorGrabPass);
             }
+            return;
         }
-        if (cameraComponent->renderSceneDepthMap()) {
-            if (const auto depthGrabPass = cameraComponent->camera()->renderPassDepthGrab()) {
-                frameGraph->addRenderPass(depthGrabPass);
+        if (colorGrabPass) {
+            frameGraph->addRenderPass(colorGrabPass);
+        }
+        if (depthGrabPass) {
+            frameGraph->addRenderPass(depthGrabPass);
+        }
+    }
+
+    std::vector<RenderAction*> ForwardRenderer::occlusionLateActions(LayerComposition* layerComposition,
+        const int depthIndex) const
+    {
+        const auto& renderActions = layerComposition->renderActions();
+        const RenderAction& depthLayerAction = *renderActions[depthIndex];
+        CameraComponent* cameraComponent = depthLayerAction.camera;
+        Camera* camera = cameraComponent ? cameraComponent->camera() : nullptr;
+        std::vector<RenderAction*> actions;
+        if (!camera || !camera->gpuOcclusionSecondPhase() || !camera->renderPassHiZ() ||
+            camera->occlusionRejectedVersion() != _device->renderVersion()) {
+            return actions;
+        }
+        // The camera's opaque actions before its depth layer, on the target of the last of them:
+        // what it has drawn there so far.
+        for (int i = depthIndex - 1; i >= 0; --i) {
+            RenderAction* action = renderActions[i];
+            if (!action || action->camera != cameraComponent) {
+                break;
+            }
+            if (!action->transparent && !action->useCameraPasses && !isDepthLayerAction(*action) &&
+                (actions.empty() || action->renderTarget == actions.front()->renderTarget)) {
+                actions.insert(actions.begin(), action);
             }
         }
+        return actions;
     }
 
     void ForwardRenderer::addMainRenderPass(FrameGraph* frameGraph, LayerComposition* layerComposition,

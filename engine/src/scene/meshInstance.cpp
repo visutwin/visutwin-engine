@@ -429,6 +429,33 @@ namespace visutwin::canvas
         return nullptr;
     }
 
+    const MeshInstance::GpuCullOutput* MeshInstance::lateCulledOutput(const Camera* camera,
+        const int renderVersion) const
+    {
+        for (const auto& output : _gpuCullOutputs) {
+            if (output.camera == camera) {
+                return output.lateVersion == renderVersion && output.culledVersion == renderVersion &&
+                    output.lateCompacted ? &output : nullptr;
+            }
+        }
+        return nullptr;
+    }
+
+    bool MeshInstance::wrapLateCompacted(GpuCullOutput& output) const
+    {
+        if (output.lateCompacted) {
+            return true;
+        }
+        void* native = output.culler ? output.culler->lateCompactedNativeBuffer() : nullptr;
+        if (!native || !_gpuCullDevice || !_instancingData.vertexBuffer) {
+            return false;
+        }
+        // Allocated once, for every instance, so the wrapper stays valid.
+        output.lateCompacted = _gpuCullDevice->createVertexBufferFromNativeBuffer(
+            _instancingData.vertexBuffer->format(), _instancingData.count, native);
+        return output.lateCompacted != nullptr;
+    }
+
     void MeshInstance::pruneGpuCullOutputs(const int oldestVersion)
     {
         // Safe to drop: Metal command buffers retain what they bind, Vulkan defers the destroy.

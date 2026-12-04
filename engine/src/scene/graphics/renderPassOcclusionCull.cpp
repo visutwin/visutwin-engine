@@ -14,10 +14,10 @@
 namespace visutwin::canvas
 {
     RenderPassOcclusionCull::RenderPassOcclusionCull(const std::shared_ptr<GraphicsDevice>& device, Renderer* renderer,
-        Camera* camera)
-        : RenderPass(device), _renderer(renderer), _camera(camera)
+        Camera* camera, const bool late)
+        : RenderPass(device), _renderer(renderer), _camera(camera), _late(late)
     {
-        _name = "OcclusionCull";
+        _name = late ? "OcclusionCullLate" : "OcclusionCull";
     }
 
     void RenderPassOcclusionCull::prepareShaders()
@@ -33,8 +33,12 @@ namespace visutwin::canvas
         if (!gd || !_renderer || !_camera || !_camera->renderPassHiZ()) {
             return;
         }
-        // The pyramid of the depth the prepass just wrote; the camera's after-pass run then does nothing.
+        // The pyramid of the depth just written; the camera's after-pass run then does nothing.
         _camera->renderPassHiZ()->execute();
+        if (_late) {
+            _renderer->cullGpuInstancesLate(_camera);
+            return;
+        }
         const auto& handle = _camera->hiZMapHandle();
         if (!handle || handle->renderVersion != gd->renderVersion()) {
             return;

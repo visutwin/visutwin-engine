@@ -5,7 +5,8 @@
 //
 // What the two multi-mesh cull kernels share (MultiMesh: several meshes, one instance buffer,
 // one indexed-indirect command per mesh). Bindings in Compute's name order: "args", "drawIds",
-// "input", "members", "output" at 0-4, the uniform block at 5. Both kernels bind all of them.
+// "input", "members", "output", "rejected" at 0-5, the uniform block at 6. Every kernel binds all
+// of them.
 module vtinstancecullmulti;
 
 import vtinstancerecord;
@@ -36,4 +37,6 @@ public struct CullMember
 [[vk::binding(2, 0)]] public StructuredBuffer<InstanceData> input : register(t2);
 [[vk::binding(3, 0)]] public StructuredBuffer<CullMember> members : register(t3);
 [[vk::binding(4, 0)]] public RWStructuredBuffer<InstanceData> output : register(u4);
-[[vk::binding(5, 0)]] public ConstantBuffer<MultiCullParams> params : register(b5);
+// Per instance: 1 where the first phase of a two-phase cull dropped it for occlusion alone.
+[[vk::binding(5, 0)]] public RWStructuredBuffer<uint> rejected : register(u5);
+[[vk::binding(6, 0)]] public ConstantBuffer<MultiCullParams> params : register(b6);

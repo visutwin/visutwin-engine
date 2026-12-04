@@ -324,6 +324,8 @@ namespace visutwin::canvas
                 !handle->texture.expired()) {
                 view.hiZ = handle;
                 view.occlusionViewProjection = handle->viewProjection;
+                // The late pass re-tests what this drops against the pyramid of this frame.
+                view.recordRejected = camera->gpuOcclusionSecondPhase() && camera->renderPassHiZ();
             }
             views.push_back(std::move(view));
         }
@@ -383,6 +385,24 @@ namespace visutwin::canvas
         cullGpuInstances({view});
     }
 
+    void Renderer::cullGpuInstancesLate(Camera* camera)
+    {
+        if (!_device || !camera || !camera->node() || MeshInstance::gpuCulledInstanceCount() == 0 ||
+            camera->occlusionRejectedVersion() != _device->renderVersion()) {
+            return;
+        }
+        const auto& handle = camera->hiZMapHandle();
+        if (!handle || handle->renderVersion != _device->renderVersion() || handle->texture.expired()) {
+            return;
+        }
+        GpuCullView view;
+        view.camera = camera;
+        view.hiZ = handle;
+        view.occlusionViewProjection = handle->viewProjection;
+        view.late = true;
+        cullGpuInstances({view});
+    }
+
     void Renderer::cullMultiMesh(MeshInstance& mi, const MultiMesh& multiMesh, const std::vector<GpuCullView>& views,
         const float* nodeMatrix, const bool identity, const float maxScale, const int version)
     {
@@ -396,7 +416,8 @@ namespace visutwin::canvas
         params.occlusion[1] = maxScale;
         for (const GpuCullView& view : views) {
             auto* output = mi.gpuCullOutputFor(view.camera);
-            if (!output) {
+            if (!output || (view.late && (!mi.gpuOcclusionCulling() || output->rejectedVersion != version ||
+                    output->culledVersion != version))) {
                 continue;
             }
             std::shared_ptr<HiZMapHandle> hiZ;
@@ -419,9 +440,22 @@ namespace visutwin::canvas
                     }
                 }
             }
+            if (view.late) {
+                output->culler->cullMultiLate(multiMesh.instanceBuffer(), multiMesh.drawIdBuffer(),
+                    multiMesh.memberBuffer(), params, hiZ);
+                if (mi.wrapLateCompacted(*output)) {
+                    output->lateVersion = version;
+                }
+                continue;
+            }
+            const bool recordRejected = view.recordRejected && hiZ;
             output->culler->cullMulti(multiMesh.instanceBuffer(), multiMesh.drawIdBuffer(),
-                multiMesh.memberBuffer(), params, hiZ);
+                multiMesh.memberBuffer(), params, hiZ, recordRejected);
             output->culledVersion = version;
+            if (recordRejected) {
+                output->rejectedVersion = version;
+                view.camera->setOcclusionRejectedVersion(version);
+            }
         }
     }
 
@@ -485,7 +519,8 @@ namespace visutwin::canvas
 
                 for (const GpuCullView& view : views) {
                     auto* output = mi->gpuCullOutputFor(view.camera);
-                    if (!output) {
+                    if (!output || (view.late && (!mi->gpuOcclusionCulling() ||
+                            output->rejectedVersion != version || output->culledVersion != version))) {
                         continue;
                     }
                     // Occlusion against the view's pyramid, its view-projection carried into the
@@ -511,8 +546,20 @@ namespace visutwin::canvas
                             }
                         }
                     }
-                    output->culler->cull(srcData.vertexBuffer, params, hiZ);
+                    if (view.late) {
+                        output->culler->cullLate(srcData.vertexBuffer, params, hiZ);
+                        if (mi->wrapLateCompacted(*output)) {
+                            output->lateVersion = version;
+                        }
+                        continue;
+                    }
+                    const bool recordRejected = view.recordRejected && hiZ;
+                    output->culler->cull(srcData.vertexBuffer, params, hiZ, recordRejected);
                     output->culledVersion = version;
+                    if (recordRejected) {
+                        output->rejectedVersion = version;
+                        view.camera->setOcclusionRejectedVersion(version);
+                    }
                 }
                 mi->pruneGpuCullOutputs(version - kStaleFrames);
             }

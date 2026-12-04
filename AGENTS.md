@@ -3505,9 +3505,11 @@ present, but the rule below never depends on reading it.
   indirect draws. `tests/gpuInstanceCullTests.cpp` (label `gpu`) culls on the real device
   and compares the read-back arguments and instances with a CPU cull; no example
   renders with GPU culling on (`VISUTWIN_GPU_CULL=1` turns it on for every instanced mesh in
-  the examples, `=2` adds occlusion; it converts a 64-byte instance buffer to the 80-byte
-  coloured format the cull compacts, which on Metal changes the frame by itself, so compare
-  `=1` with `=2`, not with neither).
+  the examples, `=2` adds occlusion, `=3` occlusion without the second phase; it converts a
+  64-byte instance buffer to the 80-byte coloured format the cull compacts, which on Metal
+  changes the frame by itself, so compare `=1` with `=2`, not with neither). The compaction
+  appends in atomic order, so overlapping instances can tie differently run to run (a pixel or
+  two of `instancing-basic`).
 - **GPU occlusion culling tests against THIS frame's depth under a camera frame, and against
   the PREVIOUS frame's pyramid otherwise.** `MeshInstance::setGpuOcclusionCulling` (off by
   default) plus a camera that builds a pyramid (`CameraComponent::requestHiZ`). Under a camera
@@ -3517,10 +3519,21 @@ present, but the rule below never depends on reading it.
   camera's instances against it (`Renderer::cullGpuInstancesInFrame`) before the scene pass
   draws: exact for the frame, nothing drawn late. It marks the camera
   (`Camera::gpuOcclusionInFrame`), and the graph-build cull of a marked camera tests the frustum
-  alone. A camera without a frame has no point between its depth and its shading, so its
-  graph-build cull tests the pyramid built in its after-passes the frame before, used only while
-  `HiZMapHandle::renderVersion` is this frame's minus one, and what this frame uncovers is drawn
-  one frame late. `RenderPassHiZ` builds at most once a frame. The projection is the depth's own
+  alone. A camera without a frame culls in TWO phases (`Camera::gpuOcclusionSecondPhase`, on by
+  default): its graph-build cull tests the pyramid of the frame before (used only while
+  `HiZMapHandle::renderVersion` is this frame's minus one) and marks in a per-instance flag
+  buffer what occlusion ALONE dropped (variant `occlusion-first`, `Camera::occlusionRejectedVersion`);
+  right after its depth grab a late `RenderPassOcclusionCull` builds this frame's pyramid and
+  re-tests the marked instances (variant `late`, `Renderer::cullGpuInstancesLate`) into a late
+  set of each output, and `RenderPassOcclusionLateDraw` draws those onto the camera's target
+  (its opaque actions before the depth layer, nothing cleared, no layer events), before the
+  colour grab. So nothing is drawn late, but three things follow: the DEPTH grab of a frame that
+  reveals an instance lacks it (that frame only); the late pass loads and stores the target
+  again whether or not anything was revealed (0.05-0.06 ms on a 4x MSAA back buffer at 900x700);
+  and a new path drawing GPU-culled instances for such a camera owes the late set too
+  (`MeshInstance::lateCulledOutput`). Every cull kernel binds all its buffers, the flag buffer
+  `rejected` included, so the uniform block keeps its place in the name order. Off, what this
+  frame uncovers is drawn one frame late. `RenderPassHiZ` builds at most once a frame. The projection is the depth's own
   matrix carried into the instances' space (`InstanceCullParams::occlusionMatrix`, radius in the
   instances' units in `occlusion[1]`): in the frame, the matrix the camera frame published
   with its depth (`prepassViewProjection`, jittered as the prepass and the forward view draw).

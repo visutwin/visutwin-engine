@@ -475,6 +475,95 @@ int main()
             occlusionCuller->cull(occlusionInput, occlusionParams, std::make_shared<HiZMapHandle>());
             check(survivors(occlusionCuller.get()).size() == count, "with no pyramid built every instance is kept");
 
+            std::cout << "\ntwo phases: the late cull re-tests what occlusion alone dropped\n";
+            {
+                // The instances of command `command` of a culler's late phase, by tag.
+                const auto lateSurvivors = [&](InstanceCuller* culler, const uint32_t command, const uint32_t first) {
+                    std::vector<uint32_t> kept;
+                    const uint32_t visible = culler->visibleCountReadback(command, true);
+                    auto compacted = culler->lateCompactedNativeBuffer()
+                        ? device->createVertexBufferFromNativeBuffer(format, static_cast<int>(count),
+                              culler->lateCompactedNativeBuffer()) : nullptr;
+                    std::vector<Instance> out(std::min(visible, count - std::min(first, count)));
+                    if (compacted && !out.empty() &&
+                        compacted->read(first * sizeof(Instance), out.size() * sizeof(Instance), out.data())) {
+                        for (const Instance& instance : out) {
+                            kept.push_back(static_cast<uint32_t>(instance.color[0]));
+                        }
+                    }
+                    std::sort(kept.begin(), kept.end());
+                    return kept;
+                };
+                std::vector<uint32_t> hiddenExpected;
+                for (uint32_t i = 0; i < count; ++i) {
+                    if (placed[i].hidden) {
+                        hiddenExpected.push_back(i);
+                    }
+                }
+                // An unbuilt pyramid hides nothing: it stands for one in which the occluder is gone.
+                const auto revealed = std::make_shared<HiZMapHandle>();
+                occlusionCuller->cull(occlusionInput, occlusionParams, handle, true);
+                check(survivors(occlusionCuller.get()) == keptExpected, "the first phase keeps what it kept before");
+                occlusionCuller->cullLate(occlusionInput, occlusionParams, handle);
+                check(lateSurvivors(occlusionCuller.get(), 0, 0).empty(),
+                    "against the same pyramid the late phase keeps nothing");
+                occlusionCuller->cullLate(occlusionInput, occlusionParams, revealed);
+                const auto late = lateSurvivors(occlusionCuller.get(), 0, 0);
+                check(late == hiddenExpected, "against one without the occluder it keeps exactly the 9 dropped: " +
+                    names(late));
+                check(survivors(occlusionCuller.get()) == keptExpected, "and leaves the first phase's set alone");
+
+                // The multi-mesh kernels: the first 8 instances are member 0, the rest member 1.
+                constexpr uint32_t kSplit = 8;
+                std::vector<uint32_t> drawIds(count);
+                for (uint32_t i = 0; i < count; ++i) {
+                    drawIds[i] = i < kSplit ? 0u : 1u;
+                }
+                InstanceCullMember members[2];
+                for (uint32_t m = 0; m < 2; ++m) {
+                    members[m].indexCount = 36;
+                    members[m].firstInstance = m == 0 ? 0u : kSplit;
+                    members[m].radius = 0.3f;
+                }
+                const auto buffer = [&](const void* data, const size_t bytes, const int stride) {
+                    VertexBufferOptions options;
+                    options.data.resize(bytes);
+                    std::memcpy(options.data.data(), data, bytes);
+                    return device->createVertexBuffer(std::make_shared<VertexFormat>(stride, true, false),
+                        static_cast<int>(bytes / static_cast<size_t>(stride)), options);
+                };
+                const auto drawIdBuffer = buffer(drawIds.data(), drawIds.size() * sizeof(uint32_t), sizeof(uint32_t));
+                const auto memberBuffer = buffer(members, sizeof(members), sizeof(InstanceCullMember));
+                MultiCullParams multiParams{};
+                for (auto& plane : multiParams.frustumPlanes) {
+                    plane[3] = 1.0e6f;
+                }
+                multiParams.counts[0] = count;
+                multiParams.counts[1] = 2;
+                viewProjection.store(multiParams.occlusionMatrix);
+                multiParams.occlusion[0] = 1.0f;
+                multiParams.occlusion[1] = 1.0f;
+                std::unique_ptr<InstanceCuller> multiCuller = device->createInstanceCuller();
+                multiCuller->reserve(count);
+                multiCuller->cullMulti(occlusionInput, drawIdBuffer, memberBuffer, multiParams, handle, true);
+                multiCuller->cullMultiLate(occlusionInput, drawIdBuffer, memberBuffer, multiParams, revealed);
+                std::vector<uint32_t> multiLate = lateSurvivors(multiCuller.get(), 0, 0);
+                const auto second = lateSurvivors(multiCuller.get(), 1, kSplit);
+                multiLate.insert(multiLate.end(), second.begin(), second.end());
+                std::sort(multiLate.begin(), multiLate.end());
+                bool inRange = true;
+                for (const uint32_t i : lateSurvivors(multiCuller.get(), 0, 0)) {
+                    inRange = inRange && i < kSplit;
+                }
+                for (const uint32_t i : second) {
+                    inRange = inRange && i >= kSplit;
+                }
+                check(multiLate == hiddenExpected && inRange,
+                    "the multi-mesh late phase keeps the 9, each in its member's range: " + names(multiLate));
+                check(multiCuller->visibleCountReadback(0) + multiCuller->visibleCountReadback(1) == keptExpected.size(),
+                    "and its first phase kept the rest");
+            }
+
             std::cout << "\nthrough the renderer, for a camera whose pyramid is a frame old\n";
             auto engine = makeTestEngine<RenderComponentSystem, CameraComponentSystem>(device);
             auto* cameraEntity = addTo(engine->root(), newEntity(engine.get(), "occlusion-camera"));

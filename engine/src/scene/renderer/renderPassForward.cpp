@@ -177,7 +177,7 @@ namespace visutwin::canvas
         auto* layer = renderAction->layer;
         auto* target = renderAction->renderTarget.get();
 
-        if (_scene) {
+        if (_scene && _layerEvents) {
             _scene->fire("prerender:layer", renderAction->camera, layer, renderAction->transparent);
         }
 
@@ -189,7 +189,7 @@ namespace visutwin::canvas
 
         _renderer->renderForwardLayer(camera, target, layer, renderAction->transparent);
 
-        if (_scene) {
+        if (_scene && _layerEvents) {
             _scene->fire("postrender:layer", renderAction->camera, layer, renderAction->transparent);
         }
     }

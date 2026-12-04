@@ -2445,7 +2445,7 @@ the depth's viewport, or a pyramid not built, keeps the instance. It is opt-in p
 frame old (the cull dispatches at graph build, before this frame's pyramid), so it tests last
 frame's depth with last frame's matrix, and what this frame uncovers is drawn one frame late.
 The second phase (re-testing the culled set against this frame's pyramid and drawing what
-passes) is NOT built; it needs the cull split around the scene pass. `ComputeInstanceCuller`
+passes) was built later; see "Two-phase occlusion" below. `ComputeInstanceCuller`
 keeps a Compute per variant, so a frustum-only cull binds no scene maps. Found on the way: the
 renderer culled whatever buffer the mesh instance held now, checking the 80-byte format only
 when culling was enabled; an application re-setting its instances in the 64-byte format each
@@ -2491,9 +2491,8 @@ prepass's own jittered view-projection (`prepassViewProjection`, shared with the
 end state with no frame of lag, and one pyramid per frame (`RenderPassHiZ` builds at most once a
 frame, so its after-pass run is skipped). The pass marks the camera
 (`Camera::gpuOcclusionInFrame`), and the graph-build cull of a marked camera tests the frustum
-alone, as the fallback the in-frame cull replaces. A camera WITHOUT a frame keeps the single phase
-against last frame's pyramid: it has no point between its depth and its shading, and giving it
-one means a prepass of its own. Found on the way, and fixed: a camera frame published its depth
+alone, as the fallback the in-frame cull replaces. A camera WITHOUT a frame kept the single phase
+against last frame's pyramid until the two-phase cull below. Found on the way, and fixed: a camera frame published its depth
 handle in its first pass, before the forward pass stores this frame's matrices, so the handle's
 `viewProjection(Inverse)` were the PREVIOUS frame's (a compute kernel unprojecting the scene depth
 through a camera frame placed every point where the camera looked a frame earlier). It now passes
@@ -2526,6 +2525,44 @@ The forced prepass is the larger part of the price where the camera would not re
 anyway (gooch draws its 500 instances twice); the cull itself is under a tenth of a millisecond
 on Metal and within the spread on Vulkan. Still unmeasured: the saving, since no shipped scene
 hides a whole instance.
+
+**Two-phase occlusion (2026-12-04).** A camera without a camera frame now culls in two phases
+(`Camera::gpuOcclusionSecondPhase`, on by default). Its point between depth and shading is its
+depth grab, which a requested pyramid already forces (`requestHiZ` requests the scene depth map,
+which splits the camera's block at the depth layer). Phase one is the graph-build cull against
+last frame's pyramid, in variant `occlusion-first`, which also writes a uint per instance into a
+flag buffer (`rejected`, every cull kernel binds it so the block stays at the end of the name
+order: binding 4, 6 for the multi-mesh kernels): 1 where occlusion ALONE dropped the instance.
+The camera records the frame (`occlusionRejectedVersion`). The forward renderer then schedules,
+between the depth grab and the colour grab (`ForwardRenderer::addGrabPasses`, the grab order
+unchanged when there is no late pass): a late `RenderPassOcclusionCull`, which builds this
+frame's pyramid from the grab and runs `Renderer::cullGpuInstancesLate` (variant `late`: only the
+flagged instances, against this frame's pyramid, into each output's late compacted buffer and
+arguments, `ComputeInstanceCuller::cullLate` / `cullMultiLate`), and a
+`RenderPassOcclusionLateDraw`: a forward pass over copies of the camera's opaque actions before
+the depth layer, on their target, with no clears, no camera or layer events and no precompile,
+under `Renderer::setLateOcclusionCamera`, in which `renderForwardLayer` collects only the
+instances with a late set this frame (`MeshInstance::lateCulledOutput`), leaves the kept draw
+order alone, and draws each late set by its own indirect arguments. The colour grab therefore
+holds what the late pass drew; the depth grab does not, in the frame that reveals it only (the
+next frame's first phase keeps the instance: the pyramid behind it is farther). A late pass is
+added only in a frame whose first phase marked something, but on the GPU it runs whether or not
+anything was revealed. Verified: `tests/occlusionTwoPhaseGpuTests.cpp` (`gpu`, 13 checks, both
+backends, Vulkan under validation) renders a camera into a texture through the engine: with a
+red occluder in place the first phase keeps none of 9 green instances and the late phase none;
+the frame the occluder is switched off, the first phase still keeps none and the late phase all
+9, and the frame shows their 1296 pixels, as the next frame does by the first phase alone; with
+the second phase off they are missing that frame and appear the next. `gpuInstanceCullTests`
+adds both late kernels at the culler (the 9 hidden kept exactly against a pyramid without the
+occluder, none against the same one, the first phase's set untouched; the multi-mesh one with
+the 9 split over two members, each in its member's range). In the examples
+(`VISUTWIN_GPU_CULL=2` two-phase, `=3` one-phase) multi-mesh is bit-identical in all three modes
+and instancing-basic two-phase against one-phase within its own run-to-run spread (1-2 pixels:
+the cull's atomic append order). Cost on `instancing-basic`, Metal, 900x700, 4x MSAA back buffer,
+nothing revealed, frame GPU medians of three alternated runs: 0.907 against 0.885 ms one-phase;
+GPU_PASSES gives the late cull 0.009 ms and the late draw 0.06 ms, mostly reloading and storing
+the multisampled target (the pass row also absorbs overlap). Not measured: the saving, as no
+shipped scene hides a whole instance.
 
 
 **Step (d) result (2026-11-08).** A mesh instance's sub-draw list (`setMultiDraw`, a
