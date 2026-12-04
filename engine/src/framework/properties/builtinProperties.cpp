@@ -539,7 +539,73 @@ namespace visutwin::canvas
                     [](Scene& s, const float value) { s.setFogLinear(s.fog().start, value); })
                 .property("fogDensity", [](const Scene& s) { return s.fog().density; },
                     [](Scene& s, const float value) { s.setFogDensity(value); }).range(0, 1, 0.001f)
-                    .describe("Exponential fog.");
+                    .describe("Exponential fog.")
+                .property("atmosphere", &Scene::atmosphereEnabled, &Scene::setAtmosphereEnabled)
+                    .describe("The sky drawn by an atmosphere model in place of the skybox.")
+                .property("atmosphereModel", &Scene::atmosphereModel, &Scene::setAtmosphereModel)
+                    .options({{static_cast<int>(AtmosphereModel::Nishita), "nishita"},
+                        {static_cast<int>(AtmosphereModel::Hillaire), "hillaire"}})
+                    .describe("Hillaire adds multiple scattering, ozone and aerial perspective on geometry.")
+                .property("atmospherePlanetCenter",
+                    [](const Scene& s) {
+                        const auto& c = s.atmosphereUniforms().planetCenter;
+                        return Vector3(c[0], c[1], c[2]);
+                    },
+                    [](Scene& s, const Vector3& value) {
+                        AtmosphereUniforms block = s.atmosphereUniforms();
+                        block.planetCenter[0] = value.getX();
+                        block.planetCenter[1] = value.getY();
+                        block.planetCenter[2] = value.getZ();
+                        s.setAtmosphereUniforms(block);
+                    })
+                    .unit("m").describe("The planet's centre relative to the camera, in world axes.")
+                .property("atmospherePlanetRadius", [](const Scene& s) { return s.atmosphereUniforms().planetRadius; },
+                    [](Scene& s, const float value) {
+                        AtmosphereUniforms block = s.atmosphereUniforms();
+                        block.planetRadius = value;
+                        s.setAtmosphereUniforms(block);
+                    }).unit("m")
+                .property("atmosphereRadius", [](const Scene& s) { return s.atmosphereUniforms().atmosphereRadius; },
+                    [](Scene& s, const float value) {
+                        AtmosphereUniforms block = s.atmosphereUniforms();
+                        block.atmosphereRadius = value;
+                        s.setAtmosphereUniforms(block);
+                    }).unit("m").describe("Where the atmosphere ends, from the planet's centre.")
+                .property("atmosphereSunDirection",
+                    [](const Scene& s) {
+                        const auto& d = s.atmosphereUniforms().sunDirection;
+                        return Vector3(d[0], d[1], d[2]);
+                    },
+                    [](Scene& s, const Vector3& value) {
+                        AtmosphereUniforms block = s.atmosphereUniforms();
+                        block.sunDirection[0] = value.getX();
+                        block.sunDirection[1] = value.getY();
+                        block.sunDirection[2] = value.getZ();
+                        s.setAtmosphereUniforms(block);
+                    })
+                    .describe("Toward the sun, in world axes.")
+                .property("atmosphereSunIntensity", [](const Scene& s) { return s.atmosphereUniforms().sunIntensity; },
+                    [](Scene& s, const float value) {
+                        AtmosphereUniforms block = s.atmosphereUniforms();
+                        block.sunIntensity = value;
+                        s.setAtmosphereUniforms(block);
+                    }).range(0, 100, 0.1f)
+                .property("aerialPerspective", [](const Scene& s) { return s.hillaireAtmosphere().aerialPerspective; },
+                    [](Scene& s, const bool value) { s.hillaireAtmosphere().aerialPerspective = value; })
+                    .describe("Hillaire: fogged materials take the air between the camera and them.")
+                .property("aerialPerspectiveDepth", [](const Scene& s) { return s.hillaireAtmosphere().aerialDepth; },
+                    [](Scene& s, const float value) { s.hillaireAtmosphere().aerialDepth = value; })
+                    .unit("m").range(1000, 400000, 1000).describe("How far the aerial-perspective volume reaches.")
+                .property("atmosphereMetresPerUnit", [](const Scene& s) { return s.hillaireAtmosphere().metresPerUnit; },
+                    [](Scene& s, const float value) { s.hillaireAtmosphere().metresPerUnit = value; })
+                    .range(0, 1000, 0.1f).describe("Hillaire: the metres in a world unit, for aerial perspective.")
+                .property("atmosphereGroundAlbedo", [](const Scene& s) { return s.hillaireAtmosphere().groundAlbedo; },
+                    [](Scene& s, const Color& value) { s.hillaireAtmosphere().groundAlbedo = value; })
+                    .describe("Hillaire, linear: the ground the sky lights and that lights the sky.")
+                .property("atmosphereMultipleScattering",
+                    [](const Scene& s) { return s.hillaireAtmosphere().multipleScattering; },
+                    [](Scene& s, const float value) { s.hillaireAtmosphere().multipleScattering = value; })
+                    .range(0, 2, 0.05f).describe("Hillaire: scales the second and higher orders of scattering.");
         }
 
         void registerStandardMaterial(PropertyRegistry& registry)

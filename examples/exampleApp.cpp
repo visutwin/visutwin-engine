@@ -601,6 +601,44 @@ namespace visutwin::canvas
             }
         }
 
+        // VISUTWIN_ATMOSPHERE=<nishita|hillaire>[,metresPerUnit[,altitude]]: the scene's sky drawn by
+        // an atmosphere model, the camera `altitude` metres above the ground, the sun along the first
+        // directional light (followed each frame); Hillaire adds aerial perspective at metresPerUnit.
+        if (const char* atmosphere = std::getenv("VISUTWIN_ATMOSPHERE"); atmosphere && *atmosphere) {
+            char model[16] = {};
+            float metresPerUnit = 1.0f, altitude = 1.0f;
+            if (std::sscanf(atmosphere, "%15[a-z],%f,%f", model, &metresPerUnit, &altitude) >= 1) {
+                Scene* scene = _engine->scene().get();
+                AtmosphereUniforms block = scene->atmosphereUniforms();
+                block.planetCenter[1] = -(block.planetRadius + std::max(altitude, 0.0f));
+                block.cameraAltitude = std::max(altitude, 0.0f);
+                scene->setAtmosphereUniforms(block);
+                scene->setAtmosphereModel(std::string_view(model) == "nishita" ? AtmosphereModel::Nishita
+                                                                                : AtmosphereModel::Hillaire);
+                scene->hillaireAtmosphere().metresPerUnit = metresPerUnit;
+                scene->setAtmosphereEnabled(true);
+                _engine->on("prerender", [this]() {
+                    for (const auto* light : _engine->components().instances<LightComponent>()) {
+                        if (light && light->active() && light->type() == LightType::LIGHTTYPE_DIRECTIONAL) {
+                            Scene* s = _engine->scene().get();
+                            AtmosphereUniforms b = s->atmosphereUniforms();
+                            const Vector3 toSun = light->direction() * -1.0f;
+                            b.sunDirection[0] = toSun.getX();
+                            b.sunDirection[1] = toSun.getY();
+                            b.sunDirection[2] = toSun.getZ();
+                            s->setAtmosphereUniforms(b);
+                            break;
+                        }
+                    }
+                });
+                spdlog::info("Atmosphere {} at {} m per unit, camera {} m up, from VISUTWIN_ATMOSPHERE", model,
+                    metresPerUnit, altitude);
+            } else {
+                spdlog::warn("VISUTWIN_ATMOSPHERE='{}' is not <nishita|hillaire>[,metresPerUnit[,altitude]]; ignored",
+                    atmosphere);
+            }
+        }
+
         // VISUTWIN_LOCAL_LIGHT=x,y,z,intensity,range[,shadows[,spotAngle[,clustered]]]: a white
         // omni light, a spot aimed down when spotAngle > 0, non-clustered when clustered is 0.
         if (const char* local = std::getenv("VISUTWIN_LOCAL_LIGHT"); local && *local) {

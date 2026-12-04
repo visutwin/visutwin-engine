@@ -320,6 +320,20 @@ namespace visutwin::canvas
             BindlessSamplers::indexOf(textureSamplerState(*texture, 1.0f))) : 0u;
     }
 
+    void GraphicsDevice::setAtmosphereLuts(Texture* transmittance, Texture* skyView, Texture* aerial,
+        const float aerialDepth, const float metresPerUnit)
+    {
+        const auto laneOf = [](const Texture* texture) {
+            return texture ? packBindlessLane(texture->bindlessIndex(),
+                BindlessSamplers::indexOf(textureSamplerState(*texture, 1.0f))) : 0u;
+        };
+        _atmosphereLutBinding.lanes[0] = laneOf(transmittance);
+        _atmosphereLutBinding.lanes[1] = laneOf(skyView);
+        _atmosphereLutBinding.lanes[2] = laneOf(aerial);
+        _atmosphereLutBinding.aerial[0] = aerialDepth;
+        _atmosphereLutBinding.aerial[1] = metresPerUnit;
+    }
+
     void GraphicsDevice::setMaxPixelRatio(const float value)
     {
         if (!(value > 0.0f)) {

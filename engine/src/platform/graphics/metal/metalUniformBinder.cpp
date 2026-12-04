@@ -255,7 +255,8 @@ namespace visutwin::canvas
         const uint64_t materialVersion,
         const void* uniformData,
         const size_t uniformSize,
-        const bool hdrPass, const uint32_t contactShadowLane, const uint32_t hiZLane)
+        const bool hdrPass, const uint32_t contactShadowLane, const uint32_t hiZLane,
+        const AtmosphereLutBinding& atmosphere)
     {
         // Slot 3 reuses the previous draw's upload, or the pass's default block. A null key is
         // NEVER reused: every quad draw would otherwise read the first quad's block.
@@ -308,6 +309,12 @@ namespace visutwin::canvas
         }
         if (hiZLane != _lightingUniforms.flagsAndPad[3]) {
             _lightingUniforms.flagsAndPad[3] = hiZLane;
+            markLightingChanged();
+        }
+        if (std::memcmp(atmosphere.lanes, _lightingUniforms.atmosphereLanes, sizeof(atmosphere.lanes)) != 0 ||
+            std::memcmp(atmosphere.aerial, _lightingUniforms.atmosphereAerial, sizeof(atmosphere.aerial)) != 0) {
+            std::memcpy(_lightingUniforms.atmosphereLanes, atmosphere.lanes, sizeof(atmosphere.lanes));
+            std::memcpy(_lightingUniforms.atmosphereAerial, atmosphere.aerial, sizeof(atmosphere.aerial));
             markLightingChanged();
         }
 

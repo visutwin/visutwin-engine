@@ -959,6 +959,13 @@ namespace visutwin::canvas
             _lightingUbo.flagsAndPad[3] = hiZForwardLane();
             _lightingNeedsUpload = true;
         }
+        const AtmosphereLutBinding& atmosphere = atmosphereLutBinding();
+        if (std::memcmp(atmosphere.lanes, _lightingUbo.atmosphereLanes, sizeof(atmosphere.lanes)) != 0 ||
+            std::memcmp(atmosphere.aerial, _lightingUbo.atmosphereAerial, sizeof(atmosphere.aerial)) != 0) {
+            std::memcpy(_lightingUbo.atmosphereLanes, atmosphere.lanes, sizeof(atmosphere.lanes));
+            std::memcpy(_lightingUbo.atmosphereAerial, atmosphere.aerial, sizeof(atmosphere.aerial));
+            _lightingNeedsUpload = true;
+        }
     }
 
     bool VulkanGraphicsDevice::bindLightingSet(VkCommandBuffer cmd)

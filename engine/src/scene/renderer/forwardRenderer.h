@@ -62,6 +62,8 @@ namespace visutwin::canvas
         /// Resolves ASPECT_AUTO cameras, then culls once per (camera, layer).
         void cullMeshInstancesForFrame(LayerComposition& layerComposition);
         void cullLightsForFrame(LayerComposition& layerComposition);
+        /// The Hillaire atmosphere's table passes, for the cameras rendering this frame.
+        void addAtmospherePasses(FrameGraph* frameGraph, LayerComposition& layerComposition);
         /// Culls the shadowed local lights and adds passes for those owning their maps;
         /// returns the lights the clustered atlas shadows.
         std::vector<Light*> addLocalShadowPasses(FrameGraph* frameGraph);

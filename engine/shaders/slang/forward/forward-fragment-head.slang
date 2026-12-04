@@ -121,6 +121,9 @@ struct LightingData
     float4 hazeRotation[3];
     float4 hazeParams;
     ProbeVolumeData probeVolume;
+    // The Hillaire atmosphere's tables by bindless lane: transmittance, sky view, aerial volume.
+    uint4 atmosphereLanes;
+    float4 atmosphereAerial;           // the aerial volume's depth (m), metres per world unit
 };
 
 [[vk::binding(0, 2)]] ConstantBuffer<LightingData> lighting : register(b4);

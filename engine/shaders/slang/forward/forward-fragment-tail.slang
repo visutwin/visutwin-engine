@@ -181,6 +181,10 @@
         f = forwardUserFogFactor(clamp(f, 0.0, 1.0), fragWorldPos);
         color = lerp(lighting.fogColorDensity.rgb, color, f);
     }
+    // The Hillaire atmosphere's air between the camera and the surface, after any fog.
+    if (vtFeatureEnabled(VT_FEATURE_AERIAL_PERSPECTIVE_BIT)) {
+        color = applyAerialPerspective(color, fragWorldPos);
+    }
 
     vtOutputNormal = N;
     vtOutputGloss = 1.0 - roughness;

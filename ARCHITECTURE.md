@@ -2252,6 +2252,73 @@ Two traps, both of which silently produce no sky at all:
 With the ray stuck underground, changing sun direction or intensity looks like it
 does nothing, which is a misleading symptom.
 
+### Atmosphere (Hillaire)
+`Scene::setAtmosphereModel(AtmosphereModel::Hillaire)` draws the scene's atmosphere (still
+`setAtmosphereEnabled`, and still the atmosphere block, typed as `AtmosphereUniforms` in
+`scene/atmosphere.h`) from the tables of Hillaire's 2020 model instead of marching every sky
+pixel. `HillaireAtmosphere` (`scene/graphics/hillaireAtmosphere.h`, the program `atmosphere-lut`,
+the module `vtatmosphere`) owns the tables and their quad passes. The renderer makes it the first
+time a scene draws with the model, and adds its passes at the top of the graph build
+(`ForwardRenderer::addAtmospherePasses`, after the prepend passes):
+- **transmittance** (256x64 RGBA16F, Bruneton's mapping) and **multiple scattering** (32x32,
+  Hillaire's isotropic approximation: 64 directions, then the geometric series), rebuilt only when
+  the medium changes (the radii, Rayleigh, Mie, ozone, ground albedo or the multiple scattering
+  scale);
+- **sky view** (192x108), every frame, from the camera's height and the sun. The zenith angle is
+  compressed toward the horizon on both sides of it, and the azimuth is measured from the sun over
+  [0, pi], since the sky is symmetric about the sun's vertical. Below the horizon it holds the
+  sunlit ground (the ground albedo) seen through the air;
+- **aerial perspective**, every frame, one volume per camera: 32 slices of 32x32 froxels, side by
+  side in a 1024x32 RGBA16F texture. Each froxel holds the radiance scattered toward the camera,
+  and the mean transmittance, from the camera to its slice's far distance, which is
+  depth x ((i + 1) / 32)^2 so the near slices are thin.
+
+What the model adds to the block is `HillaireAtmosphereSettings`: the Mie absorption (the
+extinction is scattering plus absorption; the default, a tenth of the default scattering, matches
+the Nishita model's 1.1 factor), ozone (a tent of absorption around 25 km), the ground albedo, the
+scale of the higher orders, aerial perspective and its depth, and the metres in a world unit
+(geo's 1).
+
+The forward program reads the tables through their bindless lanes in
+`LightingBlock::atmosphereLanes` / `atmosphereAerial`, which are appended to the block and copied
+by both binders from `GraphicsDevice::atmosphereLutBinding()`. The renderer sets these per layer
+(`HillaireAtmosphere::bind`), with the camera's volume only if this frame's passes built one. The
+sky takes `VT_FEATURE_ATMOSPHERE_LUT` (`hillaireSky`: the sky-view table, plus the sun disc through
+the transmittance). Lit, fogged materials take `VT_FEATURE_AERIAL_PERSPECTIVE`
+(`applyAerialPerspective` in the tail, after the fog), which computes `color * T + inscattered`
+with:
+- the uv from projecting the surface with the block's view-projection;
+- the slice from its distance in metres, interpolated between two slices;
+- a fade from nothing to the first slice for surfaces nearer than it.
+
+Both features are frame switches.
+
+Limits:
+- **One block for every camera.** The camera-local planet centre is the scene's, so every camera
+  sees the sky from one height. The aerial volume follows each camera's own frustum, but from that
+  same height.
+- **Some draws get no aerial perspective.** A multi-view camera has no volume. Particles,
+  splats, unlit materials and geo's globe surface take none; the globe has its own shader and
+  still uses its Nishita ground haze. A surface beyond the volume's depth takes the last slice.
+- **Not built:** tinting the directional light by the sun's transmittance, and volumetric clouds
+  with cloud shadows (the same family of tables).
+
+`tests/atmosphereGpuTests.cpp` (`gpu`) holds texels of every table against a double-precision CPU
+model of the same integrals:
+
+| Check | Worst difference |
+|---|---|
+| Transmittance texels | 0.1% |
+| Multiple scattering texels | 0.1% |
+| Sky-view texels | 1.5% |
+| Aerial-perspective froxels | 1.2% |
+| Frame's sky 30 degrees up | 1% |
+| Black wall 11 km away | 0.5% |
+| Single scattering alone (no higher orders, ozone or ground) against the Nishita sky | the 8-bit step |
+
+`graphics/atmosphere` shows it, and `VISUTWIN_ATMOSPHERE=hillaire,<metresPerUnit>,<altitude>`
+puts it on any example.
+
 ## Design directions from the Bevy comparison (2026-11-06)
 
 A design note, not a plan: four directions judged worth borrowing from Bevy (0.20-dev

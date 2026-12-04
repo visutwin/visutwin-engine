@@ -9,6 +9,7 @@
 #include <memory>
 #include <vector>
 
+#include "atmosphere.h"
 #include "composition/layerComposition.h"
 #include "core/math/quaternion.h"
 #include "immediate/immediate.h"
@@ -175,6 +176,16 @@ namespace visutwin::canvas
 
         /// `data` is a 96-byte AtmosphereUniforms-compatible struct.
         void setAtmosphereUniforms(const void* data, size_t size);
+        void setAtmosphereUniforms(const AtmosphereUniforms& uniforms) { _atmosphereUniforms = uniforms; }
+        [[nodiscard]] const AtmosphereUniforms& atmosphereUniforms() const { return _atmosphereUniforms; }
+
+        /// Which model draws the atmosphere; both read the atmosphere block.
+        void setAtmosphereModel(const AtmosphereModel value) { _atmosphereModel = value; }
+        [[nodiscard]] AtmosphereModel atmosphereModel() const { return _atmosphereModel; }
+        /// What the Hillaire model adds to the block.
+        [[nodiscard]] const HillaireAtmosphereSettings& hillaireAtmosphere() const { return _hillaireAtmosphere; }
+        HillaireAtmosphereSettings& hillaireAtmosphere() { return _hillaireAtmosphere; }
+        void setHillaireAtmosphere(const HillaireAtmosphereSettings& value) { _hillaireAtmosphere = value; }
 
         const void* atmosphereUniformData() const { return &_atmosphereUniforms; }
         size_t atmosphereUniformSize() const { return sizeof(_atmosphereUniforms); }
@@ -232,10 +243,9 @@ namespace visutwin::canvas
         bool _debugNormalMapsEnabled = false;
         bool _atmosphereEnabled = false;
 
-        // Matches the GPU AtmosphereData layout.
-        struct alignas(16) AtmosphereUniformsStorage {
-            float data[24] = {};
-        } _atmosphereUniforms;
+        AtmosphereUniforms _atmosphereUniforms;
+        AtmosphereModel _atmosphereModel = AtmosphereModel::Nishita;
+        HillaireAtmosphereSettings _hillaireAtmosphere;
 
         std::vector<Texture*> _prefilteredCubemaps;
         std::unique_ptr<Texture> _internalEnvAtlas;   // built from _prefilteredCubemaps

@@ -148,7 +148,7 @@ namespace visutwin::canvas
             uint64_t materialVersion,
             const void* uniformData,
             size_t uniformSize,
-            bool hdrPass, uint32_t contactShadowLane, uint32_t hiZLane);
+            bool hdrPass, uint32_t contactShadowLane, uint32_t hiZLane, const AtmosphereLutBinding& atmosphere);
 
         /// The materialKey of a draw that has no material and no block of its own.
         [[nodiscard]] static const void* sharedDefaultBlockKey();

@@ -37,7 +37,7 @@ namespace visutwin::canvas
         /// contract: a mismatch otherwise shows only at draw time, or reads another binding.
         void validateForwardLayout()
         {
-            static_assert(sizeof(VulkanLightingUBO) == 3328);
+            static_assert(sizeof(VulkanLightingUBO) == 3360);
             static_assert(offsetof(MaterialUniforms, emissiveTransform1) + sizeof(float) * 4 == 224);
             // alignof is 4: the layout relies on every vec4 landing 16-aligned by construction.
             static_assert(sizeof(MaterialUniforms) % 16 == 0);

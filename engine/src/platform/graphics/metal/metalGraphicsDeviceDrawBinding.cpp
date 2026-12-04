@@ -803,7 +803,8 @@ namespace visutwin::canvas
             }
         }
         _uniformBinder.submitPerDrawUniforms(passEncoder, _uniformRing.get(),
-            uniformKey, uniformVersion, uniforms.data, uniforms.size, hdrPass(), contactShadowLane(), hiZForwardLane());
+            uniformKey, uniformVersion, uniforms.data, uniforms.size, hdrPass(), contactShadowLane(), hiZForwardLane(),
+            atmosphereLutBinding());
     }
 
     void MetalGraphicsDevice::bindDrawSampler(MTL::RenderCommandEncoder* passEncoder)

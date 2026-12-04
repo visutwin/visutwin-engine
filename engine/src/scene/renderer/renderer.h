@@ -37,6 +37,7 @@ namespace visutwin::canvas
     class Layer;
     class ProgramLibrary;
     class ComponentRegistry;
+    class HillaireAtmosphere;
 
     class Renderer
     {
@@ -150,6 +151,9 @@ namespace visutwin::canvas
         }
         const std::vector<std::shared_ptr<RenderPass>>& prependPasses() const { return _prependPasses; }
 
+        /// The Hillaire atmosphere's tables, once a scene drew with them.
+        [[nodiscard]] const std::shared_ptr<HillaireAtmosphere>& hillaireAtmosphere() const { return _hillaireAtmosphere; }
+
         // One cull per camera, into each camera's own output, before any pass draws.
         void dispatchGpuInstanceCulling(const std::vector<Camera*>& cameras);
 
@@ -185,6 +189,8 @@ namespace visutwin::canvas
 
         std::vector<std::shared_ptr<RenderPass>> _appendPasses;
         std::vector<std::shared_ptr<RenderPass>> _prependPasses;
+        // The Hillaire atmosphere's tables, made when a scene first draws with them.
+        std::shared_ptr<HillaireAtmosphere> _hillaireAtmosphere;
         std::shared_ptr<GraphicsDevice> _device;
 
         std::shared_ptr<Scene> _scene;

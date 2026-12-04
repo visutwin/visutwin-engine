@@ -57,6 +57,8 @@
     X(DetailNormals,             "VT_FEATURE_DETAIL_NORMALS") \
     X(Displacement,              "VT_FEATURE_DISPLACEMENT") \
     X(Atmosphere,                "VT_FEATURE_ATMOSPHERE") \
+    X(AtmosphereLut,             "VT_FEATURE_ATMOSPHERE_LUT") \
+    X(AerialPerspective,         "VT_FEATURE_AERIAL_PERSPECTIVE") \
     X(ShadowCatcher,             "VT_FEATURE_SHADOW_CATCHER") \
     X(SkyCubemap,                "VT_FEATURE_SKY_CUBEMAP") \
     X(Instancing,                "VT_FEATURE_INSTANCING") \

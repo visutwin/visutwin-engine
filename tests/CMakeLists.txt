@@ -51,6 +51,8 @@ visutwin_add_unit_test(visutwin-occlusion-two-phase-gpu-tests occlusion-two-phas
     LABELS gpu TIMEOUT 60)
 # GPU culling of shadow casters through the engine (tests/shadowCullGpuTests.cpp).
 visutwin_add_unit_test(visutwin-shadow-cull-gpu-tests shadow-cull-gpu shadowCullGpuTests.cpp LABELS gpu TIMEOUT 60)
+# The Hillaire atmosphere's tables and frame against a CPU model (tests/atmosphereGpuTests.cpp).
+visutwin_add_unit_test(visutwin-atmosphere-gpu-tests atmosphere-gpu atmosphereGpuTests.cpp LABELS gpu TIMEOUT 120)
 # The motion program through the motion-vector pass's draw on a real device
 # (tests/motionVectorsGpuTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-motion-vectors-gpu-tests motion-vectors-gpu motionVectorsGpuTests.cpp

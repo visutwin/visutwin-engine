@@ -3,6 +3,7 @@
 //
 // Created by Arnis Lektauers on 07.10.2026
 //
+import vtatmosphere;
 
 // ── Nishita single-scattering atmosphere ──
 // Ray-sphere intersection. Returns (tNear, tFar), or (-1, -1) when there is no hit.
@@ -120,6 +121,84 @@ float3 nishitaScatter(float3 viewDir) {
         return float3(0.0);
     }
     return clamp(skyColor, float3(0.0), float3(100.0));
+}
+
+// ── Hillaire atmosphere: reads of the tables HillaireAtmosphere builds ──
+// The camera relative to the planet centre, in metres, from the atmosphere block.
+float3 hillaireCameraPosition()
+{
+    const float3 camera = -lighting.atmoPlanetCenterAndRadius.xyz;
+    const float planetR = lighting.atmoPlanetCenterAndRadius.w;
+    const float r = length(camera);
+    return r < planetR + 1.0 ? camera * ((planetR + 1.0) / max(r, 1.0)) : camera;
+}
+
+float3 hillaireTransmittance(float r, float mu)
+{
+    const uint lane = lighting.atmosphereLanes.x;
+    const float2 uv = transmittanceUv(lighting.atmoPlanetCenterAndRadius.w, lighting.atmoRadiusAndSunIntensity.x, r, mu);
+    return VT_BINDLESS_TEXTURE(lane).SampleLevel(VT_BINDLESS_SAMPLER(lane), uv, 0.0).rgb;
+}
+
+// The sky toward `viewDir` from the sky-view table, and the sun's disc through the transmittance.
+float3 hillaireSky(float3 viewDir)
+{
+    const float planetR = lighting.atmoPlanetCenterAndRadius.w;
+    const float3 camera = hillaireCameraPosition();
+    const float r = length(camera);
+    const float3 up = camera / r;
+    const float3 sunDir = normalize(lighting.atmoSunDirection.xyz);
+    const float mu = dot(viewDir, up);
+    // The azimuth away from the sun about the zenith; the sky is symmetric about the sun's vertical.
+    const float3 viewH = viewDir - up * mu;
+    const float3 sunH = sunDir - up * dot(sunDir, up);
+    const float viewLength = length(viewH);
+    const float sunLength = length(sunH);
+    const float cosAzimuth = viewLength > 1e-5 && sunLength > 1e-5 ? dot(viewH, sunH) / (viewLength * sunLength) : 1.0;
+    const uint lane = lighting.atmosphereLanes.y;
+    float3 sky = VT_BINDLESS_TEXTURE(lane).SampleLevel(VT_BINDLESS_SAMPLER(lane),
+        skyViewUv(planetR, r, mu, cosAzimuth), 0.0).rgb;
+    const float cosTheta = dot(viewDir, sunDir);
+    const float sunDiskCos = lighting.atmoRadiusAndSunIntensity.z;
+    if (cosTheta > sunDiskCos && !rayIntersectsGround(planetR, r, mu)) {
+        const float edge = smoothstep(sunDiskCos, sunDiskCos + 0.0002, cosTheta);
+        sky += lighting.atmoRadiusAndSunIntensity.y * hillaireTransmittance(r, mu) * edge;
+    }
+    return max(sky, float3(0.0));
+}
+
+// One slice of the aerial volume at a screen uv, clamped to the slice's own texels.
+float4 aerialSlice(float2 uv, float slice)
+{
+    const float2 halfTexel = 0.5 / kAerialLutSize.xy;
+    const float2 inside = clamp(uv, halfTexel, 1.0 - halfTexel);
+    const uint lane = lighting.atmosphereLanes.z;
+    return VT_BINDLESS_TEXTURE(lane).SampleLevel(VT_BINDLESS_SAMPLER(lane),
+        float2((slice + inside.x) / kAerialLutSize.z, inside.y), 0.0);
+}
+
+// The air between the camera and `worldPos`: the colour behind it attenuated, the light it
+// scatters toward the camera added.
+float3 applyAerialPerspective(float3 color, float3 worldPos)
+{
+    const float4 clip = mul(float4(worldPos, 1.0), lighting.viewProjection);
+    if (clip.w <= 0.0) {
+        return color;
+    }
+    const float2 uv = saturate(clip.xy / clip.w * float2(0.5, -0.5) + 0.5);
+    const float distance = length(worldPos - lighting.cameraPosExposure.xyz) * lighting.atmosphereAerial.y;
+    const float last = kAerialLutSize.z - 1.0;
+    const float s = aerialSliceCoordinate(distance, lighting.atmosphereAerial.x);
+    float4 air;
+    if (s < 0.0) {
+        // Between the camera (nothing scattered, nothing lost) and the first slice.
+        air = lerp(float4(0.0, 0.0, 0.0, 1.0), aerialSlice(uv, 0.0), s + 1.0);
+    } else {
+        const float clamped = min(s, last);
+        const float s0 = floor(clamped);
+        air = lerp(aerialSlice(uv, s0), aerialSlice(uv, min(s0 + 1.0, last)), clamped - s0);
+    }
+    return color * air.a + air.rgb;
 }
 
 // The BRDF terms live in common-brdf.slang; no local copies.

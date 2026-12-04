@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "atmosphereLutBinding.h"
 #include "probeVolumeBlock.h"
 #include "texture.h"
 
@@ -189,9 +190,12 @@ namespace visutwin::canvas
         float hazeParams[4]                       = {};   // density, 1 / height, base height
         // The probe volume of the camera drawn (VT_FEATURE_PROBE_VOLUME).
         ProbeVolumeBlock probeVolume;
+        // The Hillaire atmosphere (AtmosphereLutBinding), written by both binders.
+        uint32_t atmosphereLanes[4] = {};
+        float atmosphereAerial[4] = {32000.0f, 1.0f, 0.0f, 0.0f};
     };
     static_assert(sizeof(GpuLightBlock) == 112);
-    static_assert(sizeof(LightingBlock) == 3328, "the shaders of both backends declare this size");
+    static_assert(sizeof(LightingBlock) == 3360, "the shaders of both backends declare this size");
     static_assert(sizeof(LightingBlock) % 16 == 0);
 
     /// The six atmosphere vec4s, first member through last.

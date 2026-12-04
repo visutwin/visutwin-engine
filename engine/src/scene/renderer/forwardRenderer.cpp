@@ -14,6 +14,7 @@
 #include <unordered_set>
 
 #include "framework/components/light/lightComponent.h"
+#include "scene/graphics/hillaireAtmosphere.h"
 #include "scene/graphics/renderPassCameraFrame.h"
 #include "scene/light.h"
 #include "renderPassForward.h"
@@ -107,6 +108,8 @@ namespace visutwin::canvas
                 frameGraph->addRenderPass(prependPass);
             }
         }
+
+        addAtmospherePasses(frameGraph, *layerComposition);
 
         const std::vector<Light*> atlasLights = addLocalShadowPasses(frameGraph);
         if (_scene->clusteredLightingEnabled()) {
@@ -235,6 +238,25 @@ namespace visutwin::canvas
             }
         }
         executeMeshInstanceCull();
+    }
+
+    void ForwardRenderer::addAtmospherePasses(FrameGraph* frameGraph, LayerComposition& layerComposition)
+    {
+        if (!_scene || !_scene->atmosphereEnabled() || _scene->atmosphereModel() != AtmosphereModel::Hillaire) {
+            return;
+        }
+        if (!_hillaireAtmosphere) {
+            _hillaireAtmosphere = std::make_shared<HillaireAtmosphere>(_device);
+        }
+        std::vector<Camera*> cameras;
+        if (_scene->hillaireAtmosphere().aerialPerspective) {
+            for (const auto* action : layerComposition.renderActions()) {
+                if (action && action->firstCameraUse && action->camera && action->camera->camera()) {
+                    cameras.push_back(action->camera->camera());
+                }
+            }
+        }
+        _hillaireAtmosphere->addPasses(*frameGraph, *_scene, cameras, precompileFrame());
     }
 
     void ForwardRenderer::cullLightsForFrame(LayerComposition& layerComposition)

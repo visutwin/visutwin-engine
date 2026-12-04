@@ -6,6 +6,7 @@
 // Forward layer rendering: renderForwardLayer runs the stages below in order.
 #include "rendererInternal.h"
 
+#include "scene/graphics/hillaireAtmosphere.h"
 #include "scene/multiMesh.h"
 
 namespace visutwin::canvas
@@ -907,6 +908,15 @@ namespace visutwin::canvas
         if (atmosphereEnabled) {
             _device->setAtmosphereUniforms(_scene->atmosphereUniformData(), _scene->atmosphereUniformSize());
         }
+        // The Hillaire tables this frame's passes built, and this camera's aerial volume.
+        const bool hillaire = atmosphereEnabled && _scene->atmosphereModel() == AtmosphereModel::Hillaire &&
+            _hillaireAtmosphere && _hillaireAtmosphere->skyViewLut();
+        const bool aerialPerspective = hillaire && _hillaireAtmosphere->bind(*_device, &camera, *_scene);
+        if (!hillaire) {
+            _device->setAtmosphereLuts(nullptr, nullptr, nullptr, 0.0f, 1.0f);
+        }
+        programLibrary.setAtmosphereLutEnabled(hillaire);
+        programLibrary.setAerialPerspectiveEnabled(aerialPerspective);
     }
 
     void Renderer::resolveClusterConfig()

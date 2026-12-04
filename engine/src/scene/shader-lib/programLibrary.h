@@ -166,6 +166,10 @@ namespace visutwin::canvas
         bool clusterDecalsEnabled() const { return _clusterDecalsEnabled; }
 
         void setAtmosphereEnabled(bool value) { _atmosphereEnabled = value; }
+        /// The sky reads the Hillaire atmosphere's tables (VT_FEATURE_ATMOSPHERE_LUT).
+        void setAtmosphereLutEnabled(const bool value) { _atmosphereLutEnabled = value; }
+        /// Fogged materials take the drawing camera's aerial perspective (VT_FEATURE_AERIAL_PERSPECTIVE).
+        void setAerialPerspectiveEnabled(const bool value) { _aerialPerspectiveEnabled = value; }
 
         // The scene has SH light probes: they replace the flat ambient diffuse.
         void setLightProbesEnabled(bool value) { _lightProbesEnabled = value; }
@@ -276,6 +280,8 @@ namespace visutwin::canvas
             bool detailNormals = false;
             bool displacement = false;
             bool atmosphere = false;
+            bool atmosphereLut = false;      // the sky from the Hillaire tables (setAtmosphereLutEnabled)
+            bool aerialPerspective = false;  // a fogged surface through the camera's aerial volume
             bool pointSpotAttenuation = false;
             bool multiLight = false;
             bool shadowCatcher = false;
@@ -457,6 +463,8 @@ namespace visutwin::canvas
         bool _ssrHiZEnabled = false;
         bool _clusterDecalsEnabled = false;
         bool _atmosphereEnabled = false;
+        bool _atmosphereLutEnabled = false;
+        bool _aerialPerspectiveEnabled = false;
         bool _lightProbesEnabled = false;
         bool _envAtlasEnabled = true;
         bool _skyboxReflectionEnabled = false;

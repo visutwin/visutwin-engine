@@ -38,7 +38,10 @@ float4 forwardShade(ForwardVarying input, bool isFrontFace)
             ? normalize(fragWorldPos - lighting.skyParams2.xyz)
             : normalize(fragWorldNormal);
         float3 sky;
-        if (vtFeatureEnabled(VT_FEATURE_ATMOSPHERE_BIT)) {
+        if (vtFeatureEnabled(VT_FEATURE_ATMOSPHERE_LUT_BIT)) {
+            // The Hillaire atmosphere's tables replace the cubemap and atlas sky.
+            sky = hillaireSky(dir);
+        } else if (vtFeatureEnabled(VT_FEATURE_ATMOSPHERE_BIT)) {
             // Nishita scattering replaces the cubemap and atlas sky.
             sky = nishitaScatter(dir);
         } else if ((skyFlags & 1u) != 0u) {

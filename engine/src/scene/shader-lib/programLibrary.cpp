@@ -294,6 +294,8 @@ namespace visutwin::canvas
         options.clusterDecals = _clusterDecalsEnabled && options.receiveDecals;
         options.lightProbes = _lightProbesEnabled || variantBit(variantBits, 20);
         options.atmosphere = (_atmosphereEnabled && options.skybox) || variantBit(variantBits, 28);
+        options.atmosphereLut = options.atmosphere && _atmosphereLutEnabled;
+        options.aerialPerspective = _aerialPerspectiveEnabled && options.fog && !options.skybox && !options.unlit;
 
         if (options.skybox && _skyCubemapAvailable) {
             options.skyCubemap = true;
@@ -411,6 +413,8 @@ namespace visutwin::canvas
         set(ShaderFeature::DetailNormals, options.detailNormals);
         set(ShaderFeature::Displacement, options.displacement);
         set(ShaderFeature::Atmosphere, options.atmosphere);
+        set(ShaderFeature::AtmosphereLut, options.atmosphereLut);
+        set(ShaderFeature::AerialPerspective, options.aerialPerspective);
         set(ShaderFeature::ShadowCatcher, options.shadowCatcher);
         set(ShaderFeature::SkyCubemap, options.skyCubemap);
         set(ShaderFeature::Instancing, options.instancing);
@@ -755,6 +759,8 @@ namespace visutwin::canvas
         add(_clusterDecalsEnabled);
         add(_lightProbesEnabled);
         add(_atmosphereEnabled);
+        add(_atmosphereLutEnabled);
+        add(_aerialPerspectiveEnabled);
         add(_skyCubemapAvailable);
         add(_planarReflectionDepthPass);
         add(_lightmapBakePass);

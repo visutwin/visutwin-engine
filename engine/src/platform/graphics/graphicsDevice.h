@@ -21,6 +21,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "atmosphereLutBinding.h"
 #include "blendState.h"
 #include "depthState.h"
 #include "frameCounters.h"
@@ -1052,6 +1053,12 @@ namespace visutwin::canvas
         void setHiZForwardMap(Texture* texture);
         [[nodiscard]] uint32_t hiZForwardLane() const { return _hiZForwardLane; }
 
+        /// The Hillaire atmosphere's tables for the camera drawn next (any may be null), which both
+        /// binders copy into the lighting block's atmosphere lanes.
+        void setAtmosphereLuts(Texture* transmittance, Texture* skyView, Texture* aerial, float aerialDepth,
+            float metresPerUnit);
+        [[nodiscard]] const AtmosphereLutBinding& atmosphereLutBinding() const { return _atmosphereLutBinding; }
+
         /// A VertexBuffer adopting an existing native GPU buffer (zero-copy).
         virtual std::shared_ptr<VertexBuffer> createVertexBufferFromNativeBuffer(
             const std::shared_ptr<VertexFormat>& /*format*/,
@@ -1403,6 +1410,7 @@ namespace visutwin::canvas
         Texture* _contactShadowMask = nullptr;
         Texture* _hiZForwardMap = nullptr;
         uint32_t _hiZForwardLane = 0;
+        AtmosphereLutBinding _atmosphereLutBinding;
         uint32_t _contactShadowLane = 0;
         ReflectionBlurParams _reflectionBlurParams;
 

@@ -639,7 +639,7 @@ list lands 16-aligned by construction. An array of eight `vec4` is the type `vec
 clipping planes are the two today.
 
 **The LIGHTING block is ONE layout on both backends** (`platform/graphics/lightingBlock.h`,
-`LightingBlock` / `GpuLightBlock`, 3328 bytes, asserted there and in `vulkanRenderPipeline.cpp`,
+`LightingBlock` / `GpuLightBlock`, 3360 bytes, asserted there and in `vulkanRenderPipeline.cpp`,
 and held against the bundle's reflection by `tests/slangBundleTests.cpp`): Metal binds it at
 buffer 4, Vulkan at set 2 binding 0, and the Slang `LightingData`
 (`forward/forward-fragment-head.slang`) declares it field for field under the SAME names. The
@@ -4257,6 +4257,16 @@ present, but the rule below never depends on reading it.
   fragments, 645k taps) took 3.86 ms on Metal at 900x700; as a row pass and a column pass of
   21 taps each, 0.08 ms for the same bytes. A reduction over a large footprint into a small
   target goes in separable or pyramid steps.
+- **The Hillaire atmosphere's tables are built at the top of the graph build, and the forward
+  program reads them by lane** (`HillaireAtmosphere`, ARCHITECTURE.md, atmosphere). The renderer
+  hands the device a camera's tables per layer (`HillaireAtmosphere::bind`, beside the atmosphere
+  block), and both binders copy `GraphicsDevice::atmosphereLutBinding()` into the lighting block's
+  appended `atmosphereLanes` / `atmosphereAerial`. So a new path that draws forward layers owes the
+  same per-layer call, or its sky reads another camera's volume. An aerial volume is built only for
+  a camera with a `firstCameraUse` render action this frame: a camera drawn from elsewhere takes no
+  aerial perspective. The tables' sizes are constants in `vtatmosphere.slang` and in
+  `HillaireAtmosphere`: change both. A test target with no depth buffer
+  (`RenderTargetOptions::depth` is off by default) gets the sky drawn over its geometry.
 - **Leftover instance bindings follow the next draw.** The backends pick the
   instancing vertex layout by scanning bound slots, so shadow passes must unbind
   slot 5 after an instanced caster.
@@ -4863,6 +4873,10 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
 
 29. `VISUTWIN_DEFER_DRAWS=0/1` turns draw deferral off or on (off by default under
     `VISUTWIN_SCREENSHOT`); the HUD's frame statistics count the draws it left out.
+
+30. `VISUTWIN_ATMOSPHERE=<nishita|hillaire>[,metresPerUnit[,altitude]]` draws any example's sky with
+    an atmosphere model, the camera `altitude` metres up and the sun along the first directional
+    light; Hillaire adds aerial perspective at metresPerUnit metres a world unit.
 
 Animated examples cannot be screenshot-diffed across shader changes unless they run
 under `VISUTWIN_FIXED_DT`.
