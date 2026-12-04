@@ -312,17 +312,27 @@ namespace visutwin::canvas
     }
 
     void VulkanGraphicsDevice::computeDispatch(
-        const std::vector<Compute*>& computes, const std::string& /*label*/)
+        const std::vector<Compute*>& computes, const std::string& label)
     {
         if (_dynamicRenderingActive) {
             spdlog::warn("Vulkan compute dispatch cannot run inside a render pass");
             return;
+        }
+        // Timed only when recorded into the frame's own command buffer: an offline scope's or the
+        // upload queue's belongs to no profiler frame.
+        const bool timed = _vulkanGpuProfiler && _frameActive && _offlineCommandBuffer == VK_NULL_HANDLE;
+        if (timed) {
+            _vulkanGpuProfiler->beginPass(currentCommandBuffer(),
+                label.empty() && !computes.empty() && computes.front() ? computes.front()->name() : label);
         }
         int dispatched = 0;
         for (Compute* compute : computes) {
             if (compute && compute->shader() && enqueueComputeDispatch(*compute)) {
                 ++dispatched;
             }
+        }
+        if (timed) {
+            _vulkanGpuProfiler->endPass(currentCommandBuffer());
         }
         // The dispatches of one call are recorded one after another: one compute pass.
         if (dispatched > 0) {

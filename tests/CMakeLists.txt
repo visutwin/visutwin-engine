@@ -41,8 +41,8 @@ visutwin_add_unit_test(visutwin-env-atlas-orientation-tests env-atlas-orientatio
     LABELS gpu TIMEOUT 60)
 # Texture::copy on a real device (tests/textureCopyTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-texture-copy-tests texture-copy textureCopyTests.cpp LABELS gpu TIMEOUT 60)
-# A ComputePass between two render passes of one frame, on a real device (tests/computePassGpuTests.cpp);
-# `gpu` label for the same reason.
+# A ComputePass between two render passes of one frame, on a real device, and its GPU timing
+# (tests/computePassGpuTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-compute-pass-gpu-tests compute-pass-gpu computePassGpuTests.cpp LABELS gpu TIMEOUT 60)
 # The Hi-Z pyramid on a real device (tests/hiZPyramidGpuTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-hiz-pyramid-gpu-tests hiz-pyramid-gpu hiZPyramidGpuTests.cpp LABELS gpu TIMEOUT 60)

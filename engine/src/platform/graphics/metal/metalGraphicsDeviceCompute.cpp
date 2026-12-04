@@ -53,7 +53,17 @@ namespace visutwin::canvas
             return;
         }
 
-        auto* encoder = commandBuffer->computeCommandEncoder();
+        // Timed only inside a frame: work encoded between frames belongs to no profiler frame.
+        MTL::ComputeCommandEncoder* encoder = nullptr;
+        if (_metalGpuProfiler && _metalGpuProfiler->enabled() && _insideFrame) {
+            auto* passDescriptor = MTL::ComputePassDescriptor::alloc()->init();
+            _metalGpuProfiler->attachToComputePass(passDescriptor,
+                label.empty() && computes.front() ? computes.front()->name() : label);
+            encoder = commandBuffer->computeCommandEncoder(passDescriptor);
+            passDescriptor->release();
+        } else {
+            encoder = commandBuffer->computeCommandEncoder();
+        }
         if (!encoder) {
             spdlog::warn("Failed to allocate compute encoder");
             return;

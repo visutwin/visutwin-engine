@@ -140,6 +140,23 @@ namespace visutwin::canvas::gpu
         slot.passCount++;
     }
 
+    void MetalGpuProfiler::attachToComputePass(MTL::ComputePassDescriptor* passDescriptor, const std::string& name)
+    {
+        if (!_enabled || !passDescriptor) {
+            return;
+        }
+        auto& slot = _slots[_currentSlot];
+        if (slot.passCount >= MAX_PASSES) {
+            return;
+        }
+        auto* attachment = passDescriptor->sampleBufferAttachments()->object(0);
+        attachment->setSampleBuffer(slot.sampleBuffer);
+        attachment->setStartOfEncoderSampleIndex(static_cast<NS::UInteger>(slot.passCount * SAMPLES_PER_PASS));
+        attachment->setEndOfEncoderSampleIndex(static_cast<NS::UInteger>(slot.passCount * SAMPLES_PER_PASS + 1));
+        slot.passNames.push_back(name.empty() ? "compute" : name);
+        slot.passCount++;
+    }
+
     void MetalGpuProfiler::resolveSlot(const int slotIndex)
     {
         auto& slot = _slots[slotIndex];

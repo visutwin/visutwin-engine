@@ -4744,7 +4744,12 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
     the renderer's per-phase frame statistics (cull, sort, forward, shadow, skin and morph,
     clusters), and the GPU frame time from the device profiler, which the report switches
     on, and a second line, GPU_PASSES, with each pass's median GPU time (a pass run twice a
-    frame is listed twice, the second as `name#2`). `VISUTWIN_NO_VSYNC=1` turns vsync off for such a run (CPU figures only on
+    frame is listed twice, the second as `name#2`; a `computeDispatch` call made inside a frame
+    is listed too, by its label, while one made between frames, the particle simulation's from
+    the update, is not timed). On Metal a compute encoder runs alongside the render pass after it
+    when neither writes what the other reads, and the overlap rule then gives their shared span
+    to the compute row and about 0 to the pass (`ambient-occlusion` under `VISUTWIN_HIZ=1`:
+    HiZPyramid 0.40, RenderPassSsao 0.00): read the two together. `VISUTWIN_NO_VSYNC=1` turns vsync off for such a run (CPU figures only on
     Vulkan, see the vsync entry). The HUD costs about 0.01 ms a frame compact and 0.05 ms with
     graphs (`MiniStats::postRender`, timed directly); one HUD-on run against one HUD-off
     run says nothing. Trust the PHASE

@@ -20,8 +20,9 @@
 namespace visutwin::canvas::gpu
 {
     /**
-     * GPU pass profiler: a timestamp on either side of every render pass, resolved two frames
-     * later so reading never stalls.
+     * GPU pass profiler: a timestamp on either side of every render pass and of every call's
+     * compute dispatches recorded into the frame, resolved two frames later so reading never
+     * stalls.
      *
      * Unlike Metal's stage-boundary samples, the bracket is outside the rendering pair and
      * includes the pass's load and store work, so small per-pass differences are expected.

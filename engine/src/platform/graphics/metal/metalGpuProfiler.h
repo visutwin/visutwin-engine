@@ -18,7 +18,8 @@ namespace visutwin::canvas::gpu
 {
     /**
      * Metal GPU pass profiler: stage-boundary timestamps (start of vertex to end of fragment)
-     * on every render pass, resolved when the frame slot comes round again (NUM_SLOTS frames).
+     * on every render pass, and start to end of every compute pass a frame encodes, resolved
+     * when the frame slot comes round again (NUM_SLOTS frames).
      */
     class MetalGpuProfiler final : public GpuProfiler
     {
@@ -32,6 +33,9 @@ namespace visutwin::canvas::gpu
         void beginFrame(int renderVersion);
 
         void attachToRenderPass(MTL::RenderPassDescriptor* passDescriptor, const std::string& name);
+
+        /// The compute twin: samples at the encoder's start and end.
+        void attachToComputePass(MTL::ComputePassDescriptor* passDescriptor, const std::string& name);
 
     private:
         explicit MetalGpuProfiler(MTL::Device* device);

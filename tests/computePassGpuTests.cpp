@@ -5,7 +5,8 @@
 //
 // A ComputePass mid-frame on the real device: clear red, copy a texel into a buffer, clear blue,
 // in one frame. The kernel must see red (the pass before ran, the one after has not), over two
-// frames. Label `gpu`.
+// frames. Then the GPU profiler times the dispatch beside the two passes, in frame order, and a
+// dispatch made between frames is not timed. Label `gpu`.
 //
 // This executable's metal-cpp implementation unit (see examples/exampleApp.cpp).
 #ifdef VISUTWIN_HAS_METAL
@@ -26,6 +27,7 @@
 
 #include "platform/graphics/compute.h"
 #include "platform/graphics/computePass.h"
+#include "platform/graphics/gpuProfiler.h"
 #include "platform/graphics/graphicsDevice.h"
 #include "platform/graphics/graphicsDeviceCreate.h"
 #include "platform/graphics/renderPass.h"
@@ -66,6 +68,16 @@ void main()
     result[0] = texelFetch(source, ivec2(1, 1), 0);
 }
 )";
+
+    /// A plain pass with a name, for the profiler's timings.
+    class NamedPass final : public RenderPass
+    {
+    public:
+        NamedPass(const std::shared_ptr<GraphicsDevice>& device, const std::string& name) : RenderPass(device)
+        {
+            _name = name;
+        }
+    };
 
     bool near(const std::array<float, 4>& value, const std::array<float, 4>& expected)
     {
@@ -151,15 +163,15 @@ int main()
 
         // The passes borrow the device, which outlives them.
         const std::shared_ptr<GraphicsDevice> shared(device.get(), [](GraphicsDevice*) {});
-        const auto clearPass = [&](const Color& colour) {
-            auto pass = std::make_shared<RenderPass>(shared);
+        const auto clearPass = [&](const Color& colour, const std::string& name) {
+            auto pass = std::make_shared<NamedPass>(shared, name);
             pass->init(target);
             pass->setClearColor(&colour);
             pass->colorOps()->store = true;
             return pass;
         };
-        const auto red = clearPass(Color(1.0f, 0.0f, 0.0f, 1.0f));
-        const auto blue = clearPass(Color(0.0f, 0.0f, 1.0f, 1.0f));
+        const auto red = clearPass(Color(1.0f, 0.0f, 0.0f, 1.0f), "Red");
+        const auto blue = clearPass(Color(0.0f, 0.0f, 1.0f, 1.0f), "Blue");
         const auto computePass = std::make_shared<ComputePass>(shared, std::vector<Compute*>{&compute});
         computePass->setName("CopyTexel");
 
@@ -181,6 +193,42 @@ int main()
             std::vector<uint8_t> pixels;
             check(texture->read(pixels, 1, 1, 1, 1) && pixels.size() >= 4 && pixels[0] == 0 && pixels[2] == 255,
                 "frame " + std::to_string(frame) + ": and the pass after it then turned the target blue");
+        }
+
+        std::cout << "\nthe GPU profiler\n";
+        GpuProfiler* profiler = device->gpuProfiler().get();
+        check(profiler != nullptr, "the device has a GPU profiler");
+        if (profiler) {
+            profiler->setEnabled(true);
+            Compute between(device.get(), shader, "Between");
+            between.setParameter("result", result);
+            between.setParameter("source", texture.get());
+            between.setThreadgroupSize(1, 1, 1);
+            between.setupDispatch(1, 1, 1);
+            // Timings resolve a few frames late.
+            for (int frame = 0; frame < 8; ++frame) {
+                device->computeDispatch({&between}, "Between");
+                FrameGraph graph;
+                graph.addRenderPass(red);
+                graph.addRenderPass(computePass);
+                graph.addRenderPass(blue);
+                device->frameStart();
+                graph.render(device.get());
+                device->frameEnd();
+            }
+            const auto& timings = profiler->passTimings();
+            std::string names;
+            for (const auto& timing : timings) {
+                names += " " + timing.name + "=" + std::to_string(timing.milliseconds);
+            }
+            check(profiler->renderVersion() >= 0 && timings.size() == 3 && timings[0].name == "Red" &&
+                    timings[1].name == "CopyTexel" && timings[2].name == "Blue",
+                "a frame's timings are the two passes and the dispatch between them, in order, and not the "
+                "dispatch made between frames:" + names);
+            check(timings.size() == 3 && timings[1].milliseconds > 0.0,
+                "the dispatch took GPU time: " + (timings.size() == 3 ? std::to_string(timings[1].milliseconds) : "-")
+                    + " ms");
+            profiler->setEnabled(false);
         }
     }
 
