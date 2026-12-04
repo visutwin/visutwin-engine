@@ -274,7 +274,7 @@ ctest --preset default
 
 ## Dependencies (vcpkg)
 
-**Core:** SDL3 (3.4+), spdlog (1.17+, bundled fmt, `default-features: false`), tinyobjloader, tinygltf (header-only, use `find_path`), draco, meshoptimizer (glTF meshopt decoding only), nlohmann-json (saved scenes), libwebp (`default-features: false`, the decoder only: a glTF's `EXT_texture_webp` images), assimp, basisu (`basisu::basisu_encoder` — transcoder + encoder + CLI tool), boost-core
+**Core:** SDL3 (3.4+), spdlog (1.17+, `default-features: false` with the `fmt` feature: external fmt, which cesium-native needs, so geo links; without it the port formats through `std::format` and the two builds of spdlog do not link into one program. Keep viz and robotics on the same features), tinyobjloader, tinygltf (header-only, use `find_path`), draco, meshoptimizer (glTF meshopt decoding only), nlohmann-json (saved scenes), libwebp (`default-features: false`, the decoder only: a glTF's `EXT_texture_webp` images), assimp, basisu (`basisu::basisu_encoder` — transcoder + encoder + CLI tool), boost-core
 
 **Vendored:** metal-cpp, stb
 

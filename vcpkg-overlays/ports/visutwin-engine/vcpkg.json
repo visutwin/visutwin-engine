@@ -7,7 +7,7 @@
   "license": "Apache-2.0",
   "supports": "!windows",
   "dependencies": [
-    { "name": "spdlog", "default-features": false, "features": ["tz-offset"] },
+    { "name": "spdlog", "default-features": false, "features": ["fmt", "tz-offset"] },
     { "name": "sdl3", "features": ["vulkan"] },
     { "name": "dbus", "default-features": false, "platform": "linux" },
     "stb",

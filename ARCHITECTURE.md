@@ -2270,8 +2270,13 @@ time a scene draws with the model, and adds its passes at the top of the graph b
   sunlit ground (the ground albedo) seen through the air;
 - **aerial perspective**, every frame, one volume per camera: 32 slices of 32x32 froxels, side by
   side in a 1024x32 RGBA16F texture. Each froxel holds the radiance scattered toward the camera,
-  and the mean transmittance, from the camera to its slice's far distance, which is
-  depth x ((i + 1) / 32)^2 so the near slices are thin.
+  and the mean transmittance, from where its ray enters the air (the camera, inside it) to its
+  slice's far distance, depth x ((i + 1) / 32)^2 so the near slices are thin, stopping at the
+  ground. Measured from the entry, a camera in orbit spends no slice on the empty space below it;
+  stopped at the ground, a slice past it holds the ground's column instead of air integrated
+  through the planet. Geometry below the planet's sphere therefore reads the air only as far as
+  the sphere. The volume is 32 froxels across the screen, so from orbit the limb, where the path
+  through the air changes within a few pixels, shows soft patches.
 
 What the model adds to the block is `HillaireAtmosphereSettings`: the Mie absorption (the
 extinction is scattering plus absorption; the default, a tenth of the default scattering, matches

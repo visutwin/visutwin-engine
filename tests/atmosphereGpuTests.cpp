@@ -267,13 +267,19 @@ namespace
             return l * sun;
         }
 
-        /// In-scattering and mean transmittance from the camera to `distance` along `dir`.
+        /// In-scattering and mean transmittance over `distance` along `dir` from where the ray enters
+        /// the air (the camera, inside it), ending at the ground.
         [[nodiscard]] std::array<double, 4> air(const V3& dir, const double distance, const int steps) const
         {
             const double r = camera.length();
             const double mu = camera.dot(dir) / r;
-            const double end = std::min(distance, farDistance(r, mu, rt));
-            const Scattered sc = integrate(camera, dir, sunDir, 0.0, end, steps, false);
+            if (r > rt && (mu >= 0.0 || r * r * (mu * mu - 1.0) + rt * rt < 0.0)) {
+                return {0.0, 0.0, 0.0, 1.0};
+            }
+            const double start = r > rt ? nearDistance(r, mu, rt) : 0.0;
+            const double limit = hitsGround(r, mu) ? nearDistance(r, mu, rg) : farDistance(r, mu, rt);
+            const double end = std::min(start + distance, limit);
+            const Scattered sc = integrate(camera, dir, sunDir, std::min(start, end), end, steps, false);
             return {sc.inscattered.x * sun, sc.inscattered.y * sun, sc.inscattered.z * sun,
                 (sc.transmittance.x + sc.transmittance.y + sc.transmittance.z) / 3.0};
         }
@@ -370,9 +376,10 @@ int main()
         auto engine = makeTestEngine<RenderComponentSystem, CameraComponentSystem>(device);
         Scene* scene = engine->scene().get();
 
-        // Earth's defaults, the camera 200 m up, the sun behind and to the right of the view.
+        // Earth's defaults, the camera 8 km up (the ray to the wall meets it before the ground), the
+        // sun behind and to the right of the view.
         AtmosphereUniforms block;
-        block.planetCenter[1] = -(block.planetRadius + 200.0f);
+        block.planetCenter[1] = -(block.planetRadius + 8000.0f);
         block.sunIntensity = 5.0f;
         const float sun[3] = {0.6f, 0.4f, 0.5f};
         const float sunLength = std::sqrt(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]);
@@ -641,6 +648,55 @@ int main()
             const V3 plain = pixelLinear(wallX, wallY);
             check(plain.x + plain.y + plain.z < 0.01, "and without aerial perspective it is black: " + show(plain));
             check(atmosphere->aerialLut(camera) == nullptr, "with no volume built for the camera");
+
+            // From orbit, looking straight down: the slices measure the path from where the ray
+            // enters the air and stop at the ground, so the slices past it hold the whole column.
+            scene->hillaireAtmosphere().aerialPerspective = true;
+            scene->hillaireAtmosphere().aerialDepth = 300000.0f;
+            AtmosphereUniforms orbit = scene->atmosphereUniforms();
+            orbit.planetCenter[0] = 0.0f;
+            orbit.planetCenter[1] = -(orbit.planetRadius + 2000000.0f);
+            orbit.planetCenter[2] = 0.0f;
+            scene->setAtmosphereUniforms(orbit);
+            cameraEntity->setLocalEulerAngles(-90.0f, 0.0f, 0.0f);
+            frame();
+            frame();
+            const Model orbitModel(HillaireAtmosphere::uniformsFor(*scene));
+            const Matrix4 orbitRays = (camera->projectionMatrix() * camera->node()->worldTransform().inverse()).inverse();
+            const HalfImage image = readHalf(atmosphere->aerialLut(camera));
+            double worst = 0.0;
+            std::array<double, 4> deep{};
+            std::array<double, 4> deeper{};
+            for (const auto [x, y, slice] : std::array<std::array<int, 3>, 4>{{{16, 16, 4}, {16, 16, 20}, {16, 16, 31},
+                     {4, 26, 12}}}) {
+                const double n = HillaireAtmosphere::kAerialSize;
+                const float nx = static_cast<float>((x + 0.5) / n * 2.0 - 1.0);
+                const float ny = static_cast<float>(1.0 - (y + 0.5) / n * 2.0);
+                const Vector4 a = orbitRays * Vector4(nx, ny, -1.0f, 1.0f);
+                const Vector4 b = orbitRays * Vector4(nx, ny, 1.0f, 1.0f);
+                const V3 d{b.getX() / b.getW() - a.getX() / a.getW(), b.getY() / b.getW() - a.getY() / a.getW(),
+                    b.getZ() / b.getW() - a.getZ() / a.getW()};
+                const V3 dir = d * (1.0 / d.length());
+                const double w = (slice + 1.0) / HillaireAtmosphere::kAerialSlices;
+                const auto expected = orbitModel.air(dir, orbitModel.aerialDepth * w * w, 8 + slice / 2);
+                const auto got = image.width ? image.at(slice * HillaireAtmosphere::kAerialSize + x, y)
+                                             : std::array<double, 4>{};
+                std::cout << "  orbit froxel (" << x << ", " << y << ") slice " << slice << ": " << show(got)
+                          << " expected " << show(expected) << '\n';
+                worst = std::max({worst, relative(got, V3{expected[0], expected[1], expected[2]}, 1e-3),
+                    std::abs(got[3] - expected[3])});
+                if (x == 16 && slice == 20) {
+                    deep = got;
+                } else if (x == 16 && slice == 31) {
+                    deeper = got;
+                }
+            }
+            check(image.width != 0 && worst < 0.03, "from orbit, 4 froxels match the CPU integral to 3%: worst " +
+                std::to_string(worst));
+            // (The two take 18 and 23 steps over the same column.)
+            check(deep[2] > 0.0 && std::abs(deep[2] - deeper[2]) < 0.01 * deep[2] && std::abs(deep[3] - deeper[3]) < 0.005,
+                "and past the ground the column stays what it was at the ground: " + show(deep) + " and " +
+                show(deeper));
         }
 
         engine->destroy();

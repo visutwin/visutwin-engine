@@ -217,7 +217,7 @@ float4 atmosphereLutFragment(QuadVarying input) : SV_Target0
     return float4(radiance * u.radii.z, 1.0);
 #else
     // One froxel of the aerial volume: slice `slice` of the camera ray through this texel's
-    // column, from the camera to the slice's far distance.
+    // column, from where the ray enters the air to the slice's far distance.
     const float slice = floor(input.uv.x * kAerialLutSize.z);
     const float2 local = float2(frac(input.uv.x * kAerialLutSize.z), input.uv.y);
     const float2 ndc = float2(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0);
@@ -240,9 +240,12 @@ float4 atmosphereLutFragment(QuadVarying input) : SV_Target0
         }
         start = -r * mu - sqrt(discriminant);
     }
-    // Not cut at the ground: geometry the camera sees is above it, and below it the density is
-    // the ground's.
-    const float end = min(distance, distanceToSphereFar(r, mu, atmosphereRadius));
+    // The slices measure the path from where the ray enters the air (the camera, inside it), so a
+    // camera in orbit spends none on the empty space below it, and they end at the ground: past it
+    // the light is the ground's.
+    const float limit = rayIntersectsGround(planetRadius, r, mu) ? distanceToSphereNear(r, mu, planetRadius)
+                                                                 : distanceToSphereFar(r, mu, atmosphereRadius);
+    const float end = min(start + distance, limit);
     const int steps = 8 + int(slice) / 2;
     Scattered sc = integrate(origin, dir, u.sun.xyz, min(start, end), end, steps, false);
     const float3 t = sc.transmittance;

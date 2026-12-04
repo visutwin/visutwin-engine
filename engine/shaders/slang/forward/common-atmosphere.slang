@@ -186,7 +186,21 @@ float4 aerialAir(float3 worldPos)
         return float4(0.0, 0.0, 0.0, 1.0);
     }
     const float2 uv = saturate(clip.xy / clip.w * float2(0.5, -0.5) + 0.5);
-    const float distance = length(worldPos - lighting.cameraPosExposure.xyz) * lighting.atmosphereAerial.y;
+    // The slices measure the path from where the view ray enters the air.
+    const float3 toPoint = worldPos - lighting.cameraPosExposure.xyz;
+    const float3 camera = hillaireCameraPosition();
+    const float r = length(camera);
+    const float top = lighting.atmoRadiusAndSunIntensity.x;
+    float entry = 0.0;
+    if (r > top) {
+        const float mu = dot(camera / r, normalize(toPoint));
+        const float discriminant = r * r * (mu * mu - 1.0) + top * top;
+        if (discriminant < 0.0 || mu >= 0.0) {
+            return float4(0.0, 0.0, 0.0, 1.0);
+        }
+        entry = -r * mu - sqrt(discriminant);
+    }
+    const float distance = max(length(toPoint) * lighting.atmosphereAerial.y - entry, 0.0);
     const float last = kAerialLutSize.z - 1.0;
     const float s = aerialSliceCoordinate(distance, lighting.atmosphereAerial.x);
     float4 air;
