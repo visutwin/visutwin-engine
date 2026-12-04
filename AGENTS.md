@@ -723,7 +723,10 @@ the six former combined rows (0, 1, 3, 4, 5, 19) did and every other map read th
 state, so a clamped planar reflection map or material env atlas wrapped at its edges. The capacities
 (`kBindlessTableTextureCapacity` 1024, 64 arrays, 16 volumes, 64 samplers) are bounded by what
 ONE Vulkan set may hold (`maxPerSetDescriptors`, 1212 on MoltenVK 1.4.2, whatever the
-per-stage after-bind limits say), and set 7 is the last set MoltenVK allows. A Vulkan device
+per-stage after-bind limits say), and set 7 is the last set MoltenVK allows. Metal's 2D textures
+are `kBindlessTableMetalTextureCapacity` (16384: a globe's ground view draws ~1,800 tile images),
+declared per target in `bindings.slang` (`VT_BINDLESS_TEXTURE_CAPACITY`), so a Vulkan scene past
+1024 live 2D textures still reads the rest white, with one error. A Vulkan device
 without descriptor indexing and update-after-bind sets has no forward rendering and says so
 at creation. `tests/bindlessResidencyTests.cpp` holds the registry, the kinds and the lanes,
 `tests/bindlessGpuTests.cpp` (`gpu`) the table on the real device.

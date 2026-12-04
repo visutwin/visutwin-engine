@@ -2841,8 +2841,8 @@ lanes out of the material block into a per-draw block, which the `materialMapLan
   anisotropy, and each device creates the sampler clamped to its own maximum. So a material's
   packed block is still device-independent, and two devices read the same lanes.
 - **One table per frame in flight, synced at frame start.** Each backend keeps the capacity
-  (`kBindlessTableTextureCapacity` 1024, `kBindlessTableSamplerCapacity` 64, both backends
-  and the shaders: the Metal table is sized at compile time) as a ring: Metal one argument
+  (`kBindlessTableTextureCapacity` 1024 on Vulkan, `kBindlessTableMetalTextureCapacity` 16384
+  on Metal, `kBindlessTableSamplerCapacity` 64, the shaders' arrays sized to match per target) as a ring: Metal one argument
   buffer per in-flight frame, rewritten whole from a device-side id array that follows the
   registry's versions, and the live textures made resident per encoder; Vulkan one
   update-after-bind set per frame slot, each remembering the version it last wrote per entry

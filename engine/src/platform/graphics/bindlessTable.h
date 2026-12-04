@@ -33,6 +33,9 @@ namespace visutwin::canvas
     /// Fixed array sizes, read into bindings.slang by generate_shader_bindings.py. Their sum must
     /// fit one Vulkan descriptor set (maxPerSetDescriptors: 1212 on MoltenVK).
     inline constexpr uint32_t kBindlessTableTextureCapacity = 1024;
+    /// Metal's 2D texture array: an argument buffer is not bound by a descriptor set, and a globe's
+    /// ground-level view draws more than 1024 tile images.
+    inline constexpr uint32_t kBindlessTableMetalTextureCapacity = 16384;
     inline constexpr uint32_t kBindlessTableTextureArrayCapacity = 64;
     inline constexpr uint32_t kBindlessTableVolumeCapacity = 16;
     inline constexpr uint32_t kBindlessTableSamplerCapacity = 64;

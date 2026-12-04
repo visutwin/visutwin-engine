@@ -185,7 +185,7 @@ namespace visutwin::canvas
 
         // The bindless table: one argument buffer per in-flight frame (bindlessTable.h).
         bool supportsBindlessTextures() const override;
-        uint32_t bindlessTextureCapacity() const override { return kBindlessTableTextureCapacity; }
+        uint32_t bindlessTextureCapacity() const override { return kBindlessTableMetalTextureCapacity; }
         uint32_t bindlessSamplerCapacity() const override { return kBindlessTableSamplerCapacity; }
         std::shared_ptr<BindlessTable> createBindlessTable(const BindlessTableDesc& desc) override;
         void setBindlessTable(BindlessTable* table) override;
