@@ -297,6 +297,8 @@ namespace visutwin::canvas
         [[nodiscard]] bool supportsMultiDrawIndirect() const override { return _multiDrawIndirectEnabled; }
         // drawIndirectFirstInstance is enabled with multiDrawIndirect.
         [[nodiscard]] bool supportsIndirectFirstInstance() const override { return _multiDrawIndirectEnabled; }
+        // An RG32F storage image needs the extended storage formats.
+        [[nodiscard]] bool supportsComputeStorageLevels() const override { return _storageImageExtendedFormats; }
         [[nodiscard]] bool supportsIndependentBlending() const override
         {
             return _independentBlendEnabled;
@@ -954,6 +956,7 @@ namespace visutwin::canvas
         bool _samplerAnisotropyEnabled = false;
         // multiDrawIndirect and drawIndirectFirstInstance, enabled together: multiDraw's one call.
         bool _multiDrawIndirectEnabled = false;
+        bool _storageImageExtendedFormats = false;
         bool _dualSrcBlendEnabled = false;
         // Descriptor indexing with update-after-bind and partially bound images, and an eighth set
         // to spare: the bindless table is available.

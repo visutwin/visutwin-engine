@@ -2185,9 +2185,12 @@ present, but the rule below never depends on reading it.
   Metal: `buffer(0..b-1)`, the uniform block at `buffer(b)`, textures at
   `texture(0..t-1)`. Vulkan set 0: bindings `0..b-1`, textures `b..b+t-1`, the
   block at `b+t`. So a kernel with BOTH buffers and textures needs different
-  `register()` and `[[vk::binding]]` indices; nothing in the tree has both yet, and the one
-  shipped kernel (the particle simulation) is the case where the two agree, so the
-  table in `compute.h` is the contract rather than any existing kernel. A shader
+  `register()` and `[[vk::binding]]` indices (`hiz-pyramid-compute` has both), and the
+  table in `compute.h` is the contract rather than any existing kernel. A storage texture
+  parameter may name ONE MIP LEVEL (`setParameter(name, texture, level)`, a write-only view
+  of the level: `VulkanTexture::levelView`, `MetalTexture::levelView`), each level a parameter
+  of its own, on a device answering `supportsComputeStorageLevels` (Vulkan needs
+  `shaderStorageImageExtendedFormats`, enabled at creation, for an RG32F storage image). A shader
   that declares them in a different order silently reads the wrong data. Metal also
   binds NO sampler state to a compute kernel: a kernel that filters on Metal needs
   a sampler of its own. The ONE exception is the scene maps (next entry), which sit
@@ -2229,15 +2232,19 @@ present, but the rule below never depends on reading it.
   (`HiZMapHandle`, `Camera::hiZMapHandle`, built only under `CameraComponent::requestHiZ`, which
   requests the scene depth map too): an RG32F chain of the nearest and farthest depth buffer
   value, level 0 half the depth map, published by the camera's `RenderPassHiZ`, which the
-  forward renderer runs ahead of the camera's after-passes (`scene/graphics/hiZPyramid.h`, the
-  Slang program `hiz-pyramid`). It binds at Metal texture 32 and Vulkan set 1 binding 4
+  forward renderer runs ahead of the camera's after-passes (`scene/graphics/hiZPyramid.h`), built
+  in ONE compute dispatch (`hiz-pyramid-compute`, every level a storage view of its own) where
+  the device takes it and by quad passes (`hiz-pyramid`) otherwise. Values that cross
+  workgroups inside that dispatch (each tile's last level, the count of finished tiles; the
+  last workgroup reduces the rest) go through `Atomic<uint>` buffers only: atomics are coherent
+  across workgroups on both backends, a plain store is not promised to be. It binds at Metal texture 32 and Vulkan set 1 binding 4
   (`Compute::setHiZMap`; unattached, Vulkan binds the white image there, so the layout has five
   bindings for every compute with scene maps), its block fields follow the depth's in the
   224-byte `ComputeSceneMapsBlock`, and a pyramid not built reads as 0 levels over a 1x1
   substitute whose range, 0 to 1, occludes nothing. The depth handle now carries the forward
   `viewProjection` beside its inverse, which a cull projects bounds with.
-  `tests/hiZPyramidGpuTests.cpp` (`gpu`) holds every level exactly against a CPU reduction on
-  both backends, and the slots.
+  `tests/hiZPyramidGpuTests.cpp` (`gpu`) holds every level of both builds exactly against a CPU
+  reduction on both backends, and the slots.
 - **Indirect draw and dispatch arguments live in DEVICE-OWNED buffers, by SLOT, and a slot
   lasts ONE frame.** `GraphicsDevice::getIndirectDrawSlot()` / `getIndirectDispatchSlot()` hand
   out consecutive slots of `indirectDrawBuffer()` (20 bytes: index count, instance count, first

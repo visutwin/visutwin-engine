@@ -109,6 +109,8 @@ namespace visutwin::canvas
             std::vector<std::shared_ptr<VulkanVertexBuffer>> storageKeepAlive;
             std::vector<gpu::VulkanTexture*> textures;
             std::vector<VkDescriptorType> textureTypes;
+            // Each texture's view: the whole image, or the one level the parameter names.
+            std::vector<VkImageView> textureViews;
             std::vector<uint8_t> uniformData;
         };
 
@@ -132,7 +134,7 @@ namespace visutwin::canvas
                 compute.textureParameters().begin(),
                 compute.textureParameters().end());
             std::ranges::sort(parameters, {}, &decltype(parameters)::value_type::first);
-            for (Texture* texture : parameters | std::views::values) {
+            for (const auto& [name, texture] : parameters) {
                 // A texture never uploaded has no image yet; upload it now.
                 if (texture) {
                     auto* pendingTexture = dynamic_cast<gpu::VulkanTexture*>(texture->impl());
@@ -145,7 +147,16 @@ namespace visutwin::canvas
                     spdlog::error("Vulkan compute dispatch '{}' has invalid texture parameters", compute.name());
                     return std::nullopt;
                 }
+                const int level = compute.textureParameterLevel(name);
+                const VkImageView view = level >= 0
+                    ? vkTexture->levelView(static_cast<uint32_t>(level)) : vkTexture->imageView();
+                if (view == VK_NULL_HANDLE || (level >= 0 && !texture->storage())) {
+                    spdlog::error("Vulkan compute dispatch '{}': texture parameter '{}' has no view{}", compute.name(),
+                        name, level >= 0 ? " of its level (a level is bound only on a storage texture)" : "");
+                    return std::nullopt;
+                }
                 bindings.textures.push_back(vkTexture);
+                bindings.textureViews.push_back(view);
                 bindings.textureTypes.push_back(texture->storage()
                     ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
                     : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
@@ -213,7 +224,7 @@ namespace visutwin::canvas
             for (uint32_t i = 0; i < bindings.textures.size(); ++i) {
                 const bool storage = bindings.textureTypes[i] == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
                 imageInfos[i].sampler = storage ? VK_NULL_HANDLE : bindings.textures[i]->sampler();
-                imageInfos[i].imageView = bindings.textures[i]->imageView();
+                imageInfos[i].imageView = bindings.textureViews[i];
                 imageInfos[i].imageLayout = storage
                     ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
                 addWrite(bufferCount + i, bindings.textureTypes[i]).pImageInfo = &imageInfos[i];

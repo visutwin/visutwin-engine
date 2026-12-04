@@ -3,10 +3,12 @@
 //
 // Created by Arnis Lektauers on 07.11.2026
 //
-// The Hi-Z pyramid on the real device (HiZPyramidGenerator, RenderPassHiZ, `hiz-pyramid`): every
-// level read back and held exactly against a CPU reduction (the 2x2 block at twice the texel, the
-// last texel widened over an odd source's last column or row). Sources: random R32F depths at odd,
-// even and one-texel sizes; a depth texture with an asymmetric rect (the point-sampled depth read
+// The Hi-Z pyramid on the real device (HiZPyramidGenerator, RenderPassHiZ): every level read back
+// and held exactly against a CPU reduction (the 2x2 block at twice the texel, the last texel
+// widened over an odd source's last column or row), built by the one compute dispatch
+// (`hiz-pyramid-compute`) where the device takes it and by the quad passes (`hiz-pyramid`).
+// Sources: random R32F depths at odd, even and one-texel sizes, one tile and many (a remainder
+// tile, a row of more tiles than the last workgroup holds), twice each; a depth texture with an asymmetric rect (the point-sampled depth read
 // and its row order); and that depth through a camera's handles, read by a compute kernel through
 // `vtscenemaps` at its fixed slots. The kernel is Slang source, so it needs the source tree at run
 // time. Label `gpu`.
@@ -217,11 +219,19 @@ int main()
         // The passes borrow the device, which outlives them.
         const std::shared_ptr<GraphicsDevice> shared(device.get(), [](GraphicsDevice*) {});
 
-        std::cout << "\nR32F depth maps of random values\n";
         std::mt19937 random(20261107u);
         std::uniform_real_distribution<float> unit(0.0f, 1.0f);
         HiZPyramidGenerator generator(shared);
-        const std::array<std::array<uint32_t, 2>, 5> sizes = {{{37, 23}, {16, 16}, {1, 5}, {6, 1}, {3, 3}}};
+        HiZPyramidGenerator quadGenerator(shared);
+        quadGenerator.setComputeEnabled(false);
+        // Small ones (one workgroup), several tiles with and without a remainder, and a row of more
+        // tiles than the last workgroup holds in groupshared memory. Each twice, with new values.
+        const std::array<std::array<uint32_t, 2>, 11> sizes = {{{37, 23}, {16, 16}, {1, 5}, {6, 1}, {3, 3},
+            {256, 256}, {383, 129}, {900, 700}, {1031, 517}, {4500, 300}, {130, 2055}}};
+        const bool computeExpected = device->supportsComputeStorageLevels();
+        std::cout << "\nR32F depth maps of random values, " << (computeExpected ? "one compute dispatch" : "quad passes")
+                  << " and the quad passes\n";
+        for (int round = 0; round < 2; ++round)
         for (const auto& [width, height] : sizes) {
             std::vector<float> depth(static_cast<size_t>(width) * height);
             for (float& d : depth) {
@@ -241,11 +251,16 @@ int main()
 
             device->frameStart();
             const auto pyramid = generator.generate(source.get());
+            const auto quadPyramid = quadGenerator.generate(source.get());
             device->frameEnd();
 
+            const std::string name = std::to_string(width) + "x" + std::to_string(height);
+            check(generator.usedCompute() == computeExpected && !quadGenerator.usedCompute(),
+                name + ": built by " + (generator.usedCompute() ? "the compute dispatch" : "the quad passes"));
             const uint32_t levels = pyramid ? pyramid->getNumLevels() : 1u;
-            checkPyramid(pyramid.get(), referencePyramid(depth, width, height, levels),
-                std::to_string(width) + "x" + std::to_string(height));
+            const auto reference = referencePyramid(depth, width, height, levels);
+            checkPyramid(pyramid.get(), reference, name);
+            checkPyramid(quadPyramid.get(), reference, name + " (quads)");
         }
 
         std::cout << "\na depth texture, through a camera's handles and a compute kernel\n";

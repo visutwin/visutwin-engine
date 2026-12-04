@@ -11,11 +11,15 @@
 #include <spdlog/spdlog.h>
 
 #include "core/math/vector4.h"
+#include "platform/graphics/compute.h"
 #include "platform/graphics/graphicsDevice.h"
 #include "platform/graphics/renderTarget.h"
 #include "platform/graphics/sceneMapHandles.h"
 #include "platform/graphics/texture.h"
+#include "platform/graphics/vertexBuffer.h"
+#include "platform/graphics/vertexFormat.h"
 #include "renderPassShaderQuad.h"
+#include "scene/shader-lib/slangShaders.h"
 
 namespace visutwin::canvas
 {
@@ -26,6 +30,38 @@ namespace visutwin::canvas
             int32_t source[4];   // xy: the source's size, z: the source level (reduce)
             int32_t target[4];   // xy: the size of the level written
         };
+
+        // hiz-pyramid-compute's HiZComputeParams.
+        struct HiZComputeParams
+        {
+            int32_t depth[4];   // xy: the depth's size, z: the pyramid's levels
+            int32_t tiles[4];   // xy: tiles across and down, z: their number
+        };
+
+        // The level views hiz-pyramid-compute declares, and the depth texels a tile spans.
+        constexpr uint32_t kComputeLevels = 14;
+        constexpr uint32_t kComputeTileShift = 5;
+
+        const char* const kLevelNames[kComputeLevels] = {"level00", "level01", "level02", "level03", "level04",
+            "level05", "level06", "level07", "level08", "level09", "level10", "level11", "level12", "level13"};
+
+        uint32_t levelCount(const uint32_t width, const uint32_t height)
+        {
+            uint32_t count = 1;
+            while (HiZPyramidGenerator::levelSize(width, count - 1) > 1 ||
+                HiZPyramidGenerator::levelSize(height, count - 1) > 1) {
+                ++count;
+            }
+            return count;
+        }
+
+        std::shared_ptr<VertexBuffer> createUintBuffer(GraphicsDevice* device, const uint32_t count)
+        {
+            VertexBufferOptions options;
+            options.data.assign(static_cast<size_t>(count) * sizeof(uint32_t), 0u);
+            return device->createVertexBuffer(std::make_shared<VertexFormat>(4, true, false),
+                static_cast<int>(count), options);
+        }
 
         bool isDepthFormat(const PixelFormat format)
         {
@@ -93,6 +129,21 @@ namespace visutwin::canvas
 
     void HiZPyramidGenerator::prepareShaders()
     {
+        if (_computeEnabled && !_compute && _device && _device->supportsComputeStorageLevels()) {
+            if (auto shader = getOrCreateSlangShader(_device.get(), "hiz-pyramid-compute")) {
+                _compute = std::make_unique<Compute>(_device.get(), shader, "HiZPyramid");
+                _sourceHandle = std::make_shared<SceneDepthMapHandle>();
+            }
+        }
+        // The quad passes only where they will run (a pyramid of more levels than the kernel
+        // writes asks for them as it builds).
+        if (!_computeEnabled || !_compute) {
+            prepareQuadShaders();
+        }
+    }
+
+    void HiZPyramidGenerator::prepareQuadShaders()
+    {
         const std::pair<QuadPass*, const char*> variants[] = {
             {_depthPass.get(), "depth"}, {_floatPass.get(), "float"}, {_reducePass.get(), "reduce"},
             {_copyPass.get(), "copy"}};
@@ -103,17 +154,19 @@ namespace visutwin::canvas
         }
     }
 
-    bool HiZPyramidGenerator::allocate(const uint32_t depthWidth, const uint32_t depthHeight)
+    bool HiZPyramidGenerator::allocate(const uint32_t depthWidth, const uint32_t depthHeight, const bool compute)
     {
-        if (_pyramid && depthWidth == _depthWidth && depthHeight == _depthHeight) {
+        if (_pyramid && depthWidth == _depthWidth && depthHeight == _depthHeight && compute == _pyramidForCompute) {
             return true;
         }
         _levelTargets.clear();
         _scratchTarget.reset();
         _scratch.reset();
         _pyramid.reset();
+        _tiles.reset();
         _depthWidth = depthWidth;
         _depthHeight = depthHeight;
+        _pyramidForCompute = compute;
 
         TextureOptions options;
         options.name = "HiZPyramid";
@@ -123,10 +176,26 @@ namespace visutwin::canvas
         options.mipmaps = true;
         options.minFilter = FilterMode::FILTER_NEAREST_MIPMAP_NEAREST;
         options.magFilter = FilterMode::FILTER_NEAREST;
+        options.storage = compute;
         _pyramid = std::make_shared<Texture>(_device.get(), options);
         _pyramid->setAddressU(AddressMode::ADDRESS_CLAMP_TO_EDGE);
         _pyramid->setAddressV(AddressMode::ADDRESS_CLAMP_TO_EDGE);
         _pyramid->upload();
+
+        if (compute) {
+            // A tile's texel of level 4 each, nearest and farthest.
+            const uint32_t tiles = std::max(depthWidth >> kComputeTileShift, 1u) *
+                std::max(depthHeight >> kComputeTileShift, 1u);
+            _tiles = createUintBuffer(_device.get(), tiles * 2);
+            if (!_counter) {
+                _counter = createUintBuffer(_device.get(), 1);
+            }
+            if (!_tiles || !_counter) {
+                _pyramid.reset();
+                return false;
+            }
+            return true;
+        }
 
         // The targets exist first: the first target over a texture created empty recreates its image.
         const uint32_t levels = _pyramid->getNumLevels();
@@ -174,14 +243,54 @@ namespace visutwin::canvas
             }
             return nullptr;
         }
-        if (!allocate(source->width(), source->height())) {
+        prepareShaders();
+        const bool compute = _computeEnabled && _compute &&
+            levelCount(source->width(), source->height()) <= kComputeLevels;
+        if (!allocate(source->width(), source->height(), compute)) {
             return nullptr;
         }
-        prepareShaders();
+        _usedCompute = compute;
+        if (compute) {
+            return generateCompute(source) ? _pyramid : nullptr;
+        }
+        prepareQuadShaders();
         QuadPass* first = depth ? _depthPass.get() : _floatPass.get();
         if (!first->shader() || !_reducePass->shader() || !_copyPass->shader()) {
             return nullptr;
         }
+        generateQuads(source, depth);
+        return _pyramid;
+    }
+
+    bool HiZPyramidGenerator::generateCompute(Texture* source)
+    {
+        const uint32_t levels = _pyramid->getNumLevels();
+        const int32_t tilesX = static_cast<int32_t>(std::max(_depthWidth >> kComputeTileShift, 1u));
+        const int32_t tilesY = static_cast<int32_t>(std::max(_depthHeight >> kComputeTileShift, 1u));
+        const HiZComputeParams params{
+            {static_cast<int32_t>(_depthWidth), static_cast<int32_t>(_depthHeight), static_cast<int32_t>(levels), 0},
+            {tilesX, tilesY, tilesX * tilesY, 0}};
+        _compute->setUniformBlock(&params, sizeof(params));
+        // Levels past the pyramid's are bound to its last; the kernel writes none of them.
+        for (uint32_t level = 0; level < kComputeLevels; ++level) {
+            _compute->setParameter(kLevelNames[level], _pyramid.get(), std::min(level, levels - 1));
+        }
+        _compute->setParameter("counter", _counter);
+        _compute->setParameter("tiles", _tiles);
+        _compute->setupDispatch(static_cast<uint32_t>(tilesX), static_cast<uint32_t>(tilesY), 1u);
+
+        // The source through the scene depth slot, held only while the dispatch is recorded.
+        const std::shared_ptr<Texture> held(source, [](Texture*) {});
+        _sourceHandle->texture = held;
+        _compute->setSceneDepthMap(_sourceHandle);
+        _device->computeDispatch({_compute.get()}, "HiZPyramid");
+        _sourceHandle->texture.reset();
+        return true;
+    }
+
+    void HiZPyramidGenerator::generateQuads(Texture* source, const bool depth)
+    {
+        QuadPass* first = depth ? _depthPass.get() : _floatPass.get();
 
         const auto width = [&](const uint32_t level) { return static_cast<int32_t>(levelSize(_depthWidth, level)); };
         const auto height = [&](const uint32_t level) { return static_cast<int32_t>(levelSize(_depthHeight, level)); };
@@ -202,7 +311,6 @@ namespace visutwin::canvas
             _copyPass->draw(_levelTargets[level], std::nullopt, _scratch.get(),
                 {{scratchWidth, scratchHeight, 0, 0}, {width(level), height(level), 0, 0}});
         }
-        return _pyramid;
     }
 
     RenderPassHiZ::RenderPassHiZ(const std::shared_ptr<GraphicsDevice>& device,

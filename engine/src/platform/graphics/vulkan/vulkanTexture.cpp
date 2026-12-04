@@ -59,10 +59,13 @@ namespace visutwin::canvas::gpu
             _deviceRef->cancelReadbacks(this);
             _deviceRef->deferDestroy(
                 [vkDevice = _vkDevice, allocator = _allocator, image = _externalImage ? VkImage{VK_NULL_HANDLE} : _image,
-                 allocation = _allocation, view = _imageView, sampler = _sampler] {
+                 allocation = _allocation, view = _imageView, sampler = _sampler, levelViews = _levelViews] {
                     if (vkDevice != VK_NULL_HANDLE) {
                         if (sampler != VK_NULL_HANDLE) vkDestroySampler(vkDevice, sampler, nullptr);
                         if (view != VK_NULL_HANDLE) vkDestroyImageView(vkDevice, view, nullptr);
+                        for (VkImageView levelView : levelViews) {
+                            if (levelView != VK_NULL_HANDLE) vkDestroyImageView(vkDevice, levelView, nullptr);
+                        }
                     }
                     if (allocator != VK_NULL_HANDLE && image != VK_NULL_HANDLE) {
                         vmaDestroyImage(allocator, image, allocation);
@@ -77,6 +80,10 @@ namespace visutwin::canvas::gpu
                 vkDestroyImageView(_vkDevice, _imageView, nullptr);
                 _imageView = VK_NULL_HANDLE;
             }
+            for (VkImageView levelView : _levelViews) {
+                if (levelView != VK_NULL_HANDLE) vkDestroyImageView(_vkDevice, levelView, nullptr);
+            }
+            _levelViews.clear();
         }
         if (_allocator != VK_NULL_HANDLE && _image != VK_NULL_HANDLE && !_externalImage) {
             vmaDestroyImage(_allocator, _image, _allocation);
@@ -428,11 +435,15 @@ namespace visutwin::canvas::gpu
         }
         _deviceRef->deferDestroy(
             [vkDevice = _vkDevice, allocator = _allocator, external = _externalImage,
-             oldImage = _image, oldAllocation = _allocation, oldView = _imageView, oldSampler = _sampler] {
+             oldImage = _image, oldAllocation = _allocation, oldView = _imageView, oldSampler = _sampler,
+             oldLevelViews = _levelViews] {
                 if (oldSampler != VK_NULL_HANDLE)
                     vkDestroySampler(vkDevice, oldSampler, nullptr);
                 if (oldView != VK_NULL_HANDLE)
                     vkDestroyImageView(vkDevice, oldView, nullptr);
+                for (VkImageView levelView : oldLevelViews) {
+                    if (levelView != VK_NULL_HANDLE) vkDestroyImageView(vkDevice, levelView, nullptr);
+                }
                 if (!external) {
                     vmaDestroyImage(allocator, oldImage, oldAllocation);
                 }
@@ -441,6 +452,7 @@ namespace visutwin::canvas::gpu
         _image = VK_NULL_HANDLE;
         _allocation = VK_NULL_HANDLE;
         _imageView = VK_NULL_HANDLE;
+        _levelViews.clear();
         _sampler = VK_NULL_HANDLE;
     }
 
@@ -614,6 +626,32 @@ namespace visutwin::canvas::gpu
         return true;
     }
 
+    VkImageView VulkanTexture::levelView(const uint32_t level)
+    {
+        if (_image == VK_NULL_HANDLE || level >= _mipLevels) {
+            return VK_NULL_HANDLE;
+        }
+        if (_levelViews.size() < _mipLevels) {
+            _levelViews.resize(_mipLevels, VK_NULL_HANDLE);
+        }
+        if (_levelViews[level] == VK_NULL_HANDLE) {
+            VkImageViewCreateInfo viewInfo{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            viewInfo.image = _image;
+            viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            viewInfo.format = _format;
+            viewInfo.subresourceRange.aspectMask = _aspect;
+            viewInfo.subresourceRange.baseMipLevel = level;
+            viewInfo.subresourceRange.levelCount = 1;
+            viewInfo.subresourceRange.baseArrayLayer = 0;
+            viewInfo.subresourceRange.layerCount = 1;
+            if (vkCreateImageView(_vkDevice, &viewInfo, nullptr, &_levelViews[level]) != VK_SUCCESS) {
+                spdlog::error("VulkanTexture: failed to create the view of level {}", level);
+                _levelViews[level] = VK_NULL_HANDLE;
+            }
+        }
+        return _levelViews[level];
+    }
+
     void VulkanTexture::releaseImageResources()
     {
         // For a failed upload: nothing has been recorded against these yet, so they
@@ -623,6 +661,10 @@ namespace visutwin::canvas::gpu
             vkDestroyImageView(_vkDevice, _imageView, nullptr);
             _imageView = VK_NULL_HANDLE;
         }
+        for (VkImageView levelView : _levelViews) {
+            if (levelView != VK_NULL_HANDLE) vkDestroyImageView(_vkDevice, levelView, nullptr);
+        }
+        _levelViews.clear();
         if (_image != VK_NULL_HANDLE) {
             if (!_externalImage) {
                 vmaDestroyImage(_allocator, _image, _allocation);

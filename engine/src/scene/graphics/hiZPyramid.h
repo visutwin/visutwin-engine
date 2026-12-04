@@ -5,7 +5,9 @@
 //
 // The Hi-Z pyramid of a camera's scene depth: an RG32F mip chain of the nearest (r) and farthest
 // (g) depth buffer values (layout with HiZMapHandle), for GPU occlusion culling. Levels are
-// exact texel reductions (`hiz-pyramid`), each k > 0 through a scratch texture. RenderPassHiZ
+// exact texel reductions, built in ONE compute dispatch (`hiz-pyramid-compute`) where the device
+// writes single mip levels from compute (supportsComputeStorageLevels), otherwise by quad passes
+// (`hiz-pyramid`), each level k > 0 through a scratch texture. RenderPassHiZ
 // runs it in the frame graph for a camera that asked (CameraComponent::requestHiZ) and
 // publishes it to the camera's handle.
 //
@@ -18,9 +20,11 @@
 
 namespace visutwin::canvas
 {
+    class Compute;
     class GraphicsDevice;
     class RenderTarget;
     class Texture;
+    class VertexBuffer;
     struct HiZMapHandle;
     struct SceneDepthMapHandle;
 
@@ -42,8 +46,16 @@ namespace visutwin::canvas
         /// Level 0 is half the depth map (rounded down, at least 1), each level half the one above.
         static uint32_t levelSize(uint32_t depthSize, uint32_t level);
 
+        /// Off: the quad passes even where the compute dispatch is possible (on by default).
+        void setComputeEnabled(bool enabled) { _computeEnabled = enabled; }
+        /// Whether the last generate() used the compute dispatch.
+        bool usedCompute() const { return _usedCompute; }
+
     private:
-        bool allocate(uint32_t depthWidth, uint32_t depthHeight);
+        bool allocate(uint32_t depthWidth, uint32_t depthHeight, bool compute);
+        bool generateCompute(Texture* source);
+        void prepareQuadShaders();
+        void generateQuads(Texture* source, bool depth);
 
         class QuadPass;
 
@@ -59,6 +71,16 @@ namespace visutwin::canvas
         uint32_t _depthWidth = 0;
         uint32_t _depthHeight = 0;
         bool _warnedSource = false;
+
+        // The compute path: its kernel, the depth slot it reads the source through, the count of
+        // finished workgroups and their level-4 texels.
+        std::unique_ptr<Compute> _compute;
+        std::shared_ptr<SceneDepthMapHandle> _sourceHandle;
+        std::shared_ptr<VertexBuffer> _counter;
+        std::shared_ptr<VertexBuffer> _tiles;
+        bool _computeEnabled = true;
+        bool _pyramidForCompute = false;
+        bool _usedCompute = false;
     };
 
     /**

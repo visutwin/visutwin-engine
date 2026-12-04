@@ -1070,6 +1070,9 @@ namespace visutwin::canvas
         /// True when an indirect draw's command may start past instance 0 (multiDrawIndirect over
         /// several meshes' instance ranges: a GPU-culled MultiMesh).
         virtual bool supportsIndirectFirstInstance() const { return false; }
+        /// True when a compute kernel may write one mip level of a storage texture
+        /// (Compute::setParameter with a level), RG32F included.
+        virtual bool supportsComputeStorageLevels() const { return false; }
 
         /// Whether createTemporalUpscaler can make the platform's temporal scaler at all (MetalFX on
         /// Metal); a given set of formats and sizes may still be refused.

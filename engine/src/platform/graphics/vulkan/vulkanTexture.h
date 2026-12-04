@@ -48,6 +48,9 @@ namespace visutwin::canvas::gpu
 
         [[nodiscard]] VkImage image() const { return _image; }
         [[nodiscard]] VkImageView imageView() const { return _imageView; }
+        /// A 2D view of one mip level (layer 0), made on first use and kept with the image: a
+        /// compute kernel's storage write to that level.
+        VkImageView levelView(uint32_t level);
         [[nodiscard]] VkSampler sampler() const { return _sampler; }
         [[nodiscard]] VkFormat format() const { return _format; }
         [[nodiscard]] VkImageAspectFlags aspect() const { return _aspect; }
@@ -113,6 +116,7 @@ namespace visutwin::canvas::gpu
         // image is never destroyed here.
         bool _externalImage = false;
         VkImageView _imageView = VK_NULL_HANDLE;
+        std::vector<VkImageView> _levelViews;
         VkSampler _sampler = VK_NULL_HANDLE;
         VkFormat _format = VK_FORMAT_UNDEFINED;
         VkImageAspectFlags _aspect = VK_IMAGE_ASPECT_COLOR_BIT;

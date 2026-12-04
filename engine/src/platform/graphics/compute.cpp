@@ -27,6 +27,19 @@ namespace visutwin::canvas
     void Compute::setParameter(const std::string& name, Texture* texture)
     {
         _textureParameters[name] = texture;
+        _textureParameterLevels.erase(name);
+    }
+
+    void Compute::setParameter(const std::string& name, Texture* texture, const uint32_t mipLevel)
+    {
+        _textureParameters[name] = texture;
+        _textureParameterLevels[name] = mipLevel;
+    }
+
+    int Compute::textureParameterLevel(const std::string& name) const
+    {
+        const auto it = _textureParameterLevels.find(name);
+        return it != _textureParameterLevels.end() ? static_cast<int>(it->second) : -1;
     }
 
     Texture* Compute::getTextureParameter(const std::string& name) const

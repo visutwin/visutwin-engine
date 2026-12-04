@@ -932,6 +932,7 @@ namespace visutwin::canvas
         // multiDraw as one indirect call: several draws per call and a nonzero first instance.
         _multiDrawIndirectEnabled = supported.multiDrawIndirect == VK_TRUE &&
             supported.drawIndirectFirstInstance == VK_TRUE;
+        _storageImageExtendedFormats = supported.shaderStorageImageExtendedFormats == VK_TRUE;
         _textureCompressionAstcLdr = supported.textureCompressionASTC_LDR == VK_TRUE;
         _textureCompressionBc = supported.textureCompressionBC == VK_TRUE;
         _maxDualSrcDrawBuffers = _dualSrcBlendEnabled
@@ -950,6 +951,7 @@ namespace visutwin::canvas
         features2.features.independentBlend = _independentBlendEnabled ? VK_TRUE : VK_FALSE;
         features2.features.multiDrawIndirect = _multiDrawIndirectEnabled ? VK_TRUE : VK_FALSE;
         features2.features.drawIndirectFirstInstance = _multiDrawIndirectEnabled ? VK_TRUE : VK_FALSE;
+        features2.features.shaderStorageImageExtendedFormats = _storageImageExtendedFormats ? VK_TRUE : VK_FALSE;
 
         // Under the portability subset only the features enabled through its own struct are
         // available: rendering into a volume slice needs imageView2DOn3DImage.

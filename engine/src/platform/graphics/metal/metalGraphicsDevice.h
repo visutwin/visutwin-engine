@@ -181,6 +181,7 @@ namespace visutwin::canvas
         bool supportsCompute() const override { return true; }
         // Apple GPUs read baseInstance from an indexed indirect command.
         bool supportsIndirectFirstInstance() const override { return true; }
+        bool supportsComputeStorageLevels() const override { return true; }
 
         // The bindless table: one argument buffer per in-flight frame (bindlessTable.h).
         bool supportsBindlessTextures() const override;

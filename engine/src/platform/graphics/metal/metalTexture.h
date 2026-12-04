@@ -36,6 +36,10 @@ namespace visutwin::canvas::gpu
 
         [[nodiscard]] MTL::Texture* raw() const { return _metalTexture; }
 
+        /// A 2D view of one mip level (slice 0) of raw(), made on first use and remade when the
+        /// texture is: a compute kernel's storage write to that level.
+        MTL::Texture* levelView(uint32_t level);
+
         /// Replaces the Metal texture with one this object does not own (a stream's frame, an XR
         /// swapchain image): the caller keeps it alive.
         void setExternalTexture(MTL::Texture* externalTexture);
@@ -70,5 +74,10 @@ namespace visutwin::canvas::gpu
         MTL::TextureDescriptor* _descriptor = nullptr;
 
         std::vector<MTL::SamplerState*> _samplers;
+
+        void releaseLevelViews();
+        std::vector<MTL::Texture*> _levelViews;
+        // The texture the level views were made from.
+        MTL::Texture* _levelViewsOf = nullptr;
     };
 }

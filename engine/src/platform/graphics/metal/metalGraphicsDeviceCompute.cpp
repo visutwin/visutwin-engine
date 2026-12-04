@@ -117,9 +117,12 @@ namespace visutwin::canvas
                 [](const auto& a, const auto& b) { return a.first < b.first; });
 
             uint32_t slot = 0u;
-            for (const auto& [_, texture] : textureBindings) {
+            for (const auto& [name, texture] : textureBindings) {
                 auto* hwTexture = texture ? dynamic_cast<gpu::MetalTexture*>(texture->impl()) : nullptr;
-                encoder->setTexture(hwTexture ? hwTexture->raw() : nullptr, static_cast<NS::UInteger>(slot));
+                const int level = compute->textureParameterLevel(name);
+                MTL::Texture* bound = !hwTexture ? nullptr
+                    : level >= 0 ? hwTexture->levelView(static_cast<uint32_t>(level)) : hwTexture->raw();
+                encoder->setTexture(bound, static_cast<NS::UInteger>(slot));
                 ++slot;
             }
 

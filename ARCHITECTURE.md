@@ -2369,6 +2369,38 @@ request as well (car-showcase gains its prepass: the frame's GPU time rises 1.4 
 1.3 on Metal, almost all of it not the pyramid). Step (c) tests instances against this pyramid
 in the cull kernel, as last frame's occluders, and step (d) issues the survivors.
 
+**Single-dispatch pyramid (2026-12-04).** Where the device can write one mip level of a storage
+texture from compute (`GraphicsDevice::supportsComputeStorageLevels`: Metal always, Vulkan with
+`shaderStorageImageExtendedFormats`, which an RG32F storage image needs and which is now enabled
+at device creation), `HiZPyramidGenerator` builds the whole chain in ONE dispatch of the Slang
+program `hiz-pyramid-compute`; the quad passes stay as the fallback (and for a pyramid of more
+than 14 levels, a depth past 32768 texels). `Compute::setParameter(name, texture, level)` binds a
+write-only view of one level (`VulkanTexture::levelView` / `MetalTexture::levelView`, made on first
+use and kept with the image), so the kernel declares fourteen views, `level00` to `level13`,
+binding the pyramid's last level to the ones past it. The kernel reads the source through the
+scene depth slot of `vtscenemaps` (the generator hands it a handle of its own), which takes a
+depth texture and an R32F one alike. The reduction is the quad program's, and stays exact
+because of how the work is cut: a workgroup (16 x 16 threads) takes a tile of 32 depth texels a
+side, a level-0 texel a thread, then levels 1 to 4 through groupshared memory; the LAST tile of a
+row or column also takes the remainder (up to 31 level-0 texels), so the widened last texel of
+every level stays inside one workgroup and no tile needs another's values. There are exactly as
+many tiles as level 4 has texels. Each workgroup leaves its level-4 texel in a buffer and counts
+itself; the workgroup that counts last reduces levels 5 and up from those (in groupshared memory
+when level 4 is at most 32 a side, otherwise straight from the buffer for the levels that are not)
+and puts the count back to 0. Both buffers are `Atomic<uint>`: atomics are what both backends keep
+coherent between workgroups inside a dispatch. The GPU test builds random R32F depths at eleven
+sizes from 1x5 to 4500x300 (one tile, many, a remainder tile, a row of 140 tiles) twice each
+through both builds, and a depth texture through the pass, every level exact, on both backends
+(Vulkan under validation, clean, five runs each). Cost, 200 pyramids of a 900x700 depth timed
+under sustained load in the test (wall time, the CPU's encoding included): Metal Release 0.05 ms
+against 0.65-0.74 for the quads; Vulkan Debug under validation 0.39 against 0.72-0.80, CPU-bound
+there. In `ambient-occlusion` the engine's profiler does not time a compute dispatch (it times
+device passes); a Metal System Trace put the dispatch at a median 0.36-0.39 ms against about 0.57
+ms for the seventeen quad encoders of the same frames, both inflated by the low clock state of a
+lightly loaded frame. A first version with 128-texel tiles (64 serial depth reads a thread, 35
+workgroups) took about the same in the frame; the 32-texel tiles were chosen for more workgroups
+in flight, not measured as a separate win.
+
 **Step (c) result (2026-11-07).** The occlusion test is in, single-phase. The cull kernel
 `instance-cull` has two variants: `frustum` (the planes alone, unchanged) and `occlusion`, which
 also tests what the planes keep against the camera's Hi-Z pyramid through `vtscenemaps`. The box

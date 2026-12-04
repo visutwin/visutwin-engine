@@ -199,6 +199,7 @@ namespace visutwin::canvas::gpu
 
     MetalTexture::~MetalTexture()
     {
+        releaseLevelViews();
         if (_descriptor) {
             _descriptor->release();
             _descriptor = nullptr;
@@ -207,6 +208,34 @@ namespace visutwin::canvas::gpu
             _metalTexture->release();
             _metalTexture = nullptr;
         }
+    }
+
+    void MetalTexture::releaseLevelViews()
+    {
+        for (MTL::Texture* view : _levelViews) {
+            if (view) {
+                view->release();
+            }
+        }
+        _levelViews.clear();
+        _levelViewsOf = nullptr;
+    }
+
+    MTL::Texture* MetalTexture::levelView(const uint32_t level)
+    {
+        if (!_metalTexture || level >= _metalTexture->mipmapLevelCount()) {
+            return nullptr;
+        }
+        if (_levelViewsOf != _metalTexture) {
+            releaseLevelViews();
+            _levelViewsOf = _metalTexture;
+            _levelViews.assign(_metalTexture->mipmapLevelCount(), nullptr);
+        }
+        if (!_levelViews[level]) {
+            _levelViews[level] = _metalTexture->newTextureView(_metalTexture->pixelFormat(), MTL::TextureType2D,
+                NS::Range(level, 1), NS::Range(0, 1));
+        }
+        return _levelViews[level];
     }
 
     void MetalTexture::setExternalTexture(MTL::Texture* externalTexture)
