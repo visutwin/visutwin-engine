@@ -2410,7 +2410,26 @@ in flight, not measured as a separate win. Since the profiler times compute (sam
 `ambient-occlusion` under `VISUTWIN_HIZ=1` reads HiZPyramid 0.40 ms and RenderPassSsao 0.00 in all
 three runs: on Metal the dispatch runs alongside SSAO (both only read the depth) and the overlap
 goes to the dispatch's row, so 0.40 ms is the pyramid and SSAO together, against SSAO's 0.21-0.30
-alone before.
+alone before. The frame totals settle it, three alternated runs of each (Metal Debug, Vulkan
+Debug under validation, both at 900x700): with no pyramid the frame takes 1.52 ms on Metal and
+1.95-1.99 on Vulkan; the dispatch adds 0.10 on Metal (1.61-1.63) and 0.14 on Vulkan (2.10-2.15,
+where its row reads 0.133-0.139 alone, SSAO beside it unchanged at 0.285); the quad passes add
+0.30 on Metal (1.82-1.84) but only 0.02-0.03 on Vulkan (2.00-2.02; one run at 1.70 was a clock
+state). So the dispatch saves 0.2 ms a frame on Metal and costs about 0.1 on Vulkan: MoltenVK runs
+the seventeen small render passes alongside SSAO and its blurs (whose rows then read 0.008), while
+a Vulkan compute dispatch here is fenced by full barriers on either side (`recordComputeDispatch`:
+every earlier write before it, every later command after it), so nothing overlaps it. Narrowing
+those barriers does not help on MoltenVK: with the after-barrier dropped AND the compute stage
+taken out of every later layout transition's source stages (an unsafe experiment, reverted), SSAO
+still read 0.285 ms beside a 0.138 ms dispatch and the frame stayed at 2.11-2.12 ms against
+2.06-2.13 fenced. MoltenVK serializes a compute encoder against the render passes after it
+whatever barriers it is given. A native Vulkan driver may behave otherwise; none was measured.
+Note that Vulkan execution dependencies are stage-wide, not per resource: any later barrier whose
+source stages include compute (every transition out of a shader-read or general layout) waits
+for every earlier dispatch, so real overlap there would also need per-resource access tracking
+in the layout tracker. So on MoltenVK the pass builds by the quad passes
+(`GraphicsDevice::computeSerializesWithRenderPasses`, true there; `HiZPyramidGenerator::Build`:
+Auto, Compute, Quads, which the GPU test uses to hold both builds on every device).
 
 **Step (c) result (2026-11-07).** The occlusion test is in, single-phase. The cull kernel
 `instance-cull` has two variants: `frustum` (the planes alone, unchanged) and `occlusion`, which

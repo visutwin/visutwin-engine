@@ -129,7 +129,11 @@ namespace visutwin::canvas
 
     void HiZPyramidGenerator::prepareShaders()
     {
-        if (_computeEnabled && !_compute && _device && _device->supportsComputeStorageLevels()) {
+        // Where a dispatch cannot overlap the passes after it, the quad passes, which can, cost the
+        // frame less.
+        const bool wantCompute = _build == Build::Compute ||
+            (_build == Build::Auto && _device && !_device->computeSerializesWithRenderPasses());
+        if (wantCompute && !_compute && _device && _device->supportsComputeStorageLevels()) {
             if (auto shader = getOrCreateSlangShader(_device.get(), "hiz-pyramid-compute")) {
                 _compute = std::make_unique<Compute>(_device.get(), shader, "HiZPyramid");
                 _sourceHandle = std::make_shared<SceneDepthMapHandle>();
@@ -137,7 +141,7 @@ namespace visutwin::canvas
         }
         // The quad passes only where they will run (a pyramid of more levels than the kernel
         // writes asks for them as it builds).
-        if (!_computeEnabled || !_compute) {
+        if (!wantCompute || !_compute) {
             prepareQuadShaders();
         }
     }
@@ -244,7 +248,8 @@ namespace visutwin::canvas
             return nullptr;
         }
         prepareShaders();
-        const bool compute = _computeEnabled && _compute &&
+        const bool compute = _build != Build::Quads && _compute &&
+            (_build == Build::Compute || !_device->computeSerializesWithRenderPasses()) &&
             levelCount(source->width(), source->height()) <= kComputeLevels;
         if (!allocate(source->width(), source->height(), compute)) {
             return nullptr;

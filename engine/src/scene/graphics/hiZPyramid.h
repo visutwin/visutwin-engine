@@ -6,7 +6,8 @@
 // The Hi-Z pyramid of a camera's scene depth: an RG32F mip chain of the nearest (r) and farthest
 // (g) depth buffer values (layout with HiZMapHandle), for GPU occlusion culling. Levels are
 // exact texel reductions, built in ONE compute dispatch (`hiz-pyramid-compute`) where the device
-// writes single mip levels from compute (supportsComputeStorageLevels), otherwise by quad passes
+// writes single mip levels from compute (supportsComputeStorageLevels) and runs a dispatch
+// alongside later render passes (not computeSerializesWithRenderPasses: MoltenVK), otherwise by quad passes
 // (`hiz-pyramid`), each level k > 0 through a scratch texture. RenderPassHiZ
 // runs it in the frame graph for a camera that asked (CameraComponent::requestHiZ) and
 // publishes it to the camera's handle.
@@ -46,8 +47,10 @@ namespace visutwin::canvas
         /// Level 0 is half the depth map (rounded down, at least 1), each level half the one above.
         static uint32_t levelSize(uint32_t depthSize, uint32_t level);
 
-        /// Off: the quad passes even where the compute dispatch is possible (on by default).
-        void setComputeEnabled(bool enabled) { _computeEnabled = enabled; }
+        /// How the chain is built: Auto (the default) takes the dispatch where the device can write
+        /// levels from compute and does not serialize it with the passes after it.
+        enum class Build { Auto, Compute, Quads };
+        void setBuild(Build build) { _build = build; }
         /// Whether the last generate() used the compute dispatch.
         bool usedCompute() const { return _usedCompute; }
 
@@ -78,7 +81,7 @@ namespace visutwin::canvas
         std::shared_ptr<SceneDepthMapHandle> _sourceHandle;
         std::shared_ptr<VertexBuffer> _counter;
         std::shared_ptr<VertexBuffer> _tiles;
-        bool _computeEnabled = true;
+        Build _build = Build::Auto;
         bool _pyramidForCompute = false;
         bool _usedCompute = false;
     };

@@ -299,6 +299,8 @@ namespace visutwin::canvas
         [[nodiscard]] bool supportsIndirectFirstInstance() const override { return _multiDrawIndirectEnabled; }
         // An RG32F storage image needs the extended storage formats.
         [[nodiscard]] bool supportsComputeStorageLevels() const override { return _storageImageExtendedFormats; }
+        // MoltenVK keeps a compute encoder apart from the render encoders after it, barriers or not.
+        [[nodiscard]] bool computeSerializesWithRenderPasses() const override { return _moltenVk; }
         [[nodiscard]] bool supportsIndependentBlending() const override
         {
             return _independentBlendEnabled;
@@ -995,6 +997,7 @@ namespace visutwin::canvas
         // MoltenVK places a 3D blit's source z by the DESTINATION level's depth; a volume's mip
         // blits then name their source z in destination units (held by tests/textureCopyTests.cpp).
         bool _volumeBlitSourceZByDestinationDepth = false;
+        bool _moltenVk = false;
 
         // The resolve mode for multisampled depth, or NONE when the device offers none.
         VkResolveModeFlagBits _depthResolveMode = VK_RESOLVE_MODE_NONE;

@@ -845,7 +845,8 @@ namespace visutwin::canvas
         VkPhysicalDeviceProperties props;
         vkGetPhysicalDeviceProperties(_physicalDevice, &props);
         const auto chosenDriver = driverProperties(_physicalDevice);
-        _volumeBlitSourceZByDestinationDepth = chosenDriver.driverID == VK_DRIVER_ID_MOLTENVK;
+        _moltenVk = chosenDriver.driverID == VK_DRIVER_ID_MOLTENVK;
+        _volumeBlitSourceZByDestinationDepth = _moltenVk;
         spdlog::info("Vulkan device: {} ({} {}), apiVersion={}.{}.{}", props.deviceName,
             chosenDriver.driverName, chosenDriver.driverInfo,
             VK_API_VERSION_MAJOR(props.apiVersion),

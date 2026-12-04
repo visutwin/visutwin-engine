@@ -2234,7 +2234,10 @@ present, but the rule below never depends on reading it.
   value, level 0 half the depth map, published by the camera's `RenderPassHiZ`, which the
   forward renderer runs ahead of the camera's after-passes (`scene/graphics/hiZPyramid.h`), built
   in ONE compute dispatch (`hiz-pyramid-compute`, every level a storage view of its own) where
-  the device takes it and by quad passes (`hiz-pyramid`) otherwise. Values that cross
+  the device takes it and by quad passes (`hiz-pyramid`) otherwise, and on MoltenVK
+  (`GraphicsDevice::computeSerializesWithRenderPasses`): MoltenVK runs no compute encoder
+  alongside the render passes after it, whatever the barriers say, while the quad passes overlap
+  them (`HiZPyramidGenerator::setBuild` overrides). Values that cross
   workgroups inside that dispatch (each tile's last level, the count of finished tiles; the
   last workgroup reduces the rest) go through `Atomic<uint>` buffers only: atomics are coherent
   across workgroups on both backends, a plain store is not promised to be. It binds at Metal texture 32 and Vulkan set 1 binding 4

@@ -1073,6 +1073,9 @@ namespace visutwin::canvas
         /// True when a compute kernel may write one mip level of a storage texture
         /// (Compute::setParameter with a level), RG32F included.
         virtual bool supportsComputeStorageLevels() const { return false; }
+        /// True when a compute dispatch never runs alongside the render passes recorded after it
+        /// (MoltenVK), so a chain of small render passes that can overlap them may be cheaper.
+        virtual bool computeSerializesWithRenderPasses() const { return false; }
 
         /// Whether createTemporalUpscaler can make the platform's temporal scaler at all (MetalFX on
         /// Metal); a given set of formats and sizes may still be refused.
