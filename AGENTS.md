@@ -3761,6 +3761,25 @@ present, but the rule below never depends on reading it.
   compiler's, not the engine's. A static scene renders bit-identically with it. `tests/precompileTests.cpp` holds the frame
   flow, `tests/slangConcurrencyTests.cpp` the concurrent compiles; `VISUTWIN_PRECOMPILE=1` drives
   any example.
+- **After the first rendered frame a draw whose program or pipeline is still building is LEFT
+  OUT, not waited for** (`Engine::setDeferUnreadyDraws`, on by default; the engine sets
+  `GraphicsDevice::setDeferUnreadyDraws` from the second frame). A pipeline the cache lacks is
+  requested on a compile thread (Metal `MetalRenderPipeline::tryGet`, Vulkan
+  `VulkanRenderPipeline::tryGet`) and the draw, and every draw continuing its sequence
+  (`_skippingDrawSequence`), is skipped; a run-time Slang program (chunk overrides,
+  `VISUTWIN_SLANG_RUNTIME`) is requested on the library's compile threads and its variant resolves
+  to null, uncached, until it is built (`skipsCompilingProgram`). Who may skip is a SCOPE the draw
+  site sets (`GraphicsDevice::DrawDeferralScope`): the forward, prepass and motion-vector draws of
+  a camera with `Camera::deferUnreadyDraws` (default true; false on every bake and probe capture
+  camera), the shadow draws of a REALTIME light only. A quad pass sets none (`Auto`: programs may
+  compile off the frame, but its draws wait), and a precompile pass or an offline scope never
+  skips. So a new draw site sets a scope or waits, a capture that is read as it renders opts its
+  camera out, and a null variant is skipped through `nullVariantSkipsDraw()`, never by keeping the
+  previous shader bound. The frame statistics count the draws left out (`deferredDraws`). Off,
+  every changed path is the blocking one it replaced. A screenshot run of the examples turns it off
+  (`VISUTWIN_DEFER_DRAWS=0/1` overrides), the golden script strips the override, and the C API
+  turns it on only with `VT_ENGINE_DEFER_DRAWS` (0.9; VisuTwin.jl `deferdraws=true`), since a
+  frame read back must hold everything. `tests/drawDeferralTests.cpp` holds who may skip.
 - **A shader is CREATED before the frame's first pass draws, and on Metal creating it is
   what starts its compile.** `MetalShader` compiles its library asynchronously from its
   constructor and `getLibrary` waits for it. Compiling MSL source is the whole cost of a
@@ -4776,6 +4795,9 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
 
 28. `VISUTWIN_DISPLAY_HDR=1` asks any example for an HDR back buffer (`=0` keeps SDR, which the
     golden script forces); an HDR screenshot logs how many pixels were above SDR white.
+
+29. `VISUTWIN_DEFER_DRAWS=0/1` turns draw deferral off or on (off by default under
+    `VISUTWIN_SCREENSHOT`); the HUD's frame statistics count the draws it left out.
 
 Animated examples cannot be screenshot-diffed across shader changes unless they run
 under `VISUTWIN_FIXED_DT`.

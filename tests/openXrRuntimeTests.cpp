@@ -157,6 +157,8 @@ int main()
         auto* cameraComponent = static_cast<CameraComponent*>(cameraEntity->addComponent<CameraComponent>());
         cameraComponent->camera()->setClearColor(Color(0.0f, 0.0f, 1.0f, 1.0f));
 
+        // The eyes are read back: every frame must hold everything drawn into it.
+        engine->setDeferUnreadyDraws(false);
         engine->start();
 
         std::string reason;

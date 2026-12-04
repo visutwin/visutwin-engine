@@ -300,6 +300,8 @@ int main()
             prerenders += which == cameraComponent ? 1 : 0;
         });
 
+        // The views are read back: every frame must hold everything drawn into it.
+        engine->setDeferUnreadyDraws(false);
         engine->start();
 
         int started = 0;

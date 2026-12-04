@@ -145,6 +145,8 @@ vt_status vt_engine_create(const vt_engine_desc* desc, vt_engine** out)
 
         engine->engine = std::make_shared<Engine>(engine->window);
         engine->engine->init(appOptions);
+        // A caller reading a frame back expects all of it unless it asked otherwise.
+        engine->engine->setDeferUnreadyDraws((d.flags & VT_ENGINE_DEFER_DRAWS) != 0);
         {
             vt_engine* owner = engine.get();
             const auto systems = engine->engine->systems();

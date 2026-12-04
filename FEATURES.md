@@ -88,6 +88,7 @@ the [README](README.md).
 - **Localization**: locales with fallbacks, messages from upstream's JSON format, CLDR plural forms, and text elements that follow the locale by key
 - **SIMD math** with SSE, ARM NEON, and Apple SIMD backends (Apple SIMD active on Apple Silicon)
 - **Single-source shaders (Slang)**: every engine shader written once and compiled at build time for both backends (33 programs, every file a build dependency of the bundle); the forward program's 23 chunks are user-overridable as Slang (per material or globally) with cache-invalidation hashing, and the 68-flag feature contract specialises one library per program on both backends
+- **Draw deferral**: after the first frame, a draw whose shader program or pipeline is still building is left out until it is ready instead of stalling the frame, so a model or material that first appears at run time pops in a few frames late with no hitch; per camera and per light (realtime shadows only), off for captures, bakes and one-shot shadows, counted in the frame statistics
 
 ## Module map
 

@@ -509,6 +509,12 @@ namespace visutwin::canvas
 
     VkCommandBuffer VulkanGraphicsDevice::prepareDraw(const Primitive& primitive, const bool first)
     {
+        if (!_shader && _dynamicRenderingActive && nullVariantSkipsDraw()) {
+            // A variant whose program is still compiling: left out until it is built.
+            takePendingDrawResources();
+            noteDeferredDraw();
+            return VK_NULL_HANDLE;
+        }
         if (!_shader || !_dynamicRenderingActive) return VK_NULL_HANDLE;
 
         VkCommandBuffer cmd = currentCommandBuffer();
@@ -518,7 +524,11 @@ namespace visutwin::canvas
 
         const DrawResources resources = takePendingDrawResources();
 
-        if (first && !bindDrawPipeline(cmd, primitive, vulkanShader)) {
+        // A draw continuing a sequence whose first draw was skipped would use another pipeline.
+        if (first) {
+            _skippingDrawSequence = !bindDrawPipeline(cmd, primitive, vulkanShader);
+        }
+        if (_skippingDrawSequence) {
             return VK_NULL_HANDLE;
         }
         applyStencilReference(cmd);
@@ -805,7 +815,22 @@ namespace visutwin::canvas
                 break;
             }
         }
-        VkPipeline pipeline = _renderPipeline->get(drawPipelineDesc(primitive, shader.get(), target));
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        if (drawMayDefer()) {
+            VulkanPipelineOwners owners;
+            owners.shader = shader;
+            if (vf) {
+                owners.vertexFormat = vf->format();
+            }
+            owners.instanceFormat = target.instanceFormat;
+            pipeline = _renderPipeline->tryGet(drawPipelineDesc(primitive, shader.get(), target), std::move(owners));
+            if (pipeline == VK_NULL_HANDLE) {
+                noteDeferredDraw();
+                return false;
+            }
+        } else {
+            pipeline = _renderPipeline->get(drawPipelineDesc(primitive, shader.get(), target));
+        }
 
         if (pipeline == VK_NULL_HANDLE) {
             spdlog::error("VulkanGraphicsDevice: draw skipped because pipeline creation failed");

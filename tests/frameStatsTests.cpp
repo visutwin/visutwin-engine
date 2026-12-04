@@ -131,6 +131,8 @@ int main()
             "the sort is timed on its own, inside the forward time" + suffix);
         // Nothing moves after start()'s frame, so every set is reused.
         check(s.frame().cullSetsReused > 0, "the cull sets are reused from the frame before" + suffix);
+        // The stub has every pipeline ready (drawDeferralTests.cpp counts the ones that are not).
+        check(s.frame().deferredDraws == 0, "no draw left out" + suffix);
     }
 
     std::cout << "\na second camera\n";

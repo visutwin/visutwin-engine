@@ -137,7 +137,7 @@ namespace visutwin::canvas
             const uint32_t renderTargetFormatKey) {
         assert(depthState != nullptr);
         return lookup(primitive, vertexFormat0, vertexFormat1, ibFormat, shader, renderTarget, bindGroupFormats,
-            blendState, instancingFormat, renderTargetFormatKey, false);
+            blendState, instancingFormat, renderTargetFormatKey, LookupMode::Build);
     }
 
     void MetalRenderPipeline::request(const Primitive& primitive, const std::shared_ptr<VertexFormat>& vertexFormat0,
@@ -148,7 +148,18 @@ namespace visutwin::canvas
             const std::shared_ptr<VertexFormat>& instancingFormat, const uint32_t renderTargetFormatKey)
     {
         (void)lookup(primitive, vertexFormat0, vertexFormat1, ibFormat, shader, renderTarget, bindGroupFormats,
-            blendState, instancingFormat, renderTargetFormatKey, true);
+            blendState, instancingFormat, renderTargetFormatKey, LookupMode::Request);
+    }
+
+    MTL::RenderPipelineState* MetalRenderPipeline::tryGet(const Primitive& primitive,
+            const std::shared_ptr<VertexFormat>& vertexFormat0, const std::shared_ptr<VertexFormat>& vertexFormat1,
+            const int ibFormat, const std::shared_ptr<Shader>& shader, const std::shared_ptr<RenderTarget>& renderTarget,
+            const std::vector<std::shared_ptr<MetalBindGroupFormat>>& bindGroupFormats,
+            const std::shared_ptr<BlendState>& blendState,
+            const std::shared_ptr<VertexFormat>& instancingFormat, const uint32_t renderTargetFormatKey)
+    {
+        return lookup(primitive, vertexFormat0, vertexFormat1, ibFormat, shader, renderTarget, bindGroupFormats,
+            blendState, instancingFormat, renderTargetFormatKey, LookupMode::TryGet);
     }
 
     MTL::RenderPipelineState* MetalRenderPipeline::lookup(const Primitive& primitive,
@@ -158,7 +169,8 @@ namespace visutwin::canvas
             const std::vector<std::shared_ptr<MetalBindGroupFormat>>& bindGroupFormats,
             const std::shared_ptr<BlendState>& blendState,
             const std::shared_ptr<VertexFormat>& instancingFormat, const uint32_t renderTargetFormatKey,
-            const bool async) {
+            const LookupMode mode) {
+        const bool async = mode != LookupMode::Build;
         assert(bindGroupFormats.size() <= 3);
         assert(shader != nullptr);
         assert(blendState != nullptr);
@@ -197,7 +209,7 @@ namespace visutwin::canvas
             const size_t index = (_recentLookup + kRecentLookups - i) % kRecentLookups;
             const RecentLookup& recent = _recentLookups[index];
             if (recent.pipeline && std::equal(recent.key.begin(), recent.key.end(), _lookupHashes.begin())) {
-                if (async) {
+                if (mode == LookupMode::Request) {
                     return nullptr;
                 }
                 _recentLookup = index;
@@ -212,8 +224,11 @@ namespace visutwin::canvas
             auto& cacheEntries = it->second;
             for (auto& entry : cacheEntries) {
                 if (std::equal(entry->hashes.begin(), entry->hashes.end(), _lookupHashes.begin())) {
-                    if (async) {
+                    if (mode == LookupMode::Request) {
                         return nullptr;   // built, or building
+                    }
+                    if (mode == LookupMode::TryGet && !entry->ready.load(std::memory_order_acquire)) {
+                        return nullptr;   // still building
                     }
                     if (!entry->ready.load(std::memory_order_acquire)) {
                         // A precompile is building it: wait rather than build it twice.

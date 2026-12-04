@@ -237,6 +237,7 @@ namespace visutwin::canvas
 
         void beginOfflineWork() override;
         void endOfflineWork() override;
+        [[nodiscard]] bool offlineWorkActive() const override { return _offlineDepth > 0; }
 
         /**
          * Records into a one-shot command buffer, submits it and WAITS. Not while a frame or offline
@@ -591,6 +592,8 @@ namespace visutwin::canvas
         // Non-null while offline (out-of-frame) work is recording.
         VkCommandBuffer _offlineCommandBuffer = VK_NULL_HANDLE;
         int _offlineDepth = 0;
+        // The first draw of the current sequence was skipped (prepareDraw).
+        bool _skippingDrawSequence = false;
         VkExtent2D _swapchainExtent = {0, 0};
         std::vector<VkImage> _swapchainImages;
         std::vector<VkImageView> _swapchainImageViews;

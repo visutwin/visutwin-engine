@@ -446,6 +446,8 @@ namespace visutwin::canvas
             _xr->beginRender();
         }
 
+        // The first frame draws everything, whatever it waits for; after it nothing new stalls one.
+        _graphicsDevice->setDeferUnreadyDraws(_deferUnreadyDraws && _frameRendered);
         _graphicsDevice->frameStart();
         _frameStartCalled = true;
         renderComposition();
@@ -481,6 +483,7 @@ namespace visutwin::canvas
 
         _graphicsDevice->frameEnd();
         _frameEndCalled = true;
+        _frameRendered = true;
 
         // The frame's GPU work is submitted: the XR runtime may have its images back.
         if (_xr && _xr->active()) {
@@ -781,6 +784,7 @@ namespace visutwin::canvas
         FrameCounters& counters = _graphicsDevice->frameCounters();
         stats.cameras = counters.camerasRendered;
         stats.cullSetsReused = counters.cullSetsReused;
+        stats.deferredDraws = counters.deferredDraws;
         stats.materials = counters.materialSwitches;
         stats.shaders = _graphicsDevice->_shaderSwitchesPerFrame;
         stats.shadowMapUpdates = counters.shadowMapUpdates;

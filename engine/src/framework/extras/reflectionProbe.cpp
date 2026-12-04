@@ -102,6 +102,8 @@ namespace visutwin::canvas
             camera->setFarClip(500.0f);
             camera->setClearColor(Color(0.0f, 0.0f, 0.0f, 1.0f));
             camera->setLinearOutput(_hdr);
+            // A capture is sampled as it renders: nothing may be left out of it.
+            camera->setDeferUnreadyDraws(false);
             _faceCameras[face] = cameraComponent;
         }
     }

@@ -148,7 +148,7 @@ namespace visutwin::canvas
             auto& cachedVariant = instanceColor ? shaders.instancedColor : shaders.instanced;
             // A variant whose program is still compiling in a precompile draws nothing.
             if (const auto variant = shadowCasterShader(programLibrary, frontendMaterial,
-                    cachedVariant, false, false, false, true, instanceColor, shaders.vsm, clip); variant || device->precompilePass()) {
+                    cachedVariant, false, false, false, true, instanceColor, shaders.vsm, clip); variant || device->nullVariantSkipsDraw()) {
                 device->setShader(variant);
             }
             device->setVertexBuffer(instancing.vertexBuffer, 5);
@@ -164,7 +164,7 @@ namespace visutwin::canvas
         } else if (meshInstance->isDynamicBatch()) {
             // A variant whose program is still compiling in a precompile draws nothing.
             if (const auto variant = shadowCasterShader(programLibrary, frontendMaterial,
-                    shaders.dynamicBatch, true, false, false, false, false, shaders.vsm, clip); variant || device->precompilePass()) {
+                    shaders.dynamicBatch, true, false, false, false, false, shaders.vsm, clip); variant || device->nullVariantSkipsDraw()) {
                 device->setShader(variant);
             }
             if (auto* sbi = meshInstance->skinBatchInstance()) {
@@ -187,7 +187,7 @@ namespace visutwin::canvas
                 : shaders.morphed;
             // A variant whose program is still compiling in a precompile draws nothing.
             if (const auto variant = shadowCasterShader(programLibrary, frontendMaterial,
-                    cachedVariant, false, skinned, morphed, false, false, shaders.vsm, clip); variant || device->precompilePass()) {
+                    cachedVariant, false, skinned, morphed, false, false, shaders.vsm, clip); variant || device->nullVariantSkipsDraw()) {
                 device->setShader(variant);
             }
             if (skinned) {
@@ -232,7 +232,7 @@ namespace visutwin::canvas
             // plain one.
             if (frontendMaterial || clip) {
                 if (const auto variant = programLibrary->getShadowShader(frontendMaterial,
-                        false, false, false, false, false, shaders.vsm, clip); variant || device->precompilePass()) {
+                        false, false, false, false, false, shaders.vsm, clip); variant || device->nullVariantSkipsDraw()) {
                     device->setShader(variant);
                 }
             }

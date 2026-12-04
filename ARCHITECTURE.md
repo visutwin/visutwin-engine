@@ -1574,6 +1574,32 @@ serviced) until the device reports nothing building, and then the frame renders 
   (Vulkan) in the GPU compilers, with or without the program phase; its P key turns the
   precompile off for the next ring added (A), and I logs the stalls that then show.
 
+### Draw deferral (`Engine::setDeferUnreadyDraws`)
+
+What the precompile cannot see (a model loaded later, a material changed at run time, a new
+variant from a frame switch) would otherwise compile in the frame that first draws it: a run-time
+Slang program takes seconds, a pipeline tens of milliseconds. From the second rendered frame such a
+draw is left out instead and appears in the first frame after its program and pipeline are built.
+
+- Pipelines: the backend's draw asks its cache with `tryGet`, which returns a built pipeline or
+  requests one on the pipeline compile threads (the same jobs a precompile submits) and returns
+  null; the draw is skipped, and so are the further draws of its sequence (`first` false), which
+  would otherwise run with whatever pipeline was bound.
+- Programs: a variant of a run-time program (chunk overrides, `VISUTWIN_SLANG_RUNTIME`) asks the
+  library to compile the program on its compile threads (`requestSlangProgram`) and resolves to
+  null until it is built; a null variant is not cached or memoised, so the next frame asks again.
+  The bundled programs need no compile: a new variant of one costs its pipeline only.
+- Who may skip: `GraphicsDevice::DrawDeferralScope`, set by the draw site. `Allowed`: the forward,
+  prepass and motion-vector draws of a camera with `Camera::deferUnreadyDraws`, and the shadow
+  draws of a realtime light. `Forbidden`: a camera that opts out (lightmap, probe-volume and
+  reflection-probe captures) and a shadow rendered once, which compile and wait as before.
+  `Auto` (no scope: quad passes, the HUD) compiles programs off the frame but waits for its
+  pipelines. Precompile passes and offline work never skip.
+- Visible effects: a new object pops in a few frames late, and its depth may lag its colour by a
+  frame where the prepass and the scene pass reach readiness in different frames. A capture
+  (`VISUTWIN_SCREENSHOT`) runs with deferral off so it does not depend on compile speed, and the C
+  API engine has it off unless created with `VT_ENGINE_DEFER_DRAWS`.
+
 ### Render pass types
 
 **21 `RenderPass` subclasses.** The scene-level ones: `RenderPassForward` (main PBR

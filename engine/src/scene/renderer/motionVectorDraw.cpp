@@ -171,8 +171,8 @@ namespace visutwin::canvas
             instancing.vertexBuffer->format()->hasInstanceColor();
         const auto shader = programLibrary->getMotionShader(frontendMaterial, dynamicBatch, skinned, morphed,
             instancedDraw, instanceColor, clip);
-        // A variant whose program is still compiling in a precompile draws nothing.
-        if (!shader && !device->precompilePass()) {
+        // A variant whose program is still compiling draws nothing where the draw may wait.
+        if (!shader && !device->nullVariantSkipsDraw()) {
             return false;
         }
 

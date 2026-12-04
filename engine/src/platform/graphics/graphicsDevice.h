@@ -5,6 +5,7 @@
 //
 #pragma once
 
+#include <cstdint>
 #include <chrono>
 
 #include <array>
@@ -778,6 +779,66 @@ namespace visutwin::canvas
         /// Blocks until no pipeline is building (a shader's code is about to change under it).
         virtual void waitPrecompileIdle() {}
 
+        /// Whether a draw may be skipped while what it needs builds (DrawDeferralScope).
+        enum class DrawDeferral : uint8_t
+        {
+            /// Outside any scope: draws never wait out; a run-time program may compile in the
+            /// background (its draws then skip it).
+            Auto,
+            /// A draw whose pipeline is not built starts it on a compile thread and is skipped.
+            Allowed,
+            /// Everything is built before the draw, as for a capture or a one-shot shadow.
+            Forbidden
+        };
+
+        /**
+         * Once on (the engine turns it on after its first rendered frame), a material that first
+         * appears is left out of the frames its shader and pipeline take to build, on compile
+         * threads, instead of stalling the frame: inside an Allowed scope, a draw whose pipeline
+         * is not ready is skipped, and a variant whose run-time Slang program is still compiling
+         * resolves to null outside a Forbidden one. Never in a precompile pass or offline work.
+         */
+        void setDeferUnreadyDraws(const bool value) { _deferUnreadyDraws = value; }
+        [[nodiscard]] bool deferUnreadyDraws() const { return _deferUnreadyDraws; }
+
+        /// Sets the deferral of the draws inside it, restoring the enclosing one after.
+        class DrawDeferralScope
+        {
+        public:
+            DrawDeferralScope(GraphicsDevice& device, const DrawDeferral deferral)
+                : _device(device), _previous(device._drawDeferral)
+            {
+                device._drawDeferral = deferral;
+            }
+            ~DrawDeferralScope() { _device._drawDeferral = _previous; }
+            DrawDeferralScope(const DrawDeferralScope&) = delete;
+            DrawDeferralScope& operator=(const DrawDeferralScope&) = delete;
+
+        private:
+            GraphicsDevice& _device;
+            DrawDeferral _previous;
+        };
+
+        /// The backends' test: this draw may be skipped while its pipeline builds.
+        [[nodiscard]] bool drawMayDefer() const
+        {
+            return _deferUnreadyDraws && _drawDeferral == DrawDeferral::Allowed && !_precompilePass &&
+                !offlineWorkActive();
+        }
+        /// The program library's test: a variant may resolve to null while its program compiles.
+        [[nodiscard]] bool programsMayDefer() const
+        {
+            return _deferUnreadyDraws && _drawDeferral != DrawDeferral::Forbidden && !_precompilePass &&
+                !offlineWorkActive();
+        }
+        /// Whether a null variant clears the bound shader (so the draw is skipped, not drawn with the
+        /// previous one): in a precompile pass, or while draws may be deferred.
+        [[nodiscard]] bool nullVariantSkipsDraw() const { return _precompilePass || drawMayDefer(); }
+        /// Counts a draw left out for what it needs to build (FrameCounters::deferredDraws).
+        void noteDeferredDraw() { ++_frameCounters.deferredDraws; }
+        /// Between beginOfflineWork and endOfflineWork.
+        [[nodiscard]] virtual bool offlineWorkActive() const { return false; }
+
         virtual std::unique_ptr<gpu::HardwareTexture> createGPUTexture(Texture* texture) = 0;
 
         virtual std::shared_ptr<VertexBuffer> createVertexBuffer(const std::shared_ptr<VertexFormat>& format,
@@ -1173,6 +1234,8 @@ namespace visutwin::canvas
         CullMode _cullMode = CullMode::CULLFACE_BACK;
         bool _insideRenderPass = false;
         bool _precompilePass = false;
+        bool _deferUnreadyDraws = false;
+        DrawDeferral _drawDeferral = DrawDeferral::Auto;
 
         /// The backend's half of begin/endPrecompilePass: take the target's attachment formats
         /// without beginning anything, and drop them.

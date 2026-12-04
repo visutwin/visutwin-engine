@@ -132,6 +132,15 @@ namespace visutwin::canvas
             std::function<void(const PrecompileStats&)> onDone = {});
         [[nodiscard]] bool precompiling() const { return _precompile != nullptr; }
 
+        /**
+         * From the second rendered frame on, a draw whose shader program or pipeline is still
+         * building is left out until it is built, instead of stalling the frame (on by default).
+         * A camera opts out with Camera::setDeferUnreadyDraws(false), as do one-shot shadows,
+         * offline work and quad passes; the frame statistics count the draws left out.
+         */
+        void setDeferUnreadyDraws(const bool value) { _deferUnreadyDraws = value; }
+        [[nodiscard]] bool deferUnreadyDraws() const { return _deferUnreadyDraws; }
+
         /// Blocks until the next frame can begin; call before polling input (AGENTS.md, input latency).
         void waitForNextFrame();
 
@@ -315,6 +324,8 @@ namespace visutwin::canvas
 
         // _tick fills the stats before update/render; a manual update()/render() gets them from render().
         bool _statsFilledThisFrame = false;
+        bool _deferUnreadyDraws = true;
+        bool _frameRendered = false;
         // For deriving frame time on the manual path.
         double _lastRenderTime = 0.0;
 

@@ -584,6 +584,7 @@ namespace visutwin::canvas
                 c->setLinearOutput(true);
                 c->setToneMapping(TONEMAP_NONE);
                 c->setProbeVolumeCapture(true);
+                c->setDeferUnreadyDraws(false);
                 // The baker clears each tile itself: a camera's clear is the whole atlas's.
                 c->setClearColorBuffer(false);
                 c->setClearDepthBuffer(false);
@@ -882,6 +883,7 @@ namespace visutwin::canvas
                     c->setAspectRatio(1.0f);
                     c->setLinearOutput(true);
                     c->setToneMapping(TONEMAP_NONE);
+                    c->setDeferUnreadyDraws(false);
                     c->setClearColorBuffer(false);
                     c->setClearDepthBuffer(false);
                     c->setClearStencilBuffer(false);
@@ -989,6 +991,7 @@ namespace visutwin::canvas
         c->setClearColor(Color(0.0f, 0.0f, 0.0f, 1.0f));
         c->setRenderTarget(_radianceTarget);
         c->setProbeVolumeCapture(true);
+        c->setDeferUnreadyDraws(false);
         camera->setLayers({kLightingLayerId});
         camera->setPriority(-100);
         _lightingCamera->setPosition(center.getX(), center.getY(), center.getZ() + radius + 0.5f);

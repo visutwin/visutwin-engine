@@ -61,6 +61,9 @@ namespace visutwin::canvas
             return;
         }
         const ScopedMilliseconds shadowTimer(_graphicsDevice->frameCounters().shadowMapTime);
+        // A shadow rendered once must be complete; a realtime one catches up next frame.
+        const GraphicsDevice::DrawDeferralScope deferral(*_graphicsDevice, _light->shadowUpdateMode() == ShadowUpdateType::SHADOWUPDATE_REALTIME
+            ? GraphicsDevice::DrawDeferral::Allowed : GraphicsDevice::DrawDeferral::Forbidden);
 
         auto programLibrary = getProgramLibrary(_graphicsDevice);
         if (!programLibrary) {

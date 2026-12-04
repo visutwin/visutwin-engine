@@ -980,6 +980,8 @@ namespace visutwin::canvas
 
         FrameCounters& counters = _device->frameCounters();
         const ScopedMilliseconds forwardTimer(counters.forwardTime);
+        const GraphicsDevice::DrawDeferralScope deferral(*_device,
+            camera->deferUnreadyDraws() ? GraphicsDevice::DrawDeferral::Allowed : GraphicsDevice::DrawDeferral::Forbidden);
 
         auto programLibrary = getProgramLibrary(_device);
         if (!programLibrary) {

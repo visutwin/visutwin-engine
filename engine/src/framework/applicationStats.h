@@ -35,6 +35,8 @@ namespace visutwin::canvas
         int cameras = 0;
         /// (camera, layer) cull sets reused from an earlier frame instead of swept again.
         int cullSetsReused = 0;
+        /// Draws left out while their shader or pipeline was still building (Engine::setDeferUnreadyDraws).
+        int deferredDraws = 0;
         int shadowMapUpdates = 0;
         double shadowMapTime = 0.0;
         double depthMapTime = 0.0; // deprecated

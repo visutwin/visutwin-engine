@@ -23,6 +23,7 @@ namespace visutwin::canvas
         int lightClusters = 0;      ///< distinct cluster grids built
         int gsplats = 0;            ///< splats drawn (visible after culling)
         int multiDrawIndirectCalls = 0; ///< sub-draw lists issued as ONE indirect draw call (multiDraw)
+        int deferredDraws = 0;      ///< draws left out while their pipeline or program builds
 
         /// Zeroed when the UPDATE begins, not the render: particles dispatch from the update.
         struct Compute

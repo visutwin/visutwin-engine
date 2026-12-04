@@ -171,6 +171,7 @@ namespace visutwin::canvas
         // commits it.
         void beginOfflineWork() override;
         void endOfflineWork() override;
+        [[nodiscard]] bool offlineWorkActive() const override { return _envBatchDepth > 0; }
 
         std::shared_ptr<IndexBuffer> createIndexBuffer(IndexFormat format, int numIndices,
             const std::vector<uint8_t>& data = {}) override;
@@ -368,6 +369,8 @@ namespace visutwin::canvas
 
         // Nesting depth of beginOfflineWork/endOfflineWork.
         int _envBatchDepth = 0;
+        // The first draw of the current sequence was skipped (prepareDraw).
+        bool _skippingDrawSequence = false;
 
         struct Readback
         {

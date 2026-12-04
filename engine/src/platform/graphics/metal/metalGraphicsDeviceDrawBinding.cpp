@@ -404,6 +404,11 @@ namespace visutwin::canvas
     std::optional<MetalGraphicsDevice::IndexBinding> MetalGraphicsDevice::prepareDraw(const Primitive& primitive,
         const std::shared_ptr<IndexBuffer>& indexBuffer, const bool first)
     {
+        if (!_shader && _renderPassEncoder && nullVariantSkipsDraw()) {
+            // A variant whose program is still compiling: left out until it is built.
+            noteDeferredDraw();
+            return std::nullopt;
+        }
         if (!_shader || !_renderPassEncoder) {
             spdlog::warn("Draw skipped: shader or render encoder is not set");
             return std::nullopt;
@@ -412,7 +417,11 @@ namespace visutwin::canvas
         MTL::RenderCommandEncoder* passEncoder = _renderPassEncoder;
         assert(passEncoder != nullptr);
 
-        if (first && !bindDrawPipeline(passEncoder, primitive, indexBuffer)) {
+        // A draw continuing a sequence whose first draw was skipped would use another pipeline.
+        if (first) {
+            _skippingDrawSequence = !bindDrawPipeline(passEncoder, primitive, indexBuffer);
+        }
+        if (_skippingDrawSequence) {
             return std::nullopt;
         }
         auto indexBinding = resolveIndexBinding(indexBuffer);
@@ -582,6 +591,20 @@ namespace visutwin::canvas
 
         const int ibFormat = indexBuffer ? indexBuffer->format() : -1;
         const auto instFmt = instancingVBPtr ? (*instancingVBPtr)->format() : nullptr;
+        if (drawMayDefer()) {
+            MTL::RenderPipelineState* ready = _renderPipeline->tryGet(primitive,
+                vb0 != nullptr ? vb0->format() : nullptr, vb1 != nullptr ? vb1->format() : nullptr,
+                ibFormat, _shader, _renderTarget, _bindGroupFormats, _blendState, instFmt, renderTargetFormatKey());
+            if (!ready) {
+                noteDeferredDraw();
+                return false;
+            }
+            if (_pipelineState != ready) {
+                _pipelineState = ready;
+                passEncoder->setRenderPipelineState(ready);
+            }
+            return true;
+        }
         MTL::RenderPipelineState* pipelineState = _renderPipeline->get(primitive,
             vb0 != nullptr ? vb0->format() : nullptr,
             vb1 != nullptr ? vb1->format() : nullptr,

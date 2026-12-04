@@ -51,7 +51,7 @@ extern "C" {
 /* ---- Version and status --------------------------------------------------------------- */
 
 #define VT_API_VERSION_MAJOR 0
-#define VT_API_VERSION_MINOR 8
+#define VT_API_VERSION_MINOR 9
 
 /** The library's API version: (major << 16) | minor. A caller built against major M runs on
  *  a library of major M and any minor at least its own. */
@@ -128,7 +128,11 @@ enum
 {
     VT_ENGINE_NO_ANTIALIAS = 1u << 0,   /* a single-sampled back buffer (4x MSAA otherwise) */
     VT_ENGINE_NO_VSYNC = 1u << 1,       /* Metal: present as fast as frames complete */
-    VT_ENGINE_HIDDEN = 1u << 2          /* the window is not shown: render offscreen and read back */
+    VT_ENGINE_HIDDEN = 1u << 2,         /* the window is not shown: render offscreen and read back */
+    VT_ENGINE_DEFER_DRAWS = 1u << 3     /* (0.9) after the first frame, leave out what is drawn with a
+                                           shader still compiling, so it appears a few frames later
+                                           instead of stalling a frame; a frame read back may then
+                                           lack it. Off: every frame draws everything. */
 };
 
 typedef struct vt_engine_desc

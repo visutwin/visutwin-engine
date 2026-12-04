@@ -97,6 +97,9 @@ namespace visutwin::canvas
         if (!device || !programLibrary || !light || !shadowCamera || !shadowCamera->node()) {
             return;
         }
+        // A shadow rendered once must be complete; a realtime one catches up next frame.
+        const GraphicsDevice::DrawDeferralScope deferral(*device, light->shadowUpdateMode() == ShadowUpdateType::SHADOWUPDATE_REALTIME
+            ? GraphicsDevice::DrawDeferral::Allowed : GraphicsDevice::DrawDeferral::Forbidden);
 
         const Matrix4 viewProjection = shadowCamera->projectionMatrix()
             * shadowCamera->node()->worldTransform().inverse();

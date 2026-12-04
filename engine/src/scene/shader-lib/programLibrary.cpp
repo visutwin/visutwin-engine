@@ -559,6 +559,22 @@ namespace visutwin::canvas
 
     bool ProgramLibrary::skipsCompilingProgram(const std::string& program, const SlangFileOverrides& overrides)
     {
+        // A draw that may wait has a program the bundle lacks compiled off the frame instead.
+        if (!_skipCompilingPrograms && _device && _device->programsMayDefer() &&
+            (!overrides.empty() || slangRuntimeCompileWanted())) {
+            const std::string key = slangProgramKey(program, overrides);
+            if (_slangPrograms.contains(key)) {
+                return false;
+            }
+            requestSlangProgram(program, overrides);
+            const auto pending = _pendingSlangPrograms.find(key);
+            if (pending == _pendingSlangPrograms.end() ||
+                pending->second.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                return false;
+            }
+            ++_deferredVariants;
+            return true;
+        }
         if (!_skipCompilingPrograms || _pendingSlangPrograms.empty()) {
             return false;
         }
@@ -1089,9 +1105,9 @@ namespace visutwin::canvas
         auto blendState = material ? material->drawBlendState() : nullptr;
         auto depthState = material ? material->depthState() : nullptr;
 
-        // In a precompile a still-compiling variant clears the shader, so no pipeline is
-        // requested for the previous one.
-        if (shader || device->precompilePass()) {
+        // A still-compiling variant clears the shader, so the draw neither requests nor binds
+        // a pipeline of the previous one.
+        if (shader || device->nullVariantSkipsDraw()) {
             device->setShader(shader);
         }
         if (blendState) {

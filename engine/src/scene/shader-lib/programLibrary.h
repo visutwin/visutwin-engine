@@ -59,6 +59,9 @@ namespace visutwin::canvas
         }
         /// The variant resolutions skipped since setSkipCompilingPrograms(true).
         [[nodiscard]] int skippedVariants() const { return _skippedVariants; }
+        /// Variant resolutions left null while their program compiled for a draw that may wait
+        /// (GraphicsDevice::programsMayDefer).
+        [[nodiscard]] uint64_t deferredVariants() const { return _deferredVariants; }
 
         /// The forward chunk registry (Slang overrides of the forward and shadow chunk files).
         /// Material::setShaderChunk overrides win over it.
@@ -412,6 +415,7 @@ namespace visutwin::canvas
         bool skipsCompilingProgram(const std::string& program, const SlangFileOverrides& overrides);
         bool _skipCompilingPrograms = false;
         int _skippedVariants = 0;
+        uint64_t _deferredVariants = 0;
         /// What each build was compiled from, and its sources' fingerprint (watcher only).
         struct SlangProgramSources
         {

@@ -642,6 +642,14 @@ namespace visutwin::canvas
             syncUiCamera();
         });
 
+        // A capture draws every frame whole, so it never depends on how fast shaders compile;
+        // VISUTWIN_DEFER_DRAWS=0/1 overrides.
+        bool deferDraws = std::getenv("VISUTWIN_SCREENSHOT") == nullptr;
+        if (const char* defer = std::getenv("VISUTWIN_DEFER_DRAWS"); defer && *defer) {
+            deferDraws = *defer == '1';
+        }
+        _engine->setDeferUnreadyDraws(deferDraws);
+
         // VISUTWIN_PRECOMPILE=1 precompiles the first frame's pipelines (Engine::precompile).
         if (const char* precompile = std::getenv("VISUTWIN_PRECOMPILE"); precompile && *precompile == '1' &&
             !_engine->precompiling()) {

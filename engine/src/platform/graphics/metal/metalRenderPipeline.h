@@ -89,6 +89,15 @@ namespace visutwin::canvas
             const std::shared_ptr<BlendState>& blendState,
             const std::shared_ptr<VertexFormat>& instancingFormat, uint32_t renderTargetFormatKey);
 
+        /// As get(), for a draw that may wait out its pipeline: a built pipeline, or null while it
+        /// builds on a compile thread (started here when the cache does not hold it).
+        MTL::RenderPipelineState* tryGet(const Primitive& primitive, const std::shared_ptr<VertexFormat>& vertexFormat0,
+            const std::shared_ptr<VertexFormat>& vertexFormat1, int ibFormat, const std::shared_ptr<Shader>& shader,
+            const std::shared_ptr<RenderTarget>& renderTarget,
+            const std::vector<std::shared_ptr<MetalBindGroupFormat>>& bindGroupFormats,
+            const std::shared_ptr<BlendState>& blendState,
+            const std::shared_ptr<VertexFormat>& instancingFormat, uint32_t renderTargetFormatKey);
+
         [[nodiscard]] int pendingCount() const { return _compileQueue ? _compileQueue->pending() : 0; }
         [[nodiscard]] int requestCount() const { return _requestCount; }
         void waitIdle()
@@ -99,12 +108,19 @@ namespace visutwin::canvas
         }
 
     private:
+        enum class LookupMode
+        {
+            Build,      // built here if missing; waits for one building
+            Request,    // built on a compile thread if missing; always null
+            TryGet      // a built one, else null, started on a compile thread if missing
+        };
+
         MTL::RenderPipelineState* lookup(const Primitive& primitive, const std::shared_ptr<VertexFormat>& vertexFormat0,
             const std::shared_ptr<VertexFormat>& vertexFormat1, int ibFormat, const std::shared_ptr<Shader>& shader,
             const std::shared_ptr<RenderTarget>& renderTarget,
             const std::vector<std::shared_ptr<MetalBindGroupFormat>>& bindGroupFormats,
             const std::shared_ptr<BlendState>& blendState,
-            const std::shared_ptr<VertexFormat>& instancingFormat, uint32_t renderTargetFormatKey, bool async);
+            const std::shared_ptr<VertexFormat>& instancingFormat, uint32_t renderTargetFormatKey, LookupMode mode);
 
         MetalPipelineTargetFormats targetFormatsOf(const std::shared_ptr<RenderTarget>& renderTarget) const;
 

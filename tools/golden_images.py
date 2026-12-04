@@ -114,6 +114,8 @@ def capture(binary: pathlib.Path, backend: str, frame: int, out_png: pathlib.Pat
     # A reference set stands for what its display density renders by default.
     env.pop("VISUTWIN_MAX_PIXEL_RATIO", None)
     env.pop("VISUTWIN_ANTIALIAS", None)
+    # Every draw in every frame: a reference must not depend on how fast shaders compile.
+    env.pop("VISUTWIN_DEFER_DRAWS", None)
     # The references are SDR, whatever the display or an example asks for.
     env["VISUTWIN_DISPLAY_HDR"] = "0"
     env.update({

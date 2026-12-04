@@ -276,6 +276,12 @@ namespace visutwin::canvas
         bool linearOutput() const { return _linearOutput; }
         void setLinearOutput(const bool value) { _linearOutput = value; }
 
+        /// A draw whose shader or pipeline is still building is left out of this camera's frames
+        /// until it is ready (GraphicsDevice::setDeferUnreadyDraws). Off for a capture that must be
+        /// complete in the frame it renders.
+        bool deferUnreadyDraws() const { return _deferUnreadyDraws; }
+        void setDeferUnreadyDraws(const bool value) { _deferUnreadyDraws = value; }
+
         /// A probe volume bake's capture: lights with the previous bounce's probes.
         bool probeVolumeCapture() const { return _probeVolumeCapture; }
         void setProbeVolumeCapture(const bool value) { _probeVolumeCapture = value; }
@@ -479,6 +485,7 @@ namespace visutwin::canvas
         float _exposureScale = 1.0f;
         std::shared_ptr<const FogParams> _fog;
         bool _linearOutput = false;
+        bool _deferUnreadyDraws = true;
         bool _probeVolumeCapture = false;
         bool _probeVolumeGeometryPass = false;
         bool _cullFaces = true;

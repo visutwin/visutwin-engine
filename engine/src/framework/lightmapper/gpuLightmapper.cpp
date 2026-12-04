@@ -257,6 +257,7 @@ namespace visutwin::canvas
         Camera* camera = cameraComponent->camera();
         camera->setRenderTarget(renderTarget);
         camera->setLightmapBakePass(true);
+        camera->setDeferUnreadyDraws(false);
         // Alpha 0 marks a texel the unwrap never covers (lightmap-filter.slang).
         camera->setClearColor(Color(0.0f, 0.0f, 0.0f, 0.0f));
         // The UV-space vertex stage ignores this transform; it only gives the directional shadows a

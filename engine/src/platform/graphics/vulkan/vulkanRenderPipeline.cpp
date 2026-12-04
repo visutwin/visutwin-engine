@@ -593,6 +593,21 @@ namespace visutwin::canvas
         return result;
     }
 
+    VkPipeline VulkanRenderPipeline::tryGet(const VulkanPipelineDesc& desc, VulkanPipelineOwners owners)
+    {
+        if (desc.colorFormats.size() > kMaxKeyColorFormats) {
+            return VK_NULL_HANDLE;
+        }
+        PipelineKey key;
+        const uint64_t hash = makeKey(key, desc);
+        if (const auto entry = find(hash, key)) {
+            return entry->ready.load(std::memory_order_acquire)
+                ? entry->pipeline.load(std::memory_order_acquire) : VK_NULL_HANDLE;
+        }
+        request(desc, std::move(owners));
+        return VK_NULL_HANDLE;
+    }
+
     void VulkanRenderPipeline::request(const VulkanPipelineDesc& desc, VulkanPipelineOwners owners)
     {
         if (!desc.shader || desc.colorFormats.size() > kMaxKeyColorFormats) {

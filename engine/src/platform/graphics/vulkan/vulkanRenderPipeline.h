@@ -89,6 +89,10 @@ namespace visutwin::canvas
         /// once; a later get() of it waits. `owners` keep the desc's shader and formats alive.
         void request(const VulkanPipelineDesc& desc, VulkanPipelineOwners owners);
 
+        /// For a draw that may wait out its pipeline: a built pipeline, or null while it builds on
+        /// a compile thread (requested here when the cache does not hold it).
+        VkPipeline tryGet(const VulkanPipelineDesc& desc, VulkanPipelineOwners owners);
+
         /// Pipelines requested and still building.
         [[nodiscard]] int pendingCount() const { return _compileQueue ? _compileQueue->pending() : 0; }
         /// Pipelines requested to build on a compile thread so far.

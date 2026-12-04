@@ -105,6 +105,8 @@ namespace visutwin::canvas
         if (!camera || !camera->node()) {
             return;
         }
+        const GraphicsDevice::DrawDeferralScope deferral(*gd,
+            camera->deferUnreadyDraws() ? GraphicsDevice::DrawDeferral::Allowed : GraphicsDevice::DrawDeferral::Forbidden);
         const auto programLibrary = getProgramLibrary(gd);
         if (!programLibrary) {
             return;
