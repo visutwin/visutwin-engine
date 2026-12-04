@@ -172,6 +172,10 @@ namespace visutwin::canvas
 
         // ── Display management ───────────────────────────────────────────
         void setResolution(int width, int height) override;
+        void onVsyncChanged() override;
+        /// The swapchain's present mode: FIFO under vsync, otherwise IMMEDIATE or MAILBOX where the
+        /// surface offers one (FIFO where it offers neither).
+        [[nodiscard]] VkPresentModeKHR presentMode() const { return _presentMode; }
         std::pair<int, int> size() const override;
         float devicePixelRatio() const override;
         /// The extent the swapchain should have for the surface's capabilities (maxPixelRatio).
@@ -392,6 +396,7 @@ namespace visutwin::canvas
             VkImageView& view, const char* name);
         /// The per-draw uniform ring and the persistent material and lighting sets naming it.
         void createUniformRing();
+        [[nodiscard]] VkPresentModeKHR choosePresentMode() const;
         [[nodiscard]] bool initSwapchain(
             int width, int height,
             VkSwapchainKHR oldSwapchain = VK_NULL_HANDLE);
@@ -586,6 +591,7 @@ namespace visutwin::canvas
         // ── Swapchain ────────────────────────────────────────────────────
         VkSwapchainKHR _swapchain = VK_NULL_HANDLE;
         VkFormat _swapchainFormat = VK_FORMAT_UNDEFINED;
+        VkPresentModeKHR _presentMode = VK_PRESENT_MODE_FIFO_KHR;
         // DisplayFormat::HDR asked for, and the instance has the extended colour spaces.
         bool _hdrRequested = false;
         bool _swapchainColorspaceExtension = false;

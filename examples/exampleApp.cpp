@@ -992,12 +992,12 @@ namespace visutwin::canvas
             spdlog::info("HDR display output {} from VISUTWIN_DISPLAY_HDR", *env != '0' ? "asked for" : "off");
         }
 
+        // VISUTWIN_NO_VSYNC=1 presents without waiting for the display, for CPU timing.
+        if (const char* noVsync = std::getenv("VISUTWIN_NO_VSYNC"); noVsync && *noVsync == '1') {
+            deviceOptions.vsync = false;
+        }
         if (_backend == Backend::Metal) {
             deviceOptions.swapChain = SDL_GetRenderMetalLayer(_renderer);
-            // VISUTWIN_NO_VSYNC=1 (Metal only; Vulkan always presents FIFO), for CPU timing.
-            if (const char* noVsync = std::getenv("VISUTWIN_NO_VSYNC"); noVsync && *noVsync == '1') {
-                deviceOptions.vsync = false;
-            }
             if (!deviceOptions.swapChain) {
                 spdlog::error("SDL_GetRenderMetalLayer returned no layer — is the SDL metal renderer active?");
                 return false;

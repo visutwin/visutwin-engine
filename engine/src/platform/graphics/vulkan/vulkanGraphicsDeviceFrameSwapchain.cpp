@@ -42,6 +42,19 @@
 
 namespace visutwin::canvas
 {
+    namespace
+    {
+        const char* presentModeName(const VkPresentModeKHR mode)
+        {
+            switch (mode) {
+            case VK_PRESENT_MODE_IMMEDIATE_KHR: return "IMMEDIATE";
+            case VK_PRESENT_MODE_MAILBOX_KHR: return "MAILBOX";
+            case VK_PRESENT_MODE_FIFO_KHR: return "FIFO";
+            case VK_PRESENT_MODE_FIFO_RELAXED_KHR: return "FIFO_RELAXED";
+            default: return "other";
+            }
+        }
+    }
 
     VkExtent2D VulkanGraphicsDevice::targetSwapchainExtent(const VkSurfaceCapabilitiesKHR& caps) const
     {
@@ -161,7 +174,7 @@ namespace visutwin::canvas
         }
         info.preTransform = caps.currentTransform;
         info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-        info.presentMode = VK_PRESENT_MODE_FIFO_KHR;   // always supported
+        info.presentMode = choosePresentMode();
         info.clipped = VK_TRUE;
         info.oldSwapchain = oldSwapchain;
 
@@ -200,6 +213,10 @@ namespace visutwin::canvas
 
         _swapchain = swapchain;
         _swapchainFormat = surfaceFormat.format;
+        if (info.presentMode != _presentMode || firstSwapchain) {
+            spdlog::info("Vulkan present mode: {}", presentModeName(info.presentMode));
+        }
+        _presentMode = info.presentMode;
         _swapchainExtent = info.imageExtent;
         _swapchainImages = std::move(images);
         _swapchainImageViews = std::move(views);
@@ -942,6 +959,35 @@ namespace visutwin::canvas
                     _device, retired.swapchain, nullptr);
             }
         }
+    }
+
+    VkPresentModeKHR VulkanGraphicsDevice::choosePresentMode() const
+    {
+        if (vsync()) {
+            return VK_PRESENT_MODE_FIFO_KHR;   // always supported
+        }
+        uint32_t count = 0;
+        vkGetPhysicalDeviceSurfacePresentModesKHR(_physicalDevice, _surface, &count, nullptr);
+        std::vector<VkPresentModeKHR> modes(count);
+        vkGetPhysicalDeviceSurfacePresentModesKHR(_physicalDevice, _surface, &count, modes.data());
+        // IMMEDIATE is Metal's display sync off; MAILBOX never tears but still drops frames.
+        for (const VkPresentModeKHR wanted : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR}) {
+            if (std::find(modes.begin(), modes.end(), wanted) != modes.end()) {
+                return wanted;
+            }
+        }
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            spdlog::warn("vsync off asked for, but the surface presents FIFO only");
+        }
+        return VK_PRESENT_MODE_FIFO_KHR;
+    }
+
+    void VulkanGraphicsDevice::onVsyncChanged()
+    {
+        _swapchainRecreationPending = true;
+        (void)recreateSwapchain();
     }
 
     void VulkanGraphicsDevice::setResolution(int width, int height)

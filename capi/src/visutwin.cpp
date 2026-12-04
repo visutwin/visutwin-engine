@@ -108,11 +108,11 @@ vt_status vt_engine_create(const vt_engine_desc* desc, vt_engine** out)
             options.backend = backend;
             options.window = engine->window;
             options.antialias = (d.flags & VT_ENGINE_NO_ANTIALIAS) == 0;
+            options.vsync = (d.flags & VT_ENGINE_NO_VSYNC) == 0;
             if (backend == Backend::Metal) {
                 // The SDL renderer only hands over its CAMetalLayer.
                 engine->renderer = SDL_CreateRenderer(engine->window, nullptr);
                 options.swapChain = engine->renderer ? SDL_GetRenderMetalLayer(engine->renderer) : nullptr;
-                options.vsync = (d.flags & VT_ENGINE_NO_VSYNC) == 0;
                 if (!options.swapChain) {
                     const std::string error = SDL_GetError();
                     teardown(engine.get());

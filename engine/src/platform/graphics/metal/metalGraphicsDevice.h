@@ -204,6 +204,7 @@ namespace visutwin::canvas
         void endRenderPass(RenderPass* renderPass) override;
 
         void setResolution(int width, int height) override;
+        void onVsyncChanged() override;
         void setViewport(float x, float y, float w, float h) override;
         void setScissor(int x, int y, int w, int h) override;
 

@@ -103,10 +103,9 @@ namespace visutwin::canvas
         _metalLayer->setFramebufferOnly(false);
         // Display sync forced ON for vsync (SDL's renderer may have turned it off) and THREE
         // drawables: with two, a fullscreen space halves the frame rate (AGENTS.md, frame pacing).
+        initVsync(options.vsync);
         _metalLayer->setDisplaySyncEnabled(options.vsync);
-        if (options.vsync) {
-            _metalLayer->setMaximumDrawableCount(3);
-        }
+        _metalLayer->setMaximumDrawableCount(3);
 
         _commandQueue = _device->newCommandQueue();
         assert(_commandQueue && "Failed to create Metal command queue");

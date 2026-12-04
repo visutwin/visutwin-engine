@@ -976,6 +976,11 @@ namespace visutwin::canvas
         /// what is written above 1 is shown brighter than SDR white.
         bool isHdr() const { return _isHdr; }
 
+        /// Whether presenting waits for the display's refresh (GraphicsDeviceOptions::vsync). Off,
+        /// frames are shown as they complete and may tear. Changeable at any time outside a frame.
+        bool vsync() const { return _vsync; }
+        void setVsync(bool value);
+
         /// The back buffer's colour and depth formats, for a copy destination of the back buffer.
         virtual PixelFormat backBufferColorFormat() const
         {
@@ -1145,6 +1150,9 @@ namespace visutwin::canvas
         /** Highest MSAA sample count the backend supports; RenderTarget clamps to it. */
         void setMaxSamples(const int value) { _maxSamples = value > 1 ? value : 1; }
         void setHdr(const bool value) { _isHdr = value; }
+        /// The creation option, before the swapchain or layer exists; setVsync then calls onVsyncChanged.
+        void initVsync(const bool value) { _vsync = value; }
+        virtual void onVsyncChanged() {}
         /** The back buffer's sample count for `antialias`; call after setMaxSamples. */
         int resolveBackBufferSamples(const bool antialias)
         {
@@ -1342,6 +1350,7 @@ namespace visutwin::canvas
 
         int _maxSamples = 1;
         bool _isHdr = false;
+        bool _vsync = true;
 
         // Conservative defaults, so an unanswered capability degrades rather than allocates.
         int _maxTextureSize = 4096;

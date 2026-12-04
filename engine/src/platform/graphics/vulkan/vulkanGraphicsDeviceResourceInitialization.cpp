@@ -134,6 +134,7 @@ namespace visutwin::canvas
         _window = options.window;
         _validationEnabled = options.enableValidation;
         _hdrRequested = options.displayFormat == DisplayFormat::HDR;
+        initVsync(options.vsync);
         if (_window == nullptr) {
             throw std::invalid_argument(
                 "VulkanGraphicsDevice: window must not be null");

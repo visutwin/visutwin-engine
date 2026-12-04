@@ -332,6 +332,15 @@ namespace visutwin::canvas
         }
     }
 
+    void GraphicsDevice::setVsync(const bool value)
+    {
+        if (value == _vsync) {
+            return;
+        }
+        _vsync = value;
+        onVsyncChanged();
+    }
+
     void GraphicsDevice::update()
     {
         updateClientRect();

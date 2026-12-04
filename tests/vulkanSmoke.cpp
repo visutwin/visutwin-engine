@@ -4,6 +4,7 @@
 // Created by Arnis Lektauers on 23.07.2026
 //
 
+#include <chrono>
 #include <limits>
 #include <SDL3/SDL.h>
 
@@ -2768,6 +2769,42 @@ void main() { color0 = vec4(gl_FragCoord.z, gl_FragCoord.z, gl_FragCoord.z, 1.0)
                 spdlog::info("Vulkan smoke: maxPixelRatio 0.5 rendered at {}x{}, lifted back to {}x{}",
                     capped.first, capped.second, before.first, before.second);
             }
+        }
+
+        // vsync off rebuilds the swapchain with a non-waiting present mode where the surface has
+        // one, renders and presents under validation, and on again returns it to FIFO.
+        {
+            const auto timeFrames = [&](const char* label) {
+                const auto start = std::chrono::steady_clock::now();
+                for (int i = 0; i < 30; ++i) {
+                    device->frameStart();
+                    if (!VulkanGraphicsDeviceTestAccess::frameActive(*device)) {
+                        spdlog::error("Vulkan smoke: a frame with {} did not start", label);
+                        result = 1;
+                    }
+                    device->frameEnd();
+                }
+                return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 30.0;
+            };
+            const double synced = timeFrames("vsync on");
+            device->setVsync(false);
+            const VkPresentModeKHR unsyncedMode = device->presentMode();
+            const double unsynced = timeFrames("vsync off");
+            if (unsyncedMode == VK_PRESENT_MODE_FIFO_KHR) {
+                spdlog::info("Vulkan smoke: the surface offers FIFO only, so vsync off keeps it");
+            } else if (unsyncedMode != VK_PRESENT_MODE_IMMEDIATE_KHR && unsyncedMode != VK_PRESENT_MODE_MAILBOX_KHR) {
+                spdlog::error("Vulkan smoke: vsync off chose present mode {}", static_cast<int>(unsyncedMode));
+                result = 1;
+            }
+            device->setVsync(true);
+            if (device->presentMode() != VK_PRESENT_MODE_FIFO_KHR) {
+                spdlog::error("Vulkan smoke: vsync on again did not return to FIFO");
+                result = 1;
+            }
+            (void)timeFrames("vsync on again");
+            spdlog::info("Vulkan smoke: vsync on {:.2f} ms a frame, off ({}) {:.2f} ms",
+                synced, unsyncedMode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "IMMEDIATE" :
+                unsyncedMode == VK_PRESENT_MODE_MAILBOX_KHR ? "MAILBOX" : "FIFO", unsynced);
         }
 
         // A zero-sized drawable defers swapchain recreation; restoring the size recreates

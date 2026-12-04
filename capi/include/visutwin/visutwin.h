@@ -127,7 +127,7 @@ enum
 enum
 {
     VT_ENGINE_NO_ANTIALIAS = 1u << 0,   /* a single-sampled back buffer (4x MSAA otherwise) */
-    VT_ENGINE_NO_VSYNC = 1u << 1,       /* Metal: present as fast as frames complete */
+    VT_ENGINE_NO_VSYNC = 1u << 1,       /* present as frames complete (may tear) */
     VT_ENGINE_HIDDEN = 1u << 2,         /* the window is not shown: render offscreen and read back */
     VT_ENGINE_DEFER_DRAWS = 1u << 3     /* (0.9) after the first frame, leave out what is drawn with a
                                            shader still compiling, so it appears a few frames later

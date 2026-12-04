@@ -502,6 +502,13 @@ namespace visutwin::canvas
         }
     }
 
+    void MetalGraphicsDevice::onVsyncChanged()
+    {
+        if (_metalLayer) {
+            _metalLayer->setDisplaySyncEnabled(vsync());
+        }
+    }
+
     void MetalGraphicsDevice::setResolution(int width, int height)
     {
         if (_metalLayer) {

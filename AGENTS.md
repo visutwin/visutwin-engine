@@ -1074,7 +1074,7 @@ system's OpenXR runtime, `SimulatedXrBackend` for a desk and for tests.
   session mirrors its first view into it (`XrSessionOptions::mirror`, a pass among the
   camera's after-passes, stretched to the window). On a headset the window's display sync
   then paces the loop beside the runtime's: turn vsync off there
-  (`GraphicsDeviceOptions::vsync`; Vulkan still presents FIFO, an open item).
+  (`GraphicsDeviceOptions::vsync` or `GraphicsDevice::setVsync`).
 - Not ported from upstream's XR: hit testing, anchors, plane and mesh detection, image
   tracking, light estimation, hand joints, camera colour and depth, DOM overlay, and XR
   select events on UI elements.
@@ -2137,6 +2137,14 @@ present, but the rule below never depends on reading it.
   mode never shows it. Measure pacing as the
   frame-dt distribution (median, p5, p95, counts under 10 and over 25 ms), and
   measure it in fullscreen as well as windowed before touching either setting.
+- **vsync is a device switch, changeable at run time** (`GraphicsDeviceOptions::vsync`,
+  `GraphicsDevice::setVsync`, outside a frame): Metal turns the layer's display sync, Vulkan
+  rebuilds the swapchain in FIFO (on) or IMMEDIATE, else MAILBOX (off; FIFO with a warning where
+  the surface offers neither; `VulkanGraphicsDevice::presentMode`). On macOS in a WINDOW neither
+  backend runs faster than the display with it off: the compositor still returns drawables at its
+  refresh. On MoltenVK the wait then moves onto the GPU timeline, inside the first back-buffer
+  pass's GPU time (16 ms against 0.07 on `hello-world`), while the CPU render figure is
+  unchanged; so a GPU-time run on Vulkan keeps vsync ON.
 - **The scissor is clamped to the pass's attachments on BOTH backends** (Vulkan in
   `applyScissor`). Unclamped on Metal, a camera rect reaching past the target wraps a
   negative x to a huge `NS::UInteger` or leaves the attachment, which Metal forbids
@@ -4709,8 +4717,8 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
     the renderer's per-phase frame statistics (cull, sort, forward, shadow, skin and morph,
     clusters), and the GPU frame time from the device profiler, which the report switches
     on, and a second line, GPU_PASSES, with each pass's median GPU time (a pass run twice a
-    frame is listed twice, the second as `name#2`). `VISUTWIN_NO_VSYNC=1` turns off Metal's display sync for such a run; Vulkan
-    always presents FIFO. The HUD costs about 0.01 ms a frame compact and 0.05 ms with
+    frame is listed twice, the second as `name#2`). `VISUTWIN_NO_VSYNC=1` turns vsync off for such a run (CPU figures only on
+    Vulkan, see the vsync entry). The HUD costs about 0.01 ms a frame compact and 0.05 ms with
     graphs (`MiniStats::postRender`, timed directly); one HUD-on run against one HUD-off
     run says nothing. Trust the PHASE
     timers over the whole-render
