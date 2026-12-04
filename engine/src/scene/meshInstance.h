@@ -36,6 +36,7 @@ namespace visutwin::canvas
     class GSplatInstance;
     class ParticleEmitter;
     class InstanceCuller;
+    class MultiMesh;
     class Camera;
     class SkinBatchInstance;
 }
@@ -248,6 +249,13 @@ namespace visutwin::canvas
         DrawCommands* setMultiDraw(const Camera* camera, int maxCount);
         const DrawCommands* drawCommandsFor(const Camera* camera) const;
 
+        /// Draws several meshes as one (MultiMesh): the instance's mesh must be `multiMesh->mesh()`.
+        /// Sets the instancing, the sub-draws and the bounds from it; call again after a rebuild,
+        /// and with null to drop it. Under GPU culling each member is culled with its own radius
+        /// and the members drawn as one indirect multi-draw.
+        void setMultiMesh(const std::shared_ptr<MultiMesh>& multiMesh);
+        const std::shared_ptr<MultiMesh>& multiMesh() const { return _multiMesh; }
+
         const InstancingData& instancingData() const { return _instancingData; }
         int instancingCount() const { return _instancingData.count; }
 
@@ -256,6 +264,8 @@ namespace visutwin::canvas
         // Call after setInstancing, and again when the instance count changes (the outputs
         // are sized at enable time). The radius is each instance's bounding sphere, local space.
         void enableGpuInstanceCulling(GraphicsDevice* device, float boundingSphereRadius);
+        /// Draws every instance again; the culled outputs are dropped.
+        void disableGpuInstanceCulling();
 
         bool gpuCullingEnabled() const { return _gpuCullingEnabled; }
 
@@ -475,6 +485,7 @@ namespace visutwin::canvas
         int _storageDrawCount = 0;
         SkinBatchInstance* _skinBatchInstance = nullptr;
         InstancingData _instancingData;
+        std::shared_ptr<MultiMesh> _multiMesh;
 
         GraphicsDevice* _gpuCullDevice = nullptr;
         std::vector<GpuCullOutput> _gpuCullOutputs;
@@ -491,6 +502,7 @@ namespace visutwin::canvas
             GpuCullingCount& operator=(const GpuCullingCount&) = delete;
             ~GpuCullingCount() { if (counted) { --live; } }
             void count() { if (!counted) { counted = true; ++live; } }
+            void uncount() { if (counted) { counted = false; --live; } }
         };
         GpuCullingCount _gpuCullingCount;
 

@@ -51,6 +51,8 @@ namespace visutwin::canvas
 
         void multiDraw(const Primitive& primitive, const std::shared_ptr<IndexBuffer>& indexBuffer,
             std::span<const MultiDrawCommand> commands) override;
+        void multiDrawIndirect(const Primitive& primitive, const std::shared_ptr<IndexBuffer>& indexBuffer,
+            int firstSlot, int drawCount) override;
         void draw(const Primitive& primitive, const std::shared_ptr<IndexBuffer>& indexBuffer = nullptr,
             int numInstances = 1, int indirectSlot = -1, bool first = true, bool last = true) override;
         void setTransformUniforms(const Matrix4& viewProjection, const Matrix4& model,
@@ -177,6 +179,8 @@ namespace visutwin::canvas
             const std::vector<uint8_t>& data = {}) override;
         std::shared_ptr<RenderTarget> createRenderTarget(const RenderTargetOptions& options) override;
         bool supportsCompute() const override { return true; }
+        // Apple GPUs read baseInstance from an indexed indirect command.
+        bool supportsIndirectFirstInstance() const override { return true; }
 
         // The bindless table: one argument buffer per in-flight frame (bindlessTable.h).
         bool supportsBindlessTextures() const override;

@@ -607,6 +607,45 @@ namespace visutwin::canvas
         clearVertexBuffer();
     }
 
+    void VulkanGraphicsDevice::multiDrawIndirect(const Primitive& primitive,
+        const std::shared_ptr<IndexBuffer>& indexBuffer, const int firstSlot, const int drawCount)
+    {
+        const VkBuffer buffer = _indirectDrawBuffer;
+        _indirectDrawBuffer = VK_NULL_HANDLE;
+        if (drawCount <= 0 || firstSlot < 0 || !indexBuffer || buffer == VK_NULL_HANDLE) {
+            clearVertexBuffer();
+            return;
+        }
+        if (_precompilePass) {
+            requestDrawPipeline(primitive);
+            clearVertexBuffer();
+            return;
+        }
+        VkCommandBuffer cmd = prepareDraw(primitive, true);
+        if (cmd == VK_NULL_HANDLE) {
+            return;
+        }
+        if (!bindDrawIndexBuffer(cmd, indexBuffer)) {
+            clearVertexBuffer();
+            return;
+        }
+        constexpr VkDeviceSize stride = sizeof(VkDrawIndexedIndirectCommand);
+        const VkDeviceSize offset = static_cast<VkDeviceSize>(firstSlot) * stride;
+        if (_multiDrawIndirectEnabled) {
+            vkCmdDrawIndexedIndirect(cmd, buffer, offset, static_cast<uint32_t>(drawCount), stride);
+            ++frameCounters().multiDrawIndirectCalls;
+        } else {
+            for (int i = 0; i < drawCount; ++i) {
+                vkCmdDrawIndexedIndirect(cmd, buffer, offset + static_cast<VkDeviceSize>(i) * stride, 1, stride);
+            }
+        }
+        // The counts are on the GPU: each command is a draw of no known instances.
+        for (int i = 0; i < drawCount; ++i) {
+            recordDraw(primitive, 0);
+        }
+        clearVertexBuffer();
+    }
+
     void VulkanGraphicsDevice::draw(const Primitive& primitive,
         const std::shared_ptr<IndexBuffer>& indexBuffer,
         int numInstances, int indirectSlot, bool first, bool last)

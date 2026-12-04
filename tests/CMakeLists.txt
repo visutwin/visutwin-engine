@@ -56,6 +56,8 @@ visutwin_add_unit_test(visutwin-gsplat-gpu-sort-tests gsplat-gpu-sort gsplatGpuS
 visutwin_add_unit_test(visutwin-gaussian-mipmaps-gpu-tests gaussian-mipmaps-gpu gaussianMipmapsGpuTests.cpp LABELS gpu TIMEOUT 60)
 # GraphicsDevice::multiDraw on a real device (tests/multiDrawGpuTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-multi-draw-gpu-tests multi-draw-gpu multiDrawGpuTests.cpp LABELS gpu TIMEOUT 60)
+# A MultiMesh culled by the multi-mesh kernel and drawn by one indirect multi-draw (tests/multiMeshGpuTests.cpp).
+visutwin_add_unit_test(visutwin-multi-mesh-gpu-tests multi-mesh-gpu multiMeshGpuTests.cpp LABELS gpu TIMEOUT 60)
 # Order-independent transparency's accumulation blend and composite on a real device
 # (tests/oitGpuTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-oit-gpu-tests oit-gpu oitGpuTests.cpp LABELS gpu TIMEOUT 60)
@@ -289,6 +291,8 @@ visutwin_add_unit_test(visutwin-motion-vector-tests motion-vectors motionVectorT
 visutwin_add_unit_test(visutwin-mesh-lod-tests mesh-lods meshLodTests.cpp)
 visutwin_add_unit_test(visutwin-indirect-slots-tests indirect-slots indirectSlotsTests.cpp)
 visutwin_add_unit_test(visutwin-multi-draw-tests multi-draw multiDrawTests.cpp)
+# MultiMesh's pooled geometry, instances, cull table and sub-draws (tests/multiMeshTests.cpp).
+visutwin_add_unit_test(visutwin-multi-mesh-tests multi-mesh multiMeshTests.cpp)
 visutwin_add_unit_test(visutwin-dds-parser-tests dds-parser ddsParserTests.cpp)
 visutwin_add_unit_test(visutwin-anim-component-property-tests anim-component-properties animComponentPropertyTests.cpp)
 visutwin_add_unit_test(visutwin-cull-set-reuse-tests cull-set-reuse cullSetReuseTests.cpp)

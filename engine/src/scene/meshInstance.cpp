@@ -5,6 +5,8 @@
 //
 #include "meshInstance.h"
 
+#include "multiMesh.h"
+
 #include "skin.h"
 #include "skinInstance.h"
 #include "morph.h"
@@ -244,6 +246,12 @@ namespace visutwin::canvas
         clone->_clip = _clip;
         clone->_visibilityRange = _visibilityRange;
         clone->_parametersChanged = !_parameters.empty();
+        if (_multiMesh && mesh == _mesh) {
+            clone->setMultiMesh(_multiMesh);
+            if (_gpuCullingEnabled && _gpuCullDevice) {
+                clone->enableGpuInstanceCulling(_gpuCullDevice, _instanceCullRadius);
+            }
+        }
 
         // Per-instance morph and skin state over shared data, so the clone animates on its own.
         if (!copyDeformers) {
@@ -365,6 +373,13 @@ namespace visutwin::canvas
 
         spdlog::info("[MeshInstance] GPU instance culling enabled: {} instances, radius={:.2f}",
             _instancingData.count, boundingSphereRadius);
+    }
+
+    void MeshInstance::disableGpuInstanceCulling()
+    {
+        _gpuCullingEnabled = false;
+        _gpuCullOutputs.clear();
+        _gpuCullingCount.uncount();
     }
 
     MeshInstance::GpuCullOutput* MeshInstance::gpuCullOutputFor(const Camera* camera)
@@ -588,6 +603,37 @@ namespace visutwin::canvas
         }
         _drawCommands.emplace_back(camera, std::make_unique<DrawCommands>(maxCount));
         return _drawCommands.back().second.get();
+    }
+
+    void MeshInstance::setMultiMesh(const std::shared_ptr<MultiMesh>& multiMesh)
+    {
+        if (!multiMesh) {
+            if (_multiMesh) {
+                _multiMesh = nullptr;
+                setMultiDraw(nullptr, 0);
+                setLocalCustomAabb(nullptr);
+                setInstancing(nullptr, 0);
+            }
+            return;
+        }
+        if (multiMesh->mesh().get() != _mesh || !multiMesh->instanceBuffer()) {
+            spdlog::warn("[MeshInstance] setMultiMesh: build() the MultiMesh and draw its mesh()");
+            return;
+        }
+        _multiMesh = multiMesh;
+        const BoundingBox bounds = multiMesh->localAabb();
+        setLocalCustomAabb(&bounds);
+        setInstancing(multiMesh->instanceBuffer(), multiMesh->instanceCount());
+        const DrawCommands& source = multiMesh->commands();
+        DrawCommands* commands = setMultiDraw(nullptr, source.maxCount());
+        for (int i = 0; i < source.maxCount(); ++i) {
+            const auto& c = source.command(i);
+            commands->add(i, c.count, c.instanceCount, c.first, c.baseVertex, c.firstInstance);
+        }
+        commands->update(source.count());
+        // The culled outputs were sized for the previous instances.
+        _gpuCullOutputs.clear();
+        CullVersion::bump();
     }
 
     const DrawCommands* MeshInstance::drawCommandsFor(const Camera* camera) const

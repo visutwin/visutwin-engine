@@ -58,6 +58,8 @@ namespace visutwin::canvas
         // ── Core rendering ───────────────────────────────────────────────
         void multiDraw(const Primitive& primitive, const std::shared_ptr<IndexBuffer>& indexBuffer,
             std::span<const MultiDrawCommand> commands) override;
+        void multiDrawIndirect(const Primitive& primitive, const std::shared_ptr<IndexBuffer>& indexBuffer,
+            int firstSlot, int drawCount) override;
         void draw(const Primitive& primitive, const std::shared_ptr<IndexBuffer>& indexBuffer = nullptr,
             int numInstances = 1, int indirectSlot = -1, bool first = true, bool last = true) override;
 
@@ -293,6 +295,8 @@ namespace visutwin::canvas
         }
 
         [[nodiscard]] bool supportsMultiDrawIndirect() const override { return _multiDrawIndirectEnabled; }
+        // drawIndirectFirstInstance is enabled with multiDrawIndirect.
+        [[nodiscard]] bool supportsIndirectFirstInstance() const override { return _multiDrawIndirectEnabled; }
         [[nodiscard]] bool supportsIndependentBlending() const override
         {
             return _independentBlendEnabled;

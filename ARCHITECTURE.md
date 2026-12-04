@@ -158,7 +158,7 @@ and the two backends agree on all four frames to 2 counts. Cost on Metal in
 `ambient-occlusion` (16 steps, two alternated pairs, which disagreed with each other): the
 mask pass 0.20-0.26 ms, the forward pass between nothing and +0.27 ms. Not checked: two
 lights at once, TAA with the moving noise, MSAA-off scenes with other prepass consumers, an
-orthographic camera, the Vulkan validation layer.
+orthographic camera. Clean under the Vulkan validation layer (2026-12-04).
 
 ### Clustered lighting and the shadow atlas
 Clustered lighting is ON by default, as upstream (`Scene::setClusteredLightingEnabled`):
@@ -2496,6 +2496,40 @@ survivors into a multi-draw: a GPU-culled mesh still draws from its own indirect
 per mesh. Binning several meshes' culled instances into one call needs a shared vertex and
 index pool, which is the remaining piece of the direction.
 
+**Shared pool result (2026-12-04).** `MultiMesh` (`scene/multiMesh.h`) is that pool, explicit
+rather than automatic: meshes of one vertex format are added, their vertices and indices copied
+into one 32-bit-indexed pool, their instances into one buffer grouped by mesh, with a member id
+per instance and a row per member (command and radius), and `MeshInstance::setMultiMesh` draws
+them as one mesh instance. Not culled, that is a multi-draw list of a sub-draw per mesh, so every
+pass that already took the list (forward, depth-only, shadow, motion vectors) draws it unchanged.
+Culled, the `instance-cull-multi-reset` and `instance-cull-multi` kernels (frustum and occlusion
+variants, over the `vtinstancecullmulti` bindings) write one command per member and compact each
+member's visible instances into its own range, and the forward draw issues every command with
+`GraphicsDevice::multiDrawIndirect`: one `vkCmdDrawIndexedIndirect` on Vulkan, an indirect draw per
+command on Metal with the state bound once. A command past instance 0 needs
+`supportsIndirectFirstInstance` (both backends here). The Hi-Z test moved into `vthizocclusion`,
+shared by both cull programs; the single-mesh kernel is otherwise unchanged and its GPU test
+still passes. Automatic binning (grouping existing mesh instances into pools by format and
+material) is not built: a pool copies the geometry, so who owns it and when a mesh leaves it are
+the application's to decide. Removing a mesh from a pool is not built either (rebuild it).
+
+`graphics/multi-mesh` draws 48 meshes x 256 instances, GPU-culled, as one MultiMesh or as 48
+instanced mesh instances: the two frames are identical on each backend, and Metal and Vulkan
+agree to 25 pixels above 8 counts. Medians of three alternated runs, Debug trees, frames 60-360
+under `VISUTWIN_FIXED_DT=0.016`:
+
+| ms | Metal one / 48 | Vulkan one / 48 |
+|---|---|---|
+| render (CPU) | 1.27 / 2.35 | 2.59 / 4.44 |
+| cull (CPU) | 0.04 / 0.13 | 0.03 / 0.05 |
+| forward (CPU) | 0.37 / 0.53 | 0.58 / 0.60 |
+| shadow (CPU) | 0.11 / 0.29 | 0.25 / 0.38 |
+| frame GPU | 2.76 / 3.85 | 3.48 / 4.64 |
+
+Shader switches fall from 101 to 7 a frame (48 meshes alternating between their shadow and
+forward draws); the GPU figures spread by over a millisecond between runs, so only the CPU side
+is a firm result. The frame statistics count a sub-draw per member in both modes (99 draws).
+
 ### 2. Bindless material binding
 
 Bevy binds materials through binding arrays (one slab of textures indexed by a per-draw
@@ -3313,9 +3347,8 @@ behind a nearer depth). `VISUTWIN_MOTION_VECTORS=1` turns the setting on for any
 movers under 4x MSAA) draw their movers whole, with no speckle at the bias of -1 / -1, the
 same 5,156 and 5,504 pixels on both backends. `camera-frame/ambient-occlusion` and
 `camera-frame/taa` render bit-identically with the setting on, both backends; both golden
-sets pass. Not checked: a skinned or morphed read-back against a closed form, the Vulkan
-validation layer (the Debug Vulkan tree predates the rename and does not configure), and
-the cost.
+sets pass. Not checked: a skinned or morphed read-back against a closed form, and
+the cost. Clean under the Vulkan validation layer (2026-12-04, `locomotion` and `tween`).
 
 **Phase 2 result (2026-11-29).** TAA reads the map. The program `taa` has two more variants,
 `resolve-motion` and `upscale-motion` (`TAA_MOTION`), which `RenderPassTAA` draws with in the
@@ -3378,8 +3411,9 @@ Two things found on the way, both now rules in AGENTS.md: the tile maximum as ON
 3.86 ms, and Vulkan filtered the velocity taps under upscaling until the velocity targets were
 made nearest-filtered (9.5k pixels apart from Metal).
 Not checked: the `motionblur` debug view (no harness switch selects a compose debug view), a
-skinned mover's blur as a picture, MSAA scenes, an orthographic camera, the Vulkan validation
-layer (the Debug Vulkan tree still does not configure), and the Vulkan golden set. Not built:
+skinned mover's blur as a picture, MSAA scenes, an orthographic camera, and the Vulkan golden
+set. Clean under the Vulkan validation layer (2026-12-04: TAA upscaling with the blur, a
+skinned mover). Not built:
 a closed-form `gpu` test of the gather.
 
 **Open.** Whether the bias survives MSAA, where the prepass depth is one sample per pixel

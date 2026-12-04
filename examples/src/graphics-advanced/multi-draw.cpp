@@ -8,8 +8,8 @@
 // A terrain of 40 x 40 patches in one mesh, drawn as one sub-draw per patch
 // (MeshInstance::setMultiDraw); the patches under a sweeping band are left out of the list.
 //
-// DEVIATION: each sub-draw is a draw call of its own (DrawCommands), where upstream issues one
-// multi-draw call.
+// DEVIATION: on Metal, which has no multi-draw call, each sub-draw is a draw call of its own;
+// Vulkan issues the list as one indirect call, as upstream does.
 //
 #include <algorithm>
 #include <cmath>

@@ -2275,6 +2275,26 @@ present, but the rule below never depends on reading it.
   `tests/multiDrawTests.cpp` holds the list; `tests/multiDrawGpuTests.cpp` (`gpu`) draws one on the
   real device and reads back the cells every record field selects, and the one indirect call on
   Vulkan; `multi-draw`, `multi-draw-instanced`.
+- **Several meshes draw as ONE mesh instance through a `MultiMesh`** (`scene/multiMesh.h`,
+  `MeshInstance::setMultiMesh`; an original feature): the meshes' vertices and indices copied into
+  one pool (32-bit indices, each mesh's base vertex and first index its own), their instances into
+  one 80-byte buffer GROUPED BY MESH, a uint member id per instance and a 32-byte row per member
+  (`InstanceCullMember`: its command and its radius, the farthest vertex from its origin times
+  its largest instance scale). Without GPU culling it is a multi-draw list of a sub-draw per mesh
+  (above), so the forward, depth-only, shadow and motion-vector draws need nothing new. Under GPU
+  culling the `instance-cull-multi` kernels (`vtinstancecullmulti`, five buffers in Compute's
+  name order, all bound by both kernels) write ONE COMMAND PER MEMBER and compact each member's
+  visible instances into its own range from its first instance, and the forward draw issues them
+  with `GraphicsDevice::multiDrawIndirect` (consecutive GPU-written commands of the bound
+  indirect buffer: one `vkCmdDrawIndexedIndirect` on Vulkan, an indirect draw per command with the
+  state bound once on Metal). That needs a command whose first instance is not 0, which only a
+  device answering `supportsIndirectFirstInstance` takes (Vulkan's `drawIndirectFirstInstance`,
+  enabled with `multiDrawIndirect`; Apple GPUs); elsewhere the cull is skipped and the CPU list
+  draws every instance. Every member shares the instance's material, and the meshes one vertex
+  format (`addMesh` refuses another); the Hi-Z test both cull programs use is the
+  `vthizocclusion` module. `tests/multiMeshTests.cpp` holds the pool, the grouping, the table and
+  `setMultiMesh`; `tests/multiMeshGpuTests.cpp` (`gpu`) culls on the real device, reads every
+  command and range back and draws them; `graphics/multi-mesh` draws the same field both ways.
 - **A dispatch is sized from the workgroup size the SHADER declares, never a C++ copy of
   it.** `Compute::threadgroupSize()` is the shader's `[numthreads]`
   (`Shader::computeThreadGroupSize`: Slang's reflection on Metal, the SPIR-V LocalSize on

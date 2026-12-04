@@ -32,6 +32,7 @@ namespace visutwin::canvas
     class LightTextureAtlas;
     class GraphNode;
     class MeshInstance;
+    class MultiMesh;
     class RenderTarget;
     class Layer;
     class ProgramLibrary;
@@ -266,6 +267,9 @@ namespace visutwin::canvas
             Matrix4 occlusionViewProjection = Matrix4::identity();
         };
         void cullGpuInstances(const std::vector<GpuCullView>& views);
+        /// One MultiMesh's members for every view; `nodeMatrix` its node's world matrix, column-major.
+        void cullMultiMesh(MeshInstance& mi, const MultiMesh& multiMesh, const std::vector<GpuCullView>& views,
+            const float* nodeMatrix, bool identity, float maxScale, int version);
 
         void cullMeshInstancesInto(Camera* camera, GraphNode* cameraNode, Layer* layer,
             CulledInstances& out);

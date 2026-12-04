@@ -371,6 +371,15 @@ namespace visutwin::canvas
                     i + 1 == commands.size());
             }
         }
+        /// Draws `drawCount` consecutive 20-byte indexed commands of the bound indirect buffer
+        /// (setIndirectDrawBuffer) from `firstSlot` on, each narrowing `primitive`, with the state
+        /// bound once: one call where the backend can. The commands are the GPU's to fill.
+        virtual void multiDrawIndirect(const Primitive& primitive, const std::shared_ptr<IndexBuffer>& indexBuffer,
+            int firstSlot, int drawCount)
+        {
+            (void)primitive; (void)indexBuffer; (void)firstSlot; (void)drawCount;
+            VT_DEVICE_FEATURE_UNSUPPORTED("multiDrawIndirect");
+        }
         /// The mesh's dither offset rides in the model's [0].w, which drawModel() clears again:
         /// Vulkan's 128-byte push block has no room for it on its own.
         virtual void setTransformUniforms(const Matrix4& viewProjection, const Matrix4& model,
@@ -1058,6 +1067,9 @@ namespace visutwin::canvas
 
         /// True when multiDraw issues a list as ONE draw call; otherwise a draw per sub-draw.
         virtual bool supportsMultiDrawIndirect() const { return false; }
+        /// True when an indirect draw's command may start past instance 0 (multiDrawIndirect over
+        /// several meshes' instance ranges: a GPU-culled MultiMesh).
+        virtual bool supportsIndirectFirstInstance() const { return false; }
 
         /// Whether createTemporalUpscaler can make the platform's temporal scaler at all (MetalFX on
         /// Metal); a given set of formats and sizes may still be refused.

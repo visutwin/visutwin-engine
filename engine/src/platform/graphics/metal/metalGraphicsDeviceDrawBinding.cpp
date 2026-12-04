@@ -506,6 +506,34 @@ namespace visutwin::canvas
         clearVertexBuffer();
     }
 
+    void MetalGraphicsDevice::multiDrawIndirect(const Primitive& primitive,
+        const std::shared_ptr<IndexBuffer>& indexBuffer, const int firstSlot, const int drawCount)
+    {
+        MTL::Buffer* buffer = _indirectDrawBuffer;
+        _indirectDrawBuffer = nullptr;
+        if (drawCount <= 0 || firstSlot < 0 || !indexBuffer || !buffer) {
+            clearVertexBuffer();
+            return;
+        }
+        if (_precompilePass) {
+            requestDrawPipeline(primitive, indexBuffer);
+            clearVertexBuffer();
+            return;
+        }
+        // No multi-draw call: the state is bound once, then each command is an indirect draw.
+        const auto indexBinding = prepareDraw(primitive, indexBuffer, true);
+        if (!indexBinding) {
+            return;
+        }
+        for (int i = 0; i < drawCount; ++i) {
+            _indirectDrawBuffer = buffer;   // consumed by each encode
+            encodeDraw(_renderPassEncoder, primitive, *indexBinding, 0, firstSlot + i);
+            finishDraw(primitive, 0);
+        }
+        _indirectDrawBuffer = nullptr;
+        clearVertexBuffer();
+    }
+
     const std::shared_ptr<VertexBuffer>* MetalGraphicsDevice::instancingVertexBuffer() const
     {
         for (size_t i = 2; i < _vertexBuffers.size(); ++i) {

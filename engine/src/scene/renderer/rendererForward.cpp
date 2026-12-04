@@ -6,6 +6,8 @@
 // Forward layer rendering: renderForwardLayer runs the stages below in order.
 #include "rendererInternal.h"
 
+#include "scene/multiMesh.h"
+
 namespace visutwin::canvas
 {
     using namespace renderer_internal;
@@ -542,6 +544,12 @@ namespace visutwin::canvas
                     : forwardModelMatrix(meshInstance, variant.material, ctx.scene, view.position);
                 device.setTransformUniforms(view.viewProjection, model, meshInstance->ditherId(model));
                 device.draw(entry.primitive, entry.indexBuffer, 0, indirectSlot, true, true);
+            } else if (culled && meshInstance->multiMesh()) {
+                // Every member's compacted range, counted by its own command: one indirect multi-draw.
+                device.setVertexBuffer(culled->compacted, 5);
+                device.setIndirectDrawBuffer(culled->culler->indirectArgsNativeBuffer());
+                device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
+                device.multiDrawIndirect(entry.primitive, entry.indexBuffer, 0, meshInstance->multiMesh()->memberCount());
             } else if (culled) {
                 // GPU-culled for this camera: the compacted set, counted by the cull's indirect arguments.
                 device.setVertexBuffer(culled->compacted, 5);

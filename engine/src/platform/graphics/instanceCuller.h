@@ -8,6 +8,7 @@
 //
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 
@@ -39,6 +40,32 @@ namespace visutwin::canvas
     static_assert(sizeof(InstanceCullParams) == 208,
         "InstanceCullParams must be 208 bytes to match backend kernel layout");
 
+    /// Must match MultiCullParams in the vtinstancecullmulti Slang module.
+    struct alignas(16) MultiCullParams
+    {
+        float frustumPlanes[6][4];  ///< In the instances' space, keeping world distances.
+        /// Instances, members, and the Compute's dispatchRowThreads (written by the culler).
+        uint32_t counts[4];
+        /// Instances' space -> the clip space of the pyramid's depth, column-major.
+        float occlusionMatrix[16];
+        /// x: 1 to test occlusion, y: the factor taking a member radius to the planes' units.
+        float occlusion[4];
+    };
+    static_assert(sizeof(MultiCullParams) == 192 && offsetof(MultiCullParams, occlusionMatrix) == 112,
+        "MultiCullParams must match the vtinstancecullmulti layout");
+
+    /// A multi-mesh cull's per-member table (vtinstancecullmulti CullMember), 32 bytes.
+    struct alignas(16) InstanceCullMember
+    {
+        uint32_t indexCount = 0;
+        uint32_t firstIndex = 0;
+        int32_t baseVertex = 0;
+        uint32_t firstInstance = 0;   ///< In the instance buffer and the compacted output alike.
+        float radius = 0.0f;          ///< About each instance's origin, in the instances' space.
+        float pad[3] = {};
+    };
+    static_assert(sizeof(InstanceCullMember) == 32, "InstanceCullMember must be 32 bytes");
+
     /**
      * @brief Backend-agnostic handle for per-frame GPU instance culling.
      * @ingroup group_platform_graphics
@@ -59,16 +86,25 @@ namespace visutwin::canvas
         virtual void cull(const std::shared_ptr<VertexBuffer>& input, const InstanceCullParams& params,
             const std::shared_ptr<HiZMapHandle>& hiZ = nullptr) = 0;
 
+        /// Culls several meshes' instances (MultiMesh): instance i belongs to member drawIds[i], and
+        /// member m's visible instances land at its firstInstance, counted in command m of the
+        /// arguments, which hold one 20-byte command per member.
+        virtual void cullMulti(const std::shared_ptr<VertexBuffer>& input,
+            const std::shared_ptr<VertexBuffer>& drawIds, const std::shared_ptr<VertexBuffer>& members,
+            const MultiCullParams& params, const std::shared_ptr<HiZMapHandle>& hiZ = nullptr) = 0;
+
         /// The native compacted instance buffer, stable unless reserve() grows it.
         [[nodiscard]] virtual void* compactedNativeBuffer() const = 0;
 
-        /// The native indirect draw arguments buffer (20 bytes).
+        /// The native indirect draw arguments: 20 bytes, or 20 per member after cullMulti (a
+        /// larger cull may reallocate it).
         [[nodiscard]] virtual void* indirectArgsNativeBuffer() const = 0;
 
         [[nodiscard]] virtual uint32_t maxInstances() const = 0;
 
-        /// The last visible count, read back on the CPU (0 before allocation). Diagnostics only.
-        [[nodiscard]] virtual uint32_t visibleCountReadback() const = 0;
+        /// The last visible count of command `command`, read back on the CPU (0 before allocation).
+        /// Diagnostics only.
+        [[nodiscard]] virtual uint32_t visibleCountReadback(uint32_t command = 0) const = 0;
 
         /// Normalized planes (inside: dot(n, p) + d >= 0) of a column-major view-projection.
         static void extractFrustumPlanes(const float* vpColMajor, float outPlanes[6][4]);

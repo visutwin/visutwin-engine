@@ -7,6 +7,8 @@
 // GPU instance culling.
 #include "rendererInternal.h"
 
+#include "scene/multiMesh.h"
+
 namespace visutwin::canvas
 {
     using namespace renderer_internal;
@@ -381,6 +383,48 @@ namespace visutwin::canvas
         cullGpuInstances({view});
     }
 
+    void Renderer::cullMultiMesh(MeshInstance& mi, const MultiMesh& multiMesh, const std::vector<GpuCullView>& views,
+        const float* nodeMatrix, const bool identity, const float maxScale, const int version)
+    {
+        // Indirect commands past instance 0 need the device's say.
+        if (!_device->supportsIndirectFirstInstance() || !multiMesh.drawIdBuffer() || !multiMesh.memberBuffer()) {
+            return;
+        }
+        MultiCullParams params{};
+        params.counts[0] = static_cast<uint32_t>(multiMesh.instanceCount());
+        params.counts[1] = static_cast<uint32_t>(multiMesh.memberCount());
+        params.occlusion[1] = maxScale;
+        for (const GpuCullView& view : views) {
+            auto* output = mi.gpuCullOutputFor(view.camera);
+            if (!output) {
+                continue;
+            }
+            std::shared_ptr<HiZMapHandle> hiZ;
+            params.occlusion[0] = 0.0f;
+            if (mi.gpuOcclusionCulling() && view.hiZ) {
+                hiZ = view.hiZ;
+                const Matrix4 toClip = view.occlusionViewProjection *
+                    (mi.node() ? mi.node()->worldTransform() : Matrix4::identity());
+                toClip.store(params.occlusionMatrix);
+                params.occlusion[0] = 1.0f;
+            }
+            if (identity) {
+                std::memcpy(params.frustumPlanes, view.planes, sizeof(view.planes));
+            } else {
+                for (int p = 0; p < 6; ++p) {
+                    for (int c = 0; c < 4; ++c) {
+                        params.frustumPlanes[p][c] = nodeMatrix[4 * c] * view.planes[p][0] +
+                            nodeMatrix[4 * c + 1] * view.planes[p][1] + nodeMatrix[4 * c + 2] * view.planes[p][2] +
+                            nodeMatrix[4 * c + 3] * view.planes[p][3];
+                    }
+                }
+            }
+            output->culler->cullMulti(multiMesh.instanceBuffer(), multiMesh.drawIdBuffer(),
+                multiMesh.memberBuffer(), params, hiZ);
+            output->culledVersion = version;
+        }
+    }
+
     void Renderer::cullGpuInstances(const std::vector<GpuCullView>& views)
     {
         if (views.empty()) {
@@ -423,6 +467,12 @@ namespace visutwin::canvas
                     m[0] * m[0] + m[1] * m[1] + m[2] * m[2],
                     m[4] * m[4] + m[5] * m[5] + m[6] * m[6],
                     m[8] * m[8] + m[9] * m[9] + m[10] * m[10]}));
+
+                if (const auto& multiMesh = mi->multiMesh()) {
+                    cullMultiMesh(*mi, *multiMesh, views, m, identity, maxScale, version);
+                    mi->pruneGpuCullOutputs(version - kStaleFrames);
+                    continue;
+                }
 
                 InstanceCullParams params{};
                 params.boundingSphereRadius = mi->instanceCullRadius() * maxScale;

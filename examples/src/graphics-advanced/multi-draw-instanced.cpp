@@ -8,8 +8,8 @@
 // Three sub-draws of one instanced mesh (MeshInstance::setMultiDraw), each drawing a sphere, box
 // or cylinder from its own range of one instance buffer, on three rings.
 //
-// DEVIATION: each sub-draw is a draw call of its own (DrawCommands), where upstream issues one
-// multi-draw call.
+// DEVIATION: on Metal, which has no multi-draw call, each sub-draw is a draw call of its own;
+// Vulkan issues the list as one indirect call, as upstream does.
 //
 #include <array>
 #include <cmath>

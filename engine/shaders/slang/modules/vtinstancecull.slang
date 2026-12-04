@@ -4,9 +4,11 @@
 // Created by Arnis Lektauers on 07.10.2026
 //
 // What the two instance-cull kernels share: the bindings in Compute's name order ("args",
-// "input", "output" at 0-2, the uniform block at 3), the 80-byte instance record and the 20-byte
-// indexed-indirect arguments both APIs share.
+// "input", "output" at 0-2, the uniform block at 3) and the 20-byte indexed-indirect arguments
+// both APIs share. The record is vtinstancerecord's.
 module vtinstancecull;
+
+import vtinstancerecord;
 
 public struct CullParams
 {
@@ -23,15 +25,6 @@ public struct CullParams
     public float4x4 occlusionMatrix;
     // x: 1 to test occlusion, y: the bounding sphere radius in the instances' space
     public float4 occlusion;
-};
-
-/// The model matrix as four COLUMNS (translation is columns[3]). In the output, columns[0].w
-/// holds the input index + 1, so the vertex stage keeps each instance's dither offset through
-/// the compaction (forwardInstanced). Exact to 2^24 instances.
-public struct InstanceData
-{
-    public float4 columns[4];
-    public float4 diffuseColor;
 };
 
 // The draw arguments as five uints: [1] is the instance count the cull appends to.
