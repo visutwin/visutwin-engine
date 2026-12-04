@@ -621,6 +621,10 @@ endif()
 # bundle inside the library serves everything else).
 install(DIRECTORY "${VISUTWIN_ROOT_DIR}/engine/shaders/slang"
     DESTINATION "${VISUTWIN_ENGINE_INSTALL_SHADER_DIR}/engine/shaders")
+# The binding declarations beside it, for programs compiled outside the engine against its blocks
+# and bindless table (visutwin-geo's globe shader).
+install(FILES "${_SLANG_BINDINGS}"
+    DESTINATION "${VISUTWIN_ENGINE_INSTALL_SHADER_DIR}/engine/shaders/slang")
 
 install(FILES "${VISUTWIN_ROOT_DIR}/LICENSE" "${VISUTWIN_ROOT_DIR}/NOTICE"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/visutwin-engine")

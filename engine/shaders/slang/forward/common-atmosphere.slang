@@ -177,13 +177,13 @@ float4 aerialSlice(float2 uv, float slice)
         float2((slice + inside.x) / kAerialLutSize.z, inside.y), 0.0);
 }
 
-// The air between the camera and `worldPos`: the colour behind it attenuated, the light it
-// scatters toward the camera added.
-float3 applyAerialPerspective(float3 color, float3 worldPos)
+// The air between the camera and `worldPos`: rgb the light it scatters toward the camera, a the
+// share of the light behind it that gets through.
+float4 aerialAir(float3 worldPos)
 {
     const float4 clip = mul(float4(worldPos, 1.0), lighting.viewProjection);
     if (clip.w <= 0.0) {
-        return color;
+        return float4(0.0, 0.0, 0.0, 1.0);
     }
     const float2 uv = saturate(clip.xy / clip.w * float2(0.5, -0.5) + 0.5);
     const float distance = length(worldPos - lighting.cameraPosExposure.xyz) * lighting.atmosphereAerial.y;
@@ -198,6 +198,13 @@ float3 applyAerialPerspective(float3 color, float3 worldPos)
         const float s0 = floor(clamped);
         air = lerp(aerialSlice(uv, s0), aerialSlice(uv, min(s0 + 1.0, last)), clamped - s0);
     }
+    return air;
+}
+
+// `color` seen through the air between the camera and `worldPos`.
+float3 applyAerialPerspective(float3 color, float3 worldPos)
+{
+    const float4 air = aerialAir(worldPos);
     return color * air.a + air.rgb;
 }
 
