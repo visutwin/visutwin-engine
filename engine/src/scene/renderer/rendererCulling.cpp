@@ -332,6 +332,41 @@ namespace visutwin::canvas
         cullGpuInstances(views);
     }
 
+    void Renderer::dispatchGpuShadowCulling()
+    {
+        if (!_device || !_gpuShadowCulling || MeshInstance::gpuCulledInstanceCount() == 0) {
+            return;
+        }
+        const int version = _device->renderVersion();
+        for (auto* component : instancesOf<LightComponent>(componentRegistry())) {
+            Light* light = component && component->active() ? component->light() : nullptr;
+            if (!light || !light->castShadows()) {
+                continue;
+            }
+            for (const auto& rd : light->renderDataList()) {
+                Camera* shadowCamera = rd ? rd->shadowCamera.get() : nullptr;
+                if (!shadowCamera || !shadowCamera->node() || rd->visibleCastersFrame != version) {
+                    continue;
+                }
+                GpuCullView view;
+                bool any = false;
+                for (MeshInstance* mi : rd->visibleCasters) {
+                    if (!mi || !mi->gpuCullingEnabled()) {
+                        continue;
+                    }
+                    if (!any) {
+                        any = true;
+                        view.camera = shadowCamera;
+                        const Matrix4 vp = shadowCamera->projectionMatrix() *
+                            shadowCamera->node()->worldTransform().inverse();
+                        InstanceCuller::extractFrustumPlanes(reinterpret_cast<const float*>(&vp), view.planes);
+                    }
+                    cullGpuMeshInstance(*mi, {view}, version);
+                }
+            }
+        }
+    }
+
     void Renderer::dispatchGSplatSorts(const std::vector<RenderAction*>& actions)
     {
         if (!_device || GSplatInstance::gpuSortInstanceCount() == 0) {
@@ -465,104 +500,107 @@ namespace visutwin::canvas
             return;
         }
         const int version = _device->renderVersion();
-        // An output not culled for this long belongs to a camera gone or no longer drawing.
-        constexpr int kStaleFrames = 120;
-
         for (auto* rc : instancesOf<RenderComponent>(componentRegistry())) {
             // active(): a disabled entity's instances are not drawn.
             if (!rc || !rc->active()) {
                 continue;
             }
             for (auto* mi : rc->meshInstances()) {
-                if (!mi || !mi->gpuCullingEnabled()) {
-                    continue;
+                if (mi && mi->gpuCullingEnabled()) {
+                    cullGpuMeshInstance(*mi, views, version);
                 }
-                const auto& srcData = mi->instancingData();
-                if (!srcData.vertexBuffer || srcData.count <= 0) {
-                    continue;
-                }
-                // The kernel compacts 80-byte records; a buffer of another format set later is
-                // drawn whole instead.
-                if (!srcData.vertexBuffer->format() || !srcData.vertexBuffer->format()->hasInstanceColor()) {
-                    continue;
-                }
-                auto* srcMesh = mi->mesh();
-                if (!srcMesh) {
-                    continue;
-                }
-
-                // The instances are in the NODE's space: world planes become M^T (n, d), which
-                // keep world distances, and the sphere radius is scaled by M's largest axis.
-                float m[16];
-                (mi->node() ? mi->node()->worldTransform() : Matrix4::identity()).store(m);   // column-major
-                static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-                const bool identity = std::equal(std::begin(m), std::end(m), std::begin(kIdentity));
-                const float maxScale = identity ? 1.0f : std::sqrt(std::max({
-                    m[0] * m[0] + m[1] * m[1] + m[2] * m[2],
-                    m[4] * m[4] + m[5] * m[5] + m[6] * m[6],
-                    m[8] * m[8] + m[9] * m[9] + m[10] * m[10]}));
-
-                if (const auto& multiMesh = mi->multiMesh()) {
-                    cullMultiMesh(*mi, *multiMesh, views, m, identity, maxScale, version);
-                    mi->pruneGpuCullOutputs(version - kStaleFrames);
-                    continue;
-                }
-
-                InstanceCullParams params{};
-                params.boundingSphereRadius = mi->instanceCullRadius() * maxScale;
-                params.instanceCount = static_cast<uint32_t>(srcData.count);
-                const auto prim = srcMesh->getPrimitive();
-                params.indexCount  = static_cast<uint32_t>(prim.count);
-                params.indexStart  = static_cast<uint32_t>(prim.base);
-                params.baseVertex  = static_cast<int32_t>(prim.baseVertex);
-                params.baseInstance = 0u;
-
-                for (const GpuCullView& view : views) {
-                    auto* output = mi->gpuCullOutputFor(view.camera);
-                    if (!output || (view.late && (!mi->gpuOcclusionCulling() ||
-                            output->rejectedVersion != version || output->culledVersion != version))) {
-                        continue;
-                    }
-                    // Occlusion against the view's pyramid, its view-projection carried into the
-                    // instances' space; a view without one culls by the frustum alone.
-                    std::shared_ptr<HiZMapHandle> hiZ;
-                    params.occlusion[0] = 0.0f;
-                    if (mi->gpuOcclusionCulling() && view.hiZ) {
-                        hiZ = view.hiZ;
-                        const Matrix4 toClip = view.occlusionViewProjection *
-                            (mi->node() ? mi->node()->worldTransform() : Matrix4::identity());
-                        toClip.store(params.occlusionMatrix);
-                        params.occlusion[0] = 1.0f;
-                        params.occlusion[1] = mi->instanceCullRadius();
-                    }
-                    if (identity) {
-                        std::memcpy(params.frustumPlanes, view.planes, sizeof(view.planes));
-                    } else {
-                        for (int p = 0; p < 6; ++p) {
-                            for (int c = 0; c < 4; ++c) {
-                                params.frustumPlanes[p][c] = m[4 * c] * view.planes[p][0] +
-                                    m[4 * c + 1] * view.planes[p][1] + m[4 * c + 2] * view.planes[p][2] +
-                                    m[4 * c + 3] * view.planes[p][3];
-                            }
-                        }
-                    }
-                    if (view.late) {
-                        output->culler->cullLate(srcData.vertexBuffer, params, hiZ);
-                        if (mi->wrapLateCompacted(*output)) {
-                            output->lateVersion = version;
-                        }
-                        continue;
-                    }
-                    const bool recordRejected = view.recordRejected && hiZ;
-                    output->culler->cull(srcData.vertexBuffer, params, hiZ, recordRejected);
-                    output->culledVersion = version;
-                    if (recordRejected) {
-                        output->rejectedVersion = version;
-                        view.camera->setOcclusionRejectedVersion(version);
-                    }
-                }
-                mi->pruneGpuCullOutputs(version - kStaleFrames);
             }
         }
+    }
+
+    void Renderer::cullGpuMeshInstance(MeshInstance& mi, const std::vector<GpuCullView>& views, const int version)
+    {
+        // An output not culled for this long belongs to a camera gone or no longer drawing.
+        constexpr int kStaleFrames = 120;
+        const auto& srcData = mi.instancingData();
+        if (!srcData.vertexBuffer || srcData.count <= 0) {
+            return;
+        }
+        // The kernel compacts 80-byte records; a buffer of another format set later is
+        // drawn whole instead.
+        if (!srcData.vertexBuffer->format() || !srcData.vertexBuffer->format()->hasInstanceColor()) {
+            return;
+        }
+        auto* srcMesh = mi.mesh();
+        if (!srcMesh) {
+            return;
+        }
+
+        // The instances are in the NODE's space: world planes become M^T (n, d), which
+        // keep world distances, and the sphere radius is scaled by M's largest axis.
+        float m[16];
+        (mi.node() ? mi.node()->worldTransform() : Matrix4::identity()).store(m);   // column-major
+        static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        const bool identity = std::equal(std::begin(m), std::end(m), std::begin(kIdentity));
+        const float maxScale = identity ? 1.0f : std::sqrt(std::max({
+            m[0] * m[0] + m[1] * m[1] + m[2] * m[2],
+            m[4] * m[4] + m[5] * m[5] + m[6] * m[6],
+            m[8] * m[8] + m[9] * m[9] + m[10] * m[10]}));
+
+        if (const auto& multiMesh = mi.multiMesh()) {
+            cullMultiMesh(mi, *multiMesh, views, m, identity, maxScale, version);
+            mi.pruneGpuCullOutputs(version - kStaleFrames);
+            return;
+        }
+
+        InstanceCullParams params{};
+        params.boundingSphereRadius = mi.instanceCullRadius() * maxScale;
+        params.instanceCount = static_cast<uint32_t>(srcData.count);
+        const auto prim = srcMesh->getPrimitive();
+        params.indexCount  = static_cast<uint32_t>(prim.count);
+        params.indexStart  = static_cast<uint32_t>(prim.base);
+        params.baseVertex  = static_cast<int32_t>(prim.baseVertex);
+        params.baseInstance = 0u;
+
+        for (const GpuCullView& view : views) {
+            auto* output = mi.gpuCullOutputFor(view.camera);
+            if (!output || (view.late && (!mi.gpuOcclusionCulling() ||
+                    output->rejectedVersion != version || output->culledVersion != version))) {
+                continue;
+            }
+            // Occlusion against the view's pyramid, its view-projection carried into the
+            // instances' space; a view without one culls by the frustum alone.
+            std::shared_ptr<HiZMapHandle> hiZ;
+            params.occlusion[0] = 0.0f;
+            if (mi.gpuOcclusionCulling() && view.hiZ) {
+                hiZ = view.hiZ;
+                const Matrix4 toClip = view.occlusionViewProjection *
+                    (mi.node() ? mi.node()->worldTransform() : Matrix4::identity());
+                toClip.store(params.occlusionMatrix);
+                params.occlusion[0] = 1.0f;
+                params.occlusion[1] = mi.instanceCullRadius();
+            }
+            if (identity) {
+                std::memcpy(params.frustumPlanes, view.planes, sizeof(view.planes));
+            } else {
+                for (int p = 0; p < 6; ++p) {
+                    for (int c = 0; c < 4; ++c) {
+                        params.frustumPlanes[p][c] = m[4 * c] * view.planes[p][0] +
+                            m[4 * c + 1] * view.planes[p][1] + m[4 * c + 2] * view.planes[p][2] +
+                            m[4 * c + 3] * view.planes[p][3];
+                    }
+                }
+            }
+            if (view.late) {
+                output->culler->cullLate(srcData.vertexBuffer, params, hiZ);
+                if (mi.wrapLateCompacted(*output)) {
+                    output->lateVersion = version;
+                }
+                continue;
+            }
+            const bool recordRejected = view.recordRejected && hiZ;
+            output->culler->cull(srcData.vertexBuffer, params, hiZ, recordRejected);
+            output->culledVersion = version;
+            if (recordRejected) {
+                output->rejectedVersion = version;
+                view.camera->setOcclusionRejectedVersion(version);
+            }
+        }
+        mi.pruneGpuCullOutputs(version - kStaleFrames);
     }
 }

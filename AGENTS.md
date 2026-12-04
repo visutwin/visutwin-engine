@@ -3547,10 +3547,19 @@ present, but the rule below never depends on reading it.
   for each camera in the frame's render actions, into that camera's own output
   (`MeshInstance::gpuCullOutputFor`), and a draw binds the output culled for ITS camera in
   this frame (`culledOutput(camera, renderVersion)`); a camera with none — a picker, a
-  bake, an appended pass — draws the whole instance buffer, as do the shadow passes. One
+  bake, an appended pass, the depth prepass — draws the whole instance buffer. One
   output shared by the cameras made every view draw the last camera's set. An output not
   culled for 120 frames is dropped. `tests/gpuInstanceCullTests.cpp` (label `gpu`) culls
-  for two cameras through the renderer and reads each output back.
+  for two cameras through the renderer and reads each output back. SHADOW FACES are views
+  too: `dispatchGpuShadowCulling`, right after, culls the GPU-culled casters of every face
+  whose caster list is this frame's (`LightRenderData::visibleCastersFrame`) against the
+  face's frustum, frustum only, into an output keyed by the face's SHADOW CAMERA, which
+  `drawDepthOnly` binds when the camera it is given has one this frame. So a new shadow path
+  passes its face's camera to `drawDepthOnly`, and a face camera's transform must be final by
+  the graph build (the caster cull's requirement already); a face drawn from a list of another
+  frame draws everything. `tests/shadowCullGpuTests.cpp` (`gpu`) holds each face's count
+  against a CPU test and every shadow map byte for byte against the culling off;
+  `VISUTWIN_GPU_SHADOW_CULL=0` turns it off for an A/B in one binary.
 - **An `ASPECT_AUTO` camera's aspect is resolved BEFORE culling**
   (`Renderer::resolveAutoAspectRatio` at the top of the graph build), and once when its
   component is created (`CameraComponent::initializeComponentData`), as upstream recomputes it

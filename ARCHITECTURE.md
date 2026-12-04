@@ -2564,6 +2564,28 @@ GPU_PASSES gives the late cull 0.009 ms and the late draw 0.06 ms, mostly reload
 the multisampled target (the pass row also absorbs overlap). Not measured: the saving, as no
 shipped scene hides a whole instance.
 
+**Shadow faces (2026-12-04).** GPU-culled instances were drawn whole into every shadow face.
+Now every face whose caster list is this frame's is a cull view of its own:
+`Renderer::dispatchGpuShadowCulling`, called right after `dispatchGpuInstanceCulling` (the
+directional fits and the local face cameras are all set by then), culls each GPU-culled mesh
+instance in a face's `visibleCasters` against the face's frustum (the fitted cascade's for a
+directional light, the cone's for a spot, each of an omni's six faces) into an output keyed by
+the face's shadow camera (`LightRenderData::shadowCamera`), through the same per-mesh-instance
+path as the cameras (`cullGpuMeshInstance`, MultiMesh included). No occlusion: a light has no
+pyramid. `drawDepthOnly` binds the output of the camera it is given, if culled this frame, as
+the forward draw does (`multiDrawIndirect` for a MultiMesh); the depth prepass passes no camera
+and keeps drawing everything, which the in-frame occlusion cull relies on. A one-shot shadow is
+culled in the frame it renders, its list being that frame's; a face drawn from a fallback list
+draws everything. Verified: `tests/shadowCullGpuTests.cpp` (`gpu`, 10 checks, both backends)
+lights a 21 x 21 grid of instances with a directional, a spot and an omni light (clustered): each
+face listing the instances keeps exactly the count a CPU sphere test of its frustum gives (58,
+1 and 13 over five omni faces, of 441 each), and the three shadow maps are the same bytes with
+the culling on and off; a cull dropping everything fails all three. `multi-mesh` with
+`VISUTWIN_GPU_CULL=1`, Metal, 900x700, medians of three alternated runs
+(`VISUTWIN_GPU_SHADOW_CULL=0` as the control): directional shadow pass 2.60-2.70 ms to 1.30 ms,
+frame 3.52-3.88 ms to 2.52-2.53 ms, frames bit-identical on and off. `instancing-basic` casts no
+shadow and is unchanged. Not measured on Vulkan.
+
 
 **Step (d) result (2026-11-08).** A mesh instance's sub-draw list (`setMultiDraw`, a
 `DrawCommands`) now goes to the device as ONE call, `GraphicsDevice::multiDraw(primitive,

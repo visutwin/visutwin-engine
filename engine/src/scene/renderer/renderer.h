@@ -153,6 +153,11 @@ namespace visutwin::canvas
         // One cull per camera, into each camera's own output, before any pass draws.
         void dispatchGpuInstanceCulling(const std::vector<Camera*>& cameras);
 
+        /// Culls the GPU-culled casters of every shadow face whose caster list is this frame's,
+        /// each against its face's frustum into an output keyed by the face's shadow camera,
+        /// which the face's depth-only draws bind. Call after the shadow casters are culled.
+        void dispatchGpuShadowCulling();
+
         void dispatchGSplatSorts(const std::vector<RenderAction*>& actions);
 
         /// Re-culls after the depth prepass against this frame's pyramid; a no-op without one.
@@ -256,6 +261,8 @@ namespace visutwin::canvas
         bool cullSetCurrent(const CulledInstances& set, const Camera* camera, const Frustum& frustum) const;
         // VISUTWIN_CULL_REUSE=0 turns reuse off.
         bool _cullReuse = true;
+        // VISUTWIN_GPU_SHADOW_CULL=0 turns the shadow faces' GPU culling off.
+        bool _gpuShadowCulling = true;
         bool _precompileFrame = false;
         const Camera* _lateOcclusionCamera = nullptr;
         bool _precompileFrustumCulling = false;
@@ -281,6 +288,8 @@ namespace visutwin::canvas
             bool late = false;
         };
         void cullGpuInstances(const std::vector<GpuCullView>& views);
+        /// One mesh instance's GPU cull for every view.
+        void cullGpuMeshInstance(MeshInstance& mi, const std::vector<GpuCullView>& views, int version);
         /// One MultiMesh's members for every view; `nodeMatrix` its node's world matrix, column-major.
         void cullMultiMesh(MeshInstance& mi, const MultiMesh& multiMesh, const std::vector<GpuCullView>& views,
             const float* nodeMatrix, bool identity, float maxScale, int version);

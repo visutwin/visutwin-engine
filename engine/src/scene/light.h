@@ -210,6 +210,8 @@ namespace visutwin::canvas
         void setShadowMap(std::shared_ptr<ShadowMap> value) { _shadowMap = std::move(value); }
 
         LightRenderData* getRenderData(Camera* camera, int face);
+        /// Every face's data of every camera this light has rendered for.
+        const std::vector<std::unique_ptr<LightRenderData>>& renderDataList() const { return _renderData; }
 
         // Must be called when a camera is destroyed: render data is keyed on Camera*, and a new
         // camera at the same address would reuse stale state.

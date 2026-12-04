@@ -85,6 +85,10 @@ namespace visutwin::canvas
         if (const char* value = std::getenv("VISUTWIN_CULL_REUSE"); value && *value == '0') {
             _cullReuse = false;
         }
+        // VISUTWIN_GPU_SHADOW_CULL=0: shadow faces draw every instance, the A/B control.
+        if (const char* value = std::getenv("VISUTWIN_GPU_SHADOW_CULL"); value && *value == '0') {
+            _gpuShadowCulling = false;
+        }
 
         _shadowRendererLocal = std::make_unique<ShadowRendererLocal>(_shadowRenderer.get());
         _shadowRendererDirectional = std::make_unique<ShadowRendererDirectional>(device, _shadowRenderer.get());

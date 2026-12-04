@@ -365,8 +365,10 @@ namespace visutwin::canvas
             cullShadowmaps(cam, cameraComponent, cam == shadowFitCamera);
         }
 
-        // GPU instance culling for every camera, each into its own output, before any pass.
+        // GPU instance culling for every camera and every shadow face, each into its own output,
+        // before any pass.
         dispatchGpuInstanceCulling(cameras);
+        dispatchGpuShadowCulling();
         dispatchGSplatSorts(actions);
     }
 

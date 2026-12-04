@@ -49,6 +49,8 @@ visutwin_add_unit_test(visutwin-hiz-pyramid-gpu-tests hiz-pyramid-gpu hiZPyramid
 # A two-phase GPU occlusion cull rendered through the engine (tests/occlusionTwoPhaseGpuTests.cpp).
 visutwin_add_unit_test(visutwin-occlusion-two-phase-gpu-tests occlusion-two-phase-gpu occlusionTwoPhaseGpuTests.cpp
     LABELS gpu TIMEOUT 60)
+# GPU culling of shadow casters through the engine (tests/shadowCullGpuTests.cpp).
+visutwin_add_unit_test(visutwin-shadow-cull-gpu-tests shadow-cull-gpu shadowCullGpuTests.cpp LABELS gpu TIMEOUT 60)
 # The motion program through the motion-vector pass's draw on a real device
 # (tests/motionVectorsGpuTests.cpp); `gpu` label for the same reason.
 visutwin_add_unit_test(visutwin-motion-vectors-gpu-tests motion-vectors-gpu motionVectorsGpuTests.cpp

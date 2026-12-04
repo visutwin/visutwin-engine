@@ -17,6 +17,7 @@
 #include "scene/gsplat/gsplatResource.h"
 #include "scene/mesh.h"
 #include "scene/meshInstance.h"
+#include "scene/multiMesh.h"
 #include "scene/morph.h"
 #include "scene/skinInstance.h"
 #include "scene/shader-lib/programLibrary.h"
@@ -151,13 +152,28 @@ namespace visutwin::canvas
                     cachedVariant, false, false, false, true, instanceColor, shaders.vsm, clip); variant || device->nullVariantSkipsDraw()) {
                 device->setShader(variant);
             }
-            device->setVertexBuffer(instancing.vertexBuffer, 5);
             // Instances live in the node's space (matrix_model * instance).
             device->setTransformUniforms(viewProjection, meshInstance->node()
                 ? meshInstance->node()->worldTransform() : Matrix4::identity());
-            drawWithCommands(*device, mesh->getPrimitive(mesh->drawStyle(meshInstance->renderStyle())),
-                mesh->getIndexBuffer(mesh->drawStyle(meshInstance->renderStyle())), instancing.count,
-                meshInstance->drawCommandsFor(camera));
+            const auto& primitive = mesh->getPrimitive(mesh->drawStyle(meshInstance->renderStyle()));
+            const auto& indexBuffer = mesh->getIndexBuffer(mesh->drawStyle(meshInstance->renderStyle()));
+            // GPU-culled for this view (a shadow face's camera): its compacted set, counted by the
+            // cull's indirect arguments.
+            const MeshInstance::GpuCullOutput* culled = camera && meshInstance->gpuCullingEnabled()
+                ? meshInstance->culledOutput(camera, device->renderVersion()) : nullptr;
+            if (culled) {
+                device->setVertexBuffer(culled->compacted, 5);
+                device->setIndirectDrawBuffer(culled->culler->indirectArgsNativeBuffer());
+                if (const auto& multiMesh = meshInstance->multiMesh()) {
+                    device->multiDrawIndirect(primitive, indexBuffer, 0, multiMesh->memberCount());
+                } else {
+                    device->draw(primitive, indexBuffer, 0, 0, true, true);
+                }
+            } else {
+                device->setVertexBuffer(instancing.vertexBuffer, 5);
+                drawWithCommands(*device, primitive, indexBuffer, instancing.count,
+                    meshInstance->drawCommandsFor(camera));
+            }
             // Unbind slot 5: a leftover binding would follow the next caster into its pipeline.
             device->setVertexBuffer(nullptr, 5);
             device->setShader(shaders.plain);
