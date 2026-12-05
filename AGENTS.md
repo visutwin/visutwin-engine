@@ -721,14 +721,17 @@ and the read; no row, no binder case. Every map reads through its TEXTURE's own 
 (wrap, filter; sampler 0 is the default state), whatever lane it is on: until 2026-11-08 only
 the six former combined rows (0, 1, 3, 4, 5, 19) did and every other map read the default
 state, so a clamped planar reflection map or material env atlas wrapped at its edges. The capacities
-(`kBindlessTableTextureCapacity` 1024, 64 arrays, 16 volumes, 64 samplers) are bounded by what
-ONE Vulkan set may hold (`maxPerSetDescriptors`, 1212 on MoltenVK 1.4.2, whatever the
-per-stage after-bind limits say), and set 7 is the last set MoltenVK allows. Metal's 2D textures
-are `kBindlessTableMetalTextureCapacity` (16384: a globe's ground view draws ~1,800 tile images),
-declared per target in `bindings.slang` (`VT_BINDLESS_TEXTURE_CAPACITY`), so a Vulkan scene past
-1024 live 2D textures still reads the rest white, with one error. A Vulkan device
-without descriptor indexing and update-after-bind sets has no forward rendering and says so
-at creation. `tests/bindlessResidencyTests.cpp` holds the registry, the kinds and the lanes,
+(`kBindlessTableTextureCapacity` 16384 on both backends: a globe's ground view draws ~1,800 tile
+images; 64 arrays, 16 volumes, 64 samplers; past them an index reads white, with one error) are
+bounded on Vulkan by the UPDATE-AFTER-BIND limits (per stage and per set: a million images and
+1024 samplers on MoltenVK 1.4.2), which the device checks at creation, and set 7 is the last
+set MoltenVK allows. `maxPerSetDescriptors` is NOT one of them: it is a size every layout up to
+it is guaranteed, and MoltenVK's 1212 (with `vkGetDescriptorSetLayoutSupport` answering false
+above it) counts against its non-argument-buffer limits, while it creates, allocates and reads
+a 16k-image argument-buffer set correctly; `tests/bindlessGpuTests.cpp` reads the last entry.
+Vulkan writes a frame slot's 2D entries only up to the highest index registered so far. A
+Vulkan device without descriptor indexing and update-after-bind sets has no forward rendering
+and says so at creation. `tests/bindlessResidencyTests.cpp` holds the registry, the kinds and the lanes,
 `tests/bindlessGpuTests.cpp` (`gpu`) the table on the real device.
 
 **The binding table is `platform/graphics/shaderBindings.h`, and a slot is ONE ROW there**

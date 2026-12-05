@@ -2841,12 +2841,12 @@ lanes out of the material block into a per-draw block, which the `materialMapLan
   anisotropy, and each device creates the sampler clamped to its own maximum. So a material's
   packed block is still device-independent, and two devices read the same lanes.
 - **One table per frame in flight, synced at frame start.** Each backend keeps the capacity
-  (`kBindlessTableTextureCapacity` 1024 on Vulkan, `kBindlessTableMetalTextureCapacity` 16384
-  on Metal, `kBindlessTableSamplerCapacity` 64, the shaders' arrays sized to match per target) as a ring: Metal one argument
+  (`kBindlessTableTextureCapacity` 16384, `kBindlessTableSamplerCapacity` 64, the shaders' arrays
+  sized to match) as a ring: Metal one argument
   buffer per in-flight frame, rewritten whole from a device-side id array that follows the
   registry's versions, and the live textures made resident per encoder; Vulkan one
   update-after-bind set per frame slot, each remembering the version it last wrote per entry
-  and writing only what moved. An entry with no texture of this device holds a white 1x1, so
+  and writing only what moved, up to the highest index registered so far. An entry with no texture of this device holds a white 1x1, so
   a stale or foreign index reads white rather than garbage. A draw outside a frame (an
   offline bake before the first frame) syncs the current slot's table at its pass start.
 - **The block.** `materialUniformFields.h` gains one `uint` lane per map (texture index in
@@ -2869,14 +2869,20 @@ lanes out of the material block into a per-draw block, which the `materialMapLan
   and clears the material sampler slots for every other draw; Vulkan builds set 1 from the
   quad inputs and, for a custom-block material, its slots. The bundle validator and
   `validateForwardLayout` expect set 7 of a forward entry and no material map in set 1.
-- **The capacity is bounded by ONE Vulkan set.** The per-stage after-bind limits are not
-  the binding ones: `maxPerSetDescriptors` (a maintenance3 property) bounds what a single
-  set may hold, 1212 on MoltenVK 1.4.2 against a million per stage, and a 4096-image set
-  failed `vkGetDescriptorSetLayoutSupport` under validation (the spike's 1024 + 16 fit).
-  With exactly one set available there is no second table to spill into, so the capacity
-  is 1024 textures and 64 samplers on every device, and the device checks that limit at
-  creation. A larger table waits for a driver with a larger set, or a Metal-only capacity
-  (the argument buffer has no such bound) behind a per-backend define.
+- **The capacity is bounded by the after-bind limits, not `maxPerSetDescriptors`.** That
+  maintenance3 property is a size every set layout up to it is GUARANTEED, not a limit, and
+  `vkGetDescriptorSetLayoutSupport` may answer false above it for a layout the driver still
+  takes. MoltenVK 1.4.2 reports 1212 and answers false from 4096 on, counting against its
+  plain (non-argument-buffer) limits, while it backs an update-after-bind set with an argument
+  buffer whose own limits are a million images per stage and per set and 1024 samplers; it
+  creates, allocates and correctly reads a 16k-image set (`tests/bindlessGpuTests.cpp` reads
+  the last entry). So the 2D capacity is 16384 on both backends (a globe's ground view draws
+  ~1,800 tile images), with 64 samplers, and the device checks the after-bind limits
+  (`maxPerStage...UpdateAfterBind*`, `maxDescriptorSetUpdateAfterBind*`) at creation, with a
+  margin for the other sets. The capacity is one constant because the shaders' arrays are
+  sized at bundle build time; a smaller device has no forward rendering rather than a second
+  bundle. Vulkan writes a frame slot's 2D entries only up to the highest index registered
+  (entry 0 always), so a scene with few textures does not write 16k descriptors per slot.
 - **Devices.** The forward program now REQUIRES the table: argument buffers tier 2 (every
   Apple-silicon GPU) and descriptor indexing with update-after-bind sets (MoltenVK 1.4.2 and
   KosmicKrisp both advertise it). A Vulkan device without it has no forward rendering, and

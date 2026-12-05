@@ -479,10 +479,10 @@ namespace visutwin::canvas
             if (vkAllocateDescriptorSets(_device, &allocInfo, &frame.set) != VK_SUCCESS) {
                 return false;
             }
-            // Nothing written yet, for each kind's array.
-            frame.synced[0].assign(kBindlessTableTextureCapacity, UINT64_MAX);
-            frame.synced[1].assign(kBindlessTableTextureArrayCapacity, UINT64_MAX);
-            frame.synced[2].assign(kBindlessTableVolumeCapacity, UINT64_MAX);
+            // Nothing written yet: each kind's list grows to the highest index synced.
+            for (auto& synced : frame.synced) {
+                synced.clear();
+            }
             frame.samplerGeneration = 0;
             frame.samplersWritten = 0;
         }
@@ -516,12 +516,10 @@ namespace visutwin::canvas
         constexpr std::array<uint32_t, static_cast<size_t>(BindlessKind::Count)> kCapacities{
             kBindlessTableTextureCapacity, kBindlessTableTextureArrayCapacity, kBindlessTableVolumeCapacity};
         constexpr uint32_t kSamplers = kBindlessTableSamplerCapacity;
-        // `infos` is reserved before any push, so the pointers `writes` holds stay valid.
         auto& writes = _bindlessWrites;
         auto& infos = _bindlessImageInfos;
         writes.clear();
         infos.clear();
-        infos.reserve(kCapacities[0] + kCapacities[1] + kCapacities[2] + kSamplers);
 
         // Samplers: created once per registry index; this slot writes the ones it lacks.
         if (const uint64_t generation = BindlessSamplers::generation(); generation != frame.samplerGeneration) {
@@ -574,10 +572,21 @@ namespace visutwin::canvas
             }
             _bindlessGeneration = generation;
         }
+        // Only up to the highest index ever registered: past it no lane names an entry, and the
+        // 2D table is large. 2D entry 0 ("no map", read as white by a zero lane) always.
+        size_t reserve = kSamplers;
+        for (size_t k = 0; k < kCapacities.size(); ++k) {
+            auto& synced = frame.synced[k];
+            const size_t registered = std::max<size_t>(_bindlessSnapshots[k].size(), k == 0 ? 1 : 0);
+            const size_t extent = std::min<size_t>(kCapacities[k], std::max(registered, synced.size()));
+            synced.resize(extent, UINT64_MAX);
+            reserve += extent;
+        }
+        infos.reserve(reserve);
         for (size_t k = 0; k < kCapacities.size(); ++k) {
             const auto& snapshot = _bindlessSnapshots[k];
             auto& synced = frame.synced[k];
-            for (uint32_t i = 0; i < kCapacities[k]; ++i) {
+            for (uint32_t i = 0; i < synced.size(); ++i) {
                 const uint64_t version = i < snapshot.size() ? snapshot[i].version : 0;
                 if (synced[i] == version) {
                     continue;

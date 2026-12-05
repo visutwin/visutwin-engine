@@ -208,7 +208,6 @@ def material_block(fields_header: Path) -> list[str]:
 
 MAP_LANE_RE = re.compile(r'X\(\s*(\w+)\s*,\s*(\d+)\s*\)')
 CAPACITY_RE = re.compile(r'kBindlessTable(Texture|TextureArray|Volume|Sampler)Capacity\s*=\s*(\d+)')
-METAL_CAPACITY_RE = re.compile(r'kBindlessTableMetalTextureCapacity\s*=\s*(\d+)')
 TABLE_SLOT_RE = re.compile(r'kBindlessTableMetalBufferSlot\s*=\s*(\d+)')
 TABLE_SET_RE = re.compile(r'kBindlessTableVulkanSet\s*=\s*(\d+)')
 LANES_SLOT_RE = re.compile(r'kBindlessLanesMetalBufferSlot\s*=\s*(\d+)')
@@ -230,9 +229,6 @@ def bindless_table(table_header: Path, lanes_header: Path) -> list[str]:
     for key in ("Texture", "TextureArray", "Volume", "Sampler"):
         if key not in capacities:
             raise RuntimeError(f"{table_header}: kBindlessTable{key}Capacity was not found")
-    metal_textures = METAL_CAPACITY_RE.search(text)
-    if not metal_textures:
-        raise RuntimeError(f"{table_header}: kBindlessTableMetalTextureCapacity was not found")
     if not slot or not vk_set or not lanes_slot or not lanes_binding:
         raise RuntimeError(f"{table_header}: the table's slot and set or the lanes' slot and binding were not found")
     lanes = MAP_LANE_RE.findall(lanes_header.read_text())
@@ -241,12 +237,7 @@ def bindless_table(table_header: Path, lanes_header: Path) -> list[str]:
     lines = ["", f"// ---- The bindless table ({table_header.name}): Metal buffer {slot.group(1)} on both stages,",
              f"// Vulkan set {vk_set.group(1)}; the samplers at binding 0, the 2D textures at 1, the texture",
              "// arrays at 2 and the volumes at 3, each kind an index space of its own. ----",
-             "// Metal's 2D textures are more: an argument buffer is not bound by a Vulkan set's limit.",
-             "#if defined(VT_TARGET_METAL)",
-             f"#define VT_BINDLESS_TEXTURE_CAPACITY {metal_textures.group(1)}",
-             "#else",
              f"#define VT_BINDLESS_TEXTURE_CAPACITY {capacities['Texture']}",
-             "#endif",
              "struct VtBindlessTable",
              "{",
              f"    SamplerState samplers[{capacities['Sampler']}];",

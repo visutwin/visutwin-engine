@@ -66,6 +66,15 @@ namespace visutwin::canvas
                 ? callbackData->pMessage
                 : "Vulkan validation emitted an empty message";
 
+            // The bindless set exceeds maxPerSetDescriptors, and MoltenVK's layout-support query
+            // counts against its non-argument-buffer limits, so it answers false for a set it
+            // creates and reads correctly (bindlessTable.h; bindless-gpu reads the last entry).
+            if (callbackData && callbackData->pMessageIdName &&
+                std::strcmp(callbackData->pMessageIdName, "VUID-vkCreateDescriptorSetLayout-support-09582") == 0) {
+                spdlog::debug("Vulkan validation (ignored, the bindless set): {}", message);
+                return VK_FALSE;
+            }
+
             if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
                 if (userData) {
                     static_cast<std::atomic_uint32_t*>(userData)->fetch_add(
@@ -979,7 +988,8 @@ namespace visutwin::canvas
         }
         VkPhysicalDeviceVulkan12Properties props12{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
-        // What ONE set may hold bounds the table, whatever the per-stage after-bind limits say.
+        // maxPerSetDescriptors is only logged: it is a size every layout up to it is guaranteed,
+        // not a limit (bindlessTable.h).
         VkPhysicalDeviceMaintenance3Properties props3{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_3_PROPERTIES};
         {
@@ -993,6 +1003,8 @@ namespace visutwin::canvas
         // The other sets' images and samplers count against the after-bind limits too: leave a
         // margin.
         constexpr uint32_t kOtherSetsMargin = 256;
+        constexpr uint32_t kBindlessTableImages =
+            kBindlessTableTextureCapacity + kBindlessTableTextureArrayCapacity + kBindlessTableVolumeCapacity;
         _descriptorIndexing =
             features12Supported.descriptorIndexing == VK_TRUE &&
             features12Supported.shaderSampledImageArrayNonUniformIndexing == VK_TRUE &&
@@ -1000,9 +1012,9 @@ namespace visutwin::canvas
             features12Supported.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE &&
             props.limits.maxBoundDescriptorSets > kBindlessTableVulkanSet &&
             props12.maxPerStageDescriptorUpdateAfterBindSamplers >= kBindlessTableSamplerCapacity + kOtherSetsMargin &&
-            props12.maxPerStageDescriptorUpdateAfterBindSampledImages >= kBindlessTableTextureCapacity + kOtherSetsMargin &&
-            props3.maxPerSetDescriptors >= kBindlessTableTextureCapacity + kBindlessTableTextureArrayCapacity +
-                kBindlessTableVolumeCapacity + kBindlessTableSamplerCapacity;
+            props12.maxPerStageDescriptorUpdateAfterBindSampledImages >= kBindlessTableImages + kOtherSetsMargin &&
+            props12.maxDescriptorSetUpdateAfterBindSamplers >= kBindlessTableSamplerCapacity + kOtherSetsMargin &&
+            props12.maxDescriptorSetUpdateAfterBindSampledImages >= kBindlessTableImages + kOtherSetsMargin;
         if (!_descriptorIndexing) {
             spdlog::error("Vulkan: this device has no descriptor indexing with update-after-bind sets, which the "
                 "forward program's material maps need (bindlessTable.h): nothing lit renders");

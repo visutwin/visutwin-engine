@@ -74,13 +74,13 @@ namespace visutwin::canvas
             spdlog::error("MetalGraphicsDevice: bindless tables need argument buffers tier 2");
             return nullptr;
         }
-        if (desc.textures.size() > kBindlessTableMetalTextureCapacity || desc.samplers.size() > kBindlessTableSamplerCapacity) {
+        if (desc.textures.size() > kBindlessTableTextureCapacity || desc.samplers.size() > kBindlessTableSamplerCapacity) {
             spdlog::error("MetalGraphicsDevice: bindless table of {} textures / {} samplers exceeds {} / {}",
-                desc.textures.size(), desc.samplers.size(), kBindlessTableMetalTextureCapacity, kBindlessTableSamplerCapacity);
+                desc.textures.size(), desc.samplers.size(), kBindlessTableTextureCapacity, kBindlessTableSamplerCapacity);
             return nullptr;
         }
         auto table = std::make_shared<MetalBindlessTable>();
-        const size_t bytes = (kBindlessTableSamplerCapacity + kBindlessTableMetalTextureCapacity) * sizeof(MTL::ResourceID);
+        const size_t bytes = (kBindlessTableSamplerCapacity + kBindlessTableTextureCapacity) * sizeof(MTL::ResourceID);
         table->buffer = _device->newBuffer(bytes, MTL::ResourceStorageModeShared);
         if (!table->buffer) {
             spdlog::error("MetalGraphicsDevice: bindless table buffer allocation failed");
@@ -171,10 +171,10 @@ namespace visutwin::canvas
         // The ids: the samplers, then each kind's textures at its offset, in the parameter
         // block's member order (bindings.slang).
         constexpr std::array<size_t, static_cast<size_t>(BindlessKind::Count)> kCapacities{
-            kBindlessTableMetalTextureCapacity, kBindlessTableTextureArrayCapacity, kBindlessTableVolumeCapacity};
+            kBindlessTableTextureCapacity, kBindlessTableTextureArrayCapacity, kBindlessTableVolumeCapacity};
         constexpr std::array<size_t, static_cast<size_t>(BindlessKind::Count)> kOffsets{
-            kSamplers, kSamplers + kBindlessTableMetalTextureCapacity,
-            kSamplers + kBindlessTableMetalTextureCapacity + kBindlessTableTextureArrayCapacity};
+            kSamplers, kSamplers + kBindlessTableTextureCapacity,
+            kSamplers + kBindlessTableTextureCapacity + kBindlessTableTextureArrayCapacity};
         constexpr size_t kEntries = kOffsets.back() + kCapacities.back();
         const size_t bytes = kEntries * sizeof(MTL::ResourceID);
         if (_bindlessIds.empty()) {

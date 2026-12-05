@@ -5,7 +5,9 @@
 //
 // The bindless table (bindlessTable.h) on the real device: 64 two-by-two textures and 4 samplers,
 // texture k read through sampler k % 4 by a run-time index, per PIXEL (divergent) and per DRAW.
-// Each cell must return its texture's red and the quadrant its sampler's wrap selects:
+// A further texture sits at the table's LAST entry (capacity - 1), read per draw, so a driver that
+// accepts the table's size but serves only part of it fails. Each cell must return its texture's
+// red and the quadrant its sampler's wrap selects:
 //   sampler 0 clamp   at uv (1.25, 2.25) -> texel (1, 1): green 255, blue 255
 //   sampler 1 repeat  at uv (1.25, 2.25) -> texel (0, 0): green 0,   blue 0
 //   sampler 2 mirror  at uv (1.25, 2.25) -> texel (1, 0): green 255, blue 0
@@ -247,13 +249,17 @@ int main()
             return finish("bindless gpu");
         }
 
-        // The table: 64 textures, 4 samplers.
+        // The table: 64 textures and the last entry, 4 samplers.
+        const uint32_t lastEntry = device->bindlessTextureCapacity() - 1;
         std::vector<std::unique_ptr<Texture>> textures;
         BindlessTableDesc desc;
+        desc.textures.resize(lastEntry + 1, nullptr);
         for (uint32_t k = 0; k < kTextures; ++k) {
             textures.push_back(makeEntry(device.get(), k));
-            desc.textures.push_back(textures.back().get());
+            desc.textures[k] = textures.back().get();
         }
+        textures.push_back(makeEntry(device.get(), lastEntry));
+        desc.textures[lastEntry] = textures.back().get();
         desc.samplers = {
             sampler(ADDRESS_CLAMP_TO_EDGE, TextureSamplerState::Filter::Nearest),
             sampler(ADDRESS_REPEAT, TextureSamplerState::Filter::Nearest),
@@ -323,7 +329,7 @@ int main()
         }
 
         // Per draw: one uniform index over the whole target, for two entries.
-        for (const uint32_t k : {5u, 63u}) {
+        for (const uint32_t k : {5u, 63u, lastEntry}) {
             const std::vector<uint8_t> pixels = render(Params{{k, 1, 0, 0}});
             const Pixel centre = at(pixels, kSize / 2, kSize / 2);
             const Pixel corner = at(pixels, 1, kSize - 2);
