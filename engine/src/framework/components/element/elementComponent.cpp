@@ -522,10 +522,12 @@ namespace visutwin::canvas
     {
         if (!_screen) {
             defaultSetPosition(node, position);
+            updateMarginsFromPosition();
             return;
         }
         node.worldTransform();   // ensure the hierarchy is up to date
         localPositionStorage(node) = _screenToWorld.inverse().transformPoint(position);
+        updateMarginsFromPosition();
         if (!dirtyLocal(node)) {
             GraphNodeTransformHook::dirtifyLocal(node);
         }

@@ -267,11 +267,15 @@ int main()
     {
         // A screen-space element's world transform is in clip space: its pivot lands at NDC.
         Entity* e = addTo(screen, newEntity(engine.get(), "centred"));
-        addElement(e, {.anchor = Vector4(0.5f, 0.5f, 0.5f, 0.5f), .pivot = Vector2(0.5f, 0.5f), .margin =
+        ElementComponent* centred = addElement(e, {.anchor = Vector4(0.5f, 0.5f, 0.5f, 0.5f), .pivot = Vector2(0.5f, 0.5f), .margin =
                        Vector4(-16, -16, -16, -16)});
         const Vector3 ndc = e->position();
         check(near(ndc.getX(), 0, kTolerance) && near(ndc.getY(), 0, kTolerance), "a centred screen-space element's pivot is at NDC (0, 0)");
         e->setPosition(Vector3(0.5f, 0.5f, 0.0f));
+        // Before any sync, as setLocalPosition does.
+        const Vector4 m = centred->margin();
+        check(near(m.getX(), 59, kTolerance) && near(m.getY(), 21.5f, kTolerance) && near(m.getZ(), -91, kTolerance) &&
+              near(m.getW(), -53.5f, kTolerance), "setPosition updates the margins at once (59, 21.5, -91, -53.5)");
         check(near(posX(e), 75, kTolerance) && near(posY(e), 37.5f, kTolerance), "setPosition takes NDC back into screen units (75, 37.5)");
     }
 

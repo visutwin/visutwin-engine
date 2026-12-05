@@ -515,7 +515,9 @@ set MoltenVK allows. `maxPerSetDescriptors` is NOT one of them: it is a size eve
 it is guaranteed, and MoltenVK's 1212 (with `vkGetDescriptorSetLayoutSupport` answering false
 above it) counts against its non-argument-buffer limits, while it creates, allocates and reads
 a 16k-image argument-buffer set correctly; `tests/bindlessGpuTests.cpp` reads the last entry.
-Vulkan writes a frame slot's 2D entries only up to the highest index registered so far. A
+The validation layer turns that answer into VUID-vkCreateDescriptorSetLayout-support-09582,
+which the device's validation callback ignores BY NAME (on every driver: no other layout comes
+near the limit), so a NEW set past `maxPerSetDescriptors` is not reported either. Vulkan writes a frame slot's 2D entries only up to the highest index registered so far. A
 Vulkan device without descriptor indexing and update-after-bind sets has no forward rendering
 and says so at creation. `tests/bindlessResidencyTests.cpp` holds the registry, the kinds and the lanes,
 `tests/bindlessGpuTests.cpp` (`gpu`) the table on the real device.
