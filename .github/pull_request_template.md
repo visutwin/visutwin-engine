@@ -27,5 +27,5 @@
 ## Checklist
 
 - [ ] New files carry the SPDX / copyright header
-- [ ] Rules or contracts this change introduces are recorded in `AGENTS.md`, subsystem detail in `ARCHITECTURE.md`
+- [ ] Rules or contracts this change introduces are recorded in `AGENTS.md` (or the matching `agents/<topic>.md`), subsystem detail in `ARCHITECTURE.md`
 - [ ] `FEATURES.md` updated if a user-facing feature was added or changed

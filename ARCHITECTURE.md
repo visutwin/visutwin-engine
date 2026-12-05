@@ -1386,6 +1386,40 @@ Upstream's `ScreenComponent` and `ElementComponent` layout
   locales it reaches (U+00A0 before the symbol).
 - **Not ported:** right-to-left text.
 
+### Widget kit
+
+`framework/ui` (`theme.h`, `widgetAtlas.h`, `widgets.h`): tool panels for applications, so that a
+HUD or an inspector needs no outside UI library. Original: upstream's tool UI is DOM widgets outside
+the engine; the widgets are put together as upstream's common-widgets example puts them together.
+
+- **Setup.** `WidgetKit::registerSystems(options)` adds the screen, element, button, layout group and
+  layout child systems and an `ElementInput` when the application gave none (pass `false` when the
+  screen and element systems are registered already, as `ExampleApp::registerUi` does). A
+  `WidgetKit(engine, Theme)` owns the panels it makes; `createScreen()` is a screen-space screen
+  with scale mode None, so a unit is a window point. The theme's fonts are borrowed; the engine
+  installs Roboto regular and bold under `share/visutwin-engine/fonts` for applications that ship
+  none.
+- **Shapes.** `WidgetAtlas` draws a rounded rectangle, a circle, a check and a triangle into one
+  white 256x64 RGBA8 texture at startup (4x4 supersampled), and makes a SLICED sprite of the
+  rectangle whose pixels per unit turn its 16-pixel corner into the theme's corner radius. Every
+  widget tints these.
+- **Layout.** A panel is a framed column: a vertical layout group whose width fitting stretches
+  each child to the column, with the frame's height following the column's `reflow`. A row is a
+  horizontal group sized to its children; a table is a column of rows whose cells have width 0 and
+  equal `fitWidthProportion`, so the stretch splits the row evenly. `reflow` fires on the
+  LayoutGroupComponent, not the element. The kit sizes widgets from their text on the systems'
+  `update`, before the layout's `postUpdate`, so a text change lays out in the same frame.
+- **Values.** Widgets are retained; setters never fire the widget's callback, only input (and
+  `click()` / `toggle()` / `select()`, which stand for it) does. The slider takes the value under
+  the pointer on a press and while held, on its own track (not a Scrollbar), snapping to its step.
+- **Input.** A panel's frame stops `mousedown`, `mousewheel` and `touchstart` after its widgets
+  have them, so `Engine::handleInputEvent` withholds them from the mouse and touch devices and a
+  camera behind the panel does not move. `Engine::pointerOverUi()` is true while the pointer is
+  over or holding any element that takes input, for applications that read SDL themselves.
+- **Lifetime.** A widget destroys its entity; an entity destroyed under a widget clears the
+  widget's element, after which its setters do nothing. Destroy the kit before the fonts and the
+  device.
+
 ## Graphics abstraction
 
 - `GraphicsDevice` (abstract) -> `MetalGraphicsDevice` / `VulkanGraphicsDevice`

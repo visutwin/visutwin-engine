@@ -264,6 +264,7 @@ visutwin_add_unit_test(visutwin-particle-color-graph-tests particle-color-graph 
 visutwin_add_unit_test(visutwin-upstream-small-ports-tests upstream-small-ports upstreamSmallPortsTests.cpp)
 visutwin_add_unit_test(visutwin-layout-calculator-tests layout-calculator layoutCalculatorTests.cpp)
 visutwin_add_unit_test(visutwin-ui-layout-scroll-tests ui-layout-scroll uiLayoutScrollTests.cpp)
+visutwin_add_unit_test(visutwin-widget-kit-tests widget-kit widgetKitTests.cpp)
 visutwin_add_unit_test(visutwin-text-fit-tests text-fit textFitTests.cpp DEFINITIONS VISUTWIN_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
 visutwin_add_unit_test(visutwin-i18n-tests i18n i18nTests.cpp DEFINITIONS VISUTWIN_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
 visutwin_add_unit_test(visutwin-gizmo-tests gizmo gizmoTests.cpp)

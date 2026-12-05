@@ -628,6 +628,16 @@ install(FILES "${_SLANG_BINDINGS}"
 
 install(FILES "${VISUTWIN_ROOT_DIR}/LICENSE" "${VISUTWIN_ROOT_DIR}/NOTICE"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/visutwin-engine")
+# The widget kit's default fonts (framework/ui/theme.h), for applications that ship none of their own.
+install(FILES
+    "${VISUTWIN_ROOT_DIR}/assets/fonts/roboto-regular.json"
+    "${VISUTWIN_ROOT_DIR}/assets/fonts/roboto-regular.png"
+    "${VISUTWIN_ROOT_DIR}/assets/fonts/roboto-regular1.png"
+    "${VISUTWIN_ROOT_DIR}/assets/fonts/roboto-bold.json"
+    "${VISUTWIN_ROOT_DIR}/assets/fonts/roboto-bold.png"
+    "${VISUTWIN_ROOT_DIR}/assets/fonts/roboto-bold1.png"
+    "${VISUTWIN_ROOT_DIR}/assets/fonts/roboto-license.txt"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/visutwin-engine/fonts")
 
 if(TARGET unofficial::shaderc::shaderc)
     set(VISUTWIN_HAS_SHADERC ON)

@@ -36,6 +36,6 @@ tools/deploy-docs.sh
 .claude/
 
 # Local working record: postmortems, verification numbers and dead ends for work
-# already finished. Deliberately untracked — AGENTS.md holds every rule that still
+# already finished. Deliberately untracked — AGENTS.md and agents/ hold every rule that still
 # binds, and nothing tracked may depend on this file.
 ENGINEERING-LOG.md

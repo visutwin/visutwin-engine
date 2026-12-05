@@ -852,6 +852,11 @@ namespace visutwin::canvas
         }
     }
 
+    bool Engine::pointerOverUi() const
+    {
+        return _elementInput && (_elementInput->hoveredElement() || _elementInput->pressedElement());
+    }
+
     void Engine::inputUpdate(float /*dt*/)
     {
         if (_controller) {

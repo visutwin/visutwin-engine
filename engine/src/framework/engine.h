@@ -183,6 +183,12 @@ namespace visutwin::canvas
         TouchDevice* touch() const { return _touch.get(); }
         GamePads* gamepads() const { return _gamepads.get(); }
         Controller* controller() const { return _controller.get(); }
+        /// Null when the application supplied none.
+        ElementInput* elementInput() const { return _elementInput.get(); }
+
+        /// Whether the pointer is over, or holding, an element that takes input, as of the last
+        /// pointer event: what decides that a press or a drag is the UI's, not the scene's.
+        [[nodiscard]] bool pointerOverUi() const;
 
         /// Feeds one SDL event to every input device and the UI: the application forwards what it polls.
         void handleInputEvent(const SDL_Event& event);
