@@ -94,4 +94,8 @@ set(VISUTWIN_ENGINE_KTX2_USE_LIBKTX @VISUTWIN_KTX2_USE_LIBKTX@)
 # consumers that want to copy or point at it themselves.
 set_and_check(VISUTWIN_ENGINE_SHADER_DIR "@PACKAGE_VISUTWIN_ENGINE_INSTALL_SHADER_DIR@")
 
+# The widget kit's default fonts (Roboto regular and bold, with their licence), for an
+# application that ships none: load roboto-regular.json and roboto-bold.json from here.
+set_and_check(VISUTWIN_ENGINE_FONT_DIR "@PACKAGE_VISUTWIN_ENGINE_INSTALL_FONT_DIR@")
+
 check_required_components(VisuTwinEngine)

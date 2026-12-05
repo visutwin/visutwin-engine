@@ -534,7 +534,8 @@ namespace visutwin::canvas::ui
         const Theme& theme = _kit.theme();
         const auto fontSize = static_cast<float>(theme.chartFontSize);
         const bool xRow = _x.tickLabels || !_x.label.empty();
-        const float legendRow = _legend == ChartLegend::Below ? fontSize + 2.0f * kLegendPad : 0.0f;
+        const float legendRow = _legend == ChartLegend::Below
+            ? static_cast<float>(_legendRows) * (fontSize + 4.0f) + 2.0f * kLegendPad - 4.0f + kGap : 0.0f;
         const float bottom = (xRow ? fontSize + kGap : 0.0f) + legendRow;
         // Half a tick label above the plot, so the top one is not cut.
         const float top = _y.tickLabels ? fontSize * 0.5f : 0.0f;
@@ -699,9 +700,22 @@ namespace visutwin::canvas::ui
     {
         const Theme& theme = _kit.theme();
         const auto fontSize = static_cast<float>(theme.chartFontSize);
+        const float rowHeight = fontSize + 4.0f;
+        // Entries wrap onto new rows at this width: the plot's, less the corner inset.
+        const Vector3 plot = _plot->entity()->localPosition();
+        const float inset = 4.0f;
+        const float maxWidth = _legend == ChartLegend::Below ? std::max(_laidOutWidth - plot.getX(), 1.0f)
+                                                             : std::max(_plotSize.x - 2.0f * inset, 1.0f);
+        struct Entry
+        {
+            float x;
+            int row;
+        };
+        std::vector<Entry> entries;
         size_t used = 0;
         float x = kLegendPad;
-        const float height = fontSize + 2.0f * kLegendPad;
+        float width = 0.0f;
+        int row = 0;
         if (_legend != ChartLegend::None) {
             for (const auto& series : _series) {
                 if (!series->_visible || !series->_inLegend || series->_name.empty()) {
@@ -718,15 +732,20 @@ namespace visutwin::canvas::ui
                 setSize(swatch, kSwatchWidth, swatchHeight);
                 paint(swatch, Color(series->_color.r, series->_color.g, series->_color.b,
                                     std::max(series->_color.a, 0.6f)));
-                swatch->entity()->setLocalPosition(x, (height - swatchHeight) * 0.5f, 0.0f);
-                x += kSwatchWidth + kGap;
 
                 ElementComponent* text = pooledText(_legendTexts, used, _legendFrame->entity());
                 text->setColor(theme.text);
                 setTextIfChanged(text, series->_name);
                 text->setPivot(Vector2(0.0f, 0.5f));
-                text->entity()->setLocalPosition(x, height * 0.5f, 0.0f);
-                x += textWidthOf(text) + 2.0f * kLegendPad;
+
+                const float entryWidth = kSwatchWidth + kGap + textWidthOf(text);
+                if (x > kLegendPad && x + entryWidth + kLegendPad > maxWidth) {
+                    ++row;
+                    x = kLegendPad;
+                }
+                entries.push_back({x, row});
+                x += entryWidth + 2.0f * kLegendPad;
+                width = std::max(width, x - kLegendPad);
                 ++used;
             }
         }
@@ -735,13 +754,24 @@ namespace visutwin::canvas::ui
         }
         hideFrom(_legendTexts, used);
         setShown(_legendFrame, used > 0);
+        const int rows = used > 0 ? row + 1 : 1;
+        if (_legend == ChartLegend::Below && rows != _legendRows) {
+            // The rows below the plot are part of its layout: lay out again with these.
+            _legendRows = rows;
+            _layoutDirty = true;
+        }
         if (used == 0) {
             return;
         }
-        const float width = x - kLegendPad;
+
+        const float height = static_cast<float>(rows) * rowHeight + 2.0f * kLegendPad - 4.0f;
+        for (size_t i = 0; i < used; ++i) {
+            const float centre = height - kLegendPad - fontSize * 0.5f - static_cast<float>(entries[i].row) * rowHeight;
+            ElementComponent* swatch = _legendSwatches[i];
+            swatch->entity()->setLocalPosition(entries[i].x, centre - swatch->height() * 0.5f, 0.0f);
+            _legendTexts[i]->entity()->setLocalPosition(entries[i].x + kSwatchWidth + kGap, centre, 0.0f);
+        }
         setSize(_legendFrame, width, height);
-        const Vector3 plot = _plot->entity()->localPosition();
-        const float inset = 4.0f;
         float lx = plot.getX() + inset;
         float ly = plot.getY() + _plotSize.y - inset - height;
         switch (_legend) {

@@ -33,7 +33,8 @@
 
 namespace visutwin::canvas::ui
 {
-    /// Where the legend goes: in a corner of the plot, below it, or nowhere.
+    /// Where the legend goes: in a corner of the plot, below it, or nowhere. Its entries wrap
+    /// onto more rows where the plot is too narrow for one.
     enum class ChartLegend
     {
         None,
@@ -222,6 +223,8 @@ namespace visutwin::canvas::ui
         bool _layoutDirty = true;
         bool _legendDirty = true;
         bool _notesDirty = true;
+        /// The rows a legend below the plot took last, which the layout leaves room for.
+        int _legendRows = 1;
     };
 
     // ---- The pure parts, for tests ----------------------------------------------------------

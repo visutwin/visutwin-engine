@@ -638,6 +638,7 @@ install(FILES
     "${VISUTWIN_ROOT_DIR}/assets/fonts/roboto-bold1.png"
     "${VISUTWIN_ROOT_DIR}/assets/fonts/roboto-license.txt"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/visutwin-engine/fonts")
+set(VISUTWIN_ENGINE_INSTALL_FONT_DIR "${CMAKE_INSTALL_DATADIR}/visutwin-engine/fonts")
 
 if(TARGET unofficial::shaderc::shaderc)
     set(VISUTWIN_HAS_SHADERC ON)
@@ -649,7 +650,7 @@ configure_package_config_file(
     "${VISUTWIN_ROOT_DIR}/cmake/VisuTwinEngineConfig.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/VisuTwinEngineConfig.cmake"
     INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/VisuTwinEngine"
-    PATH_VARS VISUTWIN_ENGINE_INSTALL_SHADER_DIR)
+    PATH_VARS VISUTWIN_ENGINE_INSTALL_SHADER_DIR VISUTWIN_ENGINE_INSTALL_FONT_DIR)
 write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/VisuTwinEngineConfigVersion.cmake"
     VERSION ${VISUTWIN_ENGINE_VERSION}

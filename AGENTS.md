@@ -119,12 +119,10 @@ ctest --preset default
 - **The engine's only UI is its own: no ImGui or ImPlot.** They left the engine (2026-11-10):
   its UI is the element system (screens, text, images, layout groups, scroll views) and the
   small widget kit built from it in `framework/ui` (panels, labels, buttons, checkboxes, radio
-  groups, sliders, tables; ARCHITECTURE.md, Widget kit), which tool panels are meant to use.
-  The ImGui HUD the sibling repositories still draw is `visutwin::viz-overlay` in visutwin-viz
-  (`viz/overlay/imguiOverlay.h`), installed with viz and linked by robotics and geo; it stays
-  until those three move to the widget kit. It
-  reaches the frame through two backend hooks the engine keeps for code outside it, which
-  must survive any refactor of the frame end: Metal's `openCommandBuffer()` with
+  groups, sliders, tables, charts; ARCHITECTURE.md, Widget kit), which tool panels are meant
+  to use. geo, viz and robotics draw their panels with it too (2026-12-05); none links ImGui.
+  Code outside the engine that draws into the frame itself has two backend hooks, which must
+  survive any refactor of the frame end: Metal's `openCommandBuffer()` with
   `frameDrawable()`, and Vulkan's `beginOverlayRendering()` / `endOverlayRendering()`,
   both used from the `postrender` event. A port qualified to one platform in a vcpkg
   manifest (`"platform": "osx"`) is how a macOS-only feature stays out of the Linux

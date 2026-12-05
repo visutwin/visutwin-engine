@@ -323,6 +323,8 @@ namespace visutwin::canvas::ui
         /// Widgets side by side.
         Container* row();
         Table* table(int columns);
+        /// Columns as wide as their shares of the row: {1, 2} gives the second twice the first.
+        Table* table(const std::vector<float>& shares);
         /// A chart (framework/ui/chart.h): the column's width, or the theme's panel width in a row.
         Chart* chart();
         Chart* chart(const ChartOptions& options);
@@ -333,7 +335,7 @@ namespace visutwin::canvas::ui
         [[nodiscard]] bool horizontal() const { return _horizontal; }
 
         /// A column or row element under `parent` with its layout group; `equalCells` makes a
-        /// row stretch its children by their layout children's shares.
+        /// row stretch its children by their layout children's shares and start them at its top.
         static ElementComponent* makeContainerElement(WidgetKit& kit, Entity* parent, bool horizontal,
                                                       bool equalCells = false);
 
@@ -360,7 +362,7 @@ namespace visutwin::canvas::ui
         EventHandlePtr _reflowHandle;
     };
 
-    /// Rows of equal-width cells; each cell is a column.
+    /// Rows of cells, equal or by the shares given; each cell is a column.
     class Table : public Widget
     {
     public:
@@ -374,11 +376,12 @@ namespace visutwin::canvas::ui
 
     private:
         friend class Container;
-        Table(WidgetKit& kit, Entity* parent, int columns);
+        Table(WidgetKit& kit, Entity* parent, std::vector<float> shares);
         void sync() override;
 
         std::unique_ptr<Container> _body;
         int _columns;
+        std::vector<float> _shares;
     };
 
     enum class PanelCorner

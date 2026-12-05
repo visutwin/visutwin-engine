@@ -763,7 +763,9 @@ namespace visutwin::canvas::ui
                                    .pivot = Vector2(0.0f, 0.0f), .width = 0.0f, .height = 0.0f});
         auto* layout = static_cast<LayoutGroupComponent*>(entity->addComponent<LayoutGroupComponent>());
         layout->setOrientation(horizontal ? Orientation::Horizontal : Orientation::Vertical);
-        layout->setAlignment(Vector2(0.0f, horizontal ? 0.5f : 1.0f));
+        // A row centres its widgets on its height; a table's cells start at its top, so columns of
+        // different lengths line up.
+        layout->setAlignment(Vector2(0.0f, horizontal && !equalCells ? 0.5f : 1.0f));
         layout->setSpacing(horizontal ? Vector2(theme.spacing, 0.0f) : Vector2(0.0f, theme.spacing));
         if (!horizontal || equalCells) {
             layout->setWidthFitting(LayoutFitting::Stretch);
@@ -889,13 +891,28 @@ namespace visutwin::canvas::ui
 
     Table* Container::table(const int columns)
     {
-        return contentEntity() ? adopt(new Table(_kit, contentEntity(), std::max(columns, 1))) : nullptr;
+        return table(std::vector<float>(static_cast<size_t>(std::max(columns, 1)), 1.0f));
+    }
+
+    Table* Container::table(const std::vector<float>& shares)
+    {
+        if (!contentEntity()) {
+            return nullptr;
+        }
+        std::vector<float> positive;
+        for (const float share : shares) {
+            positive.push_back(std::max(share, 0.01f));
+        }
+        if (positive.empty()) {
+            positive.push_back(1.0f);
+        }
+        return adopt(new Table(_kit, contentEntity(), std::move(positive)));
     }
 
     // ---- Table ------------------------------------------------------------------------------
 
-    Table::Table(WidgetKit& kit, Entity* parent, const int columns)
-        : Widget(kit, nullptr), _columns(columns)
+    Table::Table(WidgetKit& kit, Entity* parent, std::vector<float> shares)
+        : Widget(kit, nullptr), _columns(static_cast<int>(shares.size())), _shares(std::move(shares))
     {
         _body = std::unique_ptr<Container>(new Container(kit, Container::makeContainerElement(kit, parent, false),
                                                          false));
@@ -923,14 +940,14 @@ namespace visutwin::canvas::ui
         if (!bodyEntity) {
             return -1;
         }
-        // Cells of width 0 with equal shares: the row's stretch splits it evenly between them.
+        // Cells of width 0 with their shares: the row's stretch splits it between them by those.
         ElementComponent* rowElement = Container::makeContainerElement(_kit, bodyEntity, true, true);
         rowElement->entity()->addComponent<LayoutChildComponent>();
         auto* row = _body->adopt(new Container(_kit, rowElement, true));
         for (int c = 0; c < _columns; ++c) {
             ElementComponent* cellElement = Container::makeContainerElement(_kit, rowElement->entity(), false);
             auto* share = static_cast<LayoutChildComponent*>(cellElement->entity()->addComponent<LayoutChildComponent>());
-            share->setFitWidthProportion(1.0f);
+            share->setFitWidthProportion(_shares[static_cast<size_t>(c)]);
             row->adopt(new Container(_kit, cellElement, false));
         }
         return rows() - 1;

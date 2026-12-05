@@ -1405,8 +1405,10 @@ the engine; the widgets are put together as upstream's common-widgets example pu
   turn its 16-pixel corner into the theme's corner radius. Every widget tints these.
 - **Layout.** A panel is a framed column: a vertical layout group whose width fitting stretches
   each child to the column, with the frame's height following the column's `reflow`. A row is a
-  horizontal group sized to its children; a table is a column of rows whose cells have width 0 and
-  equal `fitWidthProportion`, so the stretch splits the row evenly. `reflow` fires on the
+  horizontal group sized to its children, centring them on its height; a table is a column of
+  rows whose cells have width 0 and a `fitWidthProportion` each (equal, or the shares given), so
+  the stretch splits the row by them, and start at the row's top, so columns of different
+  lengths line up. `reflow` fires on the
   LayoutGroupComponent, not the element. The kit sizes widgets from their text on the systems'
   `update`, before the layout's `postUpdate`, so a text change lays out in the same frame.
 - **Values.** Widgets are retained; setters never fire the widget's callback, only input (and
