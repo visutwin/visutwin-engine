@@ -47,7 +47,7 @@ concurrency:
 
 env:
   # Must match builtin-baseline in vcpkg.json; the cache key hashes both.
-  VCPKG_COMMIT: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+  VCPKG_COMMIT: b28822c442ec9a981a56bc2d3d9333758ea8c30a
 
 jobs:
   simd-backends:

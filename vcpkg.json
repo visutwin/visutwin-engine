@@ -4,7 +4,7 @@
   "version-string": "0.1.0",
   "description": "C++ 3D engine targeting Apple Metal, derived from the PlayCanvas engine",
   "license": "Apache-2.0",
-  "builtin-baseline": "9a5dfef5d1a0438a7d24856a85bd60f309d355e9",
+  "builtin-baseline": "b28822c442ec9a981a56bc2d3d9333758ea8c30a",
   "dependencies": [
     { "name": "spdlog",         "version>=": "1.17.0", "default-features": false, "features": ["fmt", "tz-offset"] },
     { "name": "sdl3",           "version>=": "3.4.16", "features": ["vulkan"] },

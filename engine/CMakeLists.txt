@@ -317,6 +317,7 @@ if(VISUTWIN_SHADER_SLANG)
             ${_SLANG_SHADER_SOURCES}
             "${_SLANG_BINDINGS}"
             "${VISUTWIN_ROOT_DIR}/tools/generate_slang_bundle.py"
+            "${VISUTWIN_SLANGC_EXECUTABLE}"
         COMMENT "Compiling the Slang shader bundle (${_SLANG_TARGETS_ARG})"
         VERBATIM
     )

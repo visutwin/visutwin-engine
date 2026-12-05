@@ -367,7 +367,9 @@ def main() -> None:
                 # runtime's deprecated fastMathEnabled no longer enables anything on macOS 27.
                 air_path = args.work_dir / f"{stem}.air"
                 lib_path = args.work_dir / f"{stem}.metallib"
-                run(["xcrun", "-sdk", "macosx", "metal", "-fmetal-math-mode=relaxed", "-c", str(msl_path),
+                # Slang writes a read-only buffer as `const T const device*`.
+                run(["xcrun", "-sdk", "macosx", "metal", "-fmetal-math-mode=relaxed", "-Wno-duplicate-decl-specifier",
+                     "-c", str(msl_path),
                      "-o", str(air_path)])
                 run(["xcrun", "-sdk", "macosx", "metallib", str(air_path), "-o", str(lib_path)])
                 data = lib_path.read_bytes()
