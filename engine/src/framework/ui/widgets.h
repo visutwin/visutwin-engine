@@ -4,9 +4,9 @@
 // Created by Arnis Lektauers on 05.12.2026
 //
 // The widget kit: panels of labels, buttons, checkboxes, radio groups, sliders, progress bars,
-// separators, rows, tables, status dots and images, built from elements, buttons, scrollbars and
-// layout groups. Retained: a widget is made once and changed through its setters; a setter never
-// fires the widget's own callback, only the user does.
+// separators, rows, tables, status dots, images and charts (chart.h), built from elements,
+// buttons, scrollbars and layout groups. Retained: a widget is made once and changed through its
+// setters; a setter never fires the widget's own callback, only the user does.
 //
 // A panel lays its widgets out in a column; a row lays them side by side ("same line"); a table's
 // cells are columns of equal width. The kit sizes everything once a frame, before the layout
@@ -296,6 +296,8 @@ namespace visutwin::canvas::ui
     };
 
     class Table;
+    class Chart;
+    struct ChartOptions;
 
     /// A column (or a row) of widgets. Every widget it makes is owned by it.
     class Container : public Widget
@@ -321,6 +323,9 @@ namespace visutwin::canvas::ui
         /// Widgets side by side.
         Container* row();
         Table* table(int columns);
+        /// A chart (framework/ui/chart.h): the column's width, or the theme's panel width in a row.
+        Chart* chart();
+        Chart* chart(const ChartOptions& options);
 
         /// Destroys every widget in it.
         void clear();
@@ -475,6 +480,8 @@ namespace visutwin::canvas::ui
         {
             return _atlas->sprite(shape);
         }
+        /// The shapes' texture, for geometry that addresses it directly (a chart's strokes).
+        [[nodiscard]] Texture* shapeTexture() const { return _atlas->texture(); }
 
         /// Sizes every panel's widgets; the kit calls it once a frame, before the layout.
         void sync();

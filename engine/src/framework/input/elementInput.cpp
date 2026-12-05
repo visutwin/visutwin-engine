@@ -257,7 +257,10 @@ namespace visutwin::canvas
             const Sprite* sprite = element->sprite().get();
             const TextureAtlasFrame* frame = sprite ? sprite->frame(element->spriteFrame()) : nullptr;
             Texture* atlasTexture = sprite && sprite->atlas() ? sprite->atlas()->texture() : nullptr;
-            if (frame && atlasTexture && frame->rect.getZ() > 0.0f && frame->rect.getW() > 0.0f) {
+            const bool ownMesh = !element->mesh().vertices.empty();
+            if (ownMesh) {
+                outTexture = sprite ? atlasTexture : element->texture();
+            } else if (frame && atlasTexture && frame->rect.getZ() > 0.0f && frame->rect.getW() > 0.0f) {
                 const float texW = static_cast<float>(atlasTexture->width());
                 const float texH = static_cast<float>(atlasTexture->height());
                 const Vector2 size = fitImageSize(w, h, frame->rect.getZ() / frame->rect.getW(), element->fitMode());
@@ -281,13 +284,15 @@ namespace visutwin::canvas
                 outTexture = texture;
             }
 
+            // The element's own mesh is read in place: it can be large and change every frame.
+            const ImageGeometry& drawn = ownMesh ? element->mesh() : geometry;
             std::vector<float>& vertices = result.vertices;
-            vertices.reserve(geometry.vertices.size() * 14u);
-            float minX = geometry.vertices.empty() ? 0.0f : geometry.vertices[0].x;
+            vertices.reserve(drawn.vertices.size() * 14u);
+            float minX = drawn.vertices.empty() ? 0.0f : drawn.vertices[0].x;
             float maxX = minX;
-            float minY = geometry.vertices.empty() ? 0.0f : geometry.vertices[0].y;
+            float minY = drawn.vertices.empty() ? 0.0f : drawn.vertices[0].y;
             float maxY = minY;
-            for (const ImageVertex& v : geometry.vertices) {
+            for (const ImageVertex& v : drawn.vertices) {
                 // position(3) normal(3) uv0(2) tangent(4) uv1(2)
                 vertices.insert(vertices.end(), {v.x, v.y, 0.0f, 0.0f, 0.0f, 1.0f, v.u, v.v,
                                                  1.0f, 0.0f, 0.0f, 1.0f, v.u, v.v});
@@ -298,7 +303,7 @@ namespace visutwin::canvas
             }
             result.bounds.setCenter(Vector3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, 0.0f));
             result.bounds.setHalfExtents(Vector3((maxX - minX) * 0.5f, (maxY - minY) * 0.5f, 0.001f));
-            result.indices = std::move(geometry.indices);
+            result.indices = ownMesh ? drawn.indices : std::move(geometry.indices);
             return result;
         }
     }
@@ -824,6 +829,10 @@ namespace visutwin::canvas
                 std::abs(visual.cachedWidth - element->calculatedWidth()) > 1e-4f ||
                 std::abs(visual.cachedHeight - element->calculatedHeight()) > 1e-4f;
 
+            // An image's own mesh is new geometry for the same parts, as a new size is.
+            const bool geometryChanged = sizeChanged ||
+                (!isText && visual.cachedMeshVersion != element->meshVersion());
+
             // `rebuild` makes the parts again; a size change alone only gives them new geometry.
             bool rebuild = visual.parts.empty();
             if (isText) {
@@ -845,7 +854,7 @@ namespace visutwin::canvas
             }
 
             bool rangeStale = false;
-            if (!rebuild && sizeChanged) {
+            if (!rebuild && geometryChanged) {
                 // Same parts, new geometry: each part's mesh instance and material stay.
                 if (isText) {
                     TextRuns text = buildTextRuns(element);
@@ -868,6 +877,7 @@ namespace visutwin::canvas
                         !setPartGeometry(visual.parts.front(), image.vertices, image.indices, image.bounds)) {
                         rebuild = true;
                     }
+                    visual.cachedMeshVersion = element->meshVersion();
                 }
             }
 
@@ -910,6 +920,7 @@ namespace visutwin::canvas
                     }
                     const Sprite* sprite = element->sprite().get();
                     visual.cachedImageVersion = element->imageVersion();
+                    visual.cachedMeshVersion = element->meshVersion();
                     visual.cachedSprite = sprite;
                     visual.cachedSpriteVersion = sprite ? sprite->version() : 0;
                     visual.cachedAtlasVersion = sprite && sprite->atlas() ? sprite->atlas()->version() : 0;

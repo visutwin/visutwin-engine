@@ -52,6 +52,8 @@ namespace visutwin::canvas::ui
             case WidgetShape::Check:
                 return std::min(segmentDistance(x, y, 14.0f, 33.0f, 27.0f, 46.0f),
                                 segmentDistance(x, y, 27.0f, 46.0f, 51.0f, 19.0f)) <= 4.5f;
+            case WidgetShape::Line:
+                return false;   // not sampled: rasterizeWidgetShapes writes its profile
             case WidgetShape::Triangle: {
                 const float a = edge(x, y, 14.0f, 22.0f, 50.0f, 22.0f);
                 const float b = edge(x, y, 50.0f, 22.0f, 32.0f, 44.0f);
@@ -73,6 +75,15 @@ namespace visutwin::canvas::ui
             const auto shape = static_cast<WidgetShape>(s);
             for (uint32_t y = 0; y < kWidgetCell; ++y) {
                 for (uint32_t x = 0; x < kWidgetCell; ++x) {
+                    if (shape == WidgetShape::Line) {
+                        // Across the cell: 0 at the edges, 1 from a quarter in to three quarters.
+                        constexpr auto half = static_cast<float>(kWidgetCell) * 0.5f;
+                        const float t = std::abs(static_cast<float>(y) + 0.5f - half) / half;
+                        const float alpha = std::clamp((1.0f - t) * 2.0f, 0.0f, 1.0f);
+                        const size_t pixel = (static_cast<size_t>(y) * image.width + s * kWidgetCell + x) * 4;
+                        image.rgba[pixel + 3] = static_cast<uint8_t>(std::lround(alpha * 255.0f));
+                        continue;
+                    }
                     int covered = 0;
                     for (int sy = 0; sy < kSamples; ++sy) {
                         for (int sx = 0; sx < kSamples; ++sx) {

@@ -5,6 +5,8 @@
 //
 #include "widgets.h"
 
+#include "chart.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -788,6 +790,16 @@ namespace visutwin::canvas::ui
         while (!_children.empty()) {
             _children.pop_back();
         }
+    }
+
+    Chart* Container::chart()
+    {
+        return chart(ChartOptions{});
+    }
+
+    Chart* Container::chart(const ChartOptions& options)
+    {
+        return contentEntity() ? adopt(new Chart(_kit, contentEntity(), _horizontal, options)) : nullptr;
     }
 
     Label* Container::label(const std::string& text, const LabelOptions& options)

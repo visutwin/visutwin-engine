@@ -1388,7 +1388,7 @@ Upstream's `ScreenComponent` and `ElementComponent` layout
 
 ### Widget kit
 
-`framework/ui` (`theme.h`, `widgetAtlas.h`, `widgets.h`): tool panels for applications, so that a
+`framework/ui` (`theme.h`, `widgetAtlas.h`, `widgets.h`, `chart.h`): tool panels for applications, so that a
 HUD or an inspector needs no outside UI library. Original: upstream's tool UI is DOM widgets outside
 the engine; the widgets are put together as upstream's common-widgets example puts them together.
 
@@ -1399,10 +1399,10 @@ the engine; the widgets are put together as upstream's common-widgets example pu
   with scale mode None, so a unit is a window point. The theme's fonts are borrowed; the engine
   installs Roboto regular and bold under `share/visutwin-engine/fonts` for applications that ship
   none.
-- **Shapes.** `WidgetAtlas` draws a rounded rectangle, a circle, a check and a triangle into one
-  white 256x64 RGBA8 texture at startup (4x4 supersampled), and makes a SLICED sprite of the
-  rectangle whose pixels per unit turn its 16-pixel corner into the theme's corner radius. Every
-  widget tints these.
+- **Shapes.** `WidgetAtlas` draws a rounded rectangle, a circle, a check, a triangle and a line
+  profile (opaque across its middle half, fading to its edges) into one white 320x64 RGBA8 texture
+  at startup (4x4 supersampled), and makes a SLICED sprite of the rectangle whose pixels per unit
+  turn its 16-pixel corner into the theme's corner radius. Every widget tints these.
 - **Layout.** A panel is a framed column: a vertical layout group whose width fitting stretches
   each child to the column, with the frame's height following the column's `reflow`. A row is a
   horizontal group sized to its children; a table is a column of rows whose cells have width 0 and
@@ -1416,6 +1416,16 @@ the engine; the widgets are put together as upstream's common-widgets example pu
   have them, so `Engine::handleInputEvent` withholds them from the mouse and touch devices and a
   camera behind the panel does not move. `Engine::pointerOverUi()` is true while the pointer is
   over or holding any element that takes input, for applications that read SDL themselves.
+- **Charts.** A `Chart` is a plot element (the theme's plot background) holding a MASK element, so
+  data past the axis ranges is cut at the plot's edge, and under it one image element per series
+  plus one for the grid. Each draws its own geometry through `ElementComponent::setMesh` (upstream's
+  image `mesh`, given as CPU geometry; a new mesh swaps the part's geometry and keeps its
+  material). A stroke is a quad a segment, twice the line's width across, laid over the line shape
+  so its outer halves fade: smooth edges without multisampling. Fills and bars use the shape's
+  solid middle row. Ticks are 1, 2 or 5 times a power of ten (or the caller's, with labels); tick,
+  legend and note texts are pooled and hidden, not destroyed, so data set every frame rebuilds
+  only meshes. The chart lays out on the kit's `update` from the width the previous layout gave
+  it, so a resize shows a frame late.
 - **Lifetime.** A widget destroys its entity; an entity destroyed under a widget clears the
   widget's element, after which its setters do nothing. Destroy the kit before the fonts and the
   device.

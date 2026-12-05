@@ -319,6 +319,19 @@ namespace visutwin::canvas
         /// Bumped by every image setter; ElementInput rebuilds the geometry when it moves.
         uint64_t imageVersion() const { return _imageVersion; }
 
+        /// Drawn in place of the image's quad: triangles in the element's local space (origin at
+        /// the pivot, y up), their UVs addressing the texture, or the sprite's atlas. The size,
+        /// fit mode and rect leave it as given. Empty draws the quad. DEVIATION: upstream's image
+        /// `mesh` is a Mesh; here it is the CPU geometry the element's own quad is built as.
+        const ImageGeometry& mesh() const { return _mesh; }
+        void setMesh(ImageGeometry value)
+        {
+            _mesh = std::move(value);
+            ++_meshVersion;
+        }
+        /// Bumped by setMesh; a new mesh swaps the geometry and keeps the material.
+        uint64_t meshVersion() const { return _meshVersion; }
+
         /// The screen's priority in the top 8 bits; the screen assigns it depth-first.
         int drawOrder() const { return _drawOrder; }
         void setDrawOrder(int value);
@@ -450,6 +463,8 @@ namespace visutwin::canvas
         std::optional<float> _pixelsPerUnit;
         ElementFitMode _fitMode = ElementFitMode::Stretch;
         uint64_t _imageVersion = 1;
+        ImageGeometry _mesh;
+        uint64_t _meshVersion = 1;
         bool _mask = false;
         std::shared_ptr<Material> _customMaterial;
         ElementComponent* _maskedBy = nullptr;

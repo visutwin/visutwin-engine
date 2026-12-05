@@ -1028,6 +1028,8 @@ namespace visutwin::canvas
         _rect = src->_rect;
         _pixelsPerUnit = src->_pixelsPerUnit;
         _fitMode = src->_fitMode;
+        _mesh = src->_mesh;
+        ++_meshVersion;
         ++_imageVersion;
         if (!src->_i18nKey.empty()) {
             _i18nKey = src->_i18nKey;

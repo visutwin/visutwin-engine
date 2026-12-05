@@ -215,6 +215,7 @@ namespace visutwin::canvas
             bool cachedMask = false;
             // image
             uint64_t cachedImageVersion = 0;
+            uint64_t cachedMeshVersion = 0;
             const Sprite* cachedSprite = nullptr;
             uint64_t cachedSpriteVersion = 0;
             uint64_t cachedAtlasVersion = 0;

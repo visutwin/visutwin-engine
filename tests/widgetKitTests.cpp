@@ -5,11 +5,13 @@
 //
 // The widget kit (framework/ui) on a real engine over a stub device, driven through ElementInput:
 // the generated shapes, a radio group's single selection, a slider's range and step, a
-// checkbox, a panel's collapse and its claim on presses, a table's equal columns, and
-// Engine::pointerOverUi. Setters never fire a widget's callback; the user's input does.
+// checkbox, a panel's collapse and its claim on presses, a table's equal columns, a chart's
+// ticks, strokes and series meshes, and Engine::pointerOverUi. Setters never fire a widget's callback; the user's input does.
 
 #include <cmath>
 #include <iostream>
+#include <limits>
+#include <vector>
 #include <memory>
 #include <string>
 
@@ -24,6 +26,7 @@
 #include "framework/engine.h"
 #include "framework/entity.h"
 #include "framework/input/elementInput.h"
+#include "framework/ui/chart.h"
 #include "framework/ui/widgets.h"
 #include "scene/camera.h"
 #include "support/check.h"
@@ -75,7 +78,7 @@ int main()
     std::cout << "shapes\n";
     {
         const ui::WidgetImage image = ui::rasterizeWidgetShapes();
-        check(image.width == ui::kWidgetCell * 4 && image.height == ui::kWidgetCell, "four cells in a row");
+        check(image.width == ui::kWidgetCell * 5 && image.height == ui::kWidgetCell, "five cells in a row");
         const auto alphaIn = [&](const ui::WidgetShape shape, const uint32_t x, const uint32_t y) {
             return image.alpha(static_cast<uint32_t>(shape) * ui::kWidgetCell + x, y);
         };
@@ -90,6 +93,43 @@ int main()
               "triangle: wide at the top, pointing down");
         check(alphaIn(ui::WidgetShape::Circle, 32, 1) > 0 || alphaIn(ui::WidgetShape::Circle, 32, 2) > 0,
               "circle: its edge is antialiased into the cell");
+        check(alphaIn(ui::WidgetShape::Line, 10, 32) == 255 && alphaIn(ui::WidgetShape::Line, 10, 20) == 255,
+              "line: solid across its middle half");
+        check(alphaIn(ui::WidgetShape::Line, 10, 0) < 16 && alphaIn(ui::WidgetShape::Line, 10, 63) < 16,
+              "line: nothing at its edges");
+        const uint8_t fade = alphaIn(ui::WidgetShape::Line, 10, 8);
+        check(fade > 64 && fade < 192, "line: a ramp between");
+    }
+
+    std::cout << "chart ticks\n";
+    {
+        check(ui::niceTicks(0.0, 10.0, 5) == std::vector<double>{0, 2, 4, 6, 8, 10}, "0..10 in fives: steps of 2");
+        check(ui::niceTicks(-0.3, 1.05, 3) == std::vector<double>{0.0, 0.5, 1.0}, "a step of 0.5, ends inside");
+        check(ui::niceTicks(1.0, 1.0, 4).empty(), "an empty range has none");
+        check(near(static_cast<float>(ui::niceStep(700.0, 5)), 100.0f, 1e-3f), "700 over 5 is 140 a step: 100");
+        check(ui::formatTick(0.5, 0.5) == "0.5" && ui::formatTick(1500.0, 500.0) == "1500",
+              "as many decimals as the step");
+        check(ui::formatTick(-0.0, 1.0) == "0", "no negative zero");
+    }
+
+    std::cout << "chart strokes\n";
+    {
+        const ui::ChartUv uv{.u = 0.9f};
+        ImageGeometry stroke;
+        const std::vector<Vector2> points = {Vector2(0, 0), Vector2(10, 0), Vector2(10, 10)};
+        ui::appendStroke(stroke, points, 2.0f, uv);
+        check(stroke.vertices.size() == 8 && stroke.indices.size() == 12, "a quad a segment");
+        check(near(std::abs(stroke.vertices[0].y - stroke.vertices[1].y), 4.0f, 1e-4f),
+              "the quad is twice the width across (its outer halves fade)");
+        check(near(stroke.vertices[0].x, -1.0f, 1e-4f), "each end reaches half a width on, so joints close");
+        check(stroke.vertices[0].v != stroke.vertices[1].v && stroke.vertices[0].u == 0.9f,
+              "the two edges take the line shape's two edges");
+
+        ImageGeometry broken;
+        const float nan = std::numeric_limits<float>::quiet_NaN();
+        const std::vector<Vector2> gappy = {Vector2(0, 0), Vector2(nan, 0), Vector2(5, 5), Vector2(6, 5)};
+        ui::appendStroke(broken, gappy, 1.0f, uv);
+        check(broken.vertices.size() == 4, "a NaN point is a gap");
     }
 
     auto device = std::make_shared<StubGraphicsDevice>(StubGraphicsDevice::Options{.size = {800, 600}, .resizable = true});
@@ -277,6 +317,63 @@ int main()
         release.button.x = 700.0f;
         release.button.y = 580.0f;
         input->handleEvent(release);
+    }
+
+    std::cout << "chart\n";
+    {
+        ui::Panel* plots = kit->createPanel(screen, {.title = "Plots", .corner = ui::PanelCorner::BottomLeft,
+                                                     .offset = Vector2(20.0f, 20.0f), .width = 320.0f});
+        ui::Chart* chart = plots->chart({.height = 120.0f, .x = {.label = "s", .min = 0.0, .max = 10.0},
+                                         .y = {.min = 0.0, .max = 1.0}});
+        ui::ChartSeries* line = chart->addLine("speed", Color(0.3f, 0.8f, 0.4f, 1.0f), 2.0f);
+        ui::ChartSeries* area = chart->addArea("band", Color(0.9f, 0.6f, 0.2f, 0.4f));
+        ui::ChartSeries* bars = chart->addBars("lift", chart->nextColor(), 0.5f);
+        ui::ChartSeries* empty = chart->addLine("empty", chart->nextColor());
+        std::vector<float> x;
+        std::vector<float> y;
+        std::vector<float> low;
+        for (int i = 0; i <= 10; ++i) {
+            x.push_back(static_cast<float>(i));
+            y.push_back(static_cast<float>(i) * 0.1f);
+            low.push_back(0.0f);
+        }
+        line->setData(x, y);
+        area->setData(x, y, low);
+        bars->setData(x, y);
+        update();
+        update();
+
+        const Vector2 plot = chart->plotSize();
+        check(plot.x > 200.0f && plot.x < 320.0f && plot.y > 60.0f && plot.y < 120.0f,
+              "the plot takes the column's width less the tick labels, and the height less the x row");
+        const Vector2 corner = chart->toPlot(10.0, 1.0);
+        check(near(corner.x, plot.x, 1e-3f) && near(corner.y, plot.y, 1e-3f), "the ranges' ends are the plot's corner");
+        check(line->element()->mesh().vertices.size() == 40, "a line of 11 points: ten quads");
+        check(area->element()->mesh().indices.size() == 60, "an area: a quad between each two points");
+        check(bars->element()->mesh().vertices.size() == 44, "bars: one each");
+        check(!empty->element()->entity()->enabledLocal(), "a series with no data is hidden (an empty mesh would draw a quad)");
+
+        const uint64_t version = line->element()->meshVersion();
+        y[5] = std::numeric_limits<float>::quiet_NaN();
+        line->setData(x, y);
+        update();
+        check(line->element()->meshVersion() != version && line->element()->mesh().vertices.size() == 32,
+              "new data, a new mesh; a NaN drops the segments on each side");
+
+        line->setVisible(false);
+        update();
+        check(!line->element()->entity()->enabledLocal(), "a hidden series draws nothing");
+        line->setVisible(true);
+
+        chart->setXRange(0.0, 5.0);
+        y[5] = 0.5f;
+        line->setData(x, y);
+        chart->fitY(0.0);
+        check(near(static_cast<float>(chart->yAxis().min), 0.0f, 1e-5f) &&
+              near(static_cast<float>(chart->yAxis().max), 0.5f, 1e-5f),
+              "fitY: the data inside the x range, the area's and bars' baseline included");
+        update();
+        check(near(chart->toPlot(5.0, 0.5).x, chart->plotSize().x, 1e-3f), "a new range moves the points");
     }
 
     std::cout << "destruction\n";

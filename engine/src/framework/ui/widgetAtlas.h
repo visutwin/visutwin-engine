@@ -36,10 +36,14 @@ namespace visutwin::canvas::ui
         Rounded,
         Circle,
         Check,
-        Triangle
+        Triangle,
+        /// Opaque across its middle half, fading to nothing at its top and bottom edges: a
+        /// chart's stroke crosses it, so the stroke's edges are smooth. Its middle row is solid.
+        Line
     };
 
-    inline constexpr std::array<std::string_view, 4> kWidgetShapeNames = {"rounded", "circle", "check", "triangle"};
+    inline constexpr std::array<std::string_view, 5> kWidgetShapeNames = {"rounded", "circle", "check", "triangle",
+                                                                          "line"};
 
     /// Rows top first, four bytes a pixel, white with the shape's coverage as alpha.
     struct WidgetImage
@@ -77,6 +81,6 @@ namespace visutwin::canvas::ui
     private:
         std::unique_ptr<Texture> _texture;
         std::shared_ptr<TextureAtlas> _atlas;
-        std::array<std::shared_ptr<Sprite>, 4> _sprites;
+        std::array<std::shared_ptr<Sprite>, kWidgetShapeNames.size()> _sprites;
     };
 }

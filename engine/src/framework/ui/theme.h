@@ -8,6 +8,8 @@
 //
 #pragma once
 
+#include <array>
+
 #include "core/math/color.h"
 
 namespace visutwin::canvas
@@ -51,6 +53,16 @@ namespace visutwin::canvas::ui
         Color text = Color(0.92f, 0.93f, 0.95f, 1.0f);
         Color mutedText = Color(0.55f, 0.58f, 0.64f, 1.0f);
         Color separator = Color(0.30f, 0.33f, 0.40f, 1.0f);
+
+        /// A chart's plot area, its grid lines (the alpha is their opacity) and its text size.
+        Color plotBackground = Color(0.05f, 0.07f, 0.13f, 1.0f);
+        float plotOpacity = 0.6f;
+        Color grid = Color(0.55f, 0.6f, 0.7f, 0.18f);
+        int chartFontSize = 11;
+        /// The colours a chart gives series added without one (Chart::nextColor), in turn.
+        std::array<Color, 6> seriesColors = {Color(0.26f, 0.59f, 0.98f, 1.0f), Color(0.95f, 0.6f, 0.2f, 1.0f),
+                                             Color(0.3f, 0.8f, 0.45f, 1.0f), Color(0.9f, 0.35f, 0.4f, 1.0f),
+                                             Color(0.7f, 0.5f, 0.95f, 1.0f), Color(0.3f, 0.8f, 0.85f, 1.0f)};
 
         FontResource* bold() const { return boldFont ? boldFont : font; }
     };

@@ -10,6 +10,8 @@
 //     checkbox hides them, the radio group colours them, the button resets them).
 //   - "Imagery": an imagery switcher like visutwin-geo's, a radio list and a count.
 //   - A HUD with no title bar: status dots, a progress bar, a table and an image.
+//   - "Telemetry": charts of signals over the last ten seconds (lines, a shaded band, a legend
+//     and a note at a data point) and of bars.
 //
 // A press on a panel is the panel's (the camera does not orbit), and the HUD says whether the
 // pointer is over the UI (Engine::pointerOverUi).
@@ -17,6 +19,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -26,6 +29,7 @@
 #include "framework/assets/asset.h"
 #include "framework/components/camera/cameraComponent.h"
 #include "framework/handlers/fontResource.h"
+#include "framework/ui/chart.h"
 #include "framework/ui/widgets.h"
 #include "scene/materials/standardMaterial.h"
 
@@ -75,6 +79,7 @@ protected:
         createWidgetsPanel(screen);
         createImageryPanel(screen);
         createHud(screen);
+        createTelemetry(screen);
         return true;
     }
 
@@ -94,6 +99,8 @@ protected:
         const bool overUi = engine()->pointerOverUi();
         _pointerDot->setColor(overUi ? kGood : kIdle);
         _pointerDot->setText(overUi ? "Pointer over the UI" : "Pointer over the scene");
+
+        updateTelemetry();
 
         char fps[32];
         std::snprintf(fps, sizeof(fps), "%.0f", dt > 0.0f ? 1.0f / dt : 0.0f);
@@ -211,6 +218,72 @@ private:
         imageRow->label("An image widget");
     }
 
+    void createTelemetry(Entity* screen)
+    {
+        ui::Panel* panel = _kit->createPanel(screen, {.title = "Telemetry", .corner = ui::PanelCorner::BottomLeft,
+                                                      .offset = Vector2(16.0f, 16.0f), .width = 360.0f});
+        _signals = panel->chart({.height = 165.0f, .x = {.label = "s"}, .y = {.label = "m/s", .min = -1.6, .max = 1.6},
+                                 .legend = ui::ChartLegend::Below});
+        _tolerance = _signals->addArea("tolerance", Color(0.3f, 0.5f, 0.9f, 0.25f));
+        _measured = _signals->addLine("measured", kShapeColors[0], 2.0f);
+        _target = _signals->addLine("target", Color(0.85f, 0.87f, 0.9f, 0.8f), 1.0f);
+
+        _beats = panel->chart({.height = 90.0f, .x = {.label = "beat", .grid = false}, .y = {.min = 0.0, .max = 140.0},
+                               .legend = ui::ChartLegend::None});
+        _lift = _beats->addBars("lift", Color(0.95f, 0.7f, 0.2f, 0.7f), 0.7f);
+        _hover = _beats->addLine("", kGood, 1.0f);
+    }
+
+    void updateTelemetry()
+    {
+        constexpr float kWindow = 10.0f;
+        const float value = std::sin(_time * 1.7f) * _speed * 0.9f + 0.15f * std::sin(_time * 7.3f);
+        _times.push_back(_time);
+        _values.push_back(value);
+        while (!_times.empty() && _times.front() < _time - kWindow) {
+            _times.pop_front();
+            _values.pop_front();
+        }
+        std::vector<float> times(_times.begin(), _times.end());
+        std::vector<float> measured(_values.begin(), _values.end());
+        std::vector<float> target;
+        std::vector<float> upper;
+        std::vector<float> lower;
+        for (const float t : times) {
+            const float goal = std::sin(t * 1.7f) * _speed * 0.9f;
+            target.push_back(goal);
+            upper.push_back(goal + 0.25f);
+            lower.push_back(goal - 0.25f);
+        }
+        _measured->setData(times, measured);
+        _target->setData(times, target);
+        _tolerance->setData(times, upper, lower);
+        const float start = std::max(_time - kWindow, 0.0f);
+        _signals->setXRange(start, start + kWindow);
+
+        // The peak so far in the window, noted where it is.
+        const auto peak = std::max_element(measured.begin(), measured.end());
+        _signals->clearAnnotations();
+        if (peak != measured.end()) {
+            char text[32];
+            std::snprintf(text, sizeof(text), "peak %.2f", *peak);
+            const auto index = static_cast<size_t>(peak - measured.begin());
+            _signals->annotate(times[index], *peak, text, kWarn);
+        }
+
+        std::vector<float> beats;
+        std::vector<float> lift;
+        for (int i = 0; i < 12; ++i) {
+            beats.push_back(static_cast<float>(i + 1));
+            lift.push_back(100.0f + 30.0f * std::sin(_time + static_cast<float>(i) * 0.6f));
+        }
+        _lift->setData(beats, lift);
+        const std::array<float, 2> hoverX = {0.0f, 13.0f};
+        const std::array<float, 2> hoverY = {100.0f, 100.0f};
+        _hover->setData(hoverX, hoverY);
+        _beats->setXRange(0.3, 12.7);
+    }
+
     void recolour(const int scheme)
     {
         for (size_t i = 0; i < _materials.size(); ++i) {
@@ -233,6 +306,15 @@ private:
     ui::StatusDot* _downloadDot = nullptr;
     ui::ProgressBar* _progress = nullptr;
     ui::Label* _fpsCell = nullptr;
+    ui::Chart* _signals = nullptr;
+    ui::Chart* _beats = nullptr;
+    ui::ChartSeries* _measured = nullptr;
+    ui::ChartSeries* _target = nullptr;
+    ui::ChartSeries* _tolerance = nullptr;
+    ui::ChartSeries* _lift = nullptr;
+    ui::ChartSeries* _hover = nullptr;
+    std::deque<float> _times;
+    std::deque<float> _values;
     float _speed = 1.0f;
     float _time = 0.0f;
     int _clicks = 0;
