@@ -113,5 +113,21 @@ int main()
             "the diffuse transform stays the diffuse map's");
     }
 
+    {
+        auto original = std::make_shared<StandardMaterial>();
+        auto cloned = original->clone();
+        passed &= expect(cloned->id() != original->id(),
+            "Material::clone assigns a distinct id");
+
+        original->setShaderChunk("diffusePS", "return float3(1.0);");
+        (void)original->packedUniforms();
+        const uint64_t versionWithChunk = original->uniformsVersion();
+        passed &= expect(original->removeShaderChunk("diffusePS"),
+            "removeShaderChunk reports removal of an installed override");
+        (void)original->packedUniforms();
+        passed &= expect(original->uniformsVersion() != versionWithChunk,
+            "removeShaderChunk dirties uniformsVersion so the forward shader memo invalidates");
+    }
+
     return passed ? 0 : 1;
 }

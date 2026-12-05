@@ -117,8 +117,8 @@ namespace visutwin::canvas
 
             // do not merge if the second pass clears any of the attachments
             const auto secondDepthStencilOps = secondPass->depthStencilOps();
-            if (secondDepthStencilOps->clearDepth ||
-                secondDepthStencilOps->clearStencil) {
+            if (secondDepthStencilOps &&
+                (secondDepthStencilOps->clearDepth || secondDepthStencilOps->clearStencil)) {
                 continue;
             }
 

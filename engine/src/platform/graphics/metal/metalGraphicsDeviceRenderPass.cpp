@@ -428,6 +428,10 @@ namespace visutwin::canvas
     void MetalGraphicsDevice::endRenderPass(RenderPass* renderPass)
     {
         if (_renderPassEncoder) {
+            if (_encoderDebugGroupOpen) {
+                _renderPassEncoder->popDebugGroup();
+                _encoderDebugGroupOpen = false;
+            }
             _renderPassEncoder->endEncoding();
             _renderPassEncoder = nullptr;
         }
@@ -442,7 +446,8 @@ namespace visutwin::canvas
                 const auto ops = colorOpsArray[i];
                 const auto* colorBuffer = activeTarget && i < static_cast<size_t>(activeTarget->colorBufferCount())
                     ? activeTarget->getColorBuffer(i) : nullptr;
-                if (ops && ops->genMipmaps && colorBuffer && colorBuffer->mipmaps()) {
+                if (ops && ops->genMipmaps && colorBuffer && colorBuffer->mipmaps() &&
+                    !colorBuffer->gaussianMipmaps()) {
                     needsMipmaps = true;
                     break;
                 }
@@ -499,6 +504,7 @@ namespace visutwin::canvas
         constexpr uint64_t kEarlyCommitVertices = 300'000;
         if (_openBufferDraws >= kEarlyCommitDraws || _openBufferVertices >= kEarlyCommitVertices) {
             flushCommands();
+            _bindlessCommittedThisFrame = true;
         }
     }
 

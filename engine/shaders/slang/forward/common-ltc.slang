@@ -47,6 +47,15 @@ float3 ltcEdgeVectorFormFactor(float3 v1, float3 v2) {
     return cross(v1, v2) * thetaSintheta;
 }
 
+float3 ltcTangent(float3 N, float3 V) {
+    float3 t = V - N * dot(V, N);
+    if (dot(t, t) < 1e-8) {
+        float3 up = abs(N.z) < 0.999 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
+        t = cross(up, N);
+    }
+    return normalize(t);
+}
+
 // LTC integral of a rect light (corners p0..p3, ccw) over the cosine
 // distribution transformed by mInv, as seen from surface point P.
 float ltcEvaluateRect(float3 N, float3 V, float3 P, float3x3 mInv,
@@ -57,7 +66,7 @@ float ltcEvaluateRect(float3 N, float3 V, float3 P, float3x3 mInv,
     float factor = sign(-dot(lightNormal, P - p0));
 
     // orthonormal basis around N
-    float3 T1 = normalize(V - N * dot(V, N));
+    float3 T1 = ltcTangent(N, V);
     float3 T2 = factor * cross(N, T1); // negated from the paper due to handedness
 
     float3x3 mat = mul(transpose(float3x3(T1, T2, N)), mInv);
@@ -146,7 +155,7 @@ float3 ltcSolveCubic(float4 coefficient) {
 float ltcEvaluateDisk(float3 N, float3 V, float3 P, float3x3 mInv,
                       float3 p0, float3 p1, float3 p2) {
     // orthonormal basis around N
-    float3 T1 = normalize(V - N * dot(V, N));
+    float3 T1 = ltcTangent(N, V);
     float3 T2 = cross(N, T1);
 
     // rotate area light into the (T1, T2, N) basis
@@ -170,9 +179,9 @@ float ltcEvaluateDisk(float3 N, float3 V, float3 P, float3x3 mInv,
         float det = -d12 * d12 + d11 * d22;
 
         // use the sqrt matrix to solve for eigenvalues
-        det = sqrt(det);
-        float u = 0.5 * sqrt(tr - 2.0 * det);
-        float v = 0.5 * sqrt(tr + 2.0 * det);
+        det = sqrt(max(det, 0.0));
+        float u = 0.5 * sqrt(max(tr - 2.0 * det, 0.0));
+        float v = 0.5 * sqrt(max(tr + 2.0 * det, 0.0));
         float e_max = (u + v) * (u + v);
         float e_min = (u - v) * (u - v);
 
@@ -223,8 +232,8 @@ float ltcEvaluateDisk(float3 N, float3 V, float3 P, float3x3 mInv,
     float3x3 rotate = float3x3(V1, V2, V3);
     avgDir = normalize(mul(avgDir, rotate));
 
-    float L1_ = sqrt(-e2 / e3);
-    float L2_ = sqrt(-e2 / e1);
+    float L1_ = sqrt(max(-e2 / e3, 0.0));
+    float L2_ = sqrt(max(-e2 / e1, 0.0));
 
     float formFactor = max(0.0,
         L1_ * L2_ * rsqrt((1.0 + L1_ * L1_) * (1.0 + L2_ * L2_)));
@@ -249,7 +258,11 @@ float ltcAreaLight(uint shape, float3 lightPos, float3 halfWidth, float3 halfHei
     if (shape == 3u) {
         // Billboard to the reflection vector so the disk integral can take it.
         float3 f = reflect(normalize(lightPos - cameraPosition), N);
-        float3 w = normalize(cross(f, halfHeight));
+        float3 refAxis = cross(f, halfHeight);
+        if (dot(refAxis, refAxis) < 1e-8) {
+            refAxis = cross(f, abs(f.z) < 0.999 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0));
+        }
+        float3 w = normalize(refAxis);
         float3 h = normalize(cross(f, w));
         halfWidth = w * sphereRadius;
         halfHeight = h * sphereRadius;

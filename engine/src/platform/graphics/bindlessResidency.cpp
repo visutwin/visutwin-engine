@@ -42,16 +42,13 @@ namespace visutwin::canvas
         struct SamplerRegistry
         {
             std::mutex mutex;
-            std::vector<TextureSamplerState> states;
+            std::vector<TextureSamplerState> states{BindlessSamplers::defaultState()};
             std::atomic<uint64_t> generation{1};
         };
 
         SamplerRegistry& samplerRegistry()
         {
             static SamplerRegistry instance;
-            if (instance.states.empty()) {
-                instance.states.push_back(BindlessSamplers::defaultState());
-            }
             return instance;
         }
     }

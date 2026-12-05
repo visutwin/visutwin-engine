@@ -161,6 +161,8 @@ namespace visutwin::canvas
             items.push_back(item);
         }
         if (elements.empty()) {
+            gatherInputs(_lastInputs);
+            fire("reflow", Vector4(0.0f, 0.0f, 0.0f, 0.0f));
             return;
         }
 

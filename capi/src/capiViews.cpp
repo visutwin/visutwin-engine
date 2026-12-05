@@ -168,6 +168,9 @@ vt_status vt_pick(vt_engine* engine, const vt_entity cameraId, const float x, co
             engine->picker->resize(w, h);
         }
         engine->picker->prepare(camera, engine->engine->scene().get());
+        if (!std::isfinite(x) || !std::isfinite(y)) {
+            return VT_OK;
+        }
         const int px = static_cast<int>(std::floor(x));
         const int py = static_cast<int>(std::floor(y));
         if (px < 0 || py < 0 || px >= w || py >= h) {

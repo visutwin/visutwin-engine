@@ -617,6 +617,9 @@ namespace visutwin::canvas
             _materialUniformSlots.clear();
         }
         _materialUniformSlotsWritten = 0;
+        if (_lanesUniformSlots.size() > 512) {
+            _lanesUniformSlots.clear();
+        }
         resetBoundDrawState();
     }
 

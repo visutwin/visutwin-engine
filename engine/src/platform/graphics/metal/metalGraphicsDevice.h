@@ -423,6 +423,9 @@ namespace visutwin::canvas
         uint64_t _encoderBindlessResidentVersion = 0;
         uint64_t _bindlessResidentVersion = 1;                 // moves with _bindlessResident
         std::array<MTL::Buffer*, MetalUniformRingBuffer::kMaxInflightFrames> _bindlessFrameBuffers{};
+        std::array<uint64_t, MetalUniformRingBuffer::kMaxInflightFrames> _bindlessSlotVersion{};
+        uint64_t _bindlessIdsVersion = 0;
+        bool _bindlessCommittedThisFrame = false;
         size_t _bindlessFrameSlot = 0;
         std::vector<MTL::ResourceID> _bindlessIds;              // samplers, textures, arrays, volumes
         struct BindlessKindState
@@ -440,6 +443,7 @@ namespace visutwin::canvas
         std::vector<MTL::SamplerState*> _bindlessSamplers;      // owned
         std::vector<MTL::Resource*> _bindlessResident;          // the live textures
         MTL::Texture* _bindlessWhite = nullptr;                 // owned
+        void clearPendingDrawResources();
         void syncBindlessTable();
         void releaseBindlessTable();
         void bindBindlessTable(MTL::RenderCommandEncoder* passEncoder);

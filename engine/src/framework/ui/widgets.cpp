@@ -558,7 +558,11 @@ namespace visutwin::canvas::ui
             return;
         }
         const float travel = std::max(_track->calculatedWidth() - _handle->width() - 4.0f, 0.0f);
-        _handle->entity()->setLocalPosition(2.0f + fractionOf(_value) * travel, 0.0f, 0.0f);
+        const float handleX = 2.0f + fractionOf(_value) * travel;
+        if (const Vector3 pos = _handle->entity()->localPosition();
+            pos.getX() != handleX || pos.getY() != 0.0f || pos.getZ() != 0.0f) {
+            _handle->entity()->setLocalPosition(handleX, 0.0f, 0.0f);
+        }
         char buffer[64];
         std::snprintf(buffer, sizeof(buffer), _options.format.c_str(), static_cast<double>(_value));
         if (_valueText->text() != buffer) {
@@ -1179,7 +1183,11 @@ namespace visutwin::canvas::ui
             setWidthIfChanged(_titleBar, _width);
             setWidthIfChanged(_titleSquare, _width);
         }
-        _element->entity()->setLocalPosition(theme.padding, -(title + theme.padding), 0.0f);
+        const float contentY = -(title + theme.padding);
+        if (const Vector3 pos = _element->entity()->localPosition();
+            pos.getX() != theme.padding || pos.getY() != contentY || pos.getZ() != 0.0f) {
+            _element->entity()->setLocalPosition(theme.padding, contentY, 0.0f);
+        }
         const float body = _collapsed ? 0.0f : _element->height() + 2.0f * theme.padding;
         setHeightIfChanged(_frame, title + body);
     }

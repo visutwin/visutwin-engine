@@ -41,6 +41,7 @@ namespace visutwin::canvas
         if (!destroyFn) {
             return;
         }
+        std::lock_guard lock(_deferredDestroyMutex);
         _deferredDestroys.push_back({_frameNumber, std::move(destroyFn)});
     }
 
@@ -148,14 +149,20 @@ namespace visutwin::canvas
 
     void VulkanGraphicsDevice::flushDeferredDestroys(const bool force)
     {
-        while (!_deferredDestroys.empty()) {
-            const auto& front = _deferredDestroys.front();
-            // Frame N's fence has signalled once _frameNumber reaches N + kMaxFramesInFlight.
-            if (!force && front.frame + kMaxFramesInFlight > _frameNumber) {
-                break;
+        std::vector<std::function<void()>> ready;
+        {
+            std::lock_guard lock(_deferredDestroyMutex);
+            while (!_deferredDestroys.empty()) {
+                const auto& front = _deferredDestroys.front();
+                // Frame N's fence has signalled once _frameNumber reaches N + kMaxFramesInFlight.
+                if (!force && front.frame + kMaxFramesInFlight > _frameNumber) {
+                    break;
+                }
+                ready.push_back(std::move(_deferredDestroys.front().fn));
+                _deferredDestroys.pop_front();
             }
-            auto fn = std::move(_deferredDestroys.front().fn);
-            _deferredDestroys.pop_front();
+        }
+        for (auto& fn : ready) {
             fn();
         }
     }

@@ -20,9 +20,26 @@ namespace visutwin::canvas
         static constexpr int kMaxInflightFrames = 3;
 
         MetalFrameGate() : _semaphore(dispatch_semaphore_create(kMaxInflightFrames)) {}
+        ~MetalFrameGate()
+        {
+            if (_semaphore) {
+                dispatch_release(_semaphore);
+            }
+        }
 
         MetalFrameGate(const MetalFrameGate&) = delete;
         MetalFrameGate& operator=(const MetalFrameGate&) = delete;
+
+        /// Blocks until every in-flight frame has completed, then restores all permits.
+        void drainAllFrames()
+        {
+            for (int i = 0; i < kMaxInflightFrames; ++i) {
+                dispatch_semaphore_wait(_semaphore, DISPATCH_TIME_FOREVER);
+            }
+            for (int i = 0; i < kMaxInflightFrames; ++i) {
+                dispatch_semaphore_signal(_semaphore);
+            }
+        }
 
         /// Frame start: blocks until the frame kMaxInflightFrames back has completed.
         void waitForFrame() { dispatch_semaphore_wait(_semaphore, DISPATCH_TIME_FOREVER); }

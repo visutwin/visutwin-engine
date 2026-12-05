@@ -84,7 +84,7 @@ namespace visutwin::canvas
         /// The level a texture parameter is bound at, -1 for the whole texture.
         int textureParameterLevel(const std::string& name) const;
         Texture* getTextureParameter(const std::string& name) const;
-        const std::unordered_map<std::string, Texture*>& textureParameters() const { return _textureParameters; }
+        const std::map<std::string, Texture*>& textureParameters() const { return _textureParameters; }
 
         /// A storage buffer the kernel reads and/or writes.
         void setParameter(const std::string& name, const std::shared_ptr<VertexBuffer>& buffer);
@@ -176,7 +176,7 @@ namespace visutwin::canvas
         GraphicsDevice* _graphicsDevice = nullptr;
         std::shared_ptr<Shader> _shader = nullptr;
         std::string _name;
-        std::unordered_map<std::string, Texture*> _textureParameters;
+        std::map<std::string, Texture*> _textureParameters;
         std::unordered_map<std::string, uint32_t> _textureParameterLevels;
         // Ordered: the binding index of a buffer / uniform member is its position here.
         std::map<std::string, std::shared_ptr<VertexBuffer>> _bufferParameters;

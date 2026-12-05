@@ -157,10 +157,12 @@ float3 envProject(float3 dir, float3 worldPos) {
     }
     const float3 boxMin = material.envBoxMin.xyz;
     const float3 boxMax = material.envBoxMax.xyz;
-    const float3 invDir = 1.0 / dir;
+    const float3 safeDir = select(abs(dir) < float3(1e-6),
+        select(dir < float3(0.0), float3(-1e-6), float3(1e-6)), dir);
+    const float3 invDir = 1.0 / safeDir;
     const float3 toMax = (boxMax - worldPos) * invDir;
     const float3 toMin = (boxMin - worldPos) * invDir;
-    const float3 far = select(dir > float3(0.0), toMax, toMin);
+    const float3 far = select(safeDir > float3(0.0), toMax, toMin);
     const float t = min(min(far.x, far.y), far.z);
     return normalize(worldPos + dir * t - (boxMin + boxMax) * 0.5);
 }

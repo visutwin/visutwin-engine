@@ -42,7 +42,7 @@ float4 directionalShadowTexel(int slot, float2 uv) {
     }
     return float4(directionalShadowDepth(slot, uv), 0.0, 0.0, 0.0);
 #else
-    if (lighting.shadowParams.x > 1.5) {
+    if (directionalShadowParams(slot).x > 1.5) {
         return slot == 0 ? shadowMap0.SampleLevel(linearClampSampler, uv, 0.0)
                          : shadowMap1.SampleLevel(linearClampSampler, uv, 0.0);
     }

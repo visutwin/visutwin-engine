@@ -44,6 +44,10 @@ namespace visutwin::canvas
 
     EventHandler::~EventHandler()
     {
+        for (auto* guard = _activeDispatch; guard != nullptr; guard = guard->prev) {
+            guard->alive = false;
+        }
+        _activeDispatch = nullptr;
         for (auto& handle : _eventHandles) {
             if (handle) {
                 handle->setRemoved(true);
@@ -72,15 +76,6 @@ namespace visutwin::canvas
             _callbacks[name] = std::vector<EventHandle*>();
         }
 
-        // Adding to a list being dispatched: preserve the initial list first.
-        auto activeIt = _callbackActive.find(name);
-        if (activeIt != _callbackActive.end()) {
-            auto callbackIt = _callbacks.find(name);
-            if (callbackIt != _callbacks.end() && activeIt->second == callbackIt->second) {
-                _callbackActive[name] = std::vector<EventHandle*>(activeIt->second);
-            }
-        }
-
         auto evt = std::make_shared<EventHandle>(this, name, std::move(callback), scope, once, identity);
         _eventHandles.push_back(evt);
 
@@ -101,18 +96,6 @@ namespace visutwin::canvas
     EventHandler* EventHandler::removeCallbacks(const std::string& name, const EventCallbackIdentity identity,
         const bool matchAll, void* scope)
     {
-        auto preserveActiveList = [this](const std::string& eventName) {
-            auto activeIt = _callbackActive.find(eventName);
-            if (activeIt == _callbackActive.end()) {
-                return;
-            }
-
-            auto callbackIt = _callbacks.find(eventName);
-            if (callbackIt != _callbacks.end() && activeIt->second == callbackIt->second) {
-                _callbackActive[eventName] = std::vector<EventHandle*>(activeIt->second);
-            }
-        };
-
         auto removePredicate = [&](EventHandle* evt) {
             if (!evt) {
                 return false;
@@ -130,11 +113,6 @@ namespace visutwin::canvas
         };
 
         if (name.empty()) {
-            for (const auto& [eventName, callbacks] : _callbacks) {
-                (void)callbacks;
-                preserveActiveList(eventName);
-            }
-
             for (auto& [_, callbacks] : _callbacks) {
                 callbacks.erase(std::remove_if(callbacks.begin(), callbacks.end(),
                     [&](EventHandle* evt) {
@@ -142,6 +120,7 @@ namespace visutwin::canvas
                             evt->setRemoved(true);
                             evt->_handler = nullptr;
                             evt->_callback = HandleEventCallback();
+                            _hasRemovedHandles = true;
                             return true;
                         }
                         return false;
@@ -161,7 +140,6 @@ namespace visutwin::canvas
             return this;
         }
 
-        preserveActiveList(name);
         auto callbackIt = _callbacks.find(name);
         if (callbackIt == _callbacks.end()) {
             return this;
@@ -174,6 +152,7 @@ namespace visutwin::canvas
                     evt->setRemoved(true);
                     evt->_handler = nullptr;
                     evt->_callback = HandleEventCallback();
+                    _hasRemovedHandles = true;
                     return true;
                 }
                 return false;
@@ -198,14 +177,7 @@ namespace visutwin::canvas
         handle->setRemoved(true);
         handle->_handler = nullptr;
         handle->_callback = HandleEventCallback();
-
-        auto activeIt = _callbackActive.find(name);
-        if (activeIt != _callbackActive.end()) {
-            auto callbackIt = _callbacks.find(name);
-            if (callbackIt != _callbacks.end() && activeIt->second == callbackIt->second) {
-                _callbackActive[name] = std::vector<EventHandle*>(activeIt->second);
-            }
-        }
+        _hasRemovedHandles = true;
 
         auto callbacksIt = _callbacks.find(name);
         if (callbacksIt == _callbacks.end()) {
@@ -238,19 +210,19 @@ namespace visutwin::canvas
                     handle->setRemoved(true);
                     handle->_handler = nullptr;
                     handle->_callback = HandleEventCallback();
+                    _hasRemovedHandles = true;
                 }
             }
         }
         _callbacks.clear();
-        _callbackActive.clear();
         compactRemovedHandles();
     }
 
     void EventHandler::compactRemovedHandles()
     {
-        // Released only with no fire() on the stack: the lists those loops read (clone snapshots
-        // included) may still hold removed handles.
-        if (_dispatchDepth > 0 || !_callbackActive.empty()) {
+        // Released only with no fire() on the stack: the snapshots those loops read
+        // may still hold removed handles.
+        if (_dispatchDepth > 0 || !_hasRemovedHandles) {
             return;
         }
 
@@ -258,5 +230,6 @@ namespace visutwin::canvas
             [](const std::shared_ptr<EventHandle>& handle) {
                 return !handle || handle->removed();
             }), _eventHandles.end());
+        _hasRemovedHandles = false;
     }
 }

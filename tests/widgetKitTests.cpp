@@ -374,6 +374,30 @@ int main()
               "fitY: the data inside the x range, the area's and bars' baseline included");
         update();
         check(near(chart->toPlot(5.0, 0.5).x, chart->plotSize().x, 1e-3f), "a new range moves the points");
+
+        // Inverted X axis fitY.
+        chart->setXRange(5.0, 0.0);
+        chart->fitY(0.0);
+        check(near(static_cast<float>(chart->yAxis().max), 0.5f, 1e-5f),
+              "fitY handles inverted x ranges");
+    }
+
+    std::cout << "clear shrinks panel and destroyed chart series is safe\n";
+    {
+        ui::Panel* p = kit->createPanel(screen, {.title = "Shrink"});
+        ui::Chart* c = p->chart({.height = 80.0f});
+        ui::ChartSeries* s = c->addLine("s", c->nextColor());
+        update();
+        update();
+        const float fullHeight = p->frame()->height();
+        // Destroying the chart entity directly must null series->_element so setColor stays safe.
+        c->entity()->destroy();
+        s->setColor(Color(1.0f, 0.0f, 0.0f, 1.0f));
+        p->clear();
+        update();
+        update();
+        check(p->frame()->height() < fullHeight, "clearing a panel's content shrinks its frame");
+        kit->destroyPanel(p);
     }
 
     std::cout << "destruction\n";

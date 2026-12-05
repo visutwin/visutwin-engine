@@ -8,7 +8,6 @@
 #include <spdlog/spdlog.h>
 
 #include "material.h"
-#include <cstring>
 #include "materialMapLanes.h"
 #include "platform/graphics/bindlessResidency.h"
 #include "platform/graphics/textureSamplerState.h"
@@ -420,6 +419,7 @@ namespace visutwin::canvas
     {
         const bool removed = _shaderChunkOverrides.erase(name) > 0;
         if (removed) {
+            markUniformsDirty();
             _shaderChunksHash = ShaderChunks::hashChunkMap(_shaderChunkOverrides);
         }
         return removed;
@@ -436,6 +436,7 @@ namespace visutwin::canvas
 
     void Material::detachSharedState()
     {
+        _id = _nextId++;
         // Duplicate the state objects the copy constructor shared.
         if (_blendState) {
             _blendState = std::make_shared<BlendState>(*_blendState);

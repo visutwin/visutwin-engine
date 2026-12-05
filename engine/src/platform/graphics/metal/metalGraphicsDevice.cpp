@@ -226,6 +226,9 @@ namespace visutwin::canvas
 
     MetalGraphicsDevice::~MetalGraphicsDevice()
     {
+        if (!_insideFrame) {
+            _frameGate.drainAllFrames();
+        }
         if (_preparedDrawable) {
             _preparedDrawable->release();
             _preparedDrawable = nullptr;

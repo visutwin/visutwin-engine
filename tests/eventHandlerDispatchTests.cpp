@@ -174,5 +174,19 @@ int main()
             "after a handler throws, the next fire starts from the handlers then subscribed");
     }
 
+    std::cout << "handler destroys emitter\n";
+    {
+        auto emitter = std::make_unique<Emitter>();
+        std::vector<std::string> calls;
+        emitter->on("test", [&] {
+            calls.push_back("first");
+            emitter.reset();
+        });
+        emitter->on("test", [&] { calls.push_back("second"); });
+        const EventHandler* result = emitter->fire("test");
+        check(result == nullptr && calls == std::vector<std::string>{"first"},
+            "destroying the emitter inside a handler stops dispatch without touching freed memory");
+    }
+
     return finish("event handler dispatch");
 }

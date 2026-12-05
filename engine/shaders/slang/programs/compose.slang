@@ -492,9 +492,16 @@ float4 composeFragment(QuadVarying input) : SV_Target0
 {
     const float2 invRes = float2(u.sceneTextureInvResX, u.sceneTextureInvResY);
     const float2 uv = clamp(input.uv, float2(0.0, 0.0), float2(1.0, 1.0));
-    float3 result = composeSwitch(kComposeSwitchDownscale) ? sampleSceneReduced(uv, invRes, u.sceneDownscale)
-        : sceneTexture.Sample(uv).rgb;
-    float alpha = sceneTexture.Sample(uv).a;
+    float3 result;
+    float alpha;
+    if (composeSwitch(kComposeSwitchDownscale)) {
+        result = sampleSceneReduced(uv, invRes, u.sceneDownscale);
+        alpha = sceneTexture.Sample(uv).a;
+    } else {
+        const float4 sampled = sceneTexture.Sample(uv);
+        result = sampled.rgb;
+        alpha = sampled.a;
+    }
 
     // 1. Fringing, on the scene image ahead of the other effects.
     if (composeSwitch(kComposeSwitchFringing) && u.fringingIntensity > 0.0) {

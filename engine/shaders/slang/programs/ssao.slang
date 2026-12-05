@@ -46,22 +46,19 @@ float3 viewPosFromDepth(float2 uv, float linearDepth, float aspect)
     return float3((0.5 - uv) * float2(aspect, 1.0) * linearDepth, linearDepth);
 }
 
-float2 snapToDepthTexelCenter(float2 uv)
+float2 snapToDepthTexelCenter(float2 uv, float2 size, float2 invSize)
 {
-    uint width;
-    uint height;
-    depthTexture.GetDimensions(width, height);
-    const float2 size = float2(float(width), float(height));
-    return (floor(uv * size) + 0.5) / size;
+    return (floor(uv * size) + 0.5) * invSize;
 }
 
-float3 viewNormal(float3 position, float2 uv, float2 invRes, float aspect)
+float3 viewNormal(float3 position, float2 uv, float2 invRes, float aspect, float2 depthSize, float2 invDepthSize)
 {
-    const float2 uvdx = snapToDepthTexelCenter(uv + float2(invRes.x, 0.0));
-    const float2 uvdy = snapToDepthTexelCenter(uv + float2(0.0, invRes.y));
+    const float2 uvdx = snapToDepthTexelCenter(uv + float2(invRes.x, 0.0), depthSize, invDepthSize);
+    const float2 uvdy = snapToDepthTexelCenter(uv + float2(0.0, invRes.y), depthSize, invDepthSize);
     const float3 px = viewPosFromDepth(uvdx, getLinearDepth(depthTexture.Sample(uvdx)), aspect);
     const float3 py = viewPosFromDepth(uvdy, getLinearDepth(depthTexture.Sample(uvdy)), aspect);
-    return normalize(cross(px - position, py - position));
+    const float3 n = cross(px - position, py - position);
+    return dot(n, n) > 1e-12 ? normalize(n) : float3(0.0, 0.0, -1.0);
 }
 
 [shader("vertex")]
@@ -73,13 +70,19 @@ QuadVarying ssaoVertex(QuadVertexIn input)
 [shader("fragment")]
 float4 ssaoFragment(QuadVarying input) : SV_Target0
 {
+    uint depthWidth;
+    uint depthHeight;
+    depthTexture.GetDimensions(depthWidth, depthHeight);
+    const float2 depthSize = float2(float(depthWidth), float(depthHeight));
+    const float2 invDepthSize = 1.0 / depthSize;
+
     const float aspect = u.v0.x;
     const float2 invRes = u.v0.zw;
-    const float2 uv = snapToDepthTexelCenter(clamp(input.uv, float2(0.0, 0.0), float2(1.0, 1.0)));
+    const float2 uv = snapToDepthTexelCenter(clamp(input.uv, float2(0.0, 0.0), float2(1.0, 1.0)), depthSize, invDepthSize);
 
     const float depth = getLinearDepth(depthTexture.Sample(uv));
     const float3 origin = viewPosFromDepth(uv, depth, aspect);
-    const float3 normal = -viewNormal(origin, uv, invRes, aspect);
+    const float3 normal = -viewNormal(origin, uv, invRes, aspect, depthSize, invDepthSize);
 
     float occlusion = 0.0;
     const float intensity = u.v3.w;
@@ -102,7 +105,7 @@ float4 ssaoFragment(QuadVarying input) : SV_Target0
         for (float i = 0.0; i < sampleCount; i += 1.0) {
             const float radius = (i + noise + 0.5) * invSampleCount;
             const float ssRadius = max(1.0, radius * radius * ssDiskRadius);
-            const float2 uvSamplePos = snapToDepthTexelCenter(uv + ssRadius * tapPos * invRes);
+            const float2 uvSamplePos = snapToDepthTexelCenter(uv + ssRadius * tapPos * invRes, depthSize, invDepthSize);
 
             const float occlusionDepth = getLinearDepth(depthTexture.Sample(uvSamplePos));
             const float3 p = viewPosFromDepth(uvSamplePos, occlusionDepth, aspect);

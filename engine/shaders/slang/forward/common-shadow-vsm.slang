@@ -30,7 +30,7 @@ float sampleShadowVSM16(int slot, float2 uv, float receiverZ, float vsmBias) {
 // the neighbour through the same filter.
 float sampleCascadeVisibility(int slot, float3 coord, int cascade) {
     float4 params = directionalShadowParams(slot);
-    if (params.x > 1.5) {
+    if (vtFeatureEnabled(VT_FEATURE_VSM_SHADOWS_BIT) && params.x > 1.5) {
         return sampleShadowVSM16(slot, coord.xy, coord.z, max(params.z, 1e-4));
     }
     if (vtFeatureEnabled(VT_FEATURE_PCSS_SHADOWS_BIT)) {

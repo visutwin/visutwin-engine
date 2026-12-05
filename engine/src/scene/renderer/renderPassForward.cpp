@@ -124,10 +124,12 @@ namespace visutwin::canvas
             device()->setHdrPass(true);
         }
 
+#ifndef NDEBUG
         if (!validateRenderActionOrder()) {
             spdlog::error("RenderPassForward parity violation: invalid render action ordering");
             assert(false && "Invalid render action order");
         }
+#endif
 
         updateClears();
 

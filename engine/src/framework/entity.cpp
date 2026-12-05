@@ -111,15 +111,24 @@ namespace visutwin::canvas
         _destroying = true;
 
         // Descendants first, so a child reaching for a parent component while tearing down finds it.
+        std::vector<Entity*> childEntities;
+        childEntities.reserve(children().size());
         for (const auto& child : children()) {
             if (auto* childEntity = dynamic_cast<Entity*>(child.get())) {
+                childEntities.push_back(childEntity);
+            }
+        }
+        for (Entity* childEntity : childEntities) {
+            const bool stillChild = std::any_of(children().begin(), children().end(),
+                [childEntity](const auto& c) { return c.get() == childEntity; });
+            if (stillChild) {
                 childEntity->destroy();
             }
         }
 
         // Disable in order (the rigid body, order -1, first), then release the other way round.
         for (auto* component : orderedComponents()) {
-            if (component && component->enabled()) {
+            if (component && componentTypeIdOf(component) && component->enabled()) {
                 component->onDisable();
             }
         }
@@ -127,16 +136,17 @@ namespace visutwin::canvas
         fire("destroy");
 
         // Release in reverse creation order, through the owning SYSTEM, so `beforeremove` and `remove`
-        // fire as for an explicit removal.
+        // fire as for an explicit removal. Re-check membership in case removing one sibling removed another.
         const auto ordered = orderedComponents();
         for (auto it = ordered.rbegin(); it != ordered.rend(); ++it) {
             Component* component = *it;
-            if (!component) {
+            const auto typeId = component ? componentTypeIdOf(component) : std::nullopt;
+            if (!typeId) {
                 continue;
             }
             if (auto* system = component->system()) {
                 system->removeComponent(this);
-            } else if (const auto typeId = componentTypeIdOf(component)) {
+            } else {
                 // No owning system: an entity assembled by hand.
                 removeComponentInstance(*typeId);
             }
@@ -188,7 +198,11 @@ namespace visutwin::canvas
             component->fire("beforeremove");
         }
 
-        _components.erase(it);
+        // Re-lookup: onDisable or beforeremove callbacks may have mutated _components.
+        if (const auto current = _components.find(typeId);
+            current != _components.end() && current->second == component) {
+            _components.erase(current);
+        }
         if (typeId == componentTypeID<ScriptComponent>()) {
             _script = nullptr;
         }

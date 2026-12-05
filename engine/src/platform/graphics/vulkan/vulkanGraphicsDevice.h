@@ -726,6 +726,7 @@ namespace visutwin::canvas
         };
         // Resources whose owners died while frames may still read them, drained after the fence
         // wait (flushDeferredDestroys).
+        std::mutex _deferredDestroyMutex;
         std::deque<DeferredDestroy> _deferredDestroys;
 
         // One per swapchain IMAGE, not per frame in flight: the next acquire's image is unknown, so
@@ -971,6 +972,7 @@ namespace visutwin::canvas
             VkDescriptorSet set = VK_NULL_HANDLE;
             std::array<std::vector<uint64_t>, static_cast<size_t>(BindlessKind::Count)> synced;
             uint64_t samplerGeneration = 0;
+            uint64_t textureGeneration = 0;
             size_t samplersWritten = 0;
         };
         std::array<BindlessFrameTable, kMaxFramesInFlight> _bindlessFrames{};

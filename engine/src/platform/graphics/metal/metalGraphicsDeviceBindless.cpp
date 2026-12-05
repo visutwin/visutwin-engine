@@ -80,7 +80,8 @@ namespace visutwin::canvas
             return nullptr;
         }
         auto table = std::make_shared<MetalBindlessTable>();
-        const size_t bytes = (kBindlessTableSamplerCapacity + kBindlessTableTextureCapacity) * sizeof(MTL::ResourceID);
+        const size_t bytes = (kBindlessTableSamplerCapacity + kBindlessTableTextureCapacity +
+            kBindlessTableTextureArrayCapacity + kBindlessTableVolumeCapacity) * sizeof(MTL::ResourceID);
         table->buffer = _device->newBuffer(bytes, MTL::ResourceStorageModeShared);
         if (!table->buffer) {
             spdlog::error("MetalGraphicsDevice: bindless table buffer allocation failed");
@@ -177,6 +178,7 @@ namespace visutwin::canvas
             kSamplers + kBindlessTableTextureCapacity + kBindlessTableTextureArrayCapacity};
         constexpr size_t kEntries = kOffsets.back() + kCapacities.back();
         const size_t bytes = kEntries * sizeof(MTL::ResourceID);
+        bool idsChanged = false;
         if (_bindlessIds.empty()) {
             // First use: the buffers, the white placeholder and every id pointing at it.
             for (auto& buffer : _bindlessFrameBuffers) {
@@ -185,6 +187,8 @@ namespace visutwin::canvas
                     buffer->setLabel(NS::String::string("bindless table", NS::UTF8StringEncoding));
                 }
             }
+            _bindlessSlotVersion.fill(0);
+            idsChanged = true;
             auto* descriptor = MTL::TextureDescriptor::texture2DDescriptor(MTL::PixelFormatRGBA8Unorm, 1, 1, false);
             descriptor->setUsage(MTL::TextureUsageShaderRead);
             descriptor->setStorageMode(MTL::StorageModeShared);
@@ -223,6 +227,7 @@ namespace visutwin::canvas
                 }
                 _bindlessSamplers.push_back(sampler);
                 _bindlessIds[i] = sampler->gpuResourceID();
+                idsChanged = true;
             }
             if (_bindlessSamplerStates.size() > kSamplers) {
                 static bool warned = false;
@@ -269,6 +274,7 @@ namespace visutwin::canvas
                 }
             }
             if (residentChanged) {
+                idsChanged = true;
                 ++_bindlessResidentVersion;
                 _bindlessResident.clear();
                 if (_bindlessWhite) {
@@ -285,9 +291,25 @@ namespace visutwin::canvas
             _bindlessGeneration = generation;
         }
 
-        // The frame's copy: whole, since this slot was last written frames ago.
-        if (MTL::Buffer* buffer = _bindlessFrameBuffers[_bindlessFrameSlot]) {
-            std::memcpy(buffer->contents(), _bindlessIds.data(), bytes);
+        if (idsChanged) {
+            ++_bindlessIdsVersion;
+        }
+        if (_bindlessSlotVersion[_bindlessFrameSlot] != _bindlessIdsVersion) {
+            // If an earlier pass in this frame already committed a command buffer reading this
+            // slot's argument buffer, rotate to a fresh one so the GPU never sees a torn copy.
+            if (_bindlessCommittedThisFrame && _bindlessFrameBuffers[_bindlessFrameSlot]) {
+                MTL::Buffer* fresh = _device->newBuffer(bytes, MTL::ResourceStorageModeShared);
+                if (fresh) {
+                    fresh->setLabel(NS::String::string("bindless table", NS::UTF8StringEncoding));
+                    _bindlessFrameBuffers[_bindlessFrameSlot]->release();
+                    _bindlessFrameBuffers[_bindlessFrameSlot] = fresh;
+                    _bindlessCommittedThisFrame = false;
+                }
+            }
+            if (MTL::Buffer* buffer = _bindlessFrameBuffers[_bindlessFrameSlot]) {
+                std::memcpy(buffer->contents(), _bindlessIds.data(), bytes);
+                _bindlessSlotVersion[_bindlessFrameSlot] = _bindlessIdsVersion;
+            }
         }
     }
 

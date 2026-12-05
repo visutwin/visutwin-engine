@@ -52,19 +52,19 @@ namespace visutwin::canvas
     void ResourceLoader::load(const std::string& url, const std::string& type,
                               LoadSuccessCallback onSuccess, LoadErrorCallback onError)
     {
-        // After shutdown no worker takes the request: fail it now.
-        if (!_running.load()) {
-            const std::string error = "ResourceLoader is shut down; '" + url + "' was not loaded";
-            if (onError) {
-                onError(error);
-            } else {
-                spdlog::error("ResourceLoader: {}", error);
-            }
-            return;
-        }
-        _pendingCount.fetch_add(1, std::memory_order_relaxed);
         {
             std::lock_guard lock(_requestMutex);
+            // After shutdown no worker takes the request: fail it now.
+            if (!_running.load()) {
+                const std::string error = "ResourceLoader is shut down; '" + url + "' was not loaded";
+                if (onError) {
+                    onError(error);
+                } else {
+                    spdlog::error("ResourceLoader: {}", error);
+                }
+                return;
+            }
+            _pendingCount.fetch_add(1, std::memory_order_relaxed);
             _requests.push_back({url, type, std::move(onSuccess), std::move(onError)});
         }
         _requestCV.notify_one();
@@ -104,8 +104,11 @@ namespace visutwin::canvas
 
     void ResourceLoader::shutdown()
     {
-        if (!_running.exchange(false)) {
-            return; // Already shut down.
+        {
+            std::lock_guard lock(_requestMutex);
+            if (!_running.exchange(false)) {
+                return; // Already shut down.
+            }
         }
 
         _requestCV.notify_all();

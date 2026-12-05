@@ -359,7 +359,7 @@ ForwardPointVarying forwardPointVertex(ForwardPointVertexIn input)
     const float4x4 model = drawModel();
     const float4 world = mul(float4(input.position, 1.0), model);
     const float4 clip = forwardClip(world);
-    ForwardVarying v;
+    ForwardVarying v = (ForwardVarying)0;
     v.position = clip;
     v.worldPos = world.xyz;
     v.worldNormal = float3(0.0);   // the fragment stage's unlit sentinel

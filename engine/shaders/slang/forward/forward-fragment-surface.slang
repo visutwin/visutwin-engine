@@ -475,32 +475,36 @@ float4 forwardShade(ForwardVarying input, bool isFrontFace)
 
     // Clearcoat: a dielectric coat (F0 0.04); its specular is composed energy-conservingly in
     // the tail, never added straight into the colour.
-    float ccSpecularity = material.clearCoatFactor;
-    float ccGlossiness = 1.0 - clamp(material.clearCoatRoughness, 0.0, 1.0);
-    // Coat intensity and gloss maps read GREEN at the base-colour UV, gated on their flag bit,
-    // never the binding (an unbound slot reads differently per backend).
-    if ((material.flags & (1u << 14)) != 0u) {
-        ccSpecularity *= sampleClearCoatMap(uvBase)[int(material.clearCoatMapChannels.x)];
-    }
-    // The gloss map multiplies the authored factor; an inverted gloss flips after the multiply.
-    if ((material.flags & (1u << 15)) != 0u) {
-        ccGlossiness = material.glossMapParams.z * sampleClearCoatGlossMap(uvBase)[int(material.clearCoatMapChannels.y)];
-        if (material.glossMapParams.y > 0.5) {
-            ccGlossiness = 1.0 - ccGlossiness;
-        }
-    }
-    ccGlossiness += 0.0000001; // prevent divide-by-zero
-    // Coat normal: the face normal, not the base normal map, unless a coat normal map
-    // (blended toward flat by clearCoatBumpiness) overrides it.
+    float ccSpecularity = 0.0;
+    float ccGlossiness = 1.0;
     float3 ccNormalW = faceNormal;
-    if ((material.flags & (1u << 16)) != 0u) {
-        float3 ccSample = sampleClearCoatNormalMap(uvNormal).xyz * 2.0 - 1.0;
-        ccSample = normalize(lerp(float3(0.0, 0.0, 1.0), ccSample, material.clearCoatBumpiness));
-        float3 ccT = fragWorldTangent.xyz;
-        if (dot(ccT, ccT) >= 1e-6) {
-            ccT = normalize(ccT);
-            float3 ccB = normalize(cross(geometricNormal, ccT)) * fragWorldTangent.w;
-            ccNormalW = normalize(mul(ccSample, float3x3(ccT, ccB, faceNormal)));
+    if (vtFeatureEnabled(VT_FEATURE_CLEARCOAT_BIT)) {
+        ccSpecularity = material.clearCoatFactor;
+        ccGlossiness = 1.0 - clamp(material.clearCoatRoughness, 0.0, 1.0);
+        // Coat intensity and gloss maps read GREEN at the base-colour UV, gated on their flag bit,
+        // never the binding (an unbound slot reads differently per backend).
+        if ((material.flags & (1u << 14)) != 0u) {
+            ccSpecularity *= sampleClearCoatMap(uvBase)[int(material.clearCoatMapChannels.x)];
+        }
+        // The gloss map multiplies the authored factor; an inverted gloss flips after the multiply.
+        if ((material.flags & (1u << 15)) != 0u) {
+            ccGlossiness = material.glossMapParams.z * sampleClearCoatGlossMap(uvBase)[int(material.clearCoatMapChannels.y)];
+            if (material.glossMapParams.y > 0.5) {
+                ccGlossiness = 1.0 - ccGlossiness;
+            }
+        }
+        ccGlossiness += 0.0000001; // prevent divide-by-zero
+        // Coat normal: the face normal, not the base normal map, unless a coat normal map
+        // (blended toward flat by clearCoatBumpiness) overrides it.
+        if ((material.flags & (1u << 16)) != 0u) {
+            float3 ccSample = sampleClearCoatNormalMap(uvNormal).xyz * 2.0 - 1.0;
+            ccSample = normalize(lerp(float3(0.0, 0.0, 1.0), ccSample, material.clearCoatBumpiness));
+            float3 ccT = fragWorldTangent.xyz;
+            if (dot(ccT, ccT) >= 1e-6) {
+                ccT = normalize(ccT);
+                float3 ccB = normalize(cross(geometricNormal, ccT)) * fragWorldTangent.w;
+                ccNormalW = normalize(mul(ccSample, float3x3(ccT, ccB, faceNormal)));
+            }
         }
     }
     // Direct light on the coat uses its own gloss and normal.

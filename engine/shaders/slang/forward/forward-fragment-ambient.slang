@@ -188,10 +188,12 @@
         if (lighting.reflectionProbeParams.x > 0.5) {
             float3 boxMin = lighting.reflectionProbeBoxMin.xyz;
             float3 boxMax = lighting.reflectionProbeBoxMax.xyz;
-            float3 invDir = 1.0 / reflectDir;
+            float3 safeDir = select(abs(reflectDir) < float3(1e-6),
+                select(reflectDir < float3(0.0), float3(-1e-6), float3(1e-6)), reflectDir);
+            float3 invDir = 1.0 / safeDir;
             float3 rbmax = (boxMax - fragWorldPos) * invDir;
             float3 rbmin = (boxMin - fragWorldPos) * invDir;
-            float3 rbminmax = select(reflectDir > float3(0.0), rbmax, rbmin);
+            float3 rbminmax = select(safeDir > float3(0.0), rbmax, rbmin);
             float fa = min(min(rbminmax.x, rbminmax.y), rbminmax.z);
             float3 posOnBox = fragWorldPos + reflectDir * fa;
             sampleDir = normalize(posOnBox - (boxMin + boxMax) * 0.5);

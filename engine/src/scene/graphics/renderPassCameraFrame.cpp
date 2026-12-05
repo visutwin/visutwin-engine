@@ -257,6 +257,7 @@ namespace visutwin::canvas
             options.dofEnabled != current.dofEnabled ||
             options.dofNearBlur != current.dofNearBlur ||
             options.dofHighQuality != current.dofHighQuality ||
+            options.fogEnabled != current.fogEnabled ||
             options.effectsKey != current.effectsKey ||
             !formatsEqual(options.formats, current.formats);
     }
@@ -288,6 +289,13 @@ namespace visutwin::canvas
         _scene = scene;
         _renderer = renderer;
         _targetRenderTarget = targetRenderTarget;
+        if (_sceneOptions) {
+            if (_targetRenderTarget && _targetRenderTarget->colorBuffer()) {
+                _sceneOptions->resizeSource = std::shared_ptr<Texture>(_targetRenderTarget->colorBuffer(), [](Texture*) {});
+            } else {
+                _sceneOptions->resizeSource.reset();
+            }
+        }
 
         // Scene passes hold this frame's render actions and are recreated; the texture-owning passes
         // persist.

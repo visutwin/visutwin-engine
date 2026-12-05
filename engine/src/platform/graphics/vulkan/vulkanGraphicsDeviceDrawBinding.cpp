@@ -515,12 +515,18 @@ namespace visutwin::canvas
             noteDeferredDraw();
             return VK_NULL_HANDLE;
         }
-        if (!_shader || !_dynamicRenderingActive) return VK_NULL_HANDLE;
+        if (!_shader || !_dynamicRenderingActive) {
+            takePendingDrawResources();
+            return VK_NULL_HANDLE;
+        }
 
         VkCommandBuffer cmd = currentCommandBuffer();
 
         auto vulkanShader = std::dynamic_pointer_cast<VulkanShader>(_shader);
-        if (!vulkanShader || vulkanShader->vertexModule() == VK_NULL_HANDLE) return VK_NULL_HANDLE;
+        if (!vulkanShader || vulkanShader->vertexModule() == VK_NULL_HANDLE) {
+            takePendingDrawResources();
+            return VK_NULL_HANDLE;
+        }
 
         const DrawResources resources = takePendingDrawResources();
 
@@ -563,6 +569,7 @@ namespace visutwin::canvas
         // Bound and checked ONCE for the list: every sub-draw shares it.
         VkCommandBuffer cmd = prepareDraw(primitive, true);
         if (cmd == VK_NULL_HANDLE) {
+            clearVertexBuffer();
             return;
         }
         bool issued = false;
@@ -587,6 +594,8 @@ namespace visutwin::canvas
                             static_cast<uint32_t>(commands[i].firstInstance)};
                     }
                 }
+                vmaFlushAllocation(_vmaAllocator, _multiDrawArgs[_frameIndex].allocation, offset,
+                    stride * commands.size());
                 const auto drawCount = static_cast<uint32_t>(commands.size());
                 if (indexed) {
                     vkCmdDrawIndexedIndirect(cmd, buffer, offset, drawCount, static_cast<uint32_t>(stride));
@@ -623,6 +632,7 @@ namespace visutwin::canvas
         }
         VkCommandBuffer cmd = prepareDraw(primitive, true);
         if (cmd == VK_NULL_HANDLE) {
+            clearVertexBuffer();
             return;
         }
         if (!bindDrawIndexBuffer(cmd, indexBuffer)) {
@@ -659,6 +669,9 @@ namespace visutwin::canvas
         }
         VkCommandBuffer cmd = prepareDraw(primitive, first);
         if (cmd == VK_NULL_HANDLE) {
+            if (last) {
+                clearVertexBuffer();
+            }
             return;
         }
         issueDraw(cmd, primitive, indexBuffer, numInstances, indirectSlot);
@@ -989,8 +1002,8 @@ namespace visutwin::canvas
     {
         // Set 0: the material block. Statically used by the shader, so it MUST be bound
         // (VUID-vkCmdDrawIndexed-None-08600).
-        MaterialUniforms materialUniforms;
-        const void* uniformData = &materialUniforms;
+        static const MaterialUniforms defaultMaterialUniforms{};
+        const void* uniformData = &defaultMaterialUniforms;
         const Material* reusableMaterial = nullptr;
         const void* overrideKey = nullptr;
         size_t uniformSize = sizeof(MaterialUniforms);
@@ -1020,7 +1033,7 @@ namespace visutwin::canvas
         // blocks are never reused (nothing versions them). A draw with no material and no quad block
         // uploads the default block once a frame, under a key no material can have.
         static const char kDefaultBlockKey = 0;
-        const bool defaultBlock = !_material && uniformData == &materialUniforms;
+        const bool defaultBlock = !_material && uniformData == &defaultMaterialUniforms;
         const void* reuseKey = reusableMaterial ? static_cast<const void*>(reusableMaterial)
             : (defaultBlock ? static_cast<const void*>(&kDefaultBlockKey) : overrideKey);
         const uint64_t reuseVersion = reusableMaterial ? reusableMaterial->uniformsVersion()
@@ -1521,7 +1534,6 @@ namespace visutwin::canvas
         buffer = args.buffer;
         mapped = args.mapped + offset;
         args.used = offset + bytes;
-        vmaFlushAllocation(_vmaAllocator, args.allocation, offset, bytes);
         return true;
     }
 
@@ -1646,8 +1658,7 @@ namespace visutwin::canvas
         if (!recording() || _dynamicRenderingActive || !texture) return;
         auto* impl = dynamic_cast<gpu::VulkanTexture*>(texture->impl());
         if (impl) {
-            impl->generateMipmaps(currentCommandBuffer(), 0,
-                texture->isCubemap() ? 6u : 1u);
+            impl->generateMipmaps(currentCommandBuffer(), 0, impl->arrayLayers());
         }
     }
 

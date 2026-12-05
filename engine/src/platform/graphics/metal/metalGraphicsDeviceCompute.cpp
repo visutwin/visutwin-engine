@@ -118,16 +118,8 @@ namespace visutwin::canvas
                     static_cast<NS::UInteger>(bufferSlot));
             }
 
-            std::vector<std::pair<std::string, Texture*>> textureBindings;
-            textureBindings.reserve(compute->textureParameters().size());
-            for (const auto& [name, texture] : compute->textureParameters()) {
-                textureBindings.emplace_back(name, texture);
-            }
-            std::sort(textureBindings.begin(), textureBindings.end(),
-                [](const auto& a, const auto& b) { return a.first < b.first; });
-
             uint32_t slot = 0u;
-            for (const auto& [name, texture] : textureBindings) {
+            for (const auto& [name, texture] : compute->textureParameters()) {
                 auto* hwTexture = texture ? dynamic_cast<gpu::MetalTexture*>(texture->impl()) : nullptr;
                 const int level = compute->textureParameterLevel(name);
                 MTL::Texture* bound = !hwTexture ? nullptr

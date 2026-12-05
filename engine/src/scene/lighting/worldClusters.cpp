@@ -156,7 +156,8 @@ namespace visutwin::canvas
         const Vector3 cells(static_cast<float>(_config.cellsX), static_cast<float>(_config.cellsY),
             static_cast<float>(_config.cellsZ));
 
-        std::vector<int> cellCounts(cellCount, 0);
+        _cellCounts.assign(cellCount, 0);
+        auto& cellCounts = _cellCounts;
 
         for (int lightIdx = 0; lightIdx < static_cast<int>(_lights.size()); ++lightIdx) {
             const auto& light = _lights[lightIdx];

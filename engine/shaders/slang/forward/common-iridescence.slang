@@ -87,7 +87,7 @@ float3 calcIridescence(float outsideIor, float cosTheta, float3 baseF0,
     float phi21 = PI - phi12;
 
     // Interface 2: film -> substrate, per channel.
-    float3 baseIor = f0ToIor(baseF0 + float3(0.0001));
+    float3 baseIor = f0ToIor(clamp(baseF0, float3(0.0001), float3(0.999)));
     float3 r1 = iorToF0Vec(baseIor, iridIor);
     float3 r23 = iridescenceFresnelVec(cosTheta2, r1);
 

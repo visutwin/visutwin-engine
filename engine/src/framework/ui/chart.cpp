@@ -261,7 +261,12 @@ namespace visutwin::canvas::ui
     {
         const Theme& theme = kit.theme();
         _element = makeElement(parent, "chart", ElementType::Group, inRow ? theme.panelWidth : 0.0f, _height);
-        _destroyHandle = _element->entity()->on("destroy", [this]() { _element = nullptr; });
+        _destroyHandle = _element->entity()->on("destroy", [this]() {
+            _element = nullptr;
+            for (const auto& series : _series) {
+                series->_element = nullptr;
+            }
+        });
 
         _plot = makeElement(_element->entity(), "plot", ElementType::Image, 0.0f, 0.0f);
         paint(_plot, Color(theme.plotBackground.r, theme.plotBackground.g, theme.plotBackground.b,
@@ -373,13 +378,15 @@ namespace visutwin::canvas::ui
                 high = std::max(high, static_cast<double>(value));
             }
         };
+        const double xLow = std::min(_x.min, _x.max);
+        const double xHigh = std::max(_x.min, _x.max);
         for (const auto& series : _series) {
             if (!series->_visible) {
                 continue;
             }
             for (size_t i = 0; i < series->_x.size(); ++i) {
                 const double x = series->_x[i];
-                if (x < _x.min || x > _x.max) {
+                if (x < xLow || x > xHigh) {
                     continue;
                 }
                 take(series->_y[i]);

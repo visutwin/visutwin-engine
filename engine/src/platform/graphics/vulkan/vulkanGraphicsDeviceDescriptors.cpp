@@ -294,13 +294,14 @@ namespace visutwin::canvas
         {
         public:
             VulkanGraphicsDevice* device = nullptr;
+            std::weak_ptr<bool> deviceAlive;
             VkDescriptorPool pool = VK_NULL_HANDLE;
             VkDescriptorSet set = VK_NULL_HANDLE;
             std::vector<VkSampler> samplers;
 
             ~VulkanBindlessTable() override
             {
-                if (!device) {
+                if (!device || deviceAlive.expired()) {
                     return;
                 }
                 device->deferDestroy([vk = device->device(), pool = pool, samplers = samplers] {
@@ -328,6 +329,7 @@ namespace visutwin::canvas
         }
         auto table = std::make_shared<VulkanBindlessTable>();
         table->device = this;
+        table->deviceAlive = aliveToken();
 
         // Its own pool: the set lives as long as the table, not a frame.
         std::array<VkDescriptorPoolSize, 2> poolSizes{};
@@ -572,49 +574,52 @@ namespace visutwin::canvas
             }
             _bindlessGeneration = generation;
         }
-        // Only up to the highest index ever registered: past it no lane names an entry, and the
-        // 2D table is large. 2D entry 0 ("no map", read as white by a zero lane) always.
-        size_t reserve = kSamplers;
-        for (size_t k = 0; k < kCapacities.size(); ++k) {
-            auto& synced = frame.synced[k];
-            const size_t registered = std::max<size_t>(_bindlessSnapshots[k].size(), k == 0 ? 1 : 0);
-            const size_t extent = std::min<size_t>(kCapacities[k], std::max(registered, synced.size()));
-            synced.resize(extent, UINT64_MAX);
-            reserve += extent;
-        }
-        infos.reserve(reserve);
-        for (size_t k = 0; k < kCapacities.size(); ++k) {
-            const auto& snapshot = _bindlessSnapshots[k];
-            auto& synced = frame.synced[k];
-            for (uint32_t i = 0; i < synced.size(); ++i) {
-                const uint64_t version = i < snapshot.size() ? snapshot[i].version : 0;
-                if (synced[i] == version) {
-                    continue;
-                }
-                VkImageView view = VK_NULL_HANDLE;
-                if (i < snapshot.size()) {
-                    const Texture* texture = snapshot[i].texture;
-                    if (texture && texture->device() == this) {
-                        if (auto* vkTex = static_cast<gpu::VulkanTexture*>(texture->impl())) {
-                            view = vkTex->imageView();
+        if (frame.textureGeneration != _bindlessGeneration) {
+            // Only up to the highest index ever registered: past it no lane names an entry, and the
+            // 2D table is large. 2D entry 0 ("no map", read as white by a zero lane) always.
+            size_t reserve = kSamplers;
+            for (size_t k = 0; k < kCapacities.size(); ++k) {
+                auto& synced = frame.synced[k];
+                const size_t registered = std::max<size_t>(_bindlessSnapshots[k].size(), k == 0 ? 1 : 0);
+                const size_t extent = std::min<size_t>(kCapacities[k], std::max(registered, synced.size()));
+                synced.resize(extent, UINT64_MAX);
+                reserve += extent;
+            }
+            infos.reserve(reserve);
+            for (size_t k = 0; k < kCapacities.size(); ++k) {
+                const auto& snapshot = _bindlessSnapshots[k];
+                auto& synced = frame.synced[k];
+                for (uint32_t i = 0; i < synced.size(); ++i) {
+                    const uint64_t version = i < snapshot.size() ? snapshot[i].version : 0;
+                    if (synced[i] == version) {
+                        continue;
+                    }
+                    VkImageView view = VK_NULL_HANDLE;
+                    if (i < snapshot.size()) {
+                        const Texture* texture = snapshot[i].texture;
+                        if (texture && texture->device() == this) {
+                            if (auto* vkTex = static_cast<gpu::VulkanTexture*>(texture->impl())) {
+                                view = vkTex->imageView();
+                            }
                         }
                     }
-                }
-                if (view == VK_NULL_HANDLE && k != 0) {
+                    if (view == VK_NULL_HANDLE && k != 0) {
+                        synced[i] = version;
+                        continue;
+                    }
+                    infos.push_back({VK_NULL_HANDLE, view != VK_NULL_HANDLE ? view : _whiteImageView,
+                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+                    VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                    write.dstSet = frame.set;
+                    write.dstBinding = 1u + static_cast<uint32_t>(k);
+                    write.dstArrayElement = i;
+                    write.descriptorCount = 1;
+                    write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+                    writes.push_back(write);
                     synced[i] = version;
-                    continue;
                 }
-                infos.push_back({VK_NULL_HANDLE, view != VK_NULL_HANDLE ? view : _whiteImageView,
-                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
-                VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-                write.dstSet = frame.set;
-                write.dstBinding = 1u + static_cast<uint32_t>(k);
-                write.dstArrayElement = i;
-                write.descriptorCount = 1;
-                write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-                writes.push_back(write);
-                synced[i] = version;
             }
+            frame.textureGeneration = _bindlessGeneration;
         }
         // The infos vector is stable now: point each write at its info.
         size_t infoIndex = 0;

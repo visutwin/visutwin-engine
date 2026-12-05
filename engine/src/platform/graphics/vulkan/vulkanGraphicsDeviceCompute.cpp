@@ -130,11 +130,7 @@ namespace visutwin::canvas
                 bindings.types.push_back(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
             }
 
-            std::vector<std::pair<std::string, Texture*>> parameters(
-                compute.textureParameters().begin(),
-                compute.textureParameters().end());
-            std::ranges::sort(parameters, {}, &decltype(parameters)::value_type::first);
-            for (const auto& [name, texture] : parameters) {
+            for (const auto& [name, texture] : compute.textureParameters()) {
                 // A texture never uploaded has no image yet; upload it now.
                 if (texture) {
                     auto* pendingTexture = dynamic_cast<gpu::VulkanTexture*>(texture->impl());

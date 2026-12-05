@@ -259,6 +259,10 @@ vt_status vt_poll_events(vt_engine* engine, int32_t* quit)
                     input.wheel_x += event.wheel.x;
                     input.wheel_y += event.wheel.y;
                     break;
+                case SDL_EVENT_WINDOW_RESIZED:
+                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                    engine->engine->updateCanvasSize();
+                    break;
                 case SDL_EVENT_WINDOW_MOUSE_ENTER:
                     input.inside = 1;
                     break;

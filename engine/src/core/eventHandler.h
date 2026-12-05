@@ -254,16 +254,21 @@ namespace visutwin::canvas
             }
         }
 
-        std::unordered_map<std::string, std::vector<EventHandle*>> _callbacks;
+        struct DispatchGuard
+        {
+            bool alive = true;
+            DispatchGuard* prev = nullptr;
+        };
 
-        // The lists currently being dispatched.
-        std::unordered_map<std::string, std::vector<EventHandle*>> _callbackActive;
+        std::unordered_map<std::string, std::vector<EventHandle*>> _callbacks;
 
         // Removed handles are released only by compactRemovedHandles() once no fire() is on the stack.
         std::vector<std::shared_ptr<EventHandle>> _eventHandles;
 
         // fire() frames on the stack; compaction mid-dispatch would leave dangling pointers.
         int _dispatchDepth = 0;
+        bool _hasRemovedHandles = false;
+        mutable DispatchGuard* _activeDispatch = nullptr;
     };
 
     template<typename... Args>
@@ -278,49 +283,37 @@ namespace visutwin::canvas
             return this;
         }
 
-        std::vector<EventHandle*>* callbacks = nullptr;
-        // Local, not static: a nested fire() must not clobber the list an outer frame iterates.
-        std::vector<EventHandle*> clonedCallbacks;
-        std::vector<EventHandle*>& callbacksInitial = callbacksIt->second;
-
-        bool ownsActiveEntry = false;
-        auto activeIt = _callbackActive.find(name);
-        if (activeIt == _callbackActive.end()) {
-            _callbackActive[name] = callbacksInitial;
-            ownsActiveEntry = true;
-        } else if (activeIt->second != callbacksInitial) {
-            // The active list was modified during a dispatch: iterate a clone.
-            clonedCallbacks = callbacksInitial;
-            callbacks = &clonedCallbacks;
-        }
-        // else: a reentrant fire of the same, unmodified list shares the active entry, which only
-        // its creator (ownsActiveEntry) may erase.
-
-        std::vector<EventHandle*>& activeCallbacks = callbacks ? *callbacks : _callbackActive[name];
+        // Snapshot on the stack so mutations or destruction of `this` during dispatch stay safe.
+        std::vector<EventHandle*> activeCallbacks = callbacksIt->second;
         EventArgs eventArgs;
         eventArgs.reserve(sizeof...(Args));
         (eventArgs.emplace_back(std::forward<Args>(args)), ...);
 
-        // Unwinds even when a callback throws: a raised depth would stop compaction for good, and a
-        // stale active entry would be iterated by every later fire.
+        DispatchGuard guard{true, _activeDispatch};
+        _activeDispatch = &guard;
+
+        // Unwinds even when a callback throws, and guards against callbacks that destroy `this`.
         struct DispatchScope
         {
             EventHandler& handler;
-            const std::string& name;
-            bool ownsActiveEntry;
+            DispatchGuard& guard;
             ~DispatchScope()
             {
-                --handler._dispatchDepth;
-                if (ownsActiveEntry) {
-                    handler._callbackActive.erase(name);
+                if (!guard.alive) {
+                    return;
                 }
+                handler._activeDispatch = guard.prev;
+                --handler._dispatchDepth;
                 handler.compactRemovedHandles();   // no-op unless this was the outermost fire()
             }
         };
         ++_dispatchDepth;
-        const DispatchScope scope{*this, name, ownsActiveEntry};
+        const DispatchScope scope{*this, guard};
 
         for (size_t i = 0; i < activeCallbacks.size(); i++) {
+            if (!guard.alive) {
+                return nullptr;
+            }
             EventHandle* evt = activeCallbacks[i];
             // DEVIATION: a handle removed during this dispatch is skipped (upstream still calls
             // it): its owner may already be destroyed.
@@ -339,6 +332,6 @@ namespace visutwin::canvas
             evt->callback(eventArgs);
         }
 
-        return this;
+        return guard.alive ? this : nullptr;
     }
 }

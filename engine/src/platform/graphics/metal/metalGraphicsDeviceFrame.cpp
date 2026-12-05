@@ -59,6 +59,7 @@ namespace visutwin::canvas
         _paletteRing->beginFrame();
         _pendingPaletteOffset = SIZE_MAX;
         _bindlessFrameSlot = (_bindlessFrameSlot + 1) % _bindlessFrameBuffers.size();
+        _bindlessCommittedThisFrame = false;
         syncBindlessTable();
         // The cluster buffer sets advance with the rings.
         _clusterFrameSlot = (_clusterFrameSlot + 1) % _clusterBufferSets.size();

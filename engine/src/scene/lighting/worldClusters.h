@@ -169,6 +169,7 @@ namespace visutwin::canvas
 
         // Flat cell data: totalCells * maxLightsPerCell uint8 indices (1-based; 0=empty).
         std::vector<uint8_t> _cellData;
+        std::vector<int> _cellCounts;
 
         Vector3 _boundsMin = Vector3(0.0f);
         Vector3 _boundsMax = Vector3(0.0f);

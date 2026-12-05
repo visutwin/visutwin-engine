@@ -249,9 +249,37 @@ namespace visutwin::canvas
         // canvas points with y up from the bottom.
         const Segment rayScreen{Vector3(localX, sh - localY, 1.0f), Vector3(localX, sh - localY, -1.0f)};
 
-        // Any other by a ray from the near plane to the far plane through the point.
-        std::optional<Segment> ray3d;
+        // The candidates on a layer this camera draws, front first.
+        struct Candidate
         {
+            ElementComponent* element = nullptr;
+            const ScreenComponent* screen = nullptr;
+            std::vector<int> layers;
+        };
+        std::vector<Candidate> candidates;
+        bool hasWorldCandidate = false;
+        for (auto* element : instancesOf<ElementComponent>(_engine ? &_engine->components() : nullptr)) {
+            if (!(element && element->useInput() && element->entity() && element->entity()->engine() == _engine.get() &&
+                  element->active())) {
+                continue;
+            }
+            auto layers = elementLayers(element);
+            if (std::none_of(layers.begin(), layers.end(), [camera](const int id) { return camera->rendersLayer(id); })) {
+                continue;
+            }
+            const ScreenComponent* screen = element->screen() ? element->screenComponent() : nullptr;
+            if (!screen || !screen->screenSpace()) {
+                hasWorldCandidate = true;
+            }
+            candidates.push_back({element, screen, std::move(layers)});
+        }
+        if (candidates.empty()) {
+            return nullptr;
+        }
+
+        // World-space ray, built only when at least one candidate is not screen-space.
+        std::optional<Segment> ray3d;
+        if (hasWorldCandidate) {
             const float ndcX = localX / sw * 2.0f - 1.0f;
             const float ndcY = 1.0f - localY / sh * 2.0f;
             const Matrix4 view = camera->entity()->worldTransform().inverse();
@@ -263,23 +291,15 @@ namespace visutwin::canvas
             }
         }
 
-        // The candidates, front first.
-        std::vector<ElementComponent*> elements;
-        for (auto* element : instancesOf<ElementComponent>(_engine ? &_engine->components() : nullptr)) {
-            if (element && element->useInput() && element->entity() && element->entity()->engine() == _engine.get() &&
-                element->active()) {
-                elements.push_back(element);
-            }
-        }
         const LayerComposition* composition = _engine->scene() ? _engine->scene()->layers().get() : nullptr;
-        const auto compare = [composition](const ElementComponent* a, const ElementComponent* b) {
+        const auto compare = [composition](const Candidate& a, const Candidate& b) {
             if (composition) {
-                if (const int order = composition->sortTransparentLayers(elementLayers(a), elementLayers(b)); order != 0) {
+                if (const int order = composition->sortTransparentLayers(a.layers, b.layers); order != 0) {
                     return order;
                 }
             }
-            const ScreenComponent* sa = a->screen() ? a->screenComponent() : nullptr;
-            const ScreenComponent* sb = b->screen() ? b->screenComponent() : nullptr;
+            const ScreenComponent* sa = a.screen;
+            const ScreenComponent* sb = b.screen;
             if (sa && !sb) {
                 return -1;
             }
@@ -295,20 +315,16 @@ namespace visutwin::canvas
             if (sb->screenSpace() && !sa->screenSpace()) {
                 return 1;
             }
-            return b->drawOrder() - a->drawOrder();
+            return b.element->drawOrder() - a.element->drawOrder();
         };
-        std::stable_sort(elements.begin(), elements.end(),
-            [&compare](const ElementComponent* a, const ElementComponent* b) { return compare(a, b) < 0; });
+        std::stable_sort(candidates.begin(), candidates.end(),
+            [&compare](const Candidate& a, const Candidate& b) { return compare(a, b) < 0; });
 
         ElementComponent* result = nullptr;
         float closest = std::numeric_limits<float>::infinity();
-        for (auto* element : elements) {
-            // Only an element on a layer this camera draws.
-            const auto layers = elementLayers(element);
-            if (std::none_of(layers.begin(), layers.end(), [camera](const int id) { return camera->rendersLayer(id); })) {
-                continue;
-            }
-            const ScreenComponent* screen = element->screen() ? element->screenComponent() : nullptr;
+        for (const auto& candidate : candidates) {
+            ElementComponent* element = candidate.element;
+            const ScreenComponent* screen = candidate.screen;
             if (screen && screen->screenSpace()) {
                 // A screen-space element that is hit wins outright.
                 if (checkElement(rayScreen, element, true) >= 0.0f) {
@@ -353,13 +369,17 @@ namespace visutwin::canvas
     {
         ElementInputEvent* pointer = &event;
         for (ElementComponent* element = event.element; element;) {
+            Entity* parent = parentEntity(element->entity());
+            ElementComponent* next = parent ? parent->findComponent<ElementComponent>() : nullptr;
+            if (next) {
+                watchElement(next);
+            }
             element->fire(name, pointer);
             if (event.propagationStopped()) {
                 _propagationStopped = true;
                 break;
             }
-            Entity* parent = parentEntity(element->entity());
-            element = parent ? parent->findComponent<ElementComponent>() : nullptr;
+            element = (next && _watched.contains(next)) ? next : nullptr;
         }
     }
 
@@ -423,11 +443,11 @@ namespace visutwin::canvas
         }
 
         if (lastHovered != _hoveredElement) {
-            if (lastHovered) {
+            if (lastHovered && _watched.contains(lastHovered)) {
                 auto event = makeEvent(lastHovered);
                 fireEvent("mouseleave", event);
             }
-            if (_hoveredElement) {
+            if (_hoveredElement && _watched.contains(_hoveredElement)) {
                 auto event = makeEvent(_hoveredElement);
                 fireEvent("mouseenter", event);
             }
@@ -581,14 +601,21 @@ namespace visutwin::canvas
         // Released over the element it started on: a click.
         const auto cameras = sortedCameras();
         for (auto camera = cameras.rbegin(); camera != cameras.rend(); ++camera) {
+            if (!_watched.contains(info.element)) {
+                return;
+            }
             if (elementAt(*camera, x, y) == info.element && !_clickedElements.contains(info.element)) {
                 auto event = makeEvent();
                 fireEvent("click", event);
-                _clickedElements[info.element] = std::chrono::steady_clock::now();
+                if (_watched.contains(info.element)) {
+                    _clickedElements[info.element] = std::chrono::steady_clock::now();
+                }
             }
         }
-        auto event = makeEvent();
-        fireEvent("touchend", event);
+        if (_watched.contains(info.element)) {
+            auto event = makeEvent();
+            fireEvent("touchend", event);
+        }
     }
 
     void ElementInput::onTouchCancel(const int64_t id, const float x, const float y)
@@ -671,6 +698,11 @@ namespace visutwin::canvas
             }
             break;
         }
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            _pressedElement = nullptr;
+            _touchedElements.clear();
+            _touchLeaveFired.clear();
+            break;
         default:
             break;
         }

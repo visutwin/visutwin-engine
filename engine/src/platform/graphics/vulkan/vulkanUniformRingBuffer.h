@@ -116,14 +116,14 @@ namespace visutwin::canvas
         [[nodiscard]] std::optional<uint32_t> allocate(
             const void* data, VkDeviceSize size)
         {
-            if (data == nullptr || size == 0 || size > _regionSize ||
+            if (data == nullptr || size == 0 ||
                 size > std::numeric_limits<VkDeviceSize>::max() - (_alignment - 1)) {
                 return std::nullopt;
             }
             const VkDeviceSize aligned = alignUp(size, _alignment);
             // Counted whether or not it fits: growth follows the demand.
             _requestedBytes += aligned;
-            if (_cursor > _regionSize - aligned) {
+            if (aligned > _regionSize || _cursor > _regionSize - aligned) {
                 return std::nullopt;
             }
             const VkDeviceSize offset = _frameIndex * _regionSize + _cursor;

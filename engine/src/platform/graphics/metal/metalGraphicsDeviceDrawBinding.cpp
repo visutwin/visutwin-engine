@@ -307,6 +307,9 @@ namespace visutwin::canvas
                 set.cellCapacity = cellSize * 2;
                 set.cell = _device->newBuffer(set.cellCapacity, MTL::ResourceStorageModeShared);
             }
+            if (!set.light || !set.cell) {
+                return;
+            }
             std::memcpy(set.light->contents(), lightData, lightSize);
             std::memcpy(set.cell->contents(), cellData, cellSize);
             _clusterLightBuffer = set.light;
@@ -406,10 +409,12 @@ namespace visutwin::canvas
     {
         if (!_shader && _renderPassEncoder && nullVariantSkipsDraw()) {
             // A variant whose program is still compiling: left out until it is built.
+            clearPendingDrawResources();
             noteDeferredDraw();
             return std::nullopt;
         }
         if (!_shader || !_renderPassEncoder) {
+            clearPendingDrawResources();
             spdlog::warn("Draw skipped: shader or render encoder is not set");
             return std::nullopt;
         }
@@ -422,13 +427,16 @@ namespace visutwin::canvas
             _skippingDrawSequence = !bindDrawPipeline(passEncoder, primitive, indexBuffer);
         }
         if (_skippingDrawSequence) {
+            clearPendingDrawResources();
             return std::nullopt;
         }
         auto indexBinding = resolveIndexBinding(indexBuffer);
         if (!indexBinding) {
+            clearPendingDrawResources();
             return std::nullopt;
         }
         if (_cullMode == CullMode::CULLFACE_FRONTANDBACK) {
+            clearPendingDrawResources();
             return std::nullopt;
         }
         applyEncoderCullMode(passEncoder);
@@ -471,6 +479,9 @@ namespace visutwin::canvas
         }
         const auto indexBinding = prepareDraw(primitive, indexBuffer, first);
         if (!indexBinding) {
+            if (last) {
+                clearVertexBuffer();
+            }
             return;
         }
         encodeDraw(_renderPassEncoder, primitive, *indexBinding, numInstances, indirectSlot);
@@ -496,6 +507,7 @@ namespace visutwin::canvas
         // Metal has no multi-draw call: the state is bound once, then each sub-draw is encoded.
         const auto indexBinding = prepareDraw(primitive, indexBuffer, true);
         if (!indexBinding) {
+            clearVertexBuffer();
             return;
         }
         for (const MultiDrawCommand& command : commands) {
@@ -523,6 +535,7 @@ namespace visutwin::canvas
         // No multi-draw call: the state is bound once, then each command is an indirect draw.
         const auto indexBinding = prepareDraw(primitive, indexBuffer, true);
         if (!indexBinding) {
+            clearVertexBuffer();
             return;
         }
         for (int i = 0; i < drawCount; ++i) {
@@ -865,6 +878,22 @@ namespace visutwin::canvas
                 _encoderStencilReferenceValid = true;
             }
         }
+    }
+
+    void MetalGraphicsDevice::clearPendingDrawResources()
+    {
+        _pendingPaletteOffset = SIZE_MAX;
+        _pendingMorphDeltaBuffer = nullptr;
+        _pendingMorphParamsSize = 0;
+        _pendingParticleBuffer = nullptr;
+        _pendingParticleOrderBuffer = nullptr;
+        _pendingParticleMeshBuffer = nullptr;
+        _pendingParticleParamsSize = 0;
+        _pendingGSplatBuffer = nullptr;
+        _pendingGSplatOrderBuffer = nullptr;
+        _pendingGSplatShBuffer = nullptr;
+        _pendingGSplatParamsSize = 0;
+        _indirectDrawBuffer = nullptr;
     }
 
     void MetalGraphicsDevice::bindPendingDrawResources(MTL::RenderCommandEncoder* passEncoder)

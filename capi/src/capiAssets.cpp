@@ -158,7 +158,8 @@ vt_status vt_scene_load(vt_engine* engine, const char* path, const vt_entity par
             return fail(VT_ERROR_INVALID_ARGUMENT, result.error);
         }
         if (!result.sceneResources.empty()) {
-            engine->environment = std::const_pointer_cast<void>(result.sceneResources.back());
+            engine->environment = std::make_shared<std::vector<std::shared_ptr<const void>>>(
+                std::move(result.sceneResources));
         }
         if (warnings) {
             *warnings = static_cast<uint32_t>(result.warnings.size());
