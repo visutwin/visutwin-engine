@@ -186,6 +186,7 @@ visutwin_add_unit_test(visutwin-gsplat-sort-keys-tests gsplat-sort-keys gsplatSo
 visutwin_add_unit_test(visutwin-lightmapper-bvh-tests lightmapper-bvh lightmapperBvhTests.cpp)
 visutwin_add_unit_test(visutwin-lightmap-filters-tests lightmap-filters lightmapFiltersTests.cpp)
 visutwin_add_unit_test(visutwin-lightmap-unwrap-tests lightmap-unwrap lightmapUnwrapTests.cpp)
+visutwin_add_unit_test(visutwin-lightmap-seams-tests lightmap-seams lightmapSeamsTests.cpp)
 visutwin_add_unit_test(visutwin-light-radiance-tests light-radiance lightRadianceTests.cpp)
 visutwin_add_unit_test(visutwin-standard-material-workflow-tests standard-material-workflow standardMaterialWorkflowTests.cpp)
 visutwin_add_unit_test(visutwin-wide-line-segment-buffer-tests wide-line-segment-buffer wideLineSegmentBufferTests.cpp)

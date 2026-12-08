@@ -84,6 +84,9 @@ namespace visutwin::canvas
             std::vector<Vec2d> uv;                      // world units, from the chart's corner
             double width = 0.0;
             double height = 0.0;
+            // Texels per unit along each axis: the atlas density, more for a chart under the minimum.
+            double densityX = 0.0;
+            double densityY = 0.0;
             LightmapUnwrap::Chart cell;
         };
 
@@ -555,15 +558,20 @@ namespace visutwin::canvas
 
         // Shelves across the atlas, tallest charts first; false when they do not fit.
         bool packCharts(std::vector<ChartData>& charts, const std::vector<uint32_t>& order, const double density,
-            const double border, const int resolution)
+            const double border, const int resolution, const double minTexels)
         {
             struct Shelf { int x = 0; int y = 0; int height = 0; };
             std::vector<Shelf> shelves;
             int used = 0;
             for (const uint32_t index : order) {
                 ChartData& chart = charts[index];
-                const double w = std::ceil(chart.width * density + border * 2.0);
-                const double h = std::ceil(chart.height * density + border * 2.0);
+                const auto axisDensity = [&](const double extent) {
+                    return extent > 0.0 && extent * density < minTexels ? minTexels / extent : density;
+                };
+                chart.densityX = axisDensity(chart.width);
+                chart.densityY = axisDensity(chart.height);
+                const double w = std::ceil(chart.width * chart.densityX + border * 2.0);
+                const double h = std::ceil(chart.height * chart.densityY + border * 2.0);
                 if (!(w <= resolution) || !(h <= resolution)) {
                     return false;
                 }
@@ -609,6 +617,7 @@ namespace visutwin::canvas
         LightmapUnwrap result;
         // Half a texel past the gutter keeps a chart's edge off the centres of the gutter's texels.
         const double border = padding + 0.5;
+        const double minTexels = std::max(static_cast<double>(options.minChartTexels), 0.0);
         double density = 0.0;
         if (!charts.empty()) {
             std::vector<uint32_t> order(charts.size());
@@ -619,7 +628,7 @@ namespace visutwin::canvas
                 return charts[a].height != charts[b].height ? charts[a].height > charts[b].height
                                                             : charts[a].width > charts[b].width;
             });
-            if (options.texelsPerUnit > 0.0f && packCharts(charts, order, options.texelsPerUnit, border, resolution)) {
+            if (options.texelsPerUnit > 0.0f && packCharts(charts, order, options.texelsPerUnit, border, resolution, minTexels)) {
                 density = options.texelsPerUnit;
             } else {
                 double area = 0.0;
@@ -631,7 +640,7 @@ namespace visutwin::canvas
                 bool packed = false;
                 for (int iteration = 0; iteration < 24; ++iteration) {
                     const double middle = (low + high) * 0.5;
-                    if (packCharts(charts, order, middle, border, resolution)) {
+                    if (packCharts(charts, order, middle, border, resolution, minTexels)) {
                         low = middle;
                         packed = true;
                     } else {
@@ -639,7 +648,7 @@ namespace visutwin::canvas
                     }
                 }
                 // The last trial may have failed and left cells of a density that does not fit.
-                if (!packed || !packCharts(charts, order, low, border, resolution)) {
+                if (!packed || !packCharts(charts, order, low, border, resolution, minTexels)) {
                     return std::nullopt;
                 }
                 density = low;
@@ -663,10 +672,10 @@ namespace visutwin::canvas
                 std::array<Vec2d, 3> rounded{};
                 for (size_t j = 0; j < 3; ++j) {
                     const Vec2d& p = chart.uv[chart.triangles[i][j]];
-                    const auto atlas = [&](const double value, const int cell) {
-                        return static_cast<float>((cell + border + value * density) / resolution);
+                    const auto atlas = [&](const double value, const int cell, const double axisDensity) {
+                        return static_cast<float>((cell + border + value * axisDensity) / resolution);
                     };
-                    faceUv[f][j] = {atlas(p[0], chart.cell.x), atlas(p[1], chart.cell.y)};
+                    faceUv[f][j] = {atlas(p[0], chart.cell.x, chart.densityX), atlas(p[1], chart.cell.y, chart.densityY)};
                     rounded[j] = {faceUv[f][j][0], faceUv[f][j][1]};
                 }
                 // A triangle that rounding collapsed or flipped would be baked from behind.
@@ -723,32 +732,31 @@ namespace visutwin::canvas
         return result;
     }
 
-    std::shared_ptr<Mesh> unwrapLightmapMesh(GraphicsDevice& device, const Mesh& mesh,
-        const LightmapUnwrapOptions& options, LightmapUnwrap* unwrap)
+    bool readPackedTriangles(const Mesh& mesh, std::vector<PackedVertex>& vertices, std::vector<uint32_t>& indices)
     {
         const auto vertexBuffer = mesh.getVertexBuffer();
         const auto indexBuffer = mesh.getIndexBuffer();
         const Primitive primitive = mesh.getPrimitive();
         if (!vertexBuffer || !vertexBuffer->format() || !formatIsPackedVertexLayout(*vertexBuffer->format()) ||
             primitive.type != PrimitiveType::PRIMITIVE_TRIANGLES || primitive.base < 0 || primitive.count < 3) {
-            return nullptr;
+            return false;
         }
         const auto& bytes = vertexBuffer->storage();
         const size_t vertexCount = static_cast<size_t>(std::max(vertexBuffer->numVertices(), 0));
         if (vertexCount == 0 || bytes.size() != vertexCount * sizeof(PackedVertex)) {
-            return nullptr;
+            return false;
         }
-        std::vector<PackedVertex> vertices(vertexCount);
+        vertices.resize(vertexCount);
         std::memcpy(vertices.data(), bytes.data(), bytes.size());
 
         const size_t first = static_cast<size_t>(primitive.base);
         const size_t count = static_cast<size_t>(primitive.count) / 3 * 3;
-        std::vector<uint32_t> indices(count);
+        indices.resize(count);
         if (primitive.indexed && indexBuffer) {
             const auto& indexBytes = indexBuffer->storage();
             const size_t size = static_cast<size_t>(indexFormatBytes(indexBuffer->format()));
             if ((first + count) * size > indexBytes.size()) {
-                return nullptr;
+                return false;
             }
             for (size_t i = 0; i < count; ++i) {
                 uint32_t value = 0;
@@ -759,6 +767,17 @@ namespace visutwin::canvas
             for (size_t i = 0; i < count; ++i) {
                 indices[i] = static_cast<uint32_t>(first + i);
             }
+        }
+        return true;
+    }
+
+    std::shared_ptr<Mesh> unwrapLightmapMesh(GraphicsDevice& device, const Mesh& mesh,
+        const LightmapUnwrapOptions& options, LightmapUnwrap* unwrap)
+    {
+        std::vector<PackedVertex> vertices;
+        std::vector<uint32_t> indices;
+        if (!readPackedTriangles(mesh, vertices, indices)) {
+            return nullptr;
         }
 
         std::optional<LightmapUnwrap> result = unwrapLightmapUvs(vertices, indices, options);
@@ -771,7 +790,7 @@ namespace visutwin::canvas
             lo = Vector3(std::min(lo.getX(), v.px), std::min(lo.getY(), v.py), std::min(lo.getZ(), v.pz));
             hi = Vector3(std::max(hi.getX(), v.px), std::max(hi.getY(), v.py), std::max(hi.getZ(), v.pz));
         }
-        auto unwrapped = createPackedMesh(device, vertexBuffer->format(), result->vertices, result->indices, lo, hi);
+        auto unwrapped = createPackedMesh(device, mesh.getVertexBuffer()->format(), result->vertices, result->indices, lo, hi);
         if (unwrap) {
             *unwrap = std::move(*result);
         }

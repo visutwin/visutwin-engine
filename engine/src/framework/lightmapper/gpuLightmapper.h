@@ -39,7 +39,8 @@ namespace visutwin::canvas
      * Usage: bake(), then update() once per frame after Engine::render() until it returns true.
      *
      * DEVIATIONS: no BAKE_COLORDIR (no directional-lightmap path); the bake spans several frames
-     * instead of one call; lightmaps are always RGBA16F linear, baked texels marked by alpha.
+     * instead of one call; lightmaps are always RGBA16F linear, baked texels marked by alpha; the
+     * optional seam stitch and gutter fill.
      */
     class GpuLightmapper
     {
@@ -70,6 +71,14 @@ namespace visutwin::canvas
             bool lightmapFilterEnabled = false;
             float lightmapFilterRange = 10.0f;
             float lightmapFilterSmoothness = 0.2f;
+
+            /// Stitches the seams between charts (lightmapSeams.h): a smooth surface cut in the atlas
+            /// reads the same from both sides. Each lightmap is read back and finished on the CPU,
+            /// which blocks; implies `gutterFill`. A mesh not in the packed layout is only filled.
+            bool seamStitch = false;
+            /// Fills every texel outside the charts from the nearest charts (push-pull) in place of
+            /// the dilate, on the CPU as above.
+            bool gutterFill = false;
 
             /// What the bake cameras look at from `bakeCameraDistance`: only steers directional shadow
             /// fitting (the UV-space vertex stage ignores the camera). Cover the whole scene.
@@ -135,6 +144,8 @@ namespace visutwin::canvas
         void applyAmbientOcclusion();
         /// Denoise or dilate into the temporary target, then dilate back.
         void postprocessLightmaps();
+        /// The stitch and fill of one lightmap, replacing its texture; false when it could not be read back.
+        bool finishOnCpu(size_t index);
         const std::shared_ptr<RenderTarget>& tempTarget(int size);
 
         void destroyBakeNodes();

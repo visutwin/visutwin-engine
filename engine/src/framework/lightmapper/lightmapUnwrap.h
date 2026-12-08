@@ -33,6 +33,10 @@ namespace visutwin::canvas
         /// Texels per unit of length; zero takes the largest density that fits the atlas. A
         /// density that does not fit falls back to the fit (`LightmapUnwrap::fitted`).
         float texelsPerUnit = 0.0f;
+        /// A chart narrower than this many texels is widened to it along that axis alone, past
+        /// `maxStretch`: a part thinner than a texel would otherwise cover no texel centre and bake
+        /// nothing.
+        float minChartTexels = 2.0f;
         /// Scale the lengths are measured under: the node's world scale, so that a stretched
         /// mesh gets texels in proportion to what is seen.
         Vector3 scale{1.0f, 1.0f, 1.0f};
@@ -79,6 +83,10 @@ namespace visutwin::canvas
      */
     std::optional<LightmapUnwrap> unwrapLightmapUvs(std::span<const PackedVertex> vertices,
         std::span<const uint32_t> indices, const LightmapUnwrapOptions& options = {});
+
+    /// The packed vertices and triangle indices of a mesh from its CPU storage; false when it is
+    /// not a packed-layout triangle list or keeps no storage.
+    bool readPackedTriangles(const Mesh& mesh, std::vector<PackedVertex>& vertices, std::vector<uint32_t>& indices);
 
     /**
      * A copy of `mesh` with unwrapped UV1, or nullptr when it is not a packed-layout triangle list

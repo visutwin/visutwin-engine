@@ -381,6 +381,10 @@ private:
         GpuLightmapper::Options gpuOptions;
         gpuOptions.lightmapSizeMultiplier = 512.0f;   // JS: app.scene.lightmapSizeMultiplier
         gpuOptions.lightmapMaxResolution = 1024;      // JS: app.scene.lightmapMaxResolution
+        // VISUTWIN_LIGHTMAP_SEAMS=1 stitches the chart seams and fills the gutters by push-pull.
+        if (const char* value = std::getenv("VISUTWIN_LIGHTMAP_SEAMS"); value && value[0] == '1') {
+            gpuOptions.seamStitch = true;
+        }
         if (_unwrapResolution > 0) {
             // The unwrap's gutter is in texels of its own atlas size.
             gpuOptions.lightmapSizeMultiplier = 0.0f;

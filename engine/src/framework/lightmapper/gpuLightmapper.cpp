@@ -9,12 +9,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <initializer_list>
 #include <string>
+#include <vector>
 
 #include <spdlog/spdlog.h>
 
 #include "lightmapFilters.h"
+#include "lightmapSeams.h"
+#include "lightmapUnwrap.h"
+#include "core/math/halfFloat.h"
 #include "scene/shader-lib/slangShaders.h"
 #include "framework/engine.h"
 #include "framework/entity.h"
@@ -605,7 +610,9 @@ namespace visutwin::canvas
         const auto dilateShader = filterShader(device, FilterKind::Dilate);
         const bool filter = _options.lightmapFilterEnabled;
         const auto denoiseShader = filter ? filterShader(device, FilterKind::Denoise) : nullptr;
-        if (!dilateShader || (filter && !denoiseShader)) {
+        const bool onCpu = _options.seamStitch || _options.gutterFill;
+        const auto copyShader = onCpu && filter ? filterShader(device, FilterKind::Copy) : nullptr;
+        if (!dilateShader || (filter && !denoiseShader) || (onCpu && filter && !copyShader)) {
             spdlog::error("GpuLightmapper: no lightmap filter shaders for this device");
             return;
         }
@@ -622,22 +629,102 @@ namespace visutwin::canvas
             }
         }
 
-        // Denoise (filter on) or dilate into the temp, then dilate back: one or two dilates.
-        device->beginOfflineWork();
-        for (const auto& lightmapRT : _targetsRT) {
+        // Denoise (filter on) or dilate into the temp, then dilate back: one or two dilates. `dilate`
+        // off leaves the gutters empty for the CPU fill.
+        const auto runFilters = [&](const std::shared_ptr<RenderTarget>& lightmapRT, const bool dilate) {
             Texture* lightmap = lightmapRT ? lightmapRT->colorBuffer() : nullptr;
-            if (!lightmap) {
-                continue;
+            if (!lightmap || (!dilate && !filter)) {
+                return;
             }
             const auto& temp = tempTarget(static_cast<int>(lightmap->width()));
             lightmap_filters::prepare(uniforms, static_cast<int>(lightmap->width()),
                 static_cast<int>(lightmap->height()));
             drawFilter(device, filter ? denoiseShader : dilateShader, temp, {lightmap}, uniforms,
                 filter ? "LightmapDenoise" : "LightmapDilate");
-            drawFilter(device, dilateShader, lightmapRT, {temp->colorBuffer()}, uniforms,
-                "LightmapDilate");
+            drawFilter(device, dilate ? dilateShader : copyShader, lightmapRT, {temp->colorBuffer()}, uniforms,
+                dilate ? "LightmapDilate" : "LightmapCopy");
+        };
+        device->beginOfflineWork();
+        for (const auto& lightmapRT : _targetsRT) {
+            runFilters(lightmapRT, !onCpu);
         }
         device->endOfflineWork();
+        if (!onCpu) {
+            return;
+        }
+
+        // A lightmap that cannot be read back falls back to the dilate.
+        std::vector<Texture*> unread;
+        for (size_t i = 0; i < _lightmaps.size(); ++i) {
+            if (_lightmaps[i] && !finishOnCpu(i)) {
+                unread.push_back(_lightmaps[i].get());
+            }
+        }
+        if (unread.empty()) {
+            return;
+        }
+        spdlog::warn("GpuLightmapper: {} lightmap(s) could not be read back; dilated instead", unread.size());
+        device->beginOfflineWork();
+        for (const auto& lightmapRT : _targetsRT) {
+            Texture* lightmap = lightmapRT ? lightmapRT->colorBuffer() : nullptr;
+            if (!lightmap || std::find(unread.begin(), unread.end(), lightmap) == unread.end()) {
+                continue;
+            }
+            // Already denoised above: two dilates.
+            const auto& temp = tempTarget(static_cast<int>(lightmap->width()));
+            lightmap_filters::prepare(uniforms, static_cast<int>(lightmap->width()),
+                static_cast<int>(lightmap->height()));
+            drawFilter(device, dilateShader, temp, {lightmap}, uniforms, "LightmapDilate");
+            drawFilter(device, dilateShader, lightmapRT, {temp->colorBuffer()}, uniforms, "LightmapDilate");
+        }
+        device->endOfflineWork();
+    }
+
+    bool GpuLightmapper::finishOnCpu(const size_t index)
+    {
+        Texture* lightmap = _lightmaps[index].get();
+        const int width = static_cast<int>(lightmap->width());
+        const int height = static_cast<int>(lightmap->height());
+        std::vector<uint8_t> bytes;
+        const size_t texels = static_cast<size_t>(width) * height;
+        if (!lightmap->read(bytes) || bytes.size() != texels * 4 * sizeof(uint16_t)) {
+            return false;
+        }
+        LightmapImage image;
+        image.width = width;
+        image.height = height;
+        image.rgba.resize(texels * 4);
+        for (size_t i = 0; i < texels * 4; ++i) {
+            uint16_t half = 0;
+            std::memcpy(&half, bytes.data() + i * sizeof(uint16_t), sizeof(uint16_t));
+            image.rgba[i] = halfToFloat(half);
+        }
+
+        int stitched = 0;
+        size_t seamCount = 0;
+        const MeshInstance* target = index < _targets.size() ? _targets[index] : nullptr;
+        std::vector<PackedVertex> vertices;
+        std::vector<uint32_t> indices;
+        if (_options.seamStitch && target && target->mesh() && readPackedTriangles(*target->mesh(), vertices, indices)) {
+            const std::vector<LightmapSeam> seams = findLightmapSeams(vertices, indices);
+            seamCount = seams.size();
+            stitched = stitchLightmapSeams(image, seams);
+        }
+        fillLightmapGutters(image);
+        spdlog::info("GpuLightmapper: lightmap {} ({}x{}): {} seam(s), {} texel(s) stitched, gutters filled",
+            index, width, height, seamCount, stitched);
+
+        for (size_t i = 0; i < texels * 4; ++i) {
+            // Coverage as 1 or 0: the bake's alpha is a count of accumulated frames.
+            const float value = i % 4 == 3 ? (image.rgba[i] > 0.0f ? 1.0f : 0.0f) : image.rgba[i];
+            const uint16_t half = floatToHalf(value);
+            std::memcpy(bytes.data() + i * sizeof(uint16_t), &half, sizeof(uint16_t));
+        }
+        auto finished = createLightmapTexture(_engine->graphicsDevice().get(), width, "gpuLightmap");
+        finished->setLevelData(0, bytes.data(), bytes.size());
+        finished->upload();
+        _lightmaps[index] = std::move(finished);
+        return true;
     }
 
     void GpuLightmapper::destroyBakeNodes()

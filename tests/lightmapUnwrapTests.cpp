@@ -458,6 +458,32 @@ namespace
             check(doubled->charts.size() == 2 && doubled->excludedFaces == 0, "double-sided: a chart per side");
         }
 
+        // A strip a thousandth as wide as the cube beside it: under a texel at the fitted density.
+        Soup thin = makeCube(2.0);
+        const uint32_t strip = static_cast<uint32_t>(thin.vertices.size());
+        thin.vertices.push_back(vertex(5.0, 0.0, 0.0, 0.0, 0.0, 1.0));
+        thin.vertices.push_back(vertex(7.0, 0.0, 0.0, 0.0, 0.0, 1.0));
+        thin.vertices.push_back(vertex(7.0, 0.002, 0.0, 0.0, 0.0, 1.0));
+        thin.vertices.push_back(vertex(5.0, 0.002, 0.0, 0.0, 0.0, 1.0));
+        thin.indices.insert(thin.indices.end(), {strip, strip + 1, strip + 2, strip, strip + 2, strip + 3});
+        const auto widened = unwrapLightmapUvs(thin.vertices, thin.indices, options);
+        if (check(widened.has_value() && widened->faceChart.back() >= 0, "thin strip: charted")) {
+            float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
+            for (size_t i = widened->indices.size() - 6; i < widened->indices.size(); ++i) {
+                const PackedVertex& v = widened->vertices[widened->indices[i]];
+                lo[0] = std::min(lo[0], v.u1 * 128.0f);
+                hi[0] = std::max(hi[0], v.u1 * 128.0f);
+                lo[1] = std::min(lo[1], v.v1 * 128.0f);
+                hi[1] = std::max(hi[1], v.v1 * 128.0f);
+            }
+            check(std::min(hi[0] - lo[0], hi[1] - lo[1]) >= 2.0f - 1e-3f, "thin strip: at least two texels wide in the atlas");
+            check(0.002f * widened->texelsPerUnit < 1.0f, "thin strip: it would have been under a texel wide");
+            LightmapUnwrapOptions exact = options;
+            exact.minChartTexels = 0.0f;
+            const auto narrow = unwrapLightmapUvs(thin.vertices, thin.indices, exact);
+            check(narrow && validate("thin strip, no minimum", thin, *narrow, exact).worstStretch < 1.01, "the minimum off keeps the density uniform");
+        }
+
         const Soup plain = makeCube(1.0);
         options.resolution = 8;
         options.padding = 4;
