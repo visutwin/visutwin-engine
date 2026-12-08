@@ -1111,11 +1111,12 @@ namespace visutwin::canvas
         const auto data = [](const std::vector<uint32_t>* words) { return words ? words->data() : nullptr; };
         const auto size = [](const std::vector<uint32_t>* words) { return words ? words->size() : size_t{0}; };
         // An ...InstancedVertex entry reads the per-instance attributes itself.
-        // The colour variant is the program's own entry, never the family's colourless one.
-        const bool ownInstanced = !code.vertexSpirv.empty() && (definition.vshader.ends_with("InstancedVertex") ||
-            definition.vshader.ends_with("InstancedColorVertex"));
-        const auto* instanced = definition.vshader.ends_with("InstancedColorVertex") ? nullptr : family("forwardInstancedVertex");
-        if (!instanced && ownInstanced) {
+        // The entry the variant names when it reads an instance colour, else the colourless one.
+        const auto* instanced = definition.vshader == "forwardInstancedColorVertex" ? family("forwardInstancedColorVertex") : nullptr;
+        if (!instanced) {
+            instanced = family("forwardInstancedVertex");
+        }
+        if (!instanced && definition.vshader.ends_with("InstancedVertex") && !code.vertexSpirv.empty()) {
             instanced = &code.vertexSpirv;
         }
         const auto* sky = family("forwardSkyVertex");
