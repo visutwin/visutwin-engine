@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <utility>
@@ -27,6 +28,7 @@
 #include "framework/assets/asset.h"
 #include "framework/lightmapper/gpuLightmapper.h"
 #include "framework/lightmapper/lightmapper.h"
+#include "framework/lightmapper/lightmapUnwrap.h"
 #include "platform/graphics/texture.h"
 #include "scene/constants.h"
 #include "scene/meshInstance.h"
@@ -104,6 +106,19 @@ protected:
         root()->addChild(houseEntity);
 
         _houseBounds = entityBounds(houseEntity);
+
+        // VISUTWIN_LIGHTMAP_UNWRAP=<atlas size> replaces the model's authored UV1 by a generated unwrap
+        // and bakes at that size, for comparing the two.
+        if (const char* value = std::getenv("VISUTWIN_LIGHTMAP_UNWRAP"); value && *value) {
+            _unwrapResolution = std::clamp(std::atoi(value), 64, 4096);
+            LightmapUnwrapOptions unwrapOptions;
+            unwrapOptions.resolution = _unwrapResolution;
+            int replaced = 0;
+            for (auto* render : houseEntity->findComponents<RenderComponent>()) {
+                replaced += unwrapRenderLightmapUvs(*device(), *render, unwrapOptions);
+            }
+            spdlog::info("Lightmap UVs generated for {} mesh instance(s) at {} texels", replaced, _unwrapResolution);
+        }
 
         _houseMeshes = collectMeshInstances(houseEntity);
         spdlog::info("House has {} mesh instance(s)", _houseMeshes.size());
@@ -366,6 +381,12 @@ private:
         GpuLightmapper::Options gpuOptions;
         gpuOptions.lightmapSizeMultiplier = 512.0f;   // JS: app.scene.lightmapSizeMultiplier
         gpuOptions.lightmapMaxResolution = 1024;      // JS: app.scene.lightmapMaxResolution
+        if (_unwrapResolution > 0) {
+            // The unwrap's gutter is in texels of its own atlas size.
+            gpuOptions.lightmapSizeMultiplier = 0.0f;
+            gpuOptions.lightmapSize = _unwrapResolution;
+            gpuOptions.lightmapMaxResolution = _unwrapResolution;
+        }
         gpuOptions.directionalBakeNumSamples = 15;
         gpuOptions.directionalBakeArea = 10.0f;
         gpuOptions.ambientBake = _ambientBakeEnabled;
@@ -384,6 +405,8 @@ private:
 
     std::unique_ptr<Asset> _helipad;
     std::unique_ptr<Asset> _house;
+
+    int _unwrapResolution = 0;   // VISUTWIN_LIGHTMAP_UNWRAP
 
     std::unique_ptr<Lightmapper> _lightmapper;
     std::unique_ptr<GpuLightmapper> _gpuLightmapper;

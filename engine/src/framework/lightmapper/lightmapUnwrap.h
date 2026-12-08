@@ -22,6 +22,7 @@ namespace visutwin::canvas
 {
     class GraphicsDevice;
     class Mesh;
+    class RenderComponent;
 
     struct LightmapUnwrapOptions
     {
@@ -86,4 +87,14 @@ namespace visutwin::canvas
      */
     std::shared_ptr<Mesh> unwrapLightmapMesh(GraphicsDevice& device, const Mesh& mesh,
         const LightmapUnwrapOptions& options = {}, LightmapUnwrap* unwrap = nullptr);
+
+    /**
+     * Gives each static mesh instance of the component an unwrapped copy of its mesh in its place
+     * (same material, node and settings), measured under its node's world scale; `options.scale` is
+     * ignored. Skinned, morphed and hardware-instanced instances are left alone, as is one whose
+     * mesh does not unwrap. Returns how many were replaced: pointers to those are stale, so collect
+     * bake targets afterwards. Bake at `options.resolution` for the gutter to be `padding` texels.
+     */
+    int unwrapRenderLightmapUvs(GraphicsDevice& device, RenderComponent& render,
+        const LightmapUnwrapOptions& options = {});
 }

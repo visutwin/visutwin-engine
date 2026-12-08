@@ -11,13 +11,17 @@
 #include <cstring>
 #include <initializer_list>
 #include <limits>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 
 #include "framework/batching/batchSplit.h"
+#include "framework/components/render/renderComponent.h"
+#include "framework/entity.h"
 #include "platform/graphics/indexBuffer.h"
 #include "platform/graphics/vertexBuffer.h"
 #include "scene/mesh.h"
+#include "scene/meshInstance.h"
 
 namespace visutwin::canvas
 {
@@ -772,5 +776,57 @@ namespace visutwin::canvas
             *unwrap = std::move(*result);
         }
         return unwrapped;
+    }
+
+    int unwrapRenderLightmapUvs(GraphicsDevice& device, RenderComponent& render, const LightmapUnwrapOptions& options)
+    {
+        Entity* entity = render.entity();
+        if (!entity) {
+            return 0;
+        }
+        int replaced = 0;
+        // A copy: replacing instances changes the component's list.
+        const std::vector<MeshInstance*> instances = render.meshInstances();
+        // Instances of one mesh under one scale share the unwrapped copy.
+        std::vector<std::tuple<const Mesh*, Vector3, std::shared_ptr<Mesh>>> done;
+        for (MeshInstance* source : instances) {
+            if (!source || !source->mesh() || source->skinInstance() || source->morphInstance() ||
+                source->instancingCount() > 0) {
+                continue;
+            }
+            GraphNode* node = source->node() ? source->node() : entity;
+            const Vector3 scale = node->worldTransform().getScale();
+            LightmapUnwrapOptions scaled = options;
+            scaled.scale = Vector3(std::abs(scale.getX()), std::abs(scale.getY()), std::abs(scale.getZ()));
+
+            std::shared_ptr<Mesh> mesh;
+            for (const auto& [doneMesh, doneScale, unwrapped] : done) {
+                if (doneMesh == source->mesh() && doneScale.getX() == scaled.scale.getX() &&
+                    doneScale.getY() == scaled.scale.getY() && doneScale.getZ() == scaled.scale.getZ()) {
+                    mesh = unwrapped;
+                }
+            }
+            if (!mesh) {
+                mesh = unwrapLightmapMesh(device, *source->mesh(), scaled);
+                done.emplace_back(source->mesh(), scaled.scale, mesh);
+            }
+            if (!mesh) {
+                continue;
+            }
+            auto instance = source->cloneWithMesh(node, mesh);
+            if (!instance) {
+                continue;
+            }
+            const auto clipping = source->clipping();
+            const auto style = source->renderStyle();
+            if (MeshInstance* added = render.addMeshInstance(std::move(instance))) {
+                // The component would give a new instance ITS clipping and style; the copy keeps its source's.
+                added->setClipping(clipping);
+                added->setRenderStyle(style);
+                render.removeMeshInstance(source);
+                ++replaced;
+            }
+        }
+        return replaced;
     }
 }
