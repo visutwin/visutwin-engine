@@ -227,6 +227,11 @@ namespace visutwin::canvas
     MetalGraphicsDevice::~MetalGraphicsDevice()
     {
         if (!_insideFrame) {
+            // A slot waitForNextFrame took for a frame that never started: the drain waits for it too.
+            if (_frameSlotTaken) {
+                _frameGate.releaseFrameOnCompletion(nullptr);
+                _frameSlotTaken = false;
+            }
             _frameGate.drainAllFrames();
         }
         if (_preparedDrawable) {
