@@ -115,10 +115,12 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   all that has to be put back. Do not "simplify" either side to `mat3(model)`:
   that defect is invisible in any scene whose scales
   are uniform or whose surfaces are axis-aligned (a scaled plane or box keeps its
-  normals either way — only curved or rotated surfaces show it). The INSTANCED and
-  DYNAMIC BATCH paths deliberately keep the bare 3x3 on both backends, as upstream
-  does: their model matrix arrives per instance and upstream does not pay for an
-  inverse there. A skinned draw composes the two — the node's inverse transpose
+  normals either way — only curved or rotated surfaces show it). The INSTANCED
+  path builds the cofactor matrix per vertex on both backends from the instance's
+  matrix times the node's (DEVIATION: upstream keeps the bare 3x3 there), so
+  instances scaled unevenly are lit by their own shape. The DYNAMIC BATCH path
+  deliberately keeps the bare 3x3 on both backends, as upstream does: its model
+  matrix arrives per member and upstream does not pay for an inverse there. A skinned draw composes the two — the node's inverse transpose
   applied after the skin matrix's bare 3x3.
 - **A mirrored mesh flips BOTH its winding and its normals, and the two halves
   only make sense together.** `Renderer::applyNodeScaleFlip` swaps which face is

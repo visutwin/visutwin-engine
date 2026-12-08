@@ -74,11 +74,11 @@ A few of the 197 examples, each a small self-contained program
 
 | | |
 |---|---|
-| <img src="media/flybody-fly.jpg" width="420"> | **Biomechanics.** A fruit fly model walking, taking off and flying a ring, with MuJoCo physics running inside the renderer and controllers in Julia over an in-situ link. Built with `visutwin-robotics`. |
-| <img src="media/isabel-storm.jpg" width="420"> | **Volumetric scientific visualization.** Marching-cubes isosurfaces of the Hurricane Isabel dataset (IEEE Visualization 2004 contest data). Built with `visutwin-viz`. |
+| <img src="media/flybody-fly.jpg" width="420"> | **Biomechanics.** A fruit fly model walking, taking off and flying a ring, with MuJoCo physics running inside the renderer and controllers in Julia over an in-situ link. Built with VisuTwin Robotics (`visutwin-robotics`). |
+| <img src="media/isabel-storm.jpg" width="420"> | **Volumetric scientific visualization.** Marching-cubes isosurfaces of the Hurricane Isabel dataset (IEEE Visualization 2004 contest data). Built with VisuTwin SciViz (`visutwin-sciviz`). |
 | <img src="media/pbr-rendering.jpg" width="420"> | **Physically based rendering.** Image-based lighting, soft shadows, and screen-space ambient occlusion — the `ambient-occlusion-davinci` example. |
 
-The globe at the top is rendered with `visutwin-geo`
+The globe at the top is rendered with VisuTwin Geo (`visutwin-geo`)
 (WGS84 ellipsoid, 3D Tiles, terrain tiling, atmosphere) on top of this engine.
 Imagery © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
 and [OpenTopoMap](https://opentopomap.org/) (CC-BY-SA).
@@ -382,11 +382,12 @@ taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Separate CMake projects built on this engine, to be published soon:
 
-- **visutwin-geo** — WGS84 ellipsoid, 3D Tiles, terrain tiling, globe camera, atmosphere
-- **visutwin-viz** — volume loading, marching cubes, streamlines, transfer
-  functions, and the in-situ transport that couples a running simulation to the renderer
-- **visutwin-robotics** — URDF and MuJoCo pipelines for robot and biomechanics
-  visualization
+- **VisuTwin Geo** (`visutwin-geo`) — WGS84 ellipsoid, 3D Tiles, terrain tiling, globe camera, atmosphere
+- **VisuTwin SciViz** (`visutwin-sciviz`) — scientific and in-situ visualization: volume rendering,
+  isosurfaces, streamlines, transfer functions, and the in-situ transport that couples a running
+  simulation to the renderer
+- **VisuTwin Robotics** (`visutwin-robotics`) — URDF and MuJoCo pipelines for robot and
+  biomechanics visualization
 - **VisuTwin.jl** — Julia bindings over the C API: scenes built and driven from the REPL, Julia
   arrays as meshes and textures, headless rendering into Julia arrays
 

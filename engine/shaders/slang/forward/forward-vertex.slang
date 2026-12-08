@@ -475,8 +475,9 @@ ForwardVarying forwardInstanced(ForwardVertexIn input, float4x4 instance, uint i
     // Each instance is placed in its NODE's space: model * instance.
     const float4x4 model = mul(instance, drawModel());
     const float4 world = mul(float4(position, 1.0), model);
-    // The bare 3x3 carries the normal.
-    const float3x3 normalMatrix = float3x3(model[0].xyz, model[1].xyz, model[2].xyz);
+    // DEVIATION: the inverse transpose, where upstream keeps the bare 3x3: an instance scaled
+    // unevenly (an ellipsoid from a sphere) is lit by its own shape.
+    const float3x3 normalMatrix = cofactorNormalMatrix(model);
     ForwardVarying o = forwardFinish(world, forwardClip(world), normalMatrix, normal, tangent, input.uv0,
         input.uv1, drawModel());
     // Each instance dithers as its own mesh, with an offset that stays with it.
