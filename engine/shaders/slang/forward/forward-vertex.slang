@@ -78,8 +78,8 @@ struct ForwardSkinnedVertexIn
     [[vk::location(12)]] float4 blendIndices : BLENDINDICES;
 };
 
-// The instance matrix's columns: Metal attributes 6-9 with colour at 10, Vulkan 5-8 with no
-// colour (the colour entry is still compiled for both so the entry list is one list).
+// The instance matrix's columns: Metal attributes 6-9 with colour at 10, Vulkan 5-8 with colour
+// at 9.
 #if defined(VT_TARGET_METAL)
 #define VT_INSTANCE_LOCATION0 6
 #define VT_INSTANCE_LOCATION1 7

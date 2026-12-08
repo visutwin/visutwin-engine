@@ -163,7 +163,7 @@ int main()
             record[12] = static_cast<float>(i % 3 - 1) * 3.0f;
             record[13] = static_cast<float>(i / 3 - 1) * 3.0f;
             record[14] = -20.0f;
-            // Metal draws the instance colour, Vulkan the material's: green either way.
+            // The instance colour: green.
             record[17] = record[19] = 1.0f;
             std::memcpy(records.data.data() + i * 80, record, sizeof(record));
         }

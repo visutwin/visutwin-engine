@@ -101,6 +101,9 @@ namespace visutwin::canvas
 
     std::shared_ptr<VertexFormat> VertexFormat::colorInstancingFormat()
     {
-        return std::make_shared<VertexFormat>(INSTANCING_MATRIX_COLOR_SIZE, instanceMatrixElements(), true, true);
+        auto elements = instanceMatrixElements();
+        // After the matrix columns (VT_INSTANCE_COLOR_LOCATION on Vulkan).
+        elements.push_back({VertexSemantic::SEMANTIC_ATTR9, VertexDataType::TYPE_FLOAT32, 4, 64});
+        return std::make_shared<VertexFormat>(INSTANCING_MATRIX_COLOR_SIZE, std::move(elements), true, true);
     }
 }
