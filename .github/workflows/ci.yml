@@ -100,12 +100,17 @@ jobs:
           git -C "$VCPKG_ROOT" checkout "$VCPKG_COMMIT"
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
           mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+      # The last fallback takes a cache from an older vcpkg baseline: vcpkg keys each package
+      # by its own ABI hash, so the ports a baseline bump left alone are still reused.
       - name: Restore vcpkg binary cache
-        uses: actions/cache@v6
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/vcpkg-binary-cache
           key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}
-          restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-
+            vcpkg-${{ runner.os }}-${{ runner.arch }}-
       # The examples are OFF in the default preset to keep local builds lean; CI
       # builds all of them so nothing leaves an example uncompiled. The engine is SHARED
       # here: linked statically, every Debug example and test carries its own copy of the
@@ -114,6 +119,15 @@ jobs:
       # CI builds but never runs.
       - name: Configure
         run: cmake --preset default -DVISUTWIN_BUILD_EXAMPLES=ON -DVISUTWIN_ENGINE_SHARED=ON -DVCPKG_APPLOCAL_DEPS=OFF -DVISUTWIN_WARNINGS_AS_ERRORS=ON
+      # Saved right after configure, which is when vcpkg has built the dependencies: a plain
+      # actions/cache saves only when the whole job succeeds, so a failing build or test left
+      # every later run rebuilding them from source.
+      - name: Save vcpkg binary cache
+        if: ${{ !cancelled() && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/vcpkg-binary-cache
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
       - name: Build
         run: cmake --build --preset default
       - name: Unit tests
@@ -149,14 +163,28 @@ jobs:
           mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
       # Same key as macos-metal: the dependencies are not instrumented, so the
       # sanitizer build reuses the same binary cache.
+      # The last fallback takes a cache from an older vcpkg baseline: vcpkg keys each package
+      # by its own ABI hash, so the ports a baseline bump left alone are still reused.
       - name: Restore vcpkg binary cache
-        uses: actions/cache@v6
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/vcpkg-binary-cache
           key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}
-          restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-
+            vcpkg-${{ runner.os }}-${{ runner.arch }}-
       - name: Configure
         run: cmake --preset sanitize -DVISUTWIN_WARNINGS_AS_ERRORS=ON
+      # Saved right after configure, which is when vcpkg has built the dependencies: a plain
+      # actions/cache saves only when the whole job succeeds, so a failing build or test left
+      # every later run rebuilding them from source.
+      - name: Save vcpkg binary cache
+        if: ${{ !cancelled() && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/vcpkg-binary-cache
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
       - name: Build
         run: cmake --build --preset sanitize
       - name: Unit tests under the sanitizers
@@ -201,12 +229,17 @@ jobs:
           git -C "$VCPKG_ROOT" checkout "$VCPKG_COMMIT"
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
           mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+      # The last fallback takes a cache from an older vcpkg baseline: vcpkg keys each package
+      # by its own ABI hash, so the ports a baseline bump left alone are still reused.
       - name: Restore vcpkg binary cache
-        uses: actions/cache@v6
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/vcpkg-binary-cache
           key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}
-          restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-
+            vcpkg-${{ runner.os }}-${{ runner.arch }}-
       # Warnings are errors here too: GCC warns about things clang does not (an enum
       # beside an unsigned in a conditional, -Wmaybe-uninitialized), and the tree was
       # brought to zero warnings under GCC 14 on an Ubuntu 24.04-based machine before
@@ -214,6 +247,15 @@ jobs:
       # (capi, on the null backend) runs with the unit tests.
       - name: Configure
         run: cmake --preset vulkan -DVISUTWIN_WARNINGS_AS_ERRORS=ON
+      # Saved right after configure, which is when vcpkg has built the dependencies: a plain
+      # actions/cache saves only when the whole job succeeds, so a failing build or test left
+      # every later run rebuilding them from source.
+      - name: Save vcpkg binary cache
+        if: ${{ !cancelled() && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/vcpkg-binary-cache
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
       - name: Build
         run: cmake --build --preset vulkan
       - name: Unit tests
