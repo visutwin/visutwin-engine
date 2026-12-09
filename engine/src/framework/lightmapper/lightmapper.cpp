@@ -6,6 +6,7 @@
 #include "lightmapper.h"
 #include "lightmapperBvh.h"
 #include "lightmapBounce.h"
+#include "lightmapSeams.h"
 
 #include <algorithm>
 #include <cmath>
@@ -193,6 +194,7 @@ namespace visutwin::canvas
             std::vector<Vector3> normal;
             std::vector<uint8_t> covered;
             std::vector<uint32_t> texels;   // covered texel indices, in rasterization order
+            std::vector<float> texelSize;   // world length of a texel there
         };
 
         // The first triangle to reach a texel keeps it.
@@ -203,6 +205,7 @@ namespace visutwin::canvas
             surface.position.resize(texelCount);
             surface.normal.resize(texelCount);
             surface.covered.assign(texelCount, 0);
+            surface.texelSize.assign(texelCount, 0.0f);
 
             forEachTriangle(target, [&](const Vertex& a, const Vertex& b, const Vertex& c) {
                 const Vector3 wp[3] = {worldTransform.transformPoint(a.pos),
@@ -223,6 +226,8 @@ namespace visutwin::canvas
                 const float area = (px[1] - px[0]) * (py[2] - py[0]) - (px[2] - px[0]) * (py[1] - py[0]);
                 if (std::fabs(area) < 1e-8f) return;
                 const float invArea = 1.0f / area;
+                const float worldArea = (wp[1] - wp[0]).cross(wp[2] - wp[0]).length();
+                const float texelSize = std::sqrt(worldArea / std::fabs(area));
 
                 for (int y = minY; y <= maxY; ++y) {
                     for (int x = minX; x <= maxX; ++x) {
@@ -240,6 +245,7 @@ namespace visutwin::canvas
                         surface.position[idx] = wp[0] * w0 + wp[1] * w1 + wp[2] * w2;
                         surface.normal[idx] = (wn[0] * w0 + wn[1] * w1 + wn[2] * w2).normalized();
                         surface.covered[idx] = 1;
+                        surface.texelSize[idx] = texelSize;
                         surface.texels.push_back(static_cast<uint32_t>(idx));
                     }
                 }
@@ -462,7 +468,7 @@ namespace visutwin::canvas
         }
 
         // Fills seams: each pass gives every uncovered texel the mean of its covered 8-neighbours.
-        void dilateSeams(std::vector<Vector3>& accum, std::vector<uint8_t> covered, const int size,
+        std::vector<uint8_t> dilateSeams(std::vector<Vector3>& accum, std::vector<uint8_t> covered, const int size,
             const int iterations)
         {
             for (int iter = 0; iter < iterations; ++iter) {
@@ -487,6 +493,83 @@ namespace visutwin::canvas
                 }
                 accum.swap(next);
                 covered.swap(nextCov);
+            }
+            return covered;
+        }
+
+        /**
+         * Drops the texels buried under other geometry from the coverage: a quarter of short probe
+         * rays meeting a back face within eight texels, or every one meeting something within two. Such a
+         * texel (under a leaf lying on a roof, inside a wall) bakes black, and the bilinear lookup
+         * of its visible neighbours would bleed that black around the cover.
+         */
+        std::vector<uint8_t> dropBuriedTexels(const LightmapperBvh& bvh, const std::vector<BvhTriangle>& triangles,
+            UvSurface& surface, const size_t threadCount)
+        {
+            constexpr int kProbes = 16;
+            std::vector<uint8_t> buried(surface.covered.size(), 0);
+            parallelFor(surface.texels.size(), threadCount, [&](const size_t begin, const size_t end) {
+                for (size_t w = begin; w < end; ++w) {
+                    const uint32_t idx = surface.texels[w];
+                    const Vector3& N = surface.normal[idx];
+                    const Vector3 origin = surface.position[idx] + N * 1e-3f;
+                    const float near = 2.0f * surface.texelSize[idx];
+                    const float reach = 8.0f * surface.texelSize[idx];
+                    const Vector3 helper = std::fabs(N.getY()) < 0.99f ? Vector3(0.0f, 1.0f, 0.0f) : Vector3(1.0f, 0.0f, 0.0f);
+                    const Vector3 tangent = helper.cross(N).normalized();
+                    const Vector3 bitangent = N.cross(tangent);
+                    int close = 0;
+                    int back = 0;
+                    for (int i = 0; i < kProbes; ++i) {
+                        // The top half of a Fibonacci sphere, y along the normal.
+                        const Vector3 local = spherePointDeterministic(i, kProbes * 2, 1.0f);
+                        const Vector3 dir = tangent * local.getX() + N * local.getY() + bitangent * local.getZ();
+                        BvhHit hit;
+                        if (!bvh.closestHit(origin, dir, reach, hit)) continue;
+                        close += hit.t < near ? 1 : 0;
+                        const BvhTriangle& tri = triangles[hit.triangle];
+                        if ((tri.b - tri.a).cross(tri.c - tri.a).dot(dir) > 0.0f) ++back;
+                    }
+                    if (back * 4 > kProbes || close == kProbes) {
+                        buried[idx] = 1;
+                    }
+                }
+            });
+            std::vector<uint32_t> kept;
+            kept.reserve(surface.texels.size());
+            for (const uint32_t idx : surface.texels) {
+                if (buried[idx]) {
+                    surface.covered[idx] = 0;
+                } else {
+                    kept.push_back(idx);
+                }
+            }
+            surface.texels = std::move(kept);
+            return buried;
+        }
+
+        /// Gives the buried texels the dilate did not reach the light of the nearest covered ones.
+        void fillBuriedTexels(std::vector<Vector3>& accum, const std::vector<uint8_t>& covered,
+            const std::vector<uint8_t>& buried, const int size)
+        {
+            bool any = false;
+            for (size_t i = 0; i < buried.size() && !any; ++i) any = buried[i] && !covered[i];
+            if (!any) return;
+            LightmapImage image;
+            image.width = size;
+            image.height = size;
+            image.rgba.assign(accum.size() * 4, 0.0f);
+            for (size_t i = 0; i < accum.size(); ++i) {
+                image.rgba[i * 4 + 0] = accum[i].getX();
+                image.rgba[i * 4 + 1] = accum[i].getY();
+                image.rgba[i * 4 + 2] = accum[i].getZ();
+                image.rgba[i * 4 + 3] = covered[i] ? 1.0f : 0.0f;
+            }
+            fillLightmapGutters(image);
+            for (size_t i = 0; i < accum.size(); ++i) {
+                if (buried[i] && !covered[i]) {
+                    accum[i] = Vector3(image.rgba[i * 4], image.rgba[i * 4 + 1], image.rgba[i * 4 + 2]);
+                }
             }
         }
 
@@ -528,6 +611,7 @@ namespace visutwin::canvas
             int size = 0;
             UvSurface surface;
             std::vector<Vector3> accum;
+            std::vector<uint8_t> buried;
         };
 
         bool sameTransform(const Matrix4& a, const Matrix4& b)
@@ -639,9 +723,10 @@ namespace visutwin::canvas
             BakedTarget& b = baked[t];
             b.size = resolveLightmapSize(target, targets[t].worldTransform, options, _device->maxTextureSize());
             b.surface = rasterizeUv1(target, targets[t].worldTransform, b.size);
+            const size_t threadCount = std::min<size_t>(hw, std::max<size_t>(1, b.surface.texels.size() / 1024 + 1));
+            b.buried = dropBuriedTexels(bvh, triangles, b.surface, threadCount);
 
             // Shade the covered texels in parallel.
-            const size_t threadCount = std::min<size_t>(hw, std::max<size_t>(1, b.surface.texels.size() / 1024 + 1));
             b.accum.assign(static_cast<size_t>(b.size) * b.size, Vector3(0, 0, 0));
             parallelFor(b.surface.texels.size(), threadCount, [&](const size_t begin, const size_t end) {
                 for (size_t w = begin; w < end; ++w) {
@@ -662,7 +747,8 @@ namespace visutwin::canvas
         for (size_t t = 0; t < targets.size(); ++t) {
             BakedTarget& b = baked[t];
             if (b.size <= 0) continue;
-            dilateSeams(b.accum, b.surface.covered, b.size, options.dilatePixels);
+            const std::vector<uint8_t> dilated = dilateSeams(b.accum, b.surface.covered, b.size, options.dilatePixels);
+            fillBuriedTexels(b.accum, dilated, b.buried, b.size);
             textures[t] = createLightmapTexture(_device, b.size, encodeLightmapPixels(b.accum));
             spdlog::info("Lightmapper: baked {}x{} lightmap ({} lights, {} occluder tris, AO {}, {} bounce(s))",
                 b.size, b.size, _lights.size(), _occluders.size(), options.ambientOcclusion, options.bounces);

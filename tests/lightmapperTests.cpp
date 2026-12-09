@@ -3,9 +3,10 @@
 //
 // Created by Arnis Lektauers on 09.12.2026
 //
-// The CPU lightmapper's bounces against radiosity: a closed box under flat ambient gains its
+// The CPU lightmapper. Bounces against radiosity: a closed box under flat ambient gains its
 // albedo's share exactly, and a floor under a ceiling that is only an occluder, lit from below,
-// receives the ceiling's albedo times the analytic view factor. Bounces off change nothing.
+// receives the ceiling's albedo times the analytic view factor; bounces off change nothing.
+// Buried texels: a floor under a card lying on it bakes the light around the card, not black.
 
 #include <algorithm>
 #include <array>
@@ -219,11 +220,46 @@ namespace
             return (i++ % 4 == 3) ? value == 255 : value == 0;
         }), "without bounces the floor stays dark");
     }
+
+    void testBuriedTexels()
+    {
+        StubGraphicsDevice device({.cpuBuffers = true, .keepIndexData = true});
+        constexpr int kSize = 64;
+        const auto floor = square(device, 4.0f, 0.0f, true);
+        // A one-sided card lying a hair above the middle of the floor, a quarter of its side.
+        const auto card = square(device, 1.0f, 0.002f, true);
+        Lightmapper lightmapper(&device);
+        lightmapper.addOccluder(*floor, Matrix4::identity());
+        lightmapper.addOccluder(*card, Matrix4::identity());
+        Lightmapper::Options options;
+        options.lightmapSize = kSize;
+        options.ambient = Color(0.8f, 0.8f, 0.8f, 1.0f);
+        options.aoRadius = 0.5f;
+        const auto lightmap = lightmapper.bake(*floor, Matrix4::identity(), options);
+        const uint8_t* data = pixels(lightmap);
+        if (!check(data != nullptr, "buried: a lightmap with CPU pixels")) {
+            return;
+        }
+        // The floor's UV1 spans [0.1, 0.9]: the card covers its middle eighth, texels 28..35.
+        const auto at = [&](const int x, const int y) { return static_cast<int>(data[(y * kSize + x) * 4]); };
+        int darkest = 255;
+        for (int y = 26; y <= 37; ++y) {
+            for (int x = 26; x <= 37; ++x) {
+                darkest = std::min(darkest, at(x, y));
+            }
+        }
+        const int open = at(12, 12);
+        check(open > 190, "buried: the open floor sees the sky (" + std::to_string(open) + ")");
+        // Near the card the AO dims the floor, but nothing under or around it goes black.
+        check(darkest > open / 3, "buried: under and around the card the floor keeps its neighbours' light (darkest " +
+            std::to_string(darkest) + " of " + std::to_string(open) + ")");
+    }
 }
 
 int main()
 {
+    testBuriedTexels();
     testClosedBox();
     testOccluderReflects();
-    return finish("lightmapper-bounce");
+    return finish("lightmapper");
 }
