@@ -4,6 +4,9 @@ project(visutwin-engine LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# No C++ modules here: without this, CMake runs a dependency scan for them before every
+# GCC compile (a step per file that ccache does not cache) and adds module flags to it.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 set(VISUTWIN_ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR})

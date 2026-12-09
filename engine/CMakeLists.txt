@@ -6,6 +6,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_CXX_STANDARD 23)
     set(CMAKE_CXX_STANDARD_REQUIRED True)
     set(CMAKE_CXX_EXTENSIONS OFF)
+    # No C++ modules (root CMakeLists.txt says why).
+    set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
     set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 endif()
 
