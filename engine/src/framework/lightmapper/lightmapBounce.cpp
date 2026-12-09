@@ -290,7 +290,8 @@ namespace visutwin::canvas
     {
         std::vector<PackedVertex> vertices;
         std::vector<uint32_t> indices;
-        if (!readPackedTriangles(mesh, vertices, indices)) {
+        std::vector<std::array<float, 4>> colors;
+        if (!readPackedTrianglesAndColors(mesh, vertices, indices, colors)) {
             return false;
         }
         const Matrix4 normalMatrix = world.inverse().transpose();
@@ -299,6 +300,7 @@ namespace visutwin::canvas
         surface.uv1.clear();
         surface.albedoUv.clear();
         surface.albedoMap.reset();
+        surface.colors.clear();
         surface.positions.reserve(vertices.size());
         surface.normals.reserve(vertices.size());
         surface.uv1.reserve(vertices.size());
@@ -329,6 +331,19 @@ namespace visutwin::canvas
         const float dielectric = standard->useMetalness() ? 1.0f - std::clamp(standard->metalness(), 0.0f, 1.0f) : 1.0f;
         for (float& channel : surface.albedo) {
             channel = std::clamp(channel * dielectric, 0.0f, 1.0f);
+        }
+        // The forward shader's vertex tint: linear unless the material says gamma.
+        if (standard->diffuseVertexColor() && !colors.empty()) {
+            const bool gamma = standard->vertexColorGamma();
+            surface.colors.reserve(colors.size());
+            for (const auto& c : colors) {
+                std::array<float, 3> linear{};
+                for (size_t k = 0; k < 3; ++k) {
+                    const float value = std::clamp(c[k], 0.0f, 1.0f);
+                    linear[k] = gamma ? gammaToLinear(value) : value;
+                }
+                surface.colors.push_back(linear);
+            }
         }
         Texture* map = standard->diffuseMap();
         if (!map) {
@@ -402,9 +417,11 @@ namespace visutwin::canvas
             return stats;
         }
         std::vector<uint8_t> mapped(surfaces.size(), 0);
+        std::vector<uint8_t> colored(surfaces.size(), 0);
         for (size_t s = 0; s < surfaces.size(); ++s) {
             mapped[s] = surfaces[s].albedoMap && surfaces[s].albedoMap->valid() &&
                 surfaces[s].albedoUv.size() == surfaces[s].positions.size();
+            colored[s] = surfaces[s].colors.size() == surfaces[s].positions.size();
         }
         LightmapperBvh bvh;
         bvh.build(triangles);
@@ -511,6 +528,14 @@ namespace visutwin::canvas
                                     ma[1] * w + mb[1] * hit.u + mc[1] * hit.v);
                                 for (size_t k = 0; k < 3; ++k) {
                                     albedo[k] *= texel[k];
+                                }
+                            }
+                            if (colored[from.surface]) {
+                                const auto& ca = other.colors[i0];
+                                const auto& cb = other.colors[i1];
+                                const auto& cc = other.colors[i2];
+                                for (size_t k = 0; k < 3; ++k) {
+                                    albedo[k] *= ca[k] * w + cb[k] * hit.u + cc[k] * hit.v;
                                 }
                             }
                             for (size_t k = 0; k < 3; ++k) {

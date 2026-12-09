@@ -68,6 +68,8 @@ namespace visutwin::canvas
         std::shared_ptr<const LightmapAlbedoMap> albedoMap;
         /// Per vertex, the albedo map's coordinates with any texture transform applied.
         std::vector<std::array<float, 2>> albedoUv;
+        /// Per vertex, linear colours multiplying the albedo; empty for none.
+        std::vector<std::array<float, 3>> colors;
         /// The baked light; the indirect light is added to its covered texels.
         LightmapImage* lightmap = nullptr;
         /// For a surface with no lightmap: the light arriving at a world point with the given unit
@@ -82,9 +84,9 @@ namespace visutwin::canvas
     /**
      * A bounce surface from a mesh in the packed layout (triangle list, CPU storage) at a world
      * transform, without its lightmap: albedo from a StandardMaterial's diffuse colour less its
-     * metalness (0.5 grey for any other material or none), and its 8-bit diffuse map, from the
-     * texture's CPU pixels or read back, at the base colour's UV set and transform. False when the
-     * mesh cannot be read.
+     * metalness (0.5 grey for any other material or none), its 8-bit diffuse map, from the
+     * texture's CPU pixels or read back, at the base colour's UV set and transform, and its vertex
+     * colours where the material routes them to the diffuse. False when the mesh cannot be read.
      */
     bool makeLightmapBounceSurface(const Mesh& mesh, const Matrix4& worldTransform, const Material* material,
         LightmapBounceSurface& surface, LightmapAlbedoMapCache* cache = nullptr);

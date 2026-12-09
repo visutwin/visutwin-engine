@@ -9,6 +9,7 @@
 //
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -87,6 +88,11 @@ namespace visutwin::canvas
     /// The packed vertices and triangle indices of a mesh from its CPU storage; false when it is
     /// not a packed-layout triangle list or keeps no storage.
     bool readPackedTriangles(const Mesh& mesh, std::vector<PackedVertex>& vertices, std::vector<uint32_t>& indices);
+
+    /// readPackedTriangles that also takes the packed layout followed by one vertex colour (four
+    /// floats, or four normalized bytes), returned as stored; `colors` is empty when the mesh has none.
+    bool readPackedTrianglesAndColors(const Mesh& mesh, std::vector<PackedVertex>& vertices,
+        std::vector<uint32_t>& indices, std::vector<std::array<float, 4>>& colors);
 
     /**
      * A copy of `mesh` with unwrapped UV1, or nullptr when it is not a packed-layout triangle list

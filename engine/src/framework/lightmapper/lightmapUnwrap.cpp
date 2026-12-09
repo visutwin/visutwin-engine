@@ -11,6 +11,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -20,6 +21,7 @@
 #include "framework/entity.h"
 #include "platform/graphics/indexBuffer.h"
 #include "platform/graphics/vertexBuffer.h"
+#include "platform/graphics/vertexFormat.h"
 #include "scene/mesh.h"
 #include "scene/meshInstance.h"
 
@@ -732,43 +734,126 @@ namespace visutwin::canvas
         return result;
     }
 
-    bool readPackedTriangles(const Mesh& mesh, std::vector<PackedVertex>& vertices, std::vector<uint32_t>& indices)
+    namespace
     {
-        const auto vertexBuffer = mesh.getVertexBuffer();
-        const auto indexBuffer = mesh.getIndexBuffer();
-        const Primitive primitive = mesh.getPrimitive();
-        if (!vertexBuffer || !vertexBuffer->format() || !formatIsPackedVertexLayout(*vertexBuffer->format()) ||
-            primitive.type != PrimitiveType::PRIMITIVE_TRIANGLES || primitive.base < 0 || primitive.count < 3) {
-            return false;
-        }
-        const auto& bytes = vertexBuffer->storage();
-        const size_t vertexCount = static_cast<size_t>(std::max(vertexBuffer->numVertices(), 0));
-        if (vertexCount == 0 || bytes.size() != vertexCount * sizeof(PackedVertex)) {
-            return false;
-        }
-        vertices.resize(vertexCount);
-        std::memcpy(vertices.data(), bytes.data(), bytes.size());
+        // Where a vertex colour follows the packed vertex: its type and the stride.
+        struct PackedColorLayout
+        {
+            bool hasColor = false;
+            bool bytes = false;
+            size_t stride = sizeof(PackedVertex);
+        };
 
-        const size_t first = static_cast<size_t>(primitive.base);
-        const size_t count = static_cast<size_t>(primitive.count) / 3 * 3;
-        indices.resize(count);
-        if (primitive.indexed && indexBuffer) {
-            const auto& indexBytes = indexBuffer->storage();
-            const size_t size = static_cast<size_t>(indexFormatBytes(indexBuffer->format()));
-            if ((first + count) * size > indexBytes.size()) {
+        std::optional<PackedColorLayout> packedColorLayout(const VertexFormat& format, const bool allowColor)
+        {
+            if (formatIsPackedVertexLayout(format)) {
+                return PackedColorLayout{};
+            }
+            if (!allowColor || !format.isInterleaved() || format.isInstancing()) {
+                return std::nullopt;
+            }
+            const auto standard = VertexFormat::standardElements();
+            const auto& elements = format.elements();
+            if (elements.size() != standard.size() + 1) {
+                return std::nullopt;
+            }
+            for (size_t i = 0; i < standard.size(); ++i) {
+                const VertexElement& a = elements[i];
+                const VertexElement& b = standard[i];
+                if (a.semantic != b.semantic || a.dataType != b.dataType || a.componentCount != b.componentCount ||
+                    a.offset != b.offset || a.normalized != b.normalized) {
+                    return std::nullopt;
+                }
+            }
+            const VertexElement& color = elements.back();
+            if (color.semantic != VertexSemantic::SEMANTIC_COLOR || color.componentCount != 4 ||
+                color.offset != sizeof(PackedVertex)) {
+                return std::nullopt;
+            }
+            const size_t stride = static_cast<size_t>(format.size());
+            if (color.dataType == VertexDataType::TYPE_FLOAT32 && stride >= sizeof(PackedVertex) + 16) {
+                return PackedColorLayout{true, false, stride};
+            }
+            if (color.dataType == VertexDataType::TYPE_UINT8 && color.normalized && stride >= sizeof(PackedVertex) + 4) {
+                return PackedColorLayout{true, true, stride};
+            }
+            return std::nullopt;
+        }
+
+        bool readTriangles(const Mesh& mesh, std::vector<PackedVertex>& vertices, std::vector<uint32_t>& indices,
+            std::vector<std::array<float, 4>>* colors)
+        {
+            const auto vertexBuffer = mesh.getVertexBuffer();
+            const auto indexBuffer = mesh.getIndexBuffer();
+            const Primitive primitive = mesh.getPrimitive();
+            if (!vertexBuffer || !vertexBuffer->format() ||
+                primitive.type != PrimitiveType::PRIMITIVE_TRIANGLES || primitive.base < 0 || primitive.count < 3) {
                 return false;
             }
-            for (size_t i = 0; i < count; ++i) {
-                uint32_t value = 0;
-                std::memcpy(&value, indexBytes.data() + (first + i) * size, size);   // little-endian
-                indices[i] = value + static_cast<uint32_t>(primitive.baseVertex);
+            const auto layout = packedColorLayout(*vertexBuffer->format(), colors != nullptr);
+            if (!layout) {
+                return false;
             }
-        } else {
-            for (size_t i = 0; i < count; ++i) {
-                indices[i] = static_cast<uint32_t>(first + i);
+            const auto& bytes = vertexBuffer->storage();
+            const size_t vertexCount = static_cast<size_t>(std::max(vertexBuffer->numVertices(), 0));
+            if (vertexCount == 0 || bytes.size() != vertexCount * layout->stride) {
+                return false;
             }
+            vertices.resize(vertexCount);
+            if (colors) {
+                colors->clear();
+                if (layout->hasColor) {
+                    colors->resize(vertexCount);
+                }
+            }
+            for (size_t i = 0; i < vertexCount; ++i) {
+                const uint8_t* vertex = bytes.data() + i * layout->stride;
+                std::memcpy(&vertices[i], vertex, sizeof(PackedVertex));
+                if (!layout->hasColor) {
+                    continue;
+                }
+                auto& color = (*colors)[i];
+                if (layout->bytes) {
+                    for (size_t k = 0; k < 4; ++k) {
+                        color[k] = static_cast<float>(vertex[sizeof(PackedVertex) + k]) / 255.0f;
+                    }
+                } else {
+                    std::memcpy(color.data(), vertex + sizeof(PackedVertex), sizeof(color));
+                }
+            }
+
+            const size_t first = static_cast<size_t>(primitive.base);
+            const size_t count = static_cast<size_t>(primitive.count) / 3 * 3;
+            indices.resize(count);
+            if (primitive.indexed && indexBuffer) {
+                const auto& indexBytes = indexBuffer->storage();
+                const size_t size = static_cast<size_t>(indexFormatBytes(indexBuffer->format()));
+                if ((first + count) * size > indexBytes.size()) {
+                    return false;
+                }
+                for (size_t i = 0; i < count; ++i) {
+                    uint32_t value = 0;
+                    std::memcpy(&value, indexBytes.data() + (first + i) * size, size);   // little-endian
+                    indices[i] = value + static_cast<uint32_t>(primitive.baseVertex);
+                }
+            } else {
+                for (size_t i = 0; i < count; ++i) {
+                    indices[i] = static_cast<uint32_t>(first + i);
+                }
+            }
+            return true;
         }
-        return true;
+    }
+
+    bool readPackedTriangles(const Mesh& mesh, std::vector<PackedVertex>& vertices, std::vector<uint32_t>& indices)
+    {
+        return readTriangles(mesh, vertices, indices, nullptr);
+    }
+
+    bool readPackedTrianglesAndColors(const Mesh& mesh, std::vector<PackedVertex>& vertices,
+        std::vector<uint32_t>& indices, std::vector<std::array<float, 4>>& colors)
+    {
+        return readTriangles(mesh, vertices, indices, &colors);
     }
 
     std::shared_ptr<Mesh> unwrapLightmapMesh(GraphicsDevice& device, const Mesh& mesh,

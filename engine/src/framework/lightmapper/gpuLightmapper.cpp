@@ -751,7 +751,9 @@ namespace visutwin::canvas
         const MeshInstance* target = index < _targets.size() ? _targets[index] : nullptr;
         std::vector<PackedVertex> vertices;
         std::vector<uint32_t> indices;
-        if (_options.seamStitch && target && target->mesh() && readPackedTriangles(*target->mesh(), vertices, indices)) {
+        std::vector<std::array<float, 4>> colors;
+        if (_options.seamStitch && target && target->mesh() &&
+            readPackedTrianglesAndColors(*target->mesh(), vertices, indices, colors)) {
             const std::vector<LightmapSeam> seams = findLightmapSeams(vertices, indices);
             seamCount = seams.size();
             stitched = stitchLightmapSeams(image, seams);

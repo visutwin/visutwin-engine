@@ -12,14 +12,22 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "core/math/color.h"
 #include "framework/lightmapper/lightmapBounce.h"
 #include "framework/lightmapper/lightmapUnwrap.h"
+#include "platform/graphics/indexBuffer.h"
+#include "platform/graphics/vertexBuffer.h"
+#include "platform/graphics/vertexFormat.h"
+#include "scene/materials/standardMaterial.h"
+#include "scene/mesh.h"
 #include "support/check.h"
+#include "support/stubDevice.h"
 
 using namespace visutwin::canvas;
 using namespace visutwin::canvas::test;
@@ -362,6 +370,103 @@ namespace
         }
         check(results[0].rgba == results[1].rgba, "one thread or eight, the same result bit for bit");
     }
+
+    /// One triangle whose vertices carry the colour `colors[i]` after the packed vertex, as four
+    /// floats (stride 72) or four normalized bytes (stride 60); `colorOffset` moves the colour.
+    std::shared_ptr<Mesh> coloredTriangle(StubGraphicsDevice& device, const std::array<std::array<float, 4>, 3>& colors,
+        const bool bytes, const uint32_t colorOffset = sizeof(PackedVertex))
+    {
+        auto elements = VertexFormat::standardElements();
+        elements.push_back({VertexSemantic::SEMANTIC_COLOR, bytes ? VertexDataType::TYPE_UINT8 : VertexDataType::TYPE_FLOAT32,
+            4, colorOffset, bytes});
+        const size_t stride = sizeof(PackedVertex) + (bytes ? 4 : 16);
+        const auto format = std::make_shared<VertexFormat>(static_cast<int>(stride), std::move(elements), true, false);
+        const std::array<PackedVertex, 3> vertices{packed(0, 0, 0, 0, 0, 1), packed(1, 0, 0, 0, 0, 1), packed(0, 1, 0, 0, 0, 1)};
+        std::vector<uint8_t> data(stride * 3);
+        for (size_t i = 0; i < 3; ++i) {
+            uint8_t* vertex = data.data() + i * stride;
+            std::memcpy(vertex, &vertices[i], sizeof(PackedVertex));
+            if (bytes) {
+                for (size_t k = 0; k < 4; ++k) {
+                    vertex[sizeof(PackedVertex) + k] = static_cast<uint8_t>(colors[i][k] * 255.0f + 0.5f);
+                }
+            } else {
+                std::memcpy(vertex + sizeof(PackedVertex), colors[i].data(), 16);
+            }
+        }
+        VertexBufferOptions options;
+        options.usage = BUFFER_STATIC;
+        options.data = std::move(data);
+        auto mesh = std::make_shared<Mesh>();
+        mesh->setVertexBuffer(device.createVertexBuffer(format, 3, options));
+        mesh->setIndexBuffer(device.createIndexBuffer(INDEXFORMAT_UINT16, 3, std::vector<uint8_t>{0, 0, 1, 0, 2, 0}), 0);
+        Primitive primitive;
+        primitive.type = PRIMITIVE_TRIANGLES;
+        primitive.count = 3;
+        primitive.indexed = true;
+        mesh->setPrimitive(primitive, 0);
+        return mesh;
+    }
+
+    void testVertexColors()
+    {
+        // Colours over a white albedo in the closed box: the same as that albedo.
+        {
+            const std::array<float, 3> tint{0.5f, 0.25f, 1.0f};
+            LightmapImage image = uniformImage(64, 1.0f);
+            LightmapBounceSurface surface = insideCube(image, {1.0f, 1.0f, 1.0f});
+            surface.colors.assign(surface.positions.size(), tint);
+            LightmapBounceOptions options;
+            options.samples = 16;
+            addLightmapBounces({&surface, 1}, options);
+            size_t off = 0;
+            for (size_t i = 0; i < image.rgba.size(); i += 4) {
+                for (size_t c = 0; c < 3; ++c) {
+                    off += image.rgba[i + c] != 1.0f && std::abs(image.rgba[i + c] - (1.0f + tint[c])) > 2e-3f ? 1 : 0;
+                }
+            }
+            check(off == 0 && std::abs(image.rgba[(32 * 64 + 32) * 4 + 1] - 1.25f) < 2e-3f,
+                "vertex colours multiply the albedo (" + std::to_string(off) + " off)");
+        }
+
+        StubGraphicsDevice device({.cpuBuffers = true, .keepIndexData = true});
+        StandardMaterial material;
+        material.setDiffuse(Color(1.0f, 1.0f, 1.0f, 1.0f));
+        material.setUseMetalness(false);
+        const std::array<std::array<float, 4>, 3> colors{{{0.5f, 0.0f, 1.0f, 1.0f}, {0.0f, 1.0f, 0.0f, 0.5f},
+            {1.0f, 1.0f, 1.0f, 1.0f}}};
+        for (const bool bytes : {false, true}) {
+            const std::string name = bytes ? "byte vertex colours" : "float vertex colours";
+            const auto mesh = coloredTriangle(device, colors, bytes);
+            LightmapBounceSurface surface;
+            material.setVertexColorGamma(false);
+            const bool read = makeLightmapBounceSurface(*mesh, Matrix4::identity(), &material, surface);
+            check(read && surface.colors.size() == 3 && surface.positions.size() == 3 &&
+                std::abs(surface.colors[0][0] - (bytes ? 128.0f / 255.0f : 0.5f)) < 1e-6f &&
+                surface.colors[1][1] == 1.0f && surface.colors[0][1] == 0.0f, name + " are read, linear");
+            material.setVertexColorGamma(true);
+            makeLightmapBounceSurface(*mesh, Matrix4::identity(), &material, surface);
+            check(surface.colors.size() == 3 &&
+                std::abs(surface.colors[0][0] - gammaToLinear(bytes ? 128.0f / 255.0f : 0.5f)) < 1e-6f,
+                name + " are decoded under vertexColorGamma");
+        }
+        material.setVertexColorGamma(false);
+        material.setDiffuseVertexColor(false);
+        LightmapBounceSurface surface;
+        surface.colors.assign(1, {1.0f, 1.0f, 1.0f});
+        check(makeLightmapBounceSurface(*coloredTriangle(device, colors, false), Matrix4::identity(), &material, surface) &&
+            surface.colors.empty(), "colours routed off the diffuse leave the albedo alone");
+        material.setDiffuseVertexColor(true);
+        check(makeLightmapBounceSurface(*coloredTriangle(device, colors, false), Matrix4::identity(), nullptr, surface) &&
+            surface.colors.empty() && surface.albedo[0] == 0.5f, "no StandardMaterial: grey, no colours");
+        check(!makeLightmapBounceSurface(*coloredTriangle(device, colors, false, sizeof(PackedVertex) + 4),
+            Matrix4::identity(), &material, surface), "a colour elsewhere in the vertex is not read");
+
+        std::vector<PackedVertex> vertices;
+        std::vector<uint32_t> indices;
+        check(!readPackedTriangles(*coloredTriangle(device, colors, false), vertices, indices),
+            "readPackedTriangles keeps to the packed layout");
+    }
 }
 
 int main()
@@ -372,5 +477,6 @@ int main()
     testAlbedoMaps();
     testNothingSeen();
     testDeterminism();
+    testVertexColors();
     return finish("lightmap-bounce");
 }
