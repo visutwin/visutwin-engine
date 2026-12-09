@@ -131,6 +131,6 @@ Known Limitations, and `AGENTS.md` records the remaining parity items.
 - Gaussian splatting: WebP-packed SOG format and the unified octree/LOD streaming path are not ported
 - Reflection probes support runtime scene-capture baking (dynamic cubemap) as well as supplied cubemaps; per-level GGX cube prefilter is deferred (roughness uses hardware trilinear cube mips)
 - Texture streaming is partial (no progressive mip-level budgeting)
-- Lightmap baking: GPU-baker bounces use one albedo per surface (a textured surface bleeds its mean colour); the CPU baker is LDR and single-bounce with no colour+direction output; neither baker unwraps on its own (`unwrapLightmapMesh` is called first); the GPU baker has no colour+direction (BAKE_COLORDIR) output
+- Lightmap baking: GPU-baker bounces read the diffuse colour and an 8-bit diffuse map, not vertex colours or compressed maps; the CPU baker is LDR and single-bounce with no colour+direction output; neither baker unwraps on its own (`unwrapLightmapMesh` is called first); the GPU baker has no colour+direction (BAKE_COLORDIR) output
 - Screen-space reflections have no temporal accumulation; the roughness cone reads the colour grab's mips rather than tracing a cone, and geometry thinner than one march step can be skipped
 - Animation: the legacy `AnimationComponent` fires no animation events (the state-graph `AnimComponent` does)

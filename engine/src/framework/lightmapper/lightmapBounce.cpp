@@ -97,6 +97,32 @@ namespace visutwin::canvas
             return out;
         }
 
+        std::array<float, 3> sampleAlbedo(const LightmapAlbedoMap& map, const float u, const float v)
+        {
+            const float fx = u * static_cast<float>(map.width) - 0.5f;
+            const float fy = v * static_cast<float>(map.height) - 0.5f;
+            const float x0 = std::floor(fx);
+            const float y0 = std::floor(fy);
+            const float tx = fx - x0;
+            const float ty = fy - y0;
+            const auto wrap = [](const float value, const int size) {
+                const auto i = static_cast<long long>(value) % size;
+                return static_cast<size_t>(i < 0 ? i + size : i);
+            };
+            const size_t xa = wrap(x0, map.width), xb = wrap(x0 + 1.0f, map.width);
+            const size_t ya = wrap(y0, map.height), yb = wrap(y0 + 1.0f, map.height);
+            const auto at = [&](const size_t x, const size_t y) { return &map.rgb[(y * map.width + x) * 3]; };
+            const float* p00 = at(xa, ya);
+            const float* p10 = at(xb, ya);
+            const float* p01 = at(xa, yb);
+            const float* p11 = at(xb, yb);
+            std::array<float, 3> out{};
+            for (size_t c = 0; c < 3; ++c) {
+                out[c] = (p00[c] * (1.0f - tx) + p10[c] * tx) * (1.0f - ty) + (p01[c] * (1.0f - tx) + p11[c] * tx) * ty;
+            }
+            return out;
+        }
+
         // Texel centres inside each triangle in UV1, the first triangle winning where charts overlap.
         std::vector<GatherTexel> rasterize(const LightmapBounceSurface& surface)
         {
@@ -193,6 +219,45 @@ namespace visutwin::canvas
         }
     }
 
+    LightmapAlbedoMap makeLightmapAlbedoMap(const int width, const int height, const std::span<const uint8_t> rgba,
+        const bool srgb, const int maxSize)
+    {
+        LightmapAlbedoMap map;
+        if (width <= 0 || height <= 0 || rgba.size() < static_cast<size_t>(width) * height * 4) {
+            return map;
+        }
+        std::array<float, 256> decode{};
+        for (size_t i = 0; i < decode.size(); ++i) {
+            const float value = static_cast<float>(i) / 255.0f;
+            decode[i] = srgb ? (value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f)) : value;
+        }
+        const int limit = std::max(1, maxSize);
+        const int stepX = (width + limit - 1) / limit;
+        const int stepY = (height + limit - 1) / limit;
+        map.width = (width + stepX - 1) / stepX;
+        map.height = (height + stepY - 1) / stepY;
+        map.rgb.assign(static_cast<size_t>(map.width) * map.height * 3, 0.0f);
+        for (int y = 0; y < map.height; ++y) {
+            for (int x = 0; x < map.width; ++x) {
+                std::array<double, 3> sum{};
+                int count = 0;
+                for (int sy = y * stepY; sy < std::min(height, (y + 1) * stepY); ++sy) {
+                    for (int sx = x * stepX; sx < std::min(width, (x + 1) * stepX); ++sx) {
+                        const uint8_t* px = &rgba[(static_cast<size_t>(sy) * width + sx) * 4];
+                        for (size_t c = 0; c < 3; ++c) {
+                            sum[c] += decode[px[c]];
+                        }
+                        ++count;
+                    }
+                }
+                for (size_t c = 0; c < 3; ++c) {
+                    map.rgb[(static_cast<size_t>(y) * map.width + x) * 3 + c] = static_cast<float>(sum[c] / count);
+                }
+            }
+        }
+        return map;
+    }
+
     LightmapBounceStats addLightmapBounces(const std::span<LightmapBounceSurface> surfaces,
         const LightmapBounceOptions& options)
     {
@@ -230,6 +295,11 @@ namespace visutwin::canvas
         }
         if (triangles.empty() || stats.texels == 0) {
             return stats;
+        }
+        std::vector<uint8_t> mapped(surfaces.size(), 0);
+        for (size_t s = 0; s < surfaces.size(); ++s) {
+            mapped[s] = surfaces[s].albedoMap && surfaces[s].albedoMap->valid() &&
+                surfaces[s].albedoUv.size() == surfaces[s].positions.size();
         }
         LightmapperBvh bvh;
         bvh.build(triangles);
@@ -310,8 +380,19 @@ namespace visutwin::canvas
                             const float w = 1.0f - hit.u - hit.v;
                             const auto light = sampleBilinear(source[from.surface], a[0] * w + b[0] * hit.u + c[0] * hit.v,
                                 a[1] * w + b[1] * hit.u + c[1] * hit.v);
+                            std::array<float, 3> albedo = other.albedo;
+                            if (mapped[from.surface]) {
+                                const auto& ma = other.albedoUv[other.indices[from.first]];
+                                const auto& mb = other.albedoUv[other.indices[from.first + 1]];
+                                const auto& mc = other.albedoUv[other.indices[from.first + 2]];
+                                const auto texel = sampleAlbedo(*other.albedoMap, ma[0] * w + mb[0] * hit.u + mc[0] * hit.v,
+                                    ma[1] * w + mb[1] * hit.u + mc[1] * hit.v);
+                                for (size_t k = 0; k < 3; ++k) {
+                                    albedo[k] *= texel[k];
+                                }
+                            }
                             for (size_t k = 0; k < 3; ++k) {
-                                sum[k] += static_cast<double>(other.albedo[k]) * light[k];
+                                sum[k] += static_cast<double>(albedo[k]) * light[k];
                             }
                         }
                         for (size_t k = 0; k < 3; ++k) {

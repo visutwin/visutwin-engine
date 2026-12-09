@@ -18,6 +18,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -26,6 +27,25 @@
 
 namespace visutwin::canvas
 {
+    /// A surface's diffuse colour over its texture coordinates: linear RGB, row 0 at v = 0,
+    /// repeating in both directions, read bilinearly.
+    struct LightmapAlbedoMap
+    {
+        int width = 0;
+        int height = 0;
+        std::vector<float> rgb;
+
+        bool valid() const { return width > 0 && height > 0 && rgb.size() == static_cast<size_t>(width) * height * 3; }
+    };
+
+    /**
+     * An albedo map from 8-bit RGBA pixels (sRGB-decoded when `srgb`), box-filtered in linear
+     * light down to at most `maxSize` texels a side: the gather's rays land at random points, so
+     * a coarse level is all it can use, and it keeps a surface's colours without its texture's noise.
+     */
+    LightmapAlbedoMap makeLightmapAlbedoMap(int width, int height, std::span<const uint8_t> rgba, bool srgb,
+        int maxSize = 256);
+
     /// One lightmapped surface, in world space.
     struct LightmapBounceSurface
     {
@@ -35,8 +55,12 @@ namespace visutwin::canvas
         std::vector<std::array<float, 2>> uv1;
         /// Triangles over the vertices, counter-clockwise seen from the front.
         std::vector<uint32_t> indices;
-        /// Linear diffuse reflectance: the material's diffuse colour less its metalness.
+        /// Linear diffuse reflectance: the material's diffuse colour less its metalness; the
+        /// albedo map, where there is one, multiplies it.
         std::array<float, 3> albedo{0.5f, 0.5f, 0.5f};
+        std::shared_ptr<const LightmapAlbedoMap> albedoMap;
+        /// Per vertex, the albedo map's coordinates with any texture transform applied.
+        std::vector<std::array<float, 2>> albedoUv;
         /// The baked light; the indirect light is added to its covered texels.
         LightmapImage* lightmap = nullptr;
     };

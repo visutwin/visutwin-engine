@@ -12,6 +12,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -128,6 +130,112 @@ namespace
         const double h = s * 0.5;
         return cornerViewFactor(h - px, h - py, c) + cornerViewFactor(h - px, h + py, c) +
             cornerViewFactor(h + px, h - py, c) + cornerViewFactor(h + px, h + py, c);
+    }
+
+    /// The view factor to the rectangle [x0, x1] x [y0, y1] at height c from (px, py) under it:
+    /// the corner factor is odd in both sides, so rectangles add and subtract by their corners.
+    double rectangleViewFactor(const double x0, const double x1, const double y0, const double y1, const double c,
+        const double px, const double py)
+    {
+        return cornerViewFactor(x1 - px, y1 - py, c) - cornerViewFactor(x0 - px, y1 - py, c) -
+            cornerViewFactor(x1 - px, y0 - py, c) + cornerViewFactor(x0 - px, y0 - py, c);
+    }
+
+    void testAlbedoMapBuilder()
+    {
+        // 4x2 pixels: a black and a white column pair, then a grey row.
+        std::vector<uint8_t> rgba;
+        for (int y = 0; y < 2; ++y) {
+            for (int x = 0; x < 4; ++x) {
+                const uint8_t value = y == 0 ? (x < 2 ? 0 : 255) : 128;
+                rgba.insert(rgba.end(), {value, value, value, 255});
+            }
+        }
+        const LightmapAlbedoMap linear = makeLightmapAlbedoMap(4, 2, rgba, false, 4);
+        check(linear.width == 4 && linear.height == 2 && near(linear.rgb[4 * 3 + 0], 128.0f / 255.0f, 1e-6f),
+            "an albedo map under the size limit keeps its pixels");
+        const float grey = std::pow((128.0f / 255.0f + 0.055f) / 1.055f, 2.4f);
+        const LightmapAlbedoMap halved = makeLightmapAlbedoMap(4, 2, rgba, true, 2);
+        check(halved.width == 2 && halved.height == 2 && halved.rgb[0] == 0.0f && halved.rgb[3] == 1.0f &&
+                near(halved.rgb[6], grey, 1e-5f),
+            "each side is box-filtered down to the size limit on its own");
+        const LightmapAlbedoMap single = makeLightmapAlbedoMap(4, 2, rgba, true, 1);
+        check(single.width == 1 && single.height == 1 && near(single.rgb[0], (2.0f + 4.0f * grey) / 8.0f, 1e-5f),
+            "the box filter averages sRGB-decoded values in linear light");
+        check(!makeLightmapAlbedoMap(4, 2, std::span<const uint8_t>(rgba).first(8), false).valid(),
+            "too few pixels give no map");
+    }
+
+    void testAlbedoMaps()
+    {
+        // A closed box whose map is a uniform 0.5 over a white albedo: the same as albedo 0.5.
+        {
+            LightmapImage image = uniformImage(64, 1.0f);
+            LightmapBounceSurface surface = insideCube(image, {1.0f, 1.0f, 1.0f});
+            auto map = std::make_shared<LightmapAlbedoMap>();
+            map->width = 3;
+            map->height = 5;
+            map->rgb.assign(3 * 5 * 3, 0.5f);
+            surface.albedoMap = map;
+            for (const Vector3& p : surface.positions) {
+                surface.albedoUv.push_back({p.getX() * 3.7f, p.getZ() * -2.1f});   // repeating, negative too
+            }
+            LightmapBounceOptions options;
+            options.samples = 16;
+            addLightmapBounces({&surface, 1}, options);
+            const bool exact = std::all_of(image.rgba.begin(), image.rgba.end(),
+                [](const float value) { return std::abs(value - 1.5f) < 2e-3f || value == 1.0f; }) &&
+                std::abs(image.rgba[(32 * 64 + 32) * 4] - 1.5f) < 2e-3f;
+            check(exact, "a uniform albedo map multiplies the albedo");
+        }
+
+        // The lit square overhead, its map white on one half and black on the other: the floor
+        // sees the white half's view factor alone.
+        constexpr float kSide = 2.0f;
+        constexpr float kHeight = 1.0f;
+        constexpr int kSize = 32;
+        LightmapImage lit = uniformImage(kSize, 1.0f);
+        LightmapImage dark = uniformImage(kSize, 0.0f);
+        std::array<LightmapBounceSurface, 2> surfaces{square(lit, kSide, kHeight, false, {0.8f, 0.8f, 0.8f}),
+            square(dark, kSide, 0.0f, true, {0.3f, 0.3f, 0.3f})};
+        auto map = std::make_shared<LightmapAlbedoMap>();
+        map->width = 64;
+        map->height = 64;
+        map->rgb.assign(64 * 64 * 3, 0.0f);
+        for (int y = 0; y < 64; ++y) {
+            for (int x = 0; x < 32; ++x) {
+                for (int c = 0; c < 3; ++c) {
+                    map->rgb[(static_cast<size_t>(y) * 64 + x) * 3 + c] = 1.0f;
+                }
+            }
+        }
+        surfaces[0].albedoMap = map;
+        for (const Vector3& p : surfaces[0].positions) {
+            // Clamped a hair inside, so the wrap's bilinear blend at u = 0 and 1 stays off the halves.
+            surfaces[0].albedoUv.push_back({std::clamp((p.getX() + kSide * 0.5f) / kSide, 0.004f, 0.996f),
+                (p.getY() + kSide * 0.5f) / kSide});
+        }
+        LightmapBounceOptions options;
+        options.samples = 2048;
+        options.filterRadius = 0;
+        addLightmapBounces(surfaces, options);
+        double error = 0.0;
+        int n = 0;
+        for (int y = 0; y < kSize; ++y) {
+            for (int x = 0; x < kSize; ++x) {
+                const double u = (x + 0.5) / kSize, v = (y + 0.5) / kSize;
+                if (u < 0.15 || u > 0.85 || v < 0.15 || v > 0.85) {
+                    continue;
+                }
+                const double px = (u - 0.1) / 0.8 * kSide - kSide * 0.5;
+                const double py = (v - 0.1) / 0.8 * kSide - kSide * 0.5;
+                const double expected = 0.8 * rectangleViewFactor(-1.0, 0.0, -1.0, 1.0, kHeight, px, py);
+                error += std::abs(dark.rgba[(static_cast<size_t>(y) * kSize + x) * 4] - expected) / expected;
+                ++n;
+            }
+        }
+        check(n > 300 && error / n < 0.03, "a half-black albedo map: the white half's view factor, mean error " +
+            std::to_string(100.0 * error / n) + "%");
     }
 
     void testClosedBox()
@@ -260,6 +368,8 @@ int main()
 {
     testClosedBox();
     testViewFactor();
+    testAlbedoMapBuilder();
+    testAlbedoMaps();
     testNothingSeen();
     testDeterminism();
     return finish("lightmap-bounce");

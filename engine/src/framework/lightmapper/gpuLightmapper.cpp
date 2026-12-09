@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstring>
 #include <initializer_list>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -715,39 +716,28 @@ namespace visutwin::canvas
 
     namespace
     {
-        // The mean linear colour of an 8-bit map, when its pixels are on the CPU or can be read back.
-        std::optional<std::array<float, 3>> meanMapColour(Texture* map)
+        // An 8-bit map's pixels, from the CPU copy or read back from the GPU.
+        std::shared_ptr<const LightmapAlbedoMap> albedoMapOf(Texture* map)
         {
             if (!map || map->format() != PixelFormat::PIXELFORMAT_RGBA8) {
-                return std::nullopt;
+                return nullptr;
             }
+            const int width = static_cast<int>(map->width());
+            const int height = static_cast<int>(map->height());
+            const size_t size = static_cast<size_t>(width) * height * 4;
             std::vector<uint8_t> bytes;
-            const size_t size = static_cast<size_t>(map->width()) * map->height() * 4;
             if (map->hasLevels() && map->getLevel(0) && map->getLevelDataSize(0) >= size) {
                 const auto* pixels = static_cast<const uint8_t*>(map->getLevel(0));
                 bytes.assign(pixels, pixels + size);
             } else if (!map->read(bytes) || bytes.size() < size) {
-                return std::nullopt;
+                return nullptr;
             }
-            std::array<float, 256> decode{};
-            for (size_t i = 0; i < decode.size(); ++i) {
-                const float value = static_cast<float>(i) / 255.0f;
-                decode[i] = map->srgb() ? gammaToLinear(value) : value;
-            }
-            std::array<double, 3> sum{};
-            for (size_t i = 0; i < size; i += 4) {
-                for (size_t c = 0; c < 3; ++c) {
-                    sum[c] += decode[bytes[i + c]];
-                }
-            }
-            const double count = std::max<double>(1.0, static_cast<double>(size / 4));
-            return std::array<float, 3>{static_cast<float>(sum[0] / count), static_cast<float>(sum[1] / count),
-                static_cast<float>(sum[2] / count)};
+            auto albedo = std::make_shared<LightmapAlbedoMap>(makeLightmapAlbedoMap(width, height, bytes, map->srgb()));
+            return albedo->valid() ? albedo : nullptr;
         }
 
-        // What a surface reflects diffusely, one colour for the whole surface: the diffuse colour
-        // times its map's mean, less the metalness.
-        std::array<float, 3> diffuseAlbedo(const Material* material)
+        // The diffuse colour less the metalness; the diffuse map multiplies it per point.
+        std::array<float, 3> diffuseFactor(const Material* material)
         {
             const auto* standard = dynamic_cast<const StandardMaterial*>(material);
             if (!standard) {
@@ -755,11 +745,6 @@ namespace visutwin::canvas
             }
             const Color& colour = standard->diffuse();
             std::array<float, 3> albedo{gammaToLinear(colour.r), gammaToLinear(colour.g), gammaToLinear(colour.b)};
-            if (const auto mean = meanMapColour(standard->diffuseMap())) {
-                for (size_t c = 0; c < 3; ++c) {
-                    albedo[c] *= (*mean)[c];
-                }
-            }
             const float dielectric = standard->useMetalness() ? 1.0f - std::clamp(standard->metalness(), 0.0f, 1.0f) : 1.0f;
             for (float& channel : albedo) {
                 channel = std::clamp(channel * dielectric, 0.0f, 1.0f);
@@ -771,6 +756,8 @@ namespace visutwin::canvas
     void GpuLightmapper::addBounces(std::vector<LightmapImage>& images) const
     {
         std::vector<LightmapBounceSurface> surfaces;
+        std::map<Texture*, std::shared_ptr<const LightmapAlbedoMap>> maps;
+        int mapped = 0;
         for (size_t i = 0; i < images.size() && i < _targets.size(); ++i) {
             const MeshInstance* target = _targets[i];
             std::vector<PackedVertex> vertices;
@@ -800,8 +787,31 @@ namespace visutwin::canvas
                     std::swap(indices[f + 1], indices[f + 2]);
                 }
             }
+            surface.albedo = diffuseFactor(target->material());
+            if (const auto* standard = dynamic_cast<const StandardMaterial*>(target->material());
+                standard && standard->diffuseMap()) {
+                Texture* map = standard->diffuseMap();
+                auto cached = maps.find(map);
+                if (cached == maps.end()) {
+                    cached = maps.emplace(map, albedoMapOf(map)).first;
+                }
+                if (cached->second) {
+                    // The shader's UV set and transform for the base colour (Material::packTextureTransform).
+                    float row0[4], row1[4];
+                    Material::packTextureTransform({standard->diffuseMapTiling(), standard->diffuseMapOffset(),
+                        standard->diffuseMapRotation()}, row0, row1);
+                    const bool uv1 = standard->baseColorUvSet() == 1;
+                    surface.albedoMap = cached->second;
+                    surface.albedoUv.reserve(vertices.size());
+                    for (const PackedVertex& v : vertices) {
+                        const float u = uv1 ? v.u1 : v.u;
+                        const float w = uv1 ? v.v1 : v.v;
+                        surface.albedoUv.push_back({row0[0] * u + row0[1] * w + row0[2], row1[0] * u + row1[1] * w + row1[2]});
+                    }
+                    ++mapped;
+                }
+            }
             surface.indices = std::move(indices);
-            surface.albedo = diffuseAlbedo(target->material());
             surface.lightmap = &images[i];
             surfaces.push_back(std::move(surface));
         }
@@ -809,8 +819,8 @@ namespace visutwin::canvas
         options.bounces = _options.bounces;
         options.samples = std::max(1, _options.bounceSamples);
         const LightmapBounceStats stats = addLightmapBounces(surfaces, options);
-        spdlog::info("GpuLightmapper: {} bounce(s) over {} surface(s): {} texels, {} rays", options.bounces,
-            surfaces.size(), stats.texels, stats.rays);
+        spdlog::info("GpuLightmapper: {} bounce(s) over {} surface(s), {} with an albedo map: {} texels, {} rays",
+            options.bounces, surfaces.size(), mapped, stats.texels, stats.rays);
     }
 
     void GpuLightmapper::finishOnCpu(const size_t index, LightmapImage& image)
