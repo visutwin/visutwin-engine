@@ -5,11 +5,13 @@
 //
 #include "lightmapper.h"
 #include "lightmapperBvh.h"
+#include "lightmapBounce.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <numbers>
+#include <span>
 #include <thread>
 
 #include <spdlog/spdlog.h>
@@ -139,10 +141,12 @@ namespace visutwin::canvas
     {
         _lights.clear();
         _occluders.clear();
+        _occluderMeshes.clear();
     }
 
-    void Lightmapper::addOccluder(const Mesh& mesh, const Matrix4& worldTransform)
+    void Lightmapper::addOccluder(const Mesh& mesh, const Matrix4& worldTransform, const Material* material)
     {
+        _occluderMeshes.push_back({&mesh, worldTransform, material});
         forEachTriangle(mesh, [&](const Vertex& v0, const Vertex& v1, const Vertex& v2) {
             _occluders.push_back({worldTransform.transformPoint(v0.pos),
                                   worldTransform.transformPoint(v1.pos),
@@ -517,12 +521,107 @@ namespace visutwin::canvas
         }
     }
 
+    namespace
+    {
+        struct BakedTarget
+        {
+            int size = 0;
+            UvSurface surface;
+            std::vector<Vector3> accum;
+        };
+
+        bool sameTransform(const Matrix4& a, const Matrix4& b)
+        {
+            for (int col = 0; col < 4; ++col) {
+                for (int row = 0; row < 4; ++row) {
+                    if (a.getElement(col, row) != b.getElement(col, row)) return false;
+                }
+            }
+            return true;
+        }
+
+        // Adds the bounces to the baked texels: the targets reflect their bake, the other occluders
+        // the light the shader computes where a ray hits them.
+        void addBounces(const std::span<const Lightmapper::Target> targets,
+            const std::vector<Lightmapper::Target>& occluders, std::vector<BakedTarget>& baked,
+            const TexelShader& shader, const Lightmapper::Options& options)
+        {
+            std::vector<LightmapImage> images(targets.size());
+            std::vector<LightmapBounceSurface> surfaces;
+            std::vector<size_t> surfaceTarget;   // the target of each lightmapped surface
+            LightmapAlbedoMapCache maps;
+            for (size_t t = 0; t < targets.size(); ++t) {
+                const BakedTarget& b = baked[t];
+                LightmapBounceSurface surface;
+                if (b.size <= 0 || !makeLightmapBounceSurface(*targets[t].mesh, targets[t].worldTransform,
+                        targets[t].material, surface, &maps)) {
+                    continue;
+                }
+                LightmapImage& image = images[t];
+                image.width = b.size;
+                image.height = b.size;
+                image.rgba.assign(b.accum.size() * 4, 0.0f);
+                for (size_t i = 0; i < b.accum.size(); ++i) {
+                    image.rgba[i * 4 + 0] = b.accum[i].getX();
+                    image.rgba[i * 4 + 1] = b.accum[i].getY();
+                    image.rgba[i * 4 + 2] = b.accum[i].getZ();
+                    image.rgba[i * 4 + 3] = b.surface.covered[i] ? 1.0f : 0.0f;
+                }
+                surface.lightmap = &image;
+                surfaces.push_back(std::move(surface));
+                surfaceTarget.push_back(t);
+            }
+            const size_t lightmapped = surfaces.size();
+            if (lightmapped == 0) return;
+
+            // An occluder that is also a target is that target's surface already.
+            const auto incident = [&shader](const Vector3& position, const Vector3& normal) {
+                const Color lit = shader.shade(position, normal);
+                return std::array<float, 3>{lit.r, lit.g, lit.b};
+            };
+            for (const Lightmapper::Target& occluder : occluders) {
+                const bool isTarget = std::any_of(targets.begin(), targets.end(), [&](const Lightmapper::Target& t) {
+                    return t.mesh == occluder.mesh && sameTransform(t.worldTransform, occluder.worldTransform);
+                });
+                LightmapBounceSurface surface;
+                if (isTarget || !occluder.mesh ||
+                    !makeLightmapBounceSurface(*occluder.mesh, occluder.worldTransform, occluder.material, surface, &maps)) {
+                    continue;
+                }
+                surface.incident = incident;
+                surfaces.push_back(std::move(surface));
+            }
+
+            LightmapBounceOptions bounceOptions;
+            bounceOptions.bounces = options.bounces;
+            bounceOptions.samples = std::max(1, options.bounceSamples);
+            const LightmapBounceStats stats = addLightmapBounces(surfaces, bounceOptions);
+            for (size_t s = 0; s < lightmapped; ++s) {
+                BakedTarget& b = baked[surfaceTarget[s]];
+                const LightmapImage& image = images[surfaceTarget[s]];
+                for (size_t i = 0; i < b.accum.size(); ++i) {
+                    if (b.surface.covered[i]) {
+                        b.accum[i] = Vector3(image.rgba[i * 4], image.rgba[i * 4 + 1], image.rgba[i * 4 + 2]);
+                    }
+                }
+            }
+            spdlog::info("Lightmapper: {} bounce(s) over {} target(s) and {} other occluder(s): {} texels, {} rays",
+                options.bounces, lightmapped, surfaces.size() - lightmapped, stats.texels, stats.rays);
+        }
+    }
+
     std::shared_ptr<Texture> Lightmapper::bake(const Mesh& target, const Matrix4& worldTransform,
         const Options& options)
     {
-        if (!_device) return nullptr;
+        const Target one{&target, worldTransform, nullptr};
+        return bake(std::span<const Target>(&one, 1), options).front();
+    }
 
-        const int size = resolveLightmapSize(target, worldTransform, options, _device->maxTextureSize());
+    std::vector<std::shared_ptr<Texture>> Lightmapper::bake(const std::span<const Target> targets,
+        const Options& options)
+    {
+        std::vector<std::shared_ptr<Texture>> textures(targets.size());
+        if (!_device) return textures;
 
         // 4-wide SIMD BVH for the any-hit queries.
         std::vector<BvhTriangle> triangles;
@@ -530,30 +629,44 @@ namespace visutwin::canvas
         for (const auto& t : _occluders) triangles.push_back({t.a, t.b, t.c});
         LightmapperBvh bvh;
         bvh.build(triangles);
-
-        const UvSurface surface = rasterizeUv1(target, worldTransform, size);
-
-        // Shade the covered texels in parallel.
-        const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
-        const size_t threadCount = std::min<size_t>(hw, std::max<size_t>(1, surface.texels.size() / 1024 + 1));
         const TexelShader shader(bvh, _lights, options);
-        std::vector<Vector3> accum(static_cast<size_t>(size) * size, Vector3(0, 0, 0));
-        parallelFor(surface.texels.size(), threadCount, [&](const size_t begin, const size_t end) {
-            for (size_t w = begin; w < end; ++w) {
-                const uint32_t idx = surface.texels[w];
-                const Color lit = shader.shade(surface.position[idx], surface.normal[idx]);
-                accum[idx] = Vector3(lit.r, lit.g, lit.b);
+        const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+
+        std::vector<BakedTarget> baked(targets.size());
+        for (size_t t = 0; t < targets.size(); ++t) {
+            if (!targets[t].mesh) continue;
+            const Mesh& target = *targets[t].mesh;
+            BakedTarget& b = baked[t];
+            b.size = resolveLightmapSize(target, targets[t].worldTransform, options, _device->maxTextureSize());
+            b.surface = rasterizeUv1(target, targets[t].worldTransform, b.size);
+
+            // Shade the covered texels in parallel.
+            const size_t threadCount = std::min<size_t>(hw, std::max<size_t>(1, b.surface.texels.size() / 1024 + 1));
+            b.accum.assign(static_cast<size_t>(b.size) * b.size, Vector3(0, 0, 0));
+            parallelFor(b.surface.texels.size(), threadCount, [&](const size_t begin, const size_t end) {
+                for (size_t w = begin; w < end; ++w) {
+                    const uint32_t idx = b.surface.texels[w];
+                    const Color lit = shader.shade(b.surface.position[idx], b.surface.normal[idx]);
+                    b.accum[idx] = Vector3(lit.r, lit.g, lit.b);
+                }
+            });
+            if (options.filterEnabled && !b.surface.texels.empty()) {
+                bilateralFilter(b.accum, b.surface, b.size, options, threadCount);
             }
-        });
-
-        if (options.filterEnabled && !surface.texels.empty()) {
-            bilateralFilter(accum, surface, size, options, threadCount);
         }
-        dilateSeams(accum, surface.covered, size, options.dilatePixels);
 
-        auto texture = createLightmapTexture(_device, size, encodeLightmapPixels(accum));
-        spdlog::info("Lightmapper: baked {}x{} lightmap ({} lights, {} occluder tris, AO {})",
-            size, size, _lights.size(), _occluders.size(), options.ambientOcclusion);
-        return texture;
+        if (options.bounces > 0) {
+            addBounces(targets, _occluderMeshes, baked, shader, options);
+        }
+
+        for (size_t t = 0; t < targets.size(); ++t) {
+            BakedTarget& b = baked[t];
+            if (b.size <= 0) continue;
+            dilateSeams(b.accum, b.surface.covered, b.size, options.dilatePixels);
+            textures[t] = createLightmapTexture(_device, b.size, encodeLightmapPixels(b.accum));
+            spdlog::info("Lightmapper: baked {}x{} lightmap ({} lights, {} occluder tris, AO {}, {} bounce(s))",
+                b.size, b.size, _lights.size(), _occluders.size(), options.ambientOcclusion, options.bounces);
+        }
+        return textures;
     }
 }

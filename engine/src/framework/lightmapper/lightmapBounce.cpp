@@ -9,7 +9,12 @@
 #include <cmath>
 #include <thread>
 
+#include "core/math/color.h"
+#include "framework/lightmapper/lightmapUnwrap.h"
 #include "framework/lightmapper/lightmapperBvh.h"
+#include "framework/parsers/packedVertex.h"
+#include "platform/graphics/texture.h"
+#include "scene/materials/standardMaterial.h"
 
 namespace visutwin::canvas
 {
@@ -258,6 +263,105 @@ namespace visutwin::canvas
         return map;
     }
 
+    namespace
+    {
+        std::shared_ptr<const LightmapAlbedoMap> albedoMapOf(Texture* map)
+        {
+            if (!map || map->format() != PixelFormat::PIXELFORMAT_RGBA8) {
+                return nullptr;
+            }
+            const int width = static_cast<int>(map->width());
+            const int height = static_cast<int>(map->height());
+            const size_t size = static_cast<size_t>(width) * height * 4;
+            std::vector<uint8_t> bytes;
+            if (map->hasLevels() && map->getLevel(0) && map->getLevelDataSize(0) >= size) {
+                const auto* pixels = static_cast<const uint8_t*>(map->getLevel(0));
+                bytes.assign(pixels, pixels + size);
+            } else if (!map->read(bytes) || bytes.size() < size) {
+                return nullptr;
+            }
+            auto albedo = std::make_shared<LightmapAlbedoMap>(makeLightmapAlbedoMap(width, height, bytes, map->srgb()));
+            return albedo->valid() ? albedo : nullptr;
+        }
+    }
+
+    bool makeLightmapBounceSurface(const Mesh& mesh, const Matrix4& world, const Material* material,
+        LightmapBounceSurface& surface, LightmapAlbedoMapCache* cache)
+    {
+        std::vector<PackedVertex> vertices;
+        std::vector<uint32_t> indices;
+        if (!readPackedTriangles(mesh, vertices, indices)) {
+            return false;
+        }
+        const Matrix4 normalMatrix = world.inverse().transpose();
+        surface.positions.clear();
+        surface.normals.clear();
+        surface.uv1.clear();
+        surface.albedoUv.clear();
+        surface.albedoMap.reset();
+        surface.positions.reserve(vertices.size());
+        surface.normals.reserve(vertices.size());
+        surface.uv1.reserve(vertices.size());
+        for (const PackedVertex& v : vertices) {
+            surface.positions.push_back(world.transformPoint(Vector3(v.px, v.py, v.pz)));
+            surface.normals.push_back(Vector3(v.nx, v.ny, v.nz).transformNormal(normalMatrix));
+            surface.uv1.push_back({v.u1, v.v1});
+        }
+        // A mirroring transform turns the winding over.
+        const Vector3 origin = world.transformPoint(Vector3(0.0f, 0.0f, 0.0f));
+        const Vector3 x = world.transformPoint(Vector3(1.0f, 0.0f, 0.0f)) - origin;
+        const Vector3 y = world.transformPoint(Vector3(0.0f, 1.0f, 0.0f)) - origin;
+        const Vector3 z = world.transformPoint(Vector3(0.0f, 0.0f, 1.0f)) - origin;
+        if (x.cross(y).dot(z) < 0.0f) {
+            for (size_t f = 0; f + 2 < indices.size(); f += 3) {
+                std::swap(indices[f + 1], indices[f + 2]);
+            }
+        }
+        surface.indices = std::move(indices);
+
+        const auto* standard = dynamic_cast<const StandardMaterial*>(material);
+        if (!standard) {
+            surface.albedo = {0.5f, 0.5f, 0.5f};
+            return true;
+        }
+        const Color& colour = standard->diffuse();
+        surface.albedo = {gammaToLinear(colour.r), gammaToLinear(colour.g), gammaToLinear(colour.b)};
+        const float dielectric = standard->useMetalness() ? 1.0f - std::clamp(standard->metalness(), 0.0f, 1.0f) : 1.0f;
+        for (float& channel : surface.albedo) {
+            channel = std::clamp(channel * dielectric, 0.0f, 1.0f);
+        }
+        Texture* map = standard->diffuseMap();
+        if (!map) {
+            return true;
+        }
+        std::shared_ptr<const LightmapAlbedoMap> albedoMap;
+        if (cache) {
+            auto cached = cache->find(map);
+            if (cached == cache->end()) {
+                cached = cache->emplace(map, albedoMapOf(map)).first;
+            }
+            albedoMap = cached->second;
+        } else {
+            albedoMap = albedoMapOf(map);
+        }
+        if (!albedoMap) {
+            return true;
+        }
+        // The shader's UV set and transform for the base colour.
+        float row0[4], row1[4];
+        Material::packTextureTransform({standard->diffuseMapTiling(), standard->diffuseMapOffset(),
+            standard->diffuseMapRotation()}, row0, row1);
+        const bool uv1 = standard->baseColorUvSet() == 1;
+        surface.albedoMap = std::move(albedoMap);
+        surface.albedoUv.reserve(vertices.size());
+        for (const PackedVertex& v : vertices) {
+            const float u = uv1 ? v.u1 : v.u;
+            const float w = uv1 ? v.v1 : v.v;
+            surface.albedoUv.push_back({row0[0] * u + row0[1] * w + row0[2], row1[0] * u + row1[1] * w + row1[2]});
+        }
+        return true;
+    }
+
     LightmapBounceStats addLightmapBounces(const std::span<LightmapBounceSurface> surfaces,
         const LightmapBounceOptions& options)
     {
@@ -272,8 +376,9 @@ namespace visutwin::canvas
         Vector3 lo(1e30f), hi(-1e30f);
         for (size_t s = 0; s < surfaces.size(); ++s) {
             const LightmapBounceSurface& surface = surfaces[s];
+            const bool hasLightmap = surface.lightmap && surface.lightmap->valid();
             const bool usable = surface.normals.size() == surface.positions.size() &&
-                surface.uv1.size() == surface.positions.size();
+                (!hasLightmap || surface.uv1.size() == surface.positions.size());
             for (size_t f = 0; usable && f + 2 < surface.indices.size(); f += 3) {
                 const uint32_t i0 = surface.indices[f], i1 = surface.indices[f + 1], i2 = surface.indices[f + 2];
                 if (i0 >= surface.positions.size() || i1 >= surface.positions.size() || i2 >= surface.positions.size()) {
@@ -288,7 +393,7 @@ namespace visutwin::canvas
                     hi = Vector3::max(hi, p);
                 }
             }
-            if (usable && surface.lightmap && surface.lightmap->valid()) {
+            if (usable && hasLightmap) {
                 gather[s] = rasterize(surface);
                 stats.texels += gather[s].size();
             }
@@ -337,6 +442,9 @@ namespace visutwin::canvas
 
             for (size_t s = 0; s < surfaces.size(); ++s) {
                 std::vector<GatherTexel>& texels = gather[s];
+                if (texels.empty()) {
+                    continue;
+                }
                 std::vector<std::array<float, 3>> next(texels.size());
                 const auto seedOf = static_cast<uint32_t>(s * 0x9e3779b9u + static_cast<uint32_t>(bounce) * 0x85ebca6bu);
                 parallelFor(texels.size(), threads, [&](const size_t begin, const size_t end) {
@@ -371,20 +479,34 @@ namespace visutwin::canvas
                                 continue;   // the back of a triangle
                             }
                             const LightmapBounceSurface& other = surfaces[from.surface];
-                            if (!other.lightmap || !other.lightmap->valid()) {
+                            const float w = 1.0f - hit.u - hit.v;
+                            const uint32_t i0 = other.indices[from.first];
+                            const uint32_t i1 = other.indices[from.first + 1];
+                            const uint32_t i2 = other.indices[from.first + 2];
+                            std::array<float, 3> light{};
+                            if (other.lightmap && other.lightmap->valid()) {
+                                const auto& a = other.uv1[i0];
+                                const auto& b = other.uv1[i1];
+                                const auto& c = other.uv1[i2];
+                                light = sampleBilinear(source[from.surface], a[0] * w + b[0] * hit.u + c[0] * hit.v,
+                                    a[1] * w + b[1] * hit.u + c[1] * hit.v);
+                            } else if (other.incident) {
+                                const Vector3 point = other.positions[i0] * w + other.positions[i1] * hit.u +
+                                    other.positions[i2] * hit.v;
+                                Vector3 normal = unitOr(other.normals[i0] * w + other.normals[i1] * hit.u +
+                                    other.normals[i2] * hit.v, from.faceNormal);
+                                if (normal.dot(from.faceNormal) <= 0.0f) {
+                                    normal = from.faceNormal;
+                                }
+                                light = other.incident(point, normal);
+                            } else {
                                 continue;
                             }
-                            const auto& a = other.uv1[other.indices[from.first]];
-                            const auto& b = other.uv1[other.indices[from.first + 1]];
-                            const auto& c = other.uv1[other.indices[from.first + 2]];
-                            const float w = 1.0f - hit.u - hit.v;
-                            const auto light = sampleBilinear(source[from.surface], a[0] * w + b[0] * hit.u + c[0] * hit.v,
-                                a[1] * w + b[1] * hit.u + c[1] * hit.v);
                             std::array<float, 3> albedo = other.albedo;
                             if (mapped[from.surface]) {
-                                const auto& ma = other.albedoUv[other.indices[from.first]];
-                                const auto& mb = other.albedoUv[other.indices[from.first + 1]];
-                                const auto& mc = other.albedoUv[other.indices[from.first + 2]];
+                                const auto& ma = other.albedoUv[i0];
+                                const auto& mb = other.albedoUv[i1];
+                                const auto& mc = other.albedoUv[i2];
                                 const auto texel = sampleAlbedo(*other.albedoMap, ma[0] * w + mb[0] * hit.u + mc[0] * hit.v,
                                     ma[1] * w + mb[1] * hit.u + mc[1] * hit.v);
                                 for (size_t k = 0; k < 3; ++k) {

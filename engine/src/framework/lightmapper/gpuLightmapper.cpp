@@ -714,104 +714,20 @@ namespace visutwin::canvas
         return true;
     }
 
-    namespace
-    {
-        // An 8-bit map's pixels, from the CPU copy or read back from the GPU.
-        std::shared_ptr<const LightmapAlbedoMap> albedoMapOf(Texture* map)
-        {
-            if (!map || map->format() != PixelFormat::PIXELFORMAT_RGBA8) {
-                return nullptr;
-            }
-            const int width = static_cast<int>(map->width());
-            const int height = static_cast<int>(map->height());
-            const size_t size = static_cast<size_t>(width) * height * 4;
-            std::vector<uint8_t> bytes;
-            if (map->hasLevels() && map->getLevel(0) && map->getLevelDataSize(0) >= size) {
-                const auto* pixels = static_cast<const uint8_t*>(map->getLevel(0));
-                bytes.assign(pixels, pixels + size);
-            } else if (!map->read(bytes) || bytes.size() < size) {
-                return nullptr;
-            }
-            auto albedo = std::make_shared<LightmapAlbedoMap>(makeLightmapAlbedoMap(width, height, bytes, map->srgb()));
-            return albedo->valid() ? albedo : nullptr;
-        }
-
-        // The diffuse colour less the metalness; the diffuse map multiplies it per point.
-        std::array<float, 3> diffuseFactor(const Material* material)
-        {
-            const auto* standard = dynamic_cast<const StandardMaterial*>(material);
-            if (!standard) {
-                return {0.5f, 0.5f, 0.5f};
-            }
-            const Color& colour = standard->diffuse();
-            std::array<float, 3> albedo{gammaToLinear(colour.r), gammaToLinear(colour.g), gammaToLinear(colour.b)};
-            const float dielectric = standard->useMetalness() ? 1.0f - std::clamp(standard->metalness(), 0.0f, 1.0f) : 1.0f;
-            for (float& channel : albedo) {
-                channel = std::clamp(channel * dielectric, 0.0f, 1.0f);
-            }
-            return albedo;
-        }
-    }
-
     void GpuLightmapper::addBounces(std::vector<LightmapImage>& images) const
     {
         std::vector<LightmapBounceSurface> surfaces;
-        std::map<Texture*, std::shared_ptr<const LightmapAlbedoMap>> maps;
+        LightmapAlbedoMapCache maps;
         int mapped = 0;
         for (size_t i = 0; i < images.size() && i < _targets.size(); ++i) {
             const MeshInstance* target = _targets[i];
-            std::vector<PackedVertex> vertices;
-            std::vector<uint32_t> indices;
+            LightmapBounceSurface surface;
             if (!images[i].valid() || !target || !target->mesh() || !target->node() ||
-                !readPackedTriangles(*target->mesh(), vertices, indices)) {
+                !makeLightmapBounceSurface(*target->mesh(), target->node()->worldTransform(), target->material(),
+                    surface, &maps)) {
                 continue;
             }
-            const Matrix4& world = target->node()->worldTransform();
-            const Matrix4 normalMatrix = world.inverse().transpose();
-            LightmapBounceSurface surface;
-            surface.positions.reserve(vertices.size());
-            surface.normals.reserve(vertices.size());
-            surface.uv1.reserve(vertices.size());
-            for (const PackedVertex& v : vertices) {
-                surface.positions.push_back(world.transformPoint(Vector3(v.px, v.py, v.pz)));
-                surface.normals.push_back(Vector3(v.nx, v.ny, v.nz).transformNormal(normalMatrix));
-                surface.uv1.push_back({v.u1, v.v1});
-            }
-            // A mirroring transform turns the winding over.
-            const Vector3 origin = world.transformPoint(Vector3(0.0f, 0.0f, 0.0f));
-            const Vector3 x = world.transformPoint(Vector3(1.0f, 0.0f, 0.0f)) - origin;
-            const Vector3 y = world.transformPoint(Vector3(0.0f, 1.0f, 0.0f)) - origin;
-            const Vector3 z = world.transformPoint(Vector3(0.0f, 0.0f, 1.0f)) - origin;
-            if (x.cross(y).dot(z) < 0.0f) {
-                for (size_t f = 0; f + 2 < indices.size(); f += 3) {
-                    std::swap(indices[f + 1], indices[f + 2]);
-                }
-            }
-            surface.albedo = diffuseFactor(target->material());
-            if (const auto* standard = dynamic_cast<const StandardMaterial*>(target->material());
-                standard && standard->diffuseMap()) {
-                Texture* map = standard->diffuseMap();
-                auto cached = maps.find(map);
-                if (cached == maps.end()) {
-                    cached = maps.emplace(map, albedoMapOf(map)).first;
-                }
-                if (cached->second) {
-                    // The shader's UV set and transform for the base colour (Material::packTextureTransform).
-                    float row0[4], row1[4];
-                    Material::packTextureTransform({standard->diffuseMapTiling(), standard->diffuseMapOffset(),
-                        standard->diffuseMapRotation()}, row0, row1);
-                    const bool uv1 = standard->baseColorUvSet() == 1;
-                    surface.albedoMap = cached->second;
-                    surface.albedoUv.reserve(vertices.size());
-                    for (const PackedVertex& v : vertices) {
-                        const float u = uv1 ? v.u1 : v.u;
-                        const float w = uv1 ? v.v1 : v.v;
-                        surface.albedoUv.push_back({row0[0] * u + row0[1] * w + row0[2], row1[0] * u + row1[1] * w + row1[2]});
-                    }
-                    ++mapped;
-                }
-            }
-            surface.indices = std::move(indices);
+            mapped += surface.albedoMap ? 1 : 0;
             surface.lightmap = &images[i];
             surfaces.push_back(std::move(surface));
         }

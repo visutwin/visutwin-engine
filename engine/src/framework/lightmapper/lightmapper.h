@@ -6,6 +6,7 @@
 #pragma once
 
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "core/math/color.h"
@@ -16,13 +17,15 @@
 namespace visutwin::canvas
 {
     class GraphicsDevice;
+    class Material;
     class Mesh;
     class Texture;
 
     /**
      * CPU lightmap baker: per UV1 texel, direct light with hard shadow rays plus ray-traced ambient
-     * occlusion, against a SIMD BVH of the registered occluders, stored linear in RGBA8. Single bounce;
-     * a reference for GpuLightmapper.
+     * occlusion, against a SIMD BVH of the registered occluders, stored linear in RGBA8, with optional
+     * bounces of indirect light (lightmapBounce.h) across the targets of one bake; a reference for
+     * GpuLightmapper.
      *
      * DEVIATION: upstream bakes on the GPU only.
      */
@@ -73,18 +76,38 @@ namespace visutwin::canvas
             bool filterEnabled = false;
             float filterRange = 10.0f;
             float filterSmoothness = 0.2f;
+
+            /// Bounces of indirect light gathered across the targets of one bake (DEVIATION: upstream
+            /// has no GI). The targets reflect their baked light; an occluder that is not a target
+            /// reflects the direct light shaded where a ray hits it.
+            int bounces = 0;
+            /// Gather rays per texel and bounce.
+            int bounceSamples = 64;
+        };
+
+        struct Target
+        {
+            const Mesh* mesh = nullptr;
+            Matrix4 worldTransform;
+            /// Its diffuse colour and map reflect the bounces; none reflects 0.5 grey.
+            const Material* material = nullptr;
         };
 
         explicit Lightmapper(GraphicsDevice* device);
 
         void addLight(const Light& light) { _lights.push_back(light); }
-        /// World-space ray blockers; include every caster, targets too.
-        void addOccluder(const Mesh& mesh, const Matrix4& worldTransform);
+        /// World-space ray blockers; include every caster, targets too. The material colours the light
+        /// an occluder that is not a target reflects in bounces; the mesh must outlive the bake.
+        void addOccluder(const Mesh& mesh, const Matrix4& worldTransform, const Material* material = nullptr);
         void clear();
 
         /// Returns the uploaded texture, or nullptr on failure.
         std::shared_ptr<Texture> bake(const Mesh& target, const Matrix4& worldTransform,
             const Options& options);
+
+        /// One texture per target, in order (nullptr where a target fails). Bounces need the targets
+        /// baked together: each reflects the light the others baked.
+        std::vector<std::shared_ptr<Texture>> bake(std::span<const Target> targets, const Options& options);
 
     private:
         struct Tri { Vector3 a, b, c; };
@@ -92,5 +115,6 @@ namespace visutwin::canvas
         GraphicsDevice* _device;
         std::vector<Light> _lights;
         std::vector<Tri> _occluders;   // world-space triangles for ray casting
+        std::vector<Target> _occluderMeshes;   // the same, as meshes, for the bounces
     };
 }

@@ -186,8 +186,14 @@ protected:
         _bakeOptions.filterSmoothness = 0.2f;
         _bakeOptions.dilatePixels = 6;
 
-        spdlog::info("Baking house lightmaps on the GPU ({} meshes)...", _houseMeshes.size());
-        gpuRebake();
+        // VISUTWIN_LIGHTMAP_CPU=1 makes the first bake the CPU one (key C).
+        if (const char* value = std::getenv("VISUTWIN_LIGHTMAP_CPU"); value && value[0] == '1') {
+            spdlog::info("Baking house lightmaps on the CPU ({} meshes)...", _houseMeshes.size());
+            rebake();
+        } else {
+            spdlog::info("Baking house lightmaps on the GPU ({} meshes)...", _houseMeshes.size());
+            gpuRebake();
+        }
 
         // The start position frames the house: along (40, 20, 40) from its centre, at 1.5 x the largest
         // half extent over sin(fov / 2), capped at 60.
@@ -336,27 +342,37 @@ private:
             _lightmapper->addLight(_omni);
             _lightmapper->addLight(_spot);
         }
+        std::vector<Lightmapper::Target> targets;
+        std::vector<MeshInstance*> targetInstances;
         for (auto* mi : _houseMeshes) {
             if (auto* node = mi->node()) {
-                _lightmapper->addOccluder(*mi->mesh(), node->worldTransform());
+                _lightmapper->addOccluder(*mi->mesh(), node->worldTransform(), mi->material());
+                targets.push_back({mi->mesh(), node->worldTransform(), mi->material()});
+                targetInstances.push_back(mi);
             }
         }
 
         _bakeOptions.ambientBake = _ambientBakeEnabled;
         _bakeOptions.ambientBakeSpherePart = _hemisphereEnabled ? 0.4f : 1.0f;
         _bakeOptions.filterEnabled = _filterEnabled;
+        // VISUTWIN_LIGHTMAP_BOUNCES=<n> adds n bounces of indirect light.
+        if (const char* value = std::getenv("VISUTWIN_LIGHTMAP_BOUNCES"); value && *value) {
+            _bakeOptions.bounces = std::clamp(std::atoi(value), 0, 8);
+        }
+        if (_unwrapResolution > 0) {
+            _bakeOptions.sizeMultiplier = 0.0f;
+            _bakeOptions.lightmapSize = _unwrapResolution;
+        }
 
         _bakedLightmaps.assign(_houseMeshes.size(), nullptr);
 
         const auto bakeStart = std::chrono::steady_clock::now();
+        auto lightmaps = _lightmapper->bake(targets, _bakeOptions);
         int baked = 0;
-        for (size_t i = 0; i < _houseMeshes.size(); ++i) {
-            auto* mi = _houseMeshes[i];
-            auto* node = mi->node();
-            if (!node) {
-                continue;
-            }
-            auto lightmap = _lightmapper->bake(*mi->mesh(), node->worldTransform(), _bakeOptions);
+        for (size_t t = 0; t < targetInstances.size(); ++t) {
+            auto* mi = targetInstances[t];
+            const size_t i = static_cast<size_t>(std::find(_houseMeshes.begin(), _houseMeshes.end(), mi) - _houseMeshes.begin());
+            auto lightmap = std::move(lightmaps[t]);
             if (!lightmap) {
                 continue;
             }

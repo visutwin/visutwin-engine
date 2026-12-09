@@ -18,15 +18,22 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <memory>
 #include <span>
 #include <vector>
 
+#include "core/math/matrix4.h"
 #include "core/math/vector3.h"
 #include "framework/lightmapper/lightmapSeams.h"
 
 namespace visutwin::canvas
 {
+    class Material;
+    class Mesh;
+    class Texture;
+
     /// A surface's diffuse colour over its texture coordinates: linear RGB, row 0 at v = 0,
     /// repeating in both directions, read bilinearly.
     struct LightmapAlbedoMap
@@ -63,7 +70,24 @@ namespace visutwin::canvas
         std::vector<std::array<float, 2>> albedoUv;
         /// The baked light; the indirect light is added to its covered texels.
         LightmapImage* lightmap = nullptr;
+        /// For a surface with no lightmap: the light arriving at a world point with the given unit
+        /// normal, evaluated at each hit, from several threads at once. A surface with neither only
+        /// blocks. Its light is direct only: no bounce reaches it.
+        std::function<std::array<float, 3>(const Vector3& position, const Vector3& normal)> incident;
     };
+
+    /// One albedo map per texture, shared by the surfaces that use it.
+    using LightmapAlbedoMapCache = std::map<const Texture*, std::shared_ptr<const LightmapAlbedoMap>>;
+
+    /**
+     * A bounce surface from a mesh in the packed layout (triangle list, CPU storage) at a world
+     * transform, without its lightmap: albedo from a StandardMaterial's diffuse colour less its
+     * metalness (0.5 grey for any other material or none), and its 8-bit diffuse map, from the
+     * texture's CPU pixels or read back, at the base colour's UV set and transform. False when the
+     * mesh cannot be read.
+     */
+    bool makeLightmapBounceSurface(const Mesh& mesh, const Matrix4& worldTransform, const Material* material,
+        LightmapBounceSurface& surface, LightmapAlbedoMapCache* cache = nullptr);
 
     struct LightmapBounceOptions
     {

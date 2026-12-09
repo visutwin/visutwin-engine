@@ -188,6 +188,7 @@ visutwin_add_unit_test(visutwin-lightmap-filters-tests lightmap-filters lightmap
 visutwin_add_unit_test(visutwin-lightmap-unwrap-tests lightmap-unwrap lightmapUnwrapTests.cpp)
 visutwin_add_unit_test(visutwin-lightmap-seams-tests lightmap-seams lightmapSeamsTests.cpp)
 visutwin_add_unit_test(visutwin-lightmap-bounce-tests lightmap-bounce lightmapBounceTests.cpp)
+visutwin_add_unit_test(visutwin-lightmapper-bounce-tests lightmapper-bounce lightmapperBounceTests.cpp)
 visutwin_add_unit_test(visutwin-light-radiance-tests light-radiance lightRadianceTests.cpp)
 visutwin_add_unit_test(visutwin-standard-material-workflow-tests standard-material-workflow standardMaterialWorkflowTests.cpp)
 visutwin_add_unit_test(visutwin-wide-line-segment-buffer-tests wide-line-segment-buffer wideLineSegmentBufferTests.cpp)
