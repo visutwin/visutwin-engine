@@ -1,13 +1,13 @@
 # VisuTwin Engine Examples
 
-197 example applications, each a small self-contained program built on the
-engine. All but three are ports of [PlayCanvas](https://playcanvas.com/) engine
+205 example applications, each a small self-contained program built on the
+engine. All but eight are ports of [PlayCanvas](https://playcanvas.com/) engine
 examples, so they can be compared side by side with upstream: the file header names
 the upstream example and lists every place the port could not follow it. The
-exceptions, `ambient-occlusion-davinci`, `order-independent-transparency` and
-`visibility-range`, are
-original scenes and say so in their headers; a new scene belongs here only where
-upstream has no counterpart.
+exceptions, `ambient-occlusion-davinci`, `atmosphere`, `clustered-decals`,
+`mesh-lod`, `multi-mesh`, `order-independent-transparency`, `visibility-range` and
+`widget-kit`, are original scenes and say so in their headers; a new scene belongs
+here only where upstream has no counterpart.
 
 ## Building
 
@@ -97,7 +97,7 @@ Recommended free asset sources:
 
 The examples are grouped and named as upstream's example browser groups and names them:
 `<category>/<name>` is the folder of the upstream example each one ports, under upstream's
-`examples/src/examples/`, and the source here is `src/<category>/<name>.cpp`. The three
+`examples/src/examples/`, and the source here is `src/<category>/<name>.cpp`. The eight
 original scenes, marked *original*, sit in the category nearest to what they show.
 
 ### Animation (`animation`)
@@ -201,8 +201,10 @@ original scenes, marked *original*, sit in the category nearest to what they sho
 | Example | Description |
 |---------|-------------|
 | area-picker | Picker area queries highlighting primitives |
+| atmosphere | *original* — The Hillaire atmosphere over a field of towers reaching 30 km as the sun sets, with aerial perspective, against the Nishita sky |
 | batching-dynamic | 500 moving primitives in one dynamic batch group |
 | clipping-planes | A turbofan cut away by clipping planes, its section capped by red back faces |
+| clustered-decals | *original* — Clustered decals: a paint splat sweeping over objects, overlapping floor splats by priority, scorch marks with normal maps |
 | dithered-transparency | Glass panels blended and dithered with alphaDither; overlapping meshes offset the pattern, so their dithered shadows add up |
 | hierarchy | 5460 entities in a six-level hierarchy of boxes and spheres |
 | instancing-basic | 1000 hardware-instanced cylinders |
@@ -212,19 +214,23 @@ original scenes, marked *original*, sit in the category nearest to what they sho
 | mesh-decals | Decals stamped by a bouncing ball |
 | mesh-deformation | The statue swaying as its vertices are displaced on the CPU every frame |
 | mesh-generation | A grid mesh rebuilt every frame, rising under four circling lights |
+| mesh-lod | *original* — Generated levels of detail: a field of Stanford dragons stepping down simplified levels as the camera dollies |
 | mesh-morph | Procedural morph targets driven by sine weights |
 | mesh-morph-many | Khronos MorphStressTest driven by eight morph targets |
 | model-asset | The statue and a small clone, lit by an omni light |
 | model-textured-box | A tumbling textured box lit by a circling red omni light |
+| multi-mesh | *original* — 48 meshes of 256 instances each drawn as one GPU-culled MultiMesh, against a mesh instance per mesh |
 | multi-view | One board through three cameras and viewports |
 | order-independent-transparency | *original* — Weighted blended order-independent transparency: interpenetrating transparent panes and spheres around an opaque box, against per-object sorting |
 | outlines-colored | Coloured outlines on laboratory objects under SSAO |
+| probe-volume | A concrete pavilion lit by a probe volume with day, sunset and night presets |
 | procedural-sky | Laboratory in dunes under a time-of-day sun |
 | reflection-box | A room reflecting a live probe through per-material, box-projected environment atlases |
 | reflection-cubemap | Live cubemap capture and its reprojections |
 | reflection-planar | A mirror ground sampling a reflection camera's texture by screen position |
 | reflection-planar-blurred | Planar reflections blurred with height |
 | render-asset | Cubes and the statue instanced from containers, turning |
+| shader-precompile | Rings of material variants whose shaders and pipelines compile in parallel before they are drawn |
 | shapes | Every built-in primitive under one material |
 | sky | Dome, infinite and box skies from HDRIs, with colour enhance |
 | texture-basis | A torus with Basis Universal (KTX2) colour, gloss and packed normal maps |
@@ -404,5 +410,12 @@ original scenes, marked *original*, sit in the category nearest to what they sho
 | text-localization | A shop card in four languages |
 | text-markup | An adventure log with coloured, outlined markup runs |
 | text-typewriter | A dialog box revealing each line letter by letter |
+| widget-kit | *original* — The widget kit's tool panels, a HUD and telemetry charts over a scene |
 | world-to-screen | Screen-space UI anchored to world positions |
 | world-ui | Screens placed in the world, in a hangar |
+
+### XR (`xr`)
+
+| Example | Description |
+|---------|-------------|
+| vr-basic | The gallery model in a VR session through OpenXR, or a simulated headset without one |

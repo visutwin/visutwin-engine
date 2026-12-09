@@ -9,7 +9,7 @@ authors:
   - family-names: Lektauers
     given-names: Arnis
     affiliation: Riga Technical University
-version: 0.1.0
+version: 0.2.0
 license: Apache-2.0
 repository-code: "https://github.com/visutwin/visutwin-engine"
 url: "https://engine.visutwin.com"

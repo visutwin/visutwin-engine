@@ -15,7 +15,7 @@ endif()
 
 # ── Installed layout ──────────────────────────────────────────────────
 include(GNUInstallDirs)
-set(VISUTWIN_ENGINE_VERSION 0.1.0)
+set(VISUTWIN_ENGINE_VERSION 0.2.0)
 set(VISUTWIN_ENGINE_INSTALL_INCLUDE_DIR "${CMAKE_INSTALL_INCLUDEDIR}/visutwin/canvas")
 set(VISUTWIN_ENGINE_INSTALL_METALCPP_DIR "${CMAKE_INSTALL_INCLUDEDIR}/visutwin/canvas-metal-cpp")
 
