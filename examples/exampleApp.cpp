@@ -959,12 +959,12 @@ namespace visutwin::canvas
 
     std::string ExampleApp::exampleId()
     {
-        return std::string(VISUTWIN_EXAMPLE_CATEGORY) + "/" + VISUTWIN_EXAMPLE_NAME;
+        return std::string(visutwinExampleCategory) + "/" + visutwinExampleName;
     }
 
     std::string ExampleApp::title()
     {
-        return displayName(VISUTWIN_EXAMPLE_CATEGORY) + " \u203a " + displayName(VISUTWIN_EXAMPLE_NAME);
+        return displayName(visutwinExampleCategory) + " \u203a " + displayName(visutwinExampleName);
     }
 
     std::string ExampleApp::displayName(std::string_view kebab)
@@ -1020,7 +1020,7 @@ namespace visutwin::canvas
         deviceOptions.window = _window;
         deviceOptions.antialias = _options.antialias;
         // One Vulkan pipeline cache per example, named with its category (names repeat).
-        deviceOptions.pipelineCacheName = std::string(VISUTWIN_EXAMPLE_CATEGORY) + "-" + VISUTWIN_EXAMPLE_NAME;
+        deviceOptions.pipelineCacheName = std::string(visutwinExampleCategory) + "-" + visutwinExampleName;
         // VISUTWIN_ANTIALIAS=0/1 overrides the example's choice.
         if (const char* env = std::getenv("VISUTWIN_ANTIALIAS"); env && *env) {
             deviceOptions.antialias = *env != '0';

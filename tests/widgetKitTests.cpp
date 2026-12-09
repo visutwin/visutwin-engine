@@ -158,10 +158,11 @@ int main()
         check(near(panel->frame()->calculatedWidth(), 300.0f, 0.01f), "the panel has its width");
     }
 
+    // Outside the block: the radio's callback outlives it, and a later press on the panel fires it.
+    int calls = 0;
+    int last = -2;
     std::cout << "radio group\n";
     {
-        int calls = 0;
-        int last = -2;
         ui::RadioGroup* radio = panel->radioGroup({"One", "Two", "Three"}, 0, [&](const int index) {
             ++calls;
             last = index;

@@ -966,9 +966,13 @@ backend `#ifdef`:
   Vulkan when compiled in, else Metal). The SDL renderer is created ONLY on the
   Metal path; over a Vulkan window it would be a second, competing presenter.
 - `exampleApp.cpp` is the metal-cpp `*_PRIVATE_IMPLEMENTATION` translation unit for
-  every example. The engine library deliberately has none, so exactly one TU per
+  every example. A static engine library has none, so exactly one TU per
   executable must define those macros (`tools/generate-env-atlas.cpp` and
-  `tests/vulkanSmoke.cpp` carry their own).
+  `tests/vulkanSmoke.cpp` carry their own; a shared engine carries its own copy).
+- The harness is compiled ONCE, as the `visutwin-example-harness` static library every
+  example links, so it may not read a per-example definition. An example's category and
+  name reach it as `visutwinExampleCategory` / `visutwinExampleName`, which
+  `VISUTWIN_EXAMPLE_MAIN` defines from the target's `VISUTWIN_EXAMPLE_CATEGORY` / `_NAME`.
 
 **HDR display output, as upstream's.** `ExampleOptions::hdrDisplay` asks for
 `DisplayFormat::HDR` (an RGBA16F extended-sRGB back buffer on a display with headroom, an

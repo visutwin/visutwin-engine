@@ -43,8 +43,16 @@ function(visutwin_set_macos_bundle target_name bundle_id)
         MACOSX_BUNDLE_GUI_IDENTIFIER ${bundle_id}
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${bundle_id}
     )
-    target_compile_definitions(${target_name} PRIVATE ASSET_DIR="${VISUTWIN_ASSET_DIR}")
 endfunction()
+
+# The harness (ExampleApp, and the metal-cpp implementation unit), compiled once and linked by
+# every example. It must stay free of per-example definitions: an example's identity reaches it
+# through VISUTWIN_EXAMPLE_MAIN.
+add_library(visutwin-example-harness STATIC ${VISUTWIN_ROOT_DIR}/examples/exampleApp.cpp)
+set_target_properties(visutwin-example-harness PROPERTIES FOLDER "examples")
+target_include_directories(visutwin-example-harness PUBLIC ${VISUTWIN_ROOT_DIR}/examples)
+target_compile_definitions(visutwin-example-harness PRIVATE ASSET_DIR="${VISUTWIN_ASSET_DIR}")
+target_link_libraries(visutwin-example-harness PUBLIC visutwin-engine)
 
 # Every example is the same target shape, named as upstream's example browser names it: a
 # CATEGORY and an example NAME, both kebab-case folder names of upstream's tree. The source is
@@ -61,7 +69,6 @@ function(visutwin_add_example category example_name)
     set(target "visutwin-${category}-${example_name}")
     add_executable(${target} MACOSX_BUNDLE
         ${VISUTWIN_ROOT_DIR}/examples/src/${category}/${example_name}.cpp
-        ${VISUTWIN_ROOT_DIR}/examples/exampleApp.cpp
         ${ARG_EXTRA_SOURCES}
     )
     set_target_properties(${target} PROPERTIES
@@ -69,12 +76,11 @@ function(visutwin_add_example category example_name)
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${category}
         FOLDER "examples/${category}"
     )
-    target_include_directories(${target} PRIVATE ${VISUTWIN_ROOT_DIR}/examples)
     target_compile_definitions(${target} PRIVATE
         VISUTWIN_EXAMPLE_CATEGORY="${category}"
         VISUTWIN_EXAMPLE_NAME="${example_name}"
     )
-    target_link_libraries(${target} PRIVATE visutwin-engine)
+    target_link_libraries(${target} PRIVATE visutwin-example-harness)
     visutwin_set_macos_bundle(${target} com.visutwin.${category}.${example_name})
 endfunction()
 

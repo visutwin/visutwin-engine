@@ -474,7 +474,7 @@ int main()
         {
             const HalfImage image = readHalf(atmosphere->multiScatteringLut());
             double worst = 0.0;
-            for (const auto [x, y] : std::array<std::pair<int, int>, 4>{{{5, 0}, {16, 3}, {25, 10}, {31, 31}}}) {
+            for (const auto& [x, y] : std::array<std::pair<int, int>, 4>{{{5, 0}, {16, 3}, {25, 10}, {31, 31}}}) {
                 const double n = HillaireAtmosphere::kMultiScatteringSize;
                 const double xs = std::clamp(texelToUnit((x + 0.5) / n, n), 0.0, 1.0);
                 const double ys = std::clamp(texelToUnit((y + 0.5) / n, n), 0.0, 1.0);
@@ -501,7 +501,7 @@ int main()
             Model local = model;
             local.sunDir = sunLocal;
             double worst = 0.0;
-            for (const auto [x, y] : std::array<std::pair<int, int>, 5>{{{10, 20}, {96, 40}, {150, 52}, {50, 80}, {180, 100}}}) {
+            for (const auto& [x, y] : std::array<std::pair<int, int>, 5>{{{10, 20}, {96, 40}, {150, 52}, {50, 80}, {180, 100}}}) {
                 const double u = std::clamp(texelToUnit((x + 0.5) / HillaireAtmosphere::kSkyViewWidth,
                     HillaireAtmosphere::kSkyViewWidth), 0.0, 1.0);
                 const double v = std::clamp(texelToUnit((y + 0.5) / HillaireAtmosphere::kSkyViewHeight,
@@ -546,7 +546,7 @@ int main()
         {
             const HalfImage image = readHalf(atmosphere->aerialLut(camera));
             double worst = 0.0;
-            for (const auto [x, y, slice] : std::array<std::array<int, 3>, 4>{{{16, 16, 3}, {16, 20, 15}, {5, 28, 20},
+            for (const auto& [x, y, slice] : std::array<std::array<int, 3>, 4>{{{16, 16, 3}, {16, 20, 15}, {5, 28, 20},
                      {30, 2, 31}}}) {
                 const double n = HillaireAtmosphere::kAerialSize;
                 const V3 dir = rayAt((x + 0.5) / n, (y + 0.5) / n);
@@ -667,7 +667,7 @@ int main()
             double worst = 0.0;
             std::array<double, 4> deep{};
             std::array<double, 4> deeper{};
-            for (const auto [x, y, slice] : std::array<std::array<int, 3>, 4>{{{16, 16, 4}, {16, 16, 20}, {16, 16, 31},
+            for (const auto& [x, y, slice] : std::array<std::array<int, 3>, 4>{{{16, 16, 4}, {16, 16, 20}, {16, 16, 31},
                      {4, 26, 12}}}) {
                 const double n = HillaireAtmosphere::kAerialSize;
                 const float nx = static_cast<float>((x + 0.5) / n * 2.0 - 1.0);

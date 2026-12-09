@@ -251,10 +251,17 @@ namespace visutwin::canvas
     };
 }
 
+/// The example's category and name, defined by VISUTWIN_EXAMPLE_MAIN from its target's
+/// definitions so the harness itself is compiled once for every example.
+extern const char* const visutwinExampleCategory;
+extern const char* const visutwinExampleName;
+
 /// Generates the example's main(). Keep it at file scope, after the class.
-#define VISUTWIN_EXAMPLE_MAIN(ExampleClass)      \
-    int main(int, char**)                        \
-    {                                            \
-        ExampleClass app;                        \
-        return app.run();                        \
+#define VISUTWIN_EXAMPLE_MAIN(ExampleClass)                                  \
+    const char* const visutwinExampleCategory = VISUTWIN_EXAMPLE_CATEGORY;   \
+    const char* const visutwinExampleName = VISUTWIN_EXAMPLE_NAME;           \
+    int main(int, char**)                                                    \
+    {                                                                        \
+        ExampleClass app;                                                    \
+        return app.run();                                                    \
     }

@@ -10,7 +10,7 @@
 #                  by the Linux and macOS builds' own unit tests. The test and the
 #                  maths it covers are header-only, so this needs no vcpkg and runs
 #                  in seconds.
-#   macos-metal    The default preset: Metal backend, every unit test, and every
+#   macos-metal    The default preset with a shared engine: Metal backend, every unit test, and every
 #                  example application built (not run) so an API change cannot
 #                  leave one uncompiled. The SIMD test runs here too with the Apple
 #                  backend expected.
@@ -41,9 +41,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A newer push to a pull request cancels its older run; on main every commit runs to the end
+# (a newer one waits), so each pushed commit gets a result.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Must match builtin-baseline in vcpkg.json; the cache key hashes both.
@@ -105,9 +107,13 @@ jobs:
           key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ env.VCPKG_COMMIT }}-
       # The examples are OFF in the default preset to keep local builds lean; CI
-      # builds all of them so nothing leaves an example uncompiled.
+      # builds all of them so nothing leaves an example uncompiled. The engine is SHARED
+      # here: linked statically, every Debug example and test carries its own copy of the
+      # engine (about 80 MB each), which filled the runner's disk. vcpkg's applocal step is
+      # off too: it copies Slang's 30 MB dylib into each of the 200-odd app bundles, which
+      # CI builds but never runs.
       - name: Configure
-        run: cmake --preset default -DVISUTWIN_BUILD_EXAMPLES=ON -DVISUTWIN_WARNINGS_AS_ERRORS=ON
+        run: cmake --preset default -DVISUTWIN_BUILD_EXAMPLES=ON -DVISUTWIN_ENGINE_SHARED=ON -DVCPKG_APPLOCAL_DEPS=OFF -DVISUTWIN_WARNINGS_AS_ERRORS=ON
       - name: Build
         run: cmake --build --preset default
       - name: Unit tests
