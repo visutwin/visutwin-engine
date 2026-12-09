@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <vector>
 
 #if !defined(VISUTWIN_KERNELS_FORCE_SCALAR) && defined(__SSE2__)
     #include <emmintrin.h>
@@ -23,19 +24,27 @@ namespace visutwin::canvas
 {
     bool rayTriangle(const Vector3& o, const Vector3& d, const BvhTriangle& tri, float& t)
     {
+        float u = 0.0f;
+        float v = 0.0f;
+        return rayTriangle(o, d, tri, t, u, v);
+    }
+
+    bool rayTriangle(const Vector3& o, const Vector3& d, const BvhTriangle& tri, float& t, float& u, float& v,
+        const float minDist)
+    {
         const Vector3 e1 = tri.b - tri.a, e2 = tri.c - tri.a;
         const Vector3 pv = d.cross(e2);
         const float det = e1.dot(pv);
         if (std::fabs(det) < 1e-8f) return false;
         const float inv = 1.0f / det;
         const Vector3 tv = o - tri.a;
-        const float u = tv.dot(pv) * inv;
+        u = tv.dot(pv) * inv;
         if (u < 0.0f || u > 1.0f) return false;
         const Vector3 qv = tv.cross(e1);
-        const float v = d.dot(qv) * inv;
+        v = d.dot(qv) * inv;
         if (v < 0.0f || u + v > 1.0f) return false;
         t = e2.dot(qv) * inv;
-        return t > 1e-4f;
+        return t > minDist;
     }
 
     namespace
@@ -111,6 +120,7 @@ namespace visutwin::canvas
     {
         _nodes.clear();
         _triangles.clear();
+        _triangleIds.clear();
         _maxDepth = 0;
         if (triangles.empty()) {
             return;
@@ -124,7 +134,11 @@ namespace visutwin::canvas
 
         // A copy in leaf order, so a leaf's triangles sit together.
         _triangles.reserve(triangles.size());
-        for (const int idx : builder.order) _triangles.push_back(triangles[static_cast<size_t>(idx)]);
+        _triangleIds.reserve(triangles.size());
+        for (const int idx : builder.order) {
+            _triangles.push_back(triangles[static_cast<size_t>(idx)]);
+            _triangleIds.push_back(static_cast<uint32_t>(idx));
+        }
 
         // Padded to the scene's scale: a triangle lying on a box face could otherwise have its hit
         // rounded outside the box. Padding only adds candidates.
@@ -245,6 +259,57 @@ namespace visutwin::canvas
             }
         }
         return false;
+    }
+
+    bool LightmapperBvh::closestHit(const Vector3& origin, const Vector3& direction, const float maxDist,
+        BvhHit& hit, const float minDist) const
+    {
+        if (_nodes.empty()) return false;
+
+        const float o[3] = {origin.getX(), origin.getY(), origin.getZ()};
+        const float inv[3] = {1.0f / direction.getX(), 1.0f / direction.getY(), 1.0f / direction.getZ()};
+
+        const size_t stackNeeded = static_cast<size_t>(_maxDepth) * 3u + 4u;
+        std::array<int32_t, 256> fixedStack;
+        std::vector<int32_t> heapStack;
+        int32_t* stack = fixedStack.data();
+        if (stackNeeded > fixedStack.size()) {
+            heapStack.resize(stackNeeded);
+            stack = heapStack.data();
+        }
+
+        // The slab test's reach shrinks to the nearest hit so far; padded boxes keep it exact.
+        float nearest = maxDist;
+        bool found = false;
+        size_t sp = 0;
+        stack[sp++] = 0;
+        while (sp > 0) {
+            const Node& node = _nodes[static_cast<size_t>(stack[--sp])];
+            const Boxes boxes = {node.bminX.data(), node.bminY.data(), node.bminZ.data(),
+                                 node.bmaxX.data(), node.bmaxY.data(), node.bmaxZ.data()};
+            unsigned hits = slabMask(boxes, o, inv, nearest) & node.valid;
+            while (hits != 0u) {
+                const int k = std::countr_zero(hits);
+                hits &= hits - 1u;
+                if (node.count[k] > 0) {
+                    const int first = node.child[k];
+                    const int last = first + node.count[k];
+                    for (int i = first; i < last; ++i) {
+                        float t = 0.0f, u = 0.0f, v = 0.0f;
+                        // Ties go to the lower index, so the answer does not depend on the tree.
+                        if (rayTriangle(origin, direction, _triangles[static_cast<size_t>(i)], t, u, v, minDist) &&
+                            (t < nearest || (found && t == nearest && _triangleIds[static_cast<size_t>(i)] < hit.triangle))) {
+                            nearest = t;
+                            found = true;
+                            hit = {t, u, v, _triangleIds[static_cast<size_t>(i)]};
+                        }
+                    }
+                } else {
+                    stack[sp++] = node.child[k];
+                }
+            }
+        }
+        return found;
     }
 
     unsigned LightmapperBvh::slabMaskScalar(const Boxes& b, const float origin[3],

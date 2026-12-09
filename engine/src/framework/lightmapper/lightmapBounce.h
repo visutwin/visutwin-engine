@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2025-2026 Arnis Lektauers
+//
+// Created by Arnis Lektauers on 09.12.2026
+//
+// Indirect diffuse light for baked lightmaps: each covered texel gathers, over cosine-distributed
+// rays, the light the surfaces it sees reflect, read from THEIR lightmaps. A lightmap holds the
+// light arriving at a surface without its albedo (the shader multiplies by it), so a hit
+// contributes albedo x lightmap and the gather's mean is the indirect light in the same units.
+// Each bounce gathers from the lightmaps the previous one left, so the k-th adds light that has
+// been reflected k times.
+//
+// What the gather does not see: a ray that leaves the scene adds nothing (the sky's light is
+// already in the lightmap as its ambient term); a ray that hits the BACK of a triangle, or a
+// triangle of no surface given here, adds nothing either (the inside of a closed mesh is dark).
+//
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include "core/math/vector3.h"
+#include "framework/lightmapper/lightmapSeams.h"
+
+namespace visutwin::canvas
+{
+    /// One lightmapped surface, in world space.
+    struct LightmapBounceSurface
+    {
+        std::vector<Vector3> positions;
+        /// Per vertex, not necessarily unit length.
+        std::vector<Vector3> normals;
+        std::vector<std::array<float, 2>> uv1;
+        /// Triangles over the vertices, counter-clockwise seen from the front.
+        std::vector<uint32_t> indices;
+        /// Linear diffuse reflectance: the material's diffuse colour less its metalness.
+        std::array<float, 3> albedo{0.5f, 0.5f, 0.5f};
+        /// The baked light; the indirect light is added to its covered texels.
+        LightmapImage* lightmap = nullptr;
+    };
+
+    struct LightmapBounceOptions
+    {
+        int bounces = 1;
+        /// Rays per texel and bounce.
+        int samples = 64;
+        /// Half-width in texels of the smoothing of the gathered light, which only mixes texels
+        /// that face the same way and lie near each other in space; 0 keeps the raw gather.
+        int filterRadius = 2;
+        /// Worker threads; 0 takes the hardware's count.
+        unsigned threads = 0;
+    };
+
+    struct LightmapBounceStats
+    {
+        size_t texels = 0;   // gathering texels, over all surfaces
+        size_t rays = 0;     // over all bounces
+    };
+
+    /**
+     * Adds `options.bounces` bounces of indirect light to the surfaces' lightmaps. Every surface is
+     * also an occluder. Texels are gathered where a texel centre falls inside a triangle in UV1 and
+     * the lightmap marks it covered; the result for the same input is the same on every run.
+     */
+    LightmapBounceStats addLightmapBounces(std::span<LightmapBounceSurface> surfaces,
+        const LightmapBounceOptions& options = {});
+}

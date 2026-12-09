@@ -34,6 +34,21 @@ namespace
         return false;
     }
 
+    // The nearest hit by brute force, ties to the lower index.
+    bool bruteClosest(const std::vector<BvhTriangle>& tris, const Vector3& o, const Vector3& d, const float maxDist,
+        BvhHit& hit)
+    {
+        bool found = false;
+        for (size_t i = 0; i < tris.size(); ++i) {
+            float t, u, v;
+            if (rayTriangle(o, d, tris[i], t, u, v) && t < maxDist && (!found || t < hit.t)) {
+                hit = {t, u, v, static_cast<uint32_t>(i)};
+                found = true;
+            }
+        }
+        return found;
+    }
+
     void addQuad(std::vector<BvhTriangle>& tris, const Vector3& p0, const Vector3& p1,
         const Vector3& p2, const Vector3& p3)
     {
@@ -76,7 +91,7 @@ namespace
         const Vector3 axes[] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
         std::uniform_int_distribution<int> pickAxis(0, 5);
 
-        int mismatches = 0, hits = 0;
+        int mismatches = 0, hits = 0, closestMismatches = 0, pointMismatches = 0;
         for (int r = 0; r < rays; ++r) {
             Vector3 origin(coord(rng), coord(rng), coord(rng));
             Vector3 dir = randomUnit(rng);
@@ -93,6 +108,23 @@ namespace
 
             const bool expected = bruteForce(tris, origin, dir, maxDist);
             const bool actual = bvh.anyHit(origin, dir, maxDist);
+            BvhHit bruteHit, bvhHit;
+            const bool expectedClosest = bruteClosest(tris, origin, dir, maxDist, bruteHit);
+            const bool actualClosest = bvh.closestHit(origin, dir, maxDist, bvhHit);
+            if (expectedClosest != expected || actualClosest != expectedClosest ||
+                (expectedClosest && (bvhHit.t != bruteHit.t || bvhHit.u != bruteHit.u || bvhHit.v != bruteHit.v ||
+                    bvhHit.triangle != bruteHit.triangle))) {
+                ++closestMismatches;
+            }
+            if (expectedClosest && actualClosest) {
+                // The point the weights give is on the ray at t.
+                const BvhTriangle& tri = tris[bvhHit.triangle];
+                const Vector3 onTriangle = tri.a * (1.0f - bvhHit.u - bvhHit.v) + tri.b * bvhHit.u + tri.c * bvhHit.v;
+                const Vector3 onRay = origin + dir * bvhHit.t;
+                if ((onTriangle - onRay).length() > 1e-3f * std::max(1.0f, bvhHit.t)) {
+                    ++pointMismatches;
+                }
+            }
             if (expected) ++hits;
             if (expected != actual) {
                 if (mismatches < 3) {
@@ -107,6 +139,9 @@ namespace
             tris.size(), bvh.nodeCount(), rays, hits);
         check(mismatches == 0, name + ": " + std::to_string(mismatches) + " of " + std::to_string(rays) +
             " rays disagree with brute force");
+        check(closestMismatches == 0, name + ": " + std::to_string(closestMismatches) +
+            " closest hits disagree with brute force in distance or weights");
+        check(pointMismatches == 0, name + ": the hit weights give the point on the ray");
         if (expectBoth) {
             check(hits > rays / 20 && hits < rays - rays / 20,
                 name + ": too few hits or misses for the comparison to mean anything (" +

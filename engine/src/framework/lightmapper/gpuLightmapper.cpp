@@ -8,6 +8,8 @@
 #include "framework/components/componentRegistry.h"
 
 #include <algorithm>
+#include <optional>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <initializer_list>
@@ -16,6 +18,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include "lightmapBounce.h"
 #include "lightmapFilters.h"
 #include "lightmapSeams.h"
 #include "lightmapUnwrap.h"
@@ -610,7 +613,7 @@ namespace visutwin::canvas
         const auto dilateShader = filterShader(device, FilterKind::Dilate);
         const bool filter = _options.lightmapFilterEnabled;
         const auto denoiseShader = filter ? filterShader(device, FilterKind::Denoise) : nullptr;
-        const bool onCpu = _options.seamStitch || _options.gutterFill;
+        const bool onCpu = _options.seamStitch || _options.gutterFill || _options.bounces > 0;
         const auto copyShader = onCpu && filter ? filterShader(device, FilterKind::Copy) : nullptr;
         if (!dilateShader || (filter && !denoiseShader) || (onCpu && filter && !copyShader)) {
             spdlog::error("GpuLightmapper: no lightmap filter shaders for this device");
@@ -653,11 +656,20 @@ namespace visutwin::canvas
             return;
         }
 
-        // A lightmap that cannot be read back falls back to the dilate.
+        // A lightmap that cannot be read back falls back to the dilate, and adds no bounce light.
+        std::vector<LightmapImage> images(_lightmaps.size());
         std::vector<Texture*> unread;
         for (size_t i = 0; i < _lightmaps.size(); ++i) {
-            if (_lightmaps[i] && !finishOnCpu(i)) {
+            if (_lightmaps[i] && !readLightmap(i, images[i])) {
                 unread.push_back(_lightmaps[i].get());
+            }
+        }
+        if (_options.bounces > 0) {
+            addBounces(images);
+        }
+        for (size_t i = 0; i < _lightmaps.size(); ++i) {
+            if (images[i].valid()) {
+                finishOnCpu(i, images[i]);
             }
         }
         if (unread.empty()) {
@@ -680,7 +692,7 @@ namespace visutwin::canvas
         device->endOfflineWork();
     }
 
-    bool GpuLightmapper::finishOnCpu(const size_t index)
+    bool GpuLightmapper::readLightmap(const size_t index, LightmapImage& image) const
     {
         Texture* lightmap = _lightmaps[index].get();
         const int width = static_cast<int>(lightmap->width());
@@ -690,7 +702,6 @@ namespace visutwin::canvas
         if (!lightmap->read(bytes) || bytes.size() != texels * 4 * sizeof(uint16_t)) {
             return false;
         }
-        LightmapImage image;
         image.width = width;
         image.height = height;
         image.rgba.resize(texels * 4);
@@ -699,6 +710,115 @@ namespace visutwin::canvas
             std::memcpy(&half, bytes.data() + i * sizeof(uint16_t), sizeof(uint16_t));
             image.rgba[i] = halfToFloat(half);
         }
+        return true;
+    }
+
+    namespace
+    {
+        // The mean linear colour of an 8-bit map, when its pixels are on the CPU or can be read back.
+        std::optional<std::array<float, 3>> meanMapColour(Texture* map)
+        {
+            if (!map || map->format() != PixelFormat::PIXELFORMAT_RGBA8) {
+                return std::nullopt;
+            }
+            std::vector<uint8_t> bytes;
+            const size_t size = static_cast<size_t>(map->width()) * map->height() * 4;
+            if (map->hasLevels() && map->getLevel(0) && map->getLevelDataSize(0) >= size) {
+                const auto* pixels = static_cast<const uint8_t*>(map->getLevel(0));
+                bytes.assign(pixels, pixels + size);
+            } else if (!map->read(bytes) || bytes.size() < size) {
+                return std::nullopt;
+            }
+            std::array<float, 256> decode{};
+            for (size_t i = 0; i < decode.size(); ++i) {
+                const float value = static_cast<float>(i) / 255.0f;
+                decode[i] = map->srgb() ? gammaToLinear(value) : value;
+            }
+            std::array<double, 3> sum{};
+            for (size_t i = 0; i < size; i += 4) {
+                for (size_t c = 0; c < 3; ++c) {
+                    sum[c] += decode[bytes[i + c]];
+                }
+            }
+            const double count = std::max<double>(1.0, static_cast<double>(size / 4));
+            return std::array<float, 3>{static_cast<float>(sum[0] / count), static_cast<float>(sum[1] / count),
+                static_cast<float>(sum[2] / count)};
+        }
+
+        // What a surface reflects diffusely, one colour for the whole surface: the diffuse colour
+        // times its map's mean, less the metalness.
+        std::array<float, 3> diffuseAlbedo(const Material* material)
+        {
+            const auto* standard = dynamic_cast<const StandardMaterial*>(material);
+            if (!standard) {
+                return {0.5f, 0.5f, 0.5f};
+            }
+            const Color& colour = standard->diffuse();
+            std::array<float, 3> albedo{gammaToLinear(colour.r), gammaToLinear(colour.g), gammaToLinear(colour.b)};
+            if (const auto mean = meanMapColour(standard->diffuseMap())) {
+                for (size_t c = 0; c < 3; ++c) {
+                    albedo[c] *= (*mean)[c];
+                }
+            }
+            const float dielectric = standard->useMetalness() ? 1.0f - std::clamp(standard->metalness(), 0.0f, 1.0f) : 1.0f;
+            for (float& channel : albedo) {
+                channel = std::clamp(channel * dielectric, 0.0f, 1.0f);
+            }
+            return albedo;
+        }
+    }
+
+    void GpuLightmapper::addBounces(std::vector<LightmapImage>& images) const
+    {
+        std::vector<LightmapBounceSurface> surfaces;
+        for (size_t i = 0; i < images.size() && i < _targets.size(); ++i) {
+            const MeshInstance* target = _targets[i];
+            std::vector<PackedVertex> vertices;
+            std::vector<uint32_t> indices;
+            if (!images[i].valid() || !target || !target->mesh() || !target->node() ||
+                !readPackedTriangles(*target->mesh(), vertices, indices)) {
+                continue;
+            }
+            const Matrix4& world = target->node()->worldTransform();
+            const Matrix4 normalMatrix = world.inverse().transpose();
+            LightmapBounceSurface surface;
+            surface.positions.reserve(vertices.size());
+            surface.normals.reserve(vertices.size());
+            surface.uv1.reserve(vertices.size());
+            for (const PackedVertex& v : vertices) {
+                surface.positions.push_back(world.transformPoint(Vector3(v.px, v.py, v.pz)));
+                surface.normals.push_back(Vector3(v.nx, v.ny, v.nz).transformNormal(normalMatrix));
+                surface.uv1.push_back({v.u1, v.v1});
+            }
+            // A mirroring transform turns the winding over.
+            const Vector3 origin = world.transformPoint(Vector3(0.0f, 0.0f, 0.0f));
+            const Vector3 x = world.transformPoint(Vector3(1.0f, 0.0f, 0.0f)) - origin;
+            const Vector3 y = world.transformPoint(Vector3(0.0f, 1.0f, 0.0f)) - origin;
+            const Vector3 z = world.transformPoint(Vector3(0.0f, 0.0f, 1.0f)) - origin;
+            if (x.cross(y).dot(z) < 0.0f) {
+                for (size_t f = 0; f + 2 < indices.size(); f += 3) {
+                    std::swap(indices[f + 1], indices[f + 2]);
+                }
+            }
+            surface.indices = std::move(indices);
+            surface.albedo = diffuseAlbedo(target->material());
+            surface.lightmap = &images[i];
+            surfaces.push_back(std::move(surface));
+        }
+        LightmapBounceOptions options;
+        options.bounces = _options.bounces;
+        options.samples = std::max(1, _options.bounceSamples);
+        const LightmapBounceStats stats = addLightmapBounces(surfaces, options);
+        spdlog::info("GpuLightmapper: {} bounce(s) over {} surface(s): {} texels, {} rays", options.bounces,
+            surfaces.size(), stats.texels, stats.rays);
+    }
+
+    void GpuLightmapper::finishOnCpu(const size_t index, LightmapImage& image)
+    {
+        const int width = image.width;
+        const int height = image.height;
+        const size_t texels = static_cast<size_t>(width) * height;
+        std::vector<uint8_t> bytes(texels * 4 * sizeof(uint16_t));
 
         int stitched = 0;
         size_t seamCount = 0;
@@ -724,7 +844,6 @@ namespace visutwin::canvas
         finished->setLevelData(0, bytes.data(), bytes.size());
         finished->upload();
         _lightmaps[index] = std::move(finished);
-        return true;
     }
 
     void GpuLightmapper::destroyBakeNodes()

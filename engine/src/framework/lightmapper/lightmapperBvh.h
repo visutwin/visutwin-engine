@@ -23,8 +23,22 @@ namespace visutwin::canvas
     /// than 1e-4 are rejected as self-intersection.
     bool rayTriangle(const Vector3& origin, const Vector3& direction, const BvhTriangle& tri, float& t);
 
+    /// The same test, also returning the barycentric weights of `b` (`u`) and `c` (`v`) at the hit,
+    /// with hits closer than `minDist` rejected.
+    bool rayTriangle(const Vector3& origin, const Vector3& direction, const BvhTriangle& tri, float& t,
+        float& u, float& v, float minDist = 1e-4f);
+
+    /// The nearest hit of a ray: the triangle's index in the list given to build(), and where on it.
+    struct BvhHit
+    {
+        float t = 0.0f;
+        float u = 0.0f;   // weight of the triangle's b
+        float v = 0.0f;   // weight of its c
+        uint32_t triangle = 0;
+    };
+
     /**
-     * Any-hit BVH for the CPU lightmapper: median-split, collapsed to FOUR children per node so one
+     * Any-hit and closest-hit BVH for the CPU lightmapper: median-split, collapsed to FOUR children per node so one
      * SIMD slab test covers them all; leaves hold up to four triangles.
      *
      * Kept invariants: boxes are PADDED so rounding never rejects a ray that hits a triangle inside
@@ -38,6 +52,12 @@ namespace visutwin::canvas
 
         /// True if any triangle is hit at a distance in [1e-4, maxDist).
         bool anyHit(const Vector3& origin, const Vector3& direction, float maxDist) const;
+
+        /// The nearest triangle hit at a distance above `minDist` and below `maxDist`, or false. A
+        /// ray starting just off a surface may pass 0: a wall meeting that surface in a corner is
+        /// then still hit however close.
+        bool closestHit(const Vector3& origin, const Vector3& direction, float maxDist, BvhHit& hit,
+            float minDist = 1e-4f) const;
 
         [[nodiscard]] size_t nodeCount() const { return _nodes.size(); }
 
@@ -69,6 +89,7 @@ namespace visutwin::canvas
 
         std::vector<Node> _nodes;
         std::vector<BvhTriangle> _triangles;  // in leaf order, so each leaf is contiguous
+        std::vector<uint32_t> _triangleIds;   // parallel to _triangles: the index given to build()
         int _maxDepth = 0;
     };
 }

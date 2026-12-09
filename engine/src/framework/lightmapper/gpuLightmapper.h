@@ -29,6 +29,7 @@ namespace visutwin::canvas
     class MeshInstance;
     class RenderTarget;
     class Texture;
+    struct LightmapImage;
 
     /**
      * GPU lightmap baker: each target mesh is rasterized in UV space into its own lightmap while the
@@ -79,6 +80,11 @@ namespace visutwin::canvas
             /// Fills every texel outside the charts from the nearest charts (push-pull) in place of
             /// the dilate, on the CPU as above.
             bool gutterFill = false;
+            /// Bounces of indirect light added to the baked direct light (lightmapBounce.h): a CPU
+            /// gather over every target, finished on the CPU as above. 0 bakes direct light only.
+            int bounces = 0;
+            /// Gather rays per texel and bounce.
+            int bounceSamples = 64;
 
             /// What the bake cameras look at from `bakeCameraDistance`: only steers directional shadow
             /// fitting (the UV-space vertex stage ignores the camera). Cover the whole scene.
@@ -145,7 +151,9 @@ namespace visutwin::canvas
         /// Denoise or dilate into the temporary target, then dilate back.
         void postprocessLightmaps();
         /// The stitch and fill of one lightmap, replacing its texture; false when it could not be read back.
-        bool finishOnCpu(size_t index);
+        bool readLightmap(size_t index, LightmapImage& image) const;
+        void addBounces(std::vector<LightmapImage>& images) const;
+        void finishOnCpu(size_t index, LightmapImage& image);
         const std::shared_ptr<RenderTarget>& tempTarget(int size);
 
         void destroyBakeNodes();

@@ -385,6 +385,10 @@ private:
         if (const char* value = std::getenv("VISUTWIN_LIGHTMAP_SEAMS"); value && value[0] == '1') {
             gpuOptions.seamStitch = true;
         }
+        // VISUTWIN_LIGHTMAP_BOUNCES=<n> adds n bounces of indirect light on the CPU.
+        if (const char* value = std::getenv("VISUTWIN_LIGHTMAP_BOUNCES"); value && *value) {
+            gpuOptions.bounces = std::clamp(std::atoi(value), 0, 8);
+        }
         if (_unwrapResolution > 0) {
             // The unwrap's gutter is in texels of its own atlas size.
             gpuOptions.lightmapSizeMultiplier = 0.0f;
