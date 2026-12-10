@@ -26,6 +26,7 @@ namespace visutwin::canvas
 #include <cmath>
 #include <cstdarg>
 #include <mutex>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 
@@ -142,10 +143,21 @@ namespace visutwin::canvas
         }
 
 #ifdef JPH_ENABLE_ASSERTS
-        // Without this a failed Jolt assert is a bare SIGTRAP with nothing on stderr.
+        // Without this a failed Jolt assert is a bare SIGTRAP with nothing on stderr. Returning
+        // true breaks into the debugger (the trap); false lets Jolt continue.
         bool joltAssertFailed(const char* expression, const char* message,
             const char* file, const JPH::uint line)
         {
+            // The job pool momentarily full: Jolt sleeps and retries until a job frees up, so this
+            // one is a notice, not a fault. It fires when the machine is starved for CPU (a busy CI
+            // runner, sanitizers), not only when a scene truly needs more jobs.
+            if (message != nullptr && std::string_view(message) == "No jobs available!") {
+                static std::once_flag warned;
+                std::call_once(warned, [] {
+                    spdlog::warn("Jolt: the physics job pool was momentarily full; retrying");
+                });
+                return false;
+            }
             spdlog::error("Jolt assert: {}:{}: ({}) {}", file, line, expression,
                 message != nullptr ? message : "");
             return true;
