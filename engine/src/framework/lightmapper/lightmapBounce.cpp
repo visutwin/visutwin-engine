@@ -15,12 +15,12 @@
 #include "framework/parsers/packedVertex.h"
 #include "platform/graphics/texture.h"
 #include "scene/materials/standardMaterial.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float kPi = 3.14159265358979f;
 
         // A texel that gathers: where its centre lies on the surface.
         struct GatherTexel
@@ -234,7 +234,7 @@ namespace visutwin::canvas
         std::array<float, 256> decode{};
         for (size_t i = 0; i < decode.size(); ++i) {
             const float value = static_cast<float>(i) / 255.0f;
-            decode[i] = srgb ? (value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f)) : value;
+            decode[i] = srgb ? gammaToLinear(value) : value;
         }
         const int limit = std::max(1, maxSize);
         const int stepX = (width + limit - 1) / limit;
@@ -481,7 +481,7 @@ namespace visutwin::canvas
                             u -= std::floor(u);
                             v -= std::floor(v);
                             const float r = std::sqrt(u);
-                            const float phi = 2.0f * kPi * v;
+                            const float phi = 2.0f * PI * v;
                             const Vector3 direction = tangent * (r * std::cos(phi)) + bitangent * (r * std::sin(phi)) +
                                 texel.normal * std::sqrt(std::max(0.0f, 1.0f - u));
                             if (direction.dot(texel.faceNormal) <= 0.0f) {

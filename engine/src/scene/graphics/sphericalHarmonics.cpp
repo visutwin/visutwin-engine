@@ -4,15 +4,15 @@
 // Created by Arnis Lektauers on 11.07.2026
 //
 #include "sphericalHarmonics.h"
+#include "core/math/color.h"
+#include "core/math/defines.h"
 
 #include <cmath>
-#include <numbers>
 
 namespace visutwin::canvas::sh
 {
     namespace
     {
-        constexpr float kPi = std::numbers::pi_v<float>;
 
         // Real SH basis constants (Y00, Y1x, Y2xy/Y2yz/Y2xz, Y20, Y22).
         constexpr float kY0 = 0.282095f;
@@ -57,7 +57,7 @@ namespace visutwin::canvas::sh
                 //      + 2c1 (L21 xz + L2-1 zy + L2-2 yx) + (c3/3) L20 (3z^2-1) + c1 L22 (x^2-y^2),
                 // then / pi so uniform radiance A -> flat ambient A. Ordered to match the shader:
                 // 1, x, y, z, xz, zy, yx, 3z^2-1, x^2-y^2.
-                const float invPi = 1.0f / kPi;
+                const float invPi = 1.0f / PI;
                 return {
                     l[0] * (kC4 * invPi),
                     l[1] * (2.0f * kC2 * invPi),
@@ -80,17 +80,17 @@ namespace visutwin::canvas::sh
                 return projector.premultiplied();
             }
 
-            const float duv = (2.0f * kPi / static_cast<float>(width)) * (kPi / static_cast<float>(height));
+            const float duv = (2.0f * PI / static_cast<float>(width)) * (PI / static_cast<float>(height));
             for (int py = 0; py < height; ++py) {
                 // Top row is the +Y pole (theta = +pi/2), as dirToUvEquirect.
                 const float v = (static_cast<float>(py) + 0.5f) / static_cast<float>(height);
-                const float theta = (0.5f - v) * kPi;
+                const float theta = (0.5f - v) * PI;
                 const float cosTheta = std::cos(theta);
                 const float solidAngle = cosTheta * duv;
                 const float y = std::sin(theta);
                 for (int px = 0; px < width; ++px) {
                     const float u = (static_cast<float>(px) + 0.5f) / static_cast<float>(width);
-                    const float phi = (u - 0.5f) * 2.0f * kPi;
+                    const float phi = (u - 0.5f) * 2.0f * PI;
                     const Vector3 dir(cosTheta * std::sin(phi), y, cosTheta * std::cos(phi));
                     projector.accumulate(fetch(px, py), dir, solidAngle);
                 }
@@ -116,8 +116,7 @@ namespace visutwin::canvas::sh
             return {};
         }
         const auto srgbToLinear = [](const uint8_t c) {
-            const float f = static_cast<float>(c) / 255.0f;
-            return f <= 0.04045f ? f / 12.92f : std::pow((f + 0.055f) / 1.055f, 2.4f);
+            return gammaToLinear(static_cast<float>(c) / 255.0f);
         };
         return projectEquirectImpl(width, height, [&](const int px, const int py) {
             const uint8_t* p = pixels + (static_cast<size_t>(py) * width + px) * channels;

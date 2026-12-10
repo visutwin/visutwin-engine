@@ -7,11 +7,11 @@
 
 #include <cmath>
 #include <cstdint>
-#include <numbers>
 #include <random>
 
 #include <core/math/vector2.h>
 #include <core/math/vector3.h>
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -24,7 +24,7 @@ namespace visutwin::canvas
             static thread_local std::uniform_real_distribution<float> unit(0.0f, 1.0f);
 
             const float r = std::sqrt(unit(generator));
-            const float theta = unit(generator) * 2.0f * std::numbers::pi_v<float>;
+            const float theta = unit(generator) * TAU;
             point = Vector2(r * std::cos(theta), r * std::sin(theta));
         }
 

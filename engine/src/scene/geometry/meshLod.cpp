@@ -11,7 +11,6 @@
 #include <cstring>
 #include <iterator>
 #include <limits>
-#include <numbers>
 
 #include <meshoptimizer.h>
 #include <spdlog/spdlog.h>
@@ -21,6 +20,7 @@
 #include "platform/graphics/vertexBuffer.h"
 #include "platform/graphics/vertexFormat.h"
 #include "scene/mesh.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -318,7 +318,7 @@ namespace visutwin::canvas
         }
         // Pixels per world unit at distance 1; clamped, since the tangent blows up at 180 degrees.
         const float fov = std::clamp(options.verticalFovDegrees, 0.01f, 179.9f);
-        const float halfFov = 0.5f * fov * std::numbers::pi_v<float> / 180.0f;
+        const float halfFov = 0.5f * fov * PI / 180.0f;
         const float focal = 0.5f * std::max(options.viewportHeight, 1.0f) / std::tan(halfFov);
         const float pixelError = std::max(options.pixelError, 1e-4f);
         const float band = std::max(options.band, 0.0f);

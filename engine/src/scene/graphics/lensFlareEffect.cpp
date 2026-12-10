@@ -30,6 +30,7 @@
 #include "scene/camera.h"
 #include "scene/constants.h"
 #include "scene/scene.h"
+#include "core/math/scalar.h"
 
 namespace visutwin::canvas
 {
@@ -49,12 +50,6 @@ namespace visutwin::canvas
             float params[4];   // x: 1 when there is no previous measurement; y: sRGB shapes;
                                // z: the shape library's resolution
         };
-
-        float smoothstep(const float edge0, const float edge1, const float x)
-        {
-            const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-            return t * t * (3.0f - 2.0f * t);
-        }
 
         void pushVertex(std::vector<float>& out, const float px, const float py, const std::array<float, 3>& a,
             const float u, const float v, const std::array<float, 4>& b)

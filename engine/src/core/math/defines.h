@@ -54,4 +54,8 @@ namespace visutwin::canvas
     constexpr float degToRad(const float degrees) {
         return degrees * DEG_TO_RAD;
     }
+
+    constexpr float radToDeg(const float radians) {
+        return radians * RAD_TO_DEG;
+    }
 }

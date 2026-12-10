@@ -15,6 +15,7 @@
 #include <cstddef>
 
 #include "core/math/vector3.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas::lightmap_filters
 {
@@ -87,8 +88,7 @@ namespace visutwin::canvas::lightmap_filters
     inline float ambientVirtualLightIntensity(const int numVirtualLights, const float spherePart)
     {
         constexpr float kGamma = 2.2f;
-        constexpr float kPi = 3.14159265358979f;
-        const float fullIntensity = 2.0f * kPi * spherePart;
+        const float fullIntensity = 2.0f * PI * spherePart;
         const float linearIntensity = std::pow(fullIntensity, kGamma);
         return std::pow(linearIntensity / static_cast<float>(std::max(numVirtualLights, 1)), 1.0f / kGamma);
     }

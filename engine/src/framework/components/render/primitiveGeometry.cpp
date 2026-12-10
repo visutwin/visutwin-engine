@@ -20,12 +20,12 @@
 #include "platform/graphics/vertexFormat.h"
 #include "scene/geometry/geometryUtils.h"
 #include "scene/mesh.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float PI_F = 3.14159265358979323846f;
 
         void pushVertex(PrimitiveGeometry& geometry,
             const float px, const float py, const float pz,
@@ -372,7 +372,7 @@ namespace visutwin::canvas
             const int longitudeBands = std::max(longitudeBandsIn, 3);
 
             for (int lat = 0; lat <= latitudeBands; ++lat) {
-                const float theta = static_cast<float>(lat) * PI_F / static_cast<float>(latitudeBands);
+                const float theta = static_cast<float>(lat) * PI / static_cast<float>(latitudeBands);
                 const float sinTheta = std::sin(theta);
                 const float cosTheta = std::cos(theta);
 
@@ -385,7 +385,7 @@ namespace visutwin::canvas
                 }
 
                 for (int lon = 0; lon <= longitudeBands; ++lon) {
-                    const float phi = static_cast<float>(lon) * 2.0f * PI_F / static_cast<float>(longitudeBands) - PI_F * 0.5f;
+                    const float phi = static_cast<float>(lon) * 2.0f * PI / static_cast<float>(longitudeBands) - PI * 0.5f;
                     const float sinPhi = std::sin(phi);
                     const float cosPhi = std::cos(phi);
 
@@ -432,7 +432,7 @@ namespace visutwin::canvas
                     }
                     for (int j = 0; j <= capSegments; ++j) {
                         const float theta = ((static_cast<float>(j) + tipOffset) / static_cast<float>(capSegments)) *
-                            2.0f * PI_F - PI_F;
+                            2.0f * PI - PI;
                         const float sinTheta = std::sin(theta);
                         const float cosTheta = std::cos(theta);
 
@@ -480,11 +480,11 @@ namespace visutwin::canvas
                 const auto topOffset = static_cast<uint32_t>(geometry.positions.size() / 3);
 
                 for (int lat = 0; lat <= latitudeBands; ++lat) {
-                    const float theta = (static_cast<float>(lat) * PI_F * 0.5f) / static_cast<float>(latitudeBands);
+                    const float theta = (static_cast<float>(lat) * PI * 0.5f) / static_cast<float>(latitudeBands);
                     const float sinTheta = std::sin(theta);
                     const float cosTheta = std::cos(theta);
                     for (int lon = 0; lon <= longitudeBands; ++lon) {
-                        const float phi = static_cast<float>(lon) * 2.0f * PI_F / static_cast<float>(longitudeBands) - PI_F * 0.5f;
+                        const float phi = static_cast<float>(lon) * 2.0f * PI / static_cast<float>(longitudeBands) - PI * 0.5f;
                         const float sinPhi = std::sin(phi);
                         const float cosPhi = std::cos(phi);
                         const float x = cosPhi * sinTheta;
@@ -519,11 +519,11 @@ namespace visutwin::canvas
                 const auto bottomOffset = static_cast<uint32_t>(geometry.positions.size() / 3);
 
                 for (int lat = 0; lat <= latitudeBands; ++lat) {
-                    const float theta = PI_F * 0.5f + (static_cast<float>(lat) * PI_F * 0.5f) / static_cast<float>(latitudeBands);
+                    const float theta = PI * 0.5f + (static_cast<float>(lat) * PI * 0.5f) / static_cast<float>(latitudeBands);
                     const float sinTheta = std::sin(theta);
                     const float cosTheta = std::cos(theta);
                     for (int lon = 0; lon <= longitudeBands; ++lon) {
-                        const float phi = static_cast<float>(lon) * 2.0f * PI_F / static_cast<float>(longitudeBands) - PI_F * 0.5f;
+                        const float phi = static_cast<float>(lon) * 2.0f * PI / static_cast<float>(longitudeBands) - PI * 0.5f;
                         const float sinPhi = std::sin(phi);
                         const float cosPhi = std::cos(phi);
                         const float x = cosPhi * sinTheta;
@@ -559,7 +559,7 @@ namespace visutwin::canvas
                 auto offset = static_cast<uint32_t>(geometry.positions.size() / 3);
                 if (baseRadius > 0.0f) {
                     for (int i = 0; i < capSegments; ++i) {
-                        const float theta = static_cast<float>(i) * 2.0f * PI_F / static_cast<float>(capSegments);
+                        const float theta = static_cast<float>(i) * 2.0f * PI / static_cast<float>(capSegments);
                         const float x = std::sin(theta);
                         const float z = std::cos(theta);
                         const float u = 1.0f - (x + 1.0f) * 0.5f;
@@ -579,7 +579,7 @@ namespace visutwin::canvas
                 offset = static_cast<uint32_t>(geometry.positions.size() / 3);
                 if (peakRadius > 0.0f) {
                     for (int i = 0; i < capSegments; ++i) {
-                        const float theta = static_cast<float>(i) * 2.0f * PI_F / static_cast<float>(capSegments);
+                        const float theta = static_cast<float>(i) * 2.0f * PI / static_cast<float>(capSegments);
                         const float x = std::sin(theta);
                         const float z = std::cos(theta);
                         const float u = 1.0f - (x + 1.0f) * 0.5f;
@@ -635,9 +635,9 @@ namespace visutwin::canvas
         {
             // In the XZ plane; UV1 is UV0.
             PrimitiveGeometry geometry;
-            const float sectorAngle = sectorAngleDegrees * PI_F / 180.0f;
+            const float sectorAngle = sectorAngleDegrees * PI / 180.0f;
             for (int i = 0; i <= sides; ++i) {
-                const float tube = 2.0f * PI_F * static_cast<float>(i) / static_cast<float>(sides);
+                const float tube = 2.0f * PI * static_cast<float>(i) / static_cast<float>(sides);
                 for (int j = 0; j <= segments; ++j) {
                     const float ring = sectorAngle * static_cast<float>(j) / static_cast<float>(segments);
                     const float x = std::cos(ring) * (ringRadius + tubeRadius * std::cos(tube));

@@ -7,6 +7,7 @@
 
 #include <Metal/Metal.hpp>
 #include "metalFrameGate.h"
+#include "core/math/scalar.h"
 #include <spdlog/spdlog.h>
 #include <algorithm>
 #include <cassert>
@@ -120,11 +121,6 @@ namespace visutwin::canvas
 
         // Region 0 until the first beginFrame() advances the cursor onto it.
         [[nodiscard]] size_t regionIndex() const { return _frameIndex < 0 ? 0 : static_cast<size_t>(_frameIndex); }
-
-        static size_t alignUp(size_t value, size_t alignment)
-        {
-            return (value + alignment - 1) & ~(alignment - 1);
-        }
 
         void allocateBuffer(const size_t maxDrawsPerFrame)
         {

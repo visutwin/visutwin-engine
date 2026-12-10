@@ -9,7 +9,6 @@
 #include <cmath>
 #include <functional>
 #include <memory>
-#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -27,6 +26,7 @@
 #include "graphics/hiZPyramid.h"
 #include "platform/graphics/renderPass.h"
 #include "platform/graphics/sceneMapHandles.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -437,7 +437,7 @@ namespace visutwin::canvas
         // Frustum corners in camera space for a depth slice: near (BR, TR, TL, BL), then far.
         std::array<Vector3, 8> getFrustumCorners(const float nearDist, const float farDist) const
         {
-            const float fovRad = _fov * (std::numbers::pi_v<float> / 180.0f);
+            const float fovRad = _fov * DEG_TO_RAD;
             float xNear, yNear, xFar, yFar;
 
             if (_projection == ProjectionType::Perspective) {

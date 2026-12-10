@@ -15,9 +15,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <numbers>
 
 #include "spdlog/spdlog.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -56,10 +56,6 @@ namespace visutwin::canvas
         _decalCount = 0;
         _lights.reserve(std::min(localLights.size(), static_cast<size_t>(255)));
 
-        const auto toRadians = [](const float degrees) {
-            return degrees * (std::numbers::pi_v<float> / 180.0f);
-        };
-
         for (size_t i = 0; i < localLights.size() && _lights.size() < 255; ++i) {
             const auto& ld = localLights[i];
 
@@ -69,8 +65,8 @@ namespace visutwin::canvas
 
             LightEntry entry;
             entry.data = ld;
-            entry.outerConeCos = std::cos(toRadians(std::max(ld.outerConeAngle, 0.0f)));
-            entry.innerConeCos = std::cos(toRadians(std::max(ld.innerConeAngle, 0.0f)));
+            entry.outerConeCos = std::cos(degToRad(std::max(ld.outerConeAngle, 0.0f)));
+            entry.innerConeCos = std::cos(degToRad(std::max(ld.innerConeAngle, 0.0f)));
             if (entry.innerConeCos < entry.outerConeCos) {
                 entry.innerConeCos = entry.outerConeCos;
             }

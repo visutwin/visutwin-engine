@@ -14,12 +14,12 @@
 
 #include "framework/components/rigidbody/rigidBodyComponent.h"
 #include "framework/entity.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
     }
 
     JointComponent::JointComponent(IComponentSystem* system, Entity* entity)
@@ -138,7 +138,7 @@ namespace visutwin::canvas
         _motorSpeed = value;
         // Live, so a motor can reverse without rebuilding the constraint.
         if (_joint != nullptr) {
-            _joint->setMotorSpeed(_type == PhysicsJointType::Hinge ? value * kDegToRad : value);
+            _joint->setMotorSpeed(_type == PhysicsJointType::Hinge ? value * DEG_TO_RAD : value);
         }
     }
 
@@ -254,13 +254,13 @@ namespace visutwin::canvas
         desc.frameRotation = frame->rotation();
         desc.enableLimits = _enableLimits;
         const bool angular = _type == PhysicsJointType::Hinge;
-        desc.minLimit = angular ? _minLimit * kDegToRad : _minLimit;
-        desc.maxLimit = angular ? _maxLimit * kDegToRad : _maxLimit;
-        desc.motorSpeed = angular ? _motorSpeed * kDegToRad : _motorSpeed;
+        desc.minLimit = angular ? _minLimit * DEG_TO_RAD : _minLimit;
+        desc.maxLimit = angular ? _maxLimit * DEG_TO_RAD : _maxLimit;
+        desc.motorSpeed = angular ? _motorSpeed * DEG_TO_RAD : _motorSpeed;
         desc.maxMotorForce = _maxMotorForce;
-        desc.swingLimitY = _swingLimitY * kDegToRad;
-        desc.swingLimitZ = _swingLimitZ * kDegToRad;
-        desc.twistLimit = _twistLimit * kDegToRad;
+        desc.swingLimitY = _swingLimitY * DEG_TO_RAD;
+        desc.swingLimitZ = _swingLimitZ * DEG_TO_RAD;
+        desc.twistLimit = _twistLimit * DEG_TO_RAD;
         desc.breakImpulse = _breakImpulse;
         desc.linearFree[0] = _linearFree[0];
         desc.linearFree[1] = _linearFree[1];

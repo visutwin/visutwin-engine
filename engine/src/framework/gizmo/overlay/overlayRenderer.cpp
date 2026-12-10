@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 #include "core/math/matrix4.h"
 #include "framework/components/camera/cameraComponent.h"
@@ -24,9 +23,6 @@ namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float kPi = std::numbers::pi_v<float>;
-        constexpr float DEG_TO_RAD_F = kPi / 180.0f;
-        constexpr float RAD_TO_DEG_F = 180.0f / kPi;
 
         // a line is split into pieces whose far end is at most this ratio deeper than the near
         constexpr float PIECE_RATIO = 1.5f;
@@ -73,11 +69,6 @@ namespace visutwin::canvas
                 return Vector3(0.0f, 0.0f, -1.0f);
             }
             return (-Vector3(camera->entity()->worldTransform().getColumn(2))).normalized();
-        }
-
-        Vector3 lerp(const Vector3& a, const Vector3& b, const float t)
-        {
-            return a + (b - a) * t;
         }
     }
 
@@ -201,7 +192,7 @@ namespace visutwin::canvas
             const auto [width, height] = engine ? engine->canvasSize() : std::pair<int, int>{1, 1};
             const Vector4& rect = camera->rect();
             _perspective = camera->projection() == ProjectionType::Perspective;
-            const float span = _perspective ? 2.0f * std::tan(0.5f * camera->fov() * DEG_TO_RAD_F)
+            const float span = _perspective ? 2.0f * std::tan(0.5f * camera->fov() * DEG_TO_RAD)
                 : 2.0f * camera->orthoHeight();
             const float extent = _perspective && camera->horizontalFov()
                 ? static_cast<float>(width) * rect.getZ() : static_cast<float>(height) * rect.getW();
@@ -313,7 +304,7 @@ namespace visutwin::canvas
 
     void OverlayRenderer::piece(const Vector3& from, const Vector3& to, const float weight)
     {
-        const Vector3 mid = lerp(from, to, 0.5f);
+        const Vector3 mid = Vector3::lerp(from, to, 0.5f);
         const float thickness = weight * lineThickness * _pixel * depth(mid);
         _lines->add(local(from), local(to), thickness, _base, _occluded);
     }
@@ -343,9 +334,9 @@ namespace visutwin::canvas
                 return;
             }
             if (v0 < nearClip) {
-                a = lerp(a, b, (nearClip - v0) / (v1 - v0));
+                a = Vector3::lerp(a, b, (nearClip - v0) / (v1 - v0));
             } else if (v1 < nearClip) {
-                b = lerp(b, a, (nearClip - v1) / (v0 - v1));
+                b = Vector3::lerp(b, a, (nearClip - v1) / (v0 - v1));
             }
         }
 
@@ -365,7 +356,7 @@ namespace visutwin::canvas
             const float t0 = pieces == 1 ? 0.0f : (std::pow(ratio, static_cast<float>(i) / pieces) - 1.0f) / (ratio - 1.0f);
             const float t1 = pieces == 1 ? 1.0f :
                 (std::pow(ratio, static_cast<float>(i + 1) / pieces) - 1.0f) / (ratio - 1.0f);
-            piece(lerp(a, b, t0), lerp(a, b, t1), weight);
+            piece(Vector3::lerp(a, b, t0), Vector3::lerp(a, b, t1), weight);
         }
     }
 
@@ -390,10 +381,10 @@ namespace visutwin::canvas
                 return;
             }
             if (d0 < nearClip) {
-                start = lerp(start, end, (nearClip - d0) / (d1 - d0));
+                start = Vector3::lerp(start, end, (nearClip - d0) / (d1 - d0));
                 d0 = nearClip;
             } else if (d1 < nearClip) {
-                end = lerp(end, start, (nearClip - d1) / (d0 - d1));
+                end = Vector3::lerp(end, start, (nearClip - d1) / (d0 - d1));
                 d1 = nearClip;
             }
         }
@@ -413,8 +404,8 @@ namespace visutwin::canvas
         for (int i = 0; i < dashes; ++i) {
             const float u0 = static_cast<float>(i) * period;
             const float u1 = std::min((static_cast<float>(i) + DASH_FRACTION) * period, 1.0f);
-            const Vector3 from = lerp(start, end, u0 * d0 / (d1 - u0 * (d1 - d0)));
-            const Vector3 to = lerp(start, end, u1 * d0 / (d1 - u1 * (d1 - d0)));
+            const Vector3 from = Vector3::lerp(start, end, u0 * d0 / (d1 - u0 * (d1 - d0)));
+            const Vector3 to = Vector3::lerp(start, end, u1 * d0 / (d1 - u1 * (d1 - d0)));
             piece(from, to, weight);
         }
     }
@@ -436,7 +427,7 @@ namespace visutwin::canvas
             std::swap(from, to);
         }
         const float tubeRadius = tube(center, radius, weight);
-        const float sector = (to - from) * RAD_TO_DEG_F;
+        const float sector = (to - from) * RAD_TO_DEG;
 
         colors(alpha, false, color);
         auto* shape = static_cast<ArcShape*>(next(*_arcs));
@@ -495,8 +486,8 @@ namespace visutwin::canvas
         const Vector3 z = rotation * Vector3(0.0f, 0.0f, 1.0f);
         const float size = screenSize(center, radius);
         const int dashes = std::clamp(
-            static_cast<int>(std::round(2.0f * kPi * size / (DASH_PERIOD * lineThickness))), 8, MAX_DASHES);
-        const float step = 2.0f * kPi / static_cast<float>(dashes);
+            static_cast<int>(std::round(2.0f * PI * size / (DASH_PERIOD * lineThickness))), 8, MAX_DASHES);
+        const float step = 2.0f * PI / static_cast<float>(dashes);
         colors(alpha);
         for (int i = 0; i < dashes; ++i) {
             const float a0 = static_cast<float>(i) * step;

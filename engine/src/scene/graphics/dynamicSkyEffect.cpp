@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 #include <vector>
 
 #include <spdlog/spdlog.h>
@@ -39,12 +38,13 @@
 #include "scene/scene.h"
 #include "scene/shader-lib/slangShaders.h"
 #include "scene/skybox/skyMesh.h"
+#include "core/math/scalar.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float kDegToRad = std::numbers::pi_v<float> / 180.0f;
 
         // Atmosphere constants of the three.js `Sky` shader.
         constexpr double kTotalRayleigh[3] = {5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5};
@@ -77,14 +77,6 @@ namespace visutwin::canvas
         constexpr float kJumpTolerance = 0.1f;
         // The longest blend from the previous lighting to the latest, in seconds.
         constexpr float kBlendMaxTime = 1.0f;
-
-        float saturate(const float v) { return std::clamp(v, 0.0f, 1.0f); }
-
-        float smoothstep(const float a, const float b, const float x)
-        {
-            const float t = saturate((x - a) / (b - a));
-            return t * t * (3.0f - 2.0f * t);
-        }
 
         float cloudQualityValue(const std::array<float, 3>& values, const float quality)
         {
@@ -367,8 +359,8 @@ namespace visutwin::canvas
 
     Vector3 DynamicSkyEffect::computeSunDir() const
     {
-        const float el = elevation * kDegToRad;
-        const float az = (azimuth + rotation) * kDegToRad;
+        const float el = elevation * DEG_TO_RAD;
+        const float az = (azimuth + rotation) * DEG_TO_RAD;
         const float cosEl = std::cos(el);
         return Vector3(cosEl * std::sin(az), std::sin(el), cosEl * std::cos(az)).normalized();
     }
@@ -376,7 +368,7 @@ namespace visutwin::canvas
     Vector3 DynamicSkyEffect::computeMoonDir() const
     {
         // Turned around Y the way an increasing azimuth turns the sun.
-        const float a = rotation * kDegToRad;
+        const float a = rotation * DEG_TO_RAD;
         const float s = std::sin(a);
         const float c = std::cos(a);
         const float x = moonDirection.getX();
@@ -480,7 +472,7 @@ namespace visutwin::canvas
         _block.moonParams[0] = moonColor.r * moonGlow;
         _block.moonParams[1] = moonColor.g * moonGlow;
         _block.moonParams[2] = moonColor.b * moonGlow;
-        _block.moonParams[3] = std::cos(moonSize * kDegToRad);
+        _block.moonParams[3] = std::cos(moonSize * DEG_TO_RAD);
     }
 
     void DynamicSkyEffect::updateClouds()
@@ -558,10 +550,10 @@ namespace visutwin::canvas
         fillSettings(_settings);
         _moonWorldDir = computeMoonDir();
         const float cosine = std::min(_skyDir.dot(_bakedSkyDir), _moonWorldDir.dot(_bakedMoonDir));
-        const bool moved = cosine < std::cos(lightingThreshold * kDegToRad);
+        const bool moved = cosine < std::cos(lightingThreshold * DEG_TO_RAD);
         _bakeDue = moved || settingsChanged(kSettingsTolerance);
         // A change too large to come from the sky's gradual change applies at once.
-        _bakeJump = cosine < std::cos(lightingThreshold * kJumpThresholds * kDegToRad) || settingsChanged(kJumpTolerance);
+        _bakeJump = cosine < std::cos(lightingThreshold * kJumpThresholds * DEG_TO_RAD) || settingsChanged(kJumpTolerance);
 
         // The atlas is the scene's before the frame renders, so materials are set up for it.
         if (lighting && _device) {
@@ -633,7 +625,6 @@ namespace visutwin::canvas
 
         // The day sky (vtdynamicsky: dynamicSkyDayRadiance, without the sun disc).
         if (nightBlend < 1.0f) {
-            constexpr float kPi = std::numbers::pi_v<float>;
             constexpr float kSkyBase[3] = {0.0f, 0.0003f, 0.00075f};
             const float sunLength = std::sqrt(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]);
             const float inv = sunLength > 0.0f ? 1.0f / sunLength : 0.0f;
@@ -642,13 +633,13 @@ namespace visutwin::canvas
             const float sz = sun[2] * inv;
             const float zenith = std::acos(std::max(0.0f, y));
             const float denom = std::cos(zenith) +
-                0.15f * std::pow(std::max(93.885f - zenith * (180.0f / kPi), 0.0f), -1.253f);
+                0.15f * std::pow(std::max(93.885f - zenith * RAD_TO_DEG, 0.0f), -1.253f);
             const float cosTheta = x * sx + y * sy + z * sz;
             const float c = cosTheta * 0.5f + 0.5f;
-            const float rayleighPhase = (3.0f / (16.0f * kPi)) * (1.0f + c * c);
+            const float rayleighPhase = (3.0f / (16.0f * PI)) * (1.0f + c * c);
             const float g = _block.betaR[3];
             const float g2 = g * g;
-            const float miePhase = (1.0f / (4.0f * kPi)) * (1.0f - g2) /
+            const float miePhase = (1.0f / (4.0f * PI)) * (1.0f - g2) /
                 std::pow(std::max(1.0f - 2.0f * g * cosTheta + g2, 0.0f), 1.5f);
             const float sunE = sun[3];
             const float luminance = _block.betaM[3];
@@ -692,7 +683,7 @@ namespace visutwin::canvas
         // The clouds drift in pattern repeats of sky space (X flipped), wrapping after four; the detail
         // drifts slightly faster and askew, so the clouds evolve as they move.
         if (hasClouds() && context.dt > 0.0f) {
-            const float angle = windDirection * kDegToRad;
+            const float angle = windDirection * DEG_TO_RAD;
             const float step = (windSpeed * context.dt) / std::max(cloudSize, 1.0f);
             _block.cloudOffset[0] = wrap(_block.cloudOffset[0] + std::cos(angle) * step, 4.0f);
             _block.cloudOffset[1] = wrap(_block.cloudOffset[1] - std::sin(angle) * step, 4.0f);

@@ -14,6 +14,7 @@
 #include "platform/graphics/renderTarget.h"
 #include "platform/graphics/shader.h"
 #include "platform/graphics/texture.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -31,12 +32,11 @@ namespace visutwin::canvas
         {
             std::vector<float> out;
             out.reserve(static_cast<size_t>(rings * pointsPerRing * 2));
-            constexpr float twoPi = 6.28318530718f;
             for (int r = 1; r <= rings; ++r) {
                 const float radius = static_cast<float>(r) / static_cast<float>(std::max(rings, 1));
                 const int points = std::max(pointsPerRing * r, 1);
                 for (int i = 0; i < points; ++i) {
-                    const float angle = (static_cast<float>(i) / static_cast<float>(points)) * twoPi;
+                    const float angle = (static_cast<float>(i) / static_cast<float>(points)) * TAU;
                     out.push_back(std::cos(angle) * radius);
                     out.push_back(std::sin(angle) * radius);
                 }

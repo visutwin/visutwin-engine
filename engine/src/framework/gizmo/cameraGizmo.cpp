@@ -32,12 +32,6 @@ namespace visutwin::canvas
         const float TRIANGLE_BASE = 0.5f * std::sqrt(3.0f);
         constexpr float TRIANGLE_HEIGHT = 0.75f;
         constexpr float MIN_CLIP = 1e-3f;
-        constexpr float RAD_TO_DEG_F = 180.0f / std::numbers::pi_v<float>;
-
-        Vector3 lerp(const Vector3& a, const Vector3& b, const float t)
-        {
-            return a + (b - a) * t;
-        }
     }
 
     CameraGizmo::CameraGizmo(CameraComponent* camera, std::shared_ptr<Layer> layer)
@@ -74,7 +68,7 @@ namespace visutwin::canvas
         const Vector3 farCenter = m.transformPoint(Vector3(0.0f, 0.0f, -farClip));
 
         if (_theme.fill.a > 0.0f) {
-            const Vector3 center = lerp(nearCenter, farCenter, 0.5f);
+            const Vector3 center = Vector3::lerp(nearCenter, farCenter, 0.5f);
             if (persp) {
                 const Vector3 size(farX / FRUSTUM_HALF_SIDE, farClip - nearClip, farY / FRUSTUM_HALF_SIDE);
                 _renderer->cone(OverlayCone::Frustum, center, rotation * CONE_TO_VIEW, size, 1.0f, true, nearX / farX);
@@ -112,7 +106,7 @@ namespace visutwin::canvas
             readoutAt(farCenter, "F", _theme.primary, farClip);
         }
         const bool horizontal = persp && camera->horizontalFov();
-        const Vector3 edge = horizontal ? lerp(corners[4], corners[5], 0.5f) : lerp(corners[5], corners[6], 0.5f);
+        const Vector3 edge = horizontal ? Vector3::lerp(corners[4], corners[5], 0.5f) : Vector3::lerp(corners[5], corners[6], 0.5f);
         const Vector3 dir = horizontal ? gizmoNodeRight(entity) : gizmoNodeUp(entity);
         if (handle(edge, _theme.tertiary, entity, persp ? "fov" : "orthoHeight", 0, farCenter, dir)) {
             if (persp) {
@@ -148,7 +142,7 @@ namespace visutwin::canvas
         } else if (handle.name == "farClip") {
             camera->setFarClip(std::max(snapLength(dist), camera->nearClip() + MIN_CLIP));
         } else if (handle.name == "fov") {
-            camera->setFov(std::clamp(snapAngle(2.0f * std::atan2(dist, camera->farClip()) * RAD_TO_DEG_F), 1.0f, 179.0f));
+            camera->setFov(std::clamp(snapAngle(2.0f * std::atan2(dist, camera->farClip()) * RAD_TO_DEG), 1.0f, 179.0f));
         } else if (handle.name == "orthoHeight") {
             camera->setOrthoHeight(std::max(snapLength(dist), MIN_CLIP));
         }

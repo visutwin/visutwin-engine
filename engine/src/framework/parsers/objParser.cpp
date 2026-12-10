@@ -43,6 +43,7 @@
 #include "spdlog/spdlog.h"
 #include "stb_image.h"
 #include "framework/assets/stbImageFlip.h"
+#include "core/hash.h"
 
 namespace visutwin::canvas
 {
@@ -72,9 +73,9 @@ namespace visutwin::canvas
             size_t operator()(const VertexKey& k) const
             {
                 size_t h = std::hash<int>()(k.vi);
-                h ^= std::hash<int>()(k.ni) + 0x9e3779b9 + (h << 6) + (h >> 2);
-                h ^= std::hash<int>()(k.ti) + 0x9e3779b9 + (h << 6) + (h >> 2);
-                h ^= std::hash<int64_t>()(k.gn) + 0x9e3779b9 + (h << 6) + (h >> 2);
+                hashCombine(h, std::hash<int>()(k.ni));
+                hashCombine(h, std::hash<int>()(k.ti));
+                hashCombine(h, std::hash<int64_t>()(k.gn));
                 return h;
             }
         };
@@ -112,7 +113,7 @@ namespace visutwin::canvas
             struct SmoothKeyHash {
                 size_t operator()(const SmoothKey& k) const {
                     size_t h = std::hash<int>()(k.vertexIndex);
-                    h ^= std::hash<unsigned int>()(k.smoothingGroup) + 0x9e3779b9 + (h << 6) + (h >> 2);
+                    hashCombine(h, std::hash<unsigned int>()(k.smoothingGroup));
                     return h;
                 }
             };

@@ -47,4 +47,10 @@ namespace visutwin::canvas
     {
         return (hash ^ word) * kFnv1aPrime;
     }
+
+    /// Folds `value` into `seed`, for the hash of a key built from several std::hash results.
+    constexpr void hashCombine(size_t& seed, const size_t value)
+    {
+        seed ^= value + 0x9e3779b9u + (seed << 6u) + (seed >> 2u);
+    }
 }

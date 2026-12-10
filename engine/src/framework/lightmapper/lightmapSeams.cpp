@@ -4,6 +4,7 @@
 // Created by Arnis Lektauers on 08.12.2026
 //
 #include "lightmapSeams.h"
+#include "core/hash.h"
 
 #include <algorithm>
 #include <cmath>
@@ -24,9 +25,9 @@ namespace visutwin::canvas
         {
             size_t operator()(const PositionKey& key) const
             {
-                uint64_t h = 1469598103934665603ull;
+                uint64_t h = kFnv1aOffsetBasis;
                 for (const uint32_t b : key.bits) {
-                    h = (h ^ b) * 1099511628211ull;
+                    h = fnv1aMix(h, b);
                 }
                 return static_cast<size_t>(h);
             }

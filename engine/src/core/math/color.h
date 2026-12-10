@@ -108,7 +108,5 @@ namespace visutwin::canvas
         static std::array<uint8_t, 3> intToBytes24(uint32_t i);
 
         static std::array<uint8_t, 4> intToBytes32(uint32_t i);
-
-        static float clamp(float value, float min, float max);
     };
 }

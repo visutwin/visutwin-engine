@@ -33,6 +33,7 @@
 #include "scene/materials/materialMapLanes.h"
 #include "scene/materials/material.h"
 #include "spdlog/spdlog.h"
+#include "core/hash.h"
 
 
 namespace visutwin::canvas
@@ -42,9 +43,7 @@ namespace visutwin::canvas
         const ImageDescriptorKey& key) const
     {
         size_t hash = std::hash<VkDescriptorSetLayout>{}(key.layout);
-        const auto combine = [&hash](const size_t value) {
-            hash ^= value + 0x9e3779b9u + (hash << 6u) + (hash >> 2u);
-        };
+        const auto combine = [&hash](const size_t value) { hashCombine(hash, value); };
         combine(std::hash<uint32_t>{}(key.count));
         for (uint32_t i = 0; i < key.count; ++i) {
             combine(std::hash<VkSampler>{}(key.samplers[i]));

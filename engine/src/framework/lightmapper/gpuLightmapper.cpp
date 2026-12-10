@@ -48,6 +48,7 @@
 #include "scene/mesh.h"
 #include "scene/meshInstance.h"
 #include "scene/scene.h"
+#include "core/math/scalar.h"
 
 namespace visutwin::canvas
 {
@@ -61,15 +62,6 @@ namespace visutwin::canvas
             const float r = std::sqrt(static_cast<float>(index) / static_cast<float>(std::max(numPoints, 1)));
             x = r * std::cos(theta);
             y = r * std::sin(theta);
-        }
-
-        int nextPowerOfTwo(int value)
-        {
-            int result = 1;
-            while (result < value) {
-                result <<= 1;
-            }
-            return result;
         }
 
         /// From the mesh's world bounds, capped at the device's texture limit `maxSize`.

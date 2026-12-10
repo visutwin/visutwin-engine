@@ -17,6 +17,7 @@
 #include "scene/constants.h"
 #include "scene/materials/material.h"
 #include "scene/scene.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -278,7 +279,6 @@ namespace visutwin::canvas
         // A 50x50-band sphere with its bottom hemisphere flattened.
         constexpr int latitudeBands = 50;
         constexpr int longitudeBands = 50;
-        constexpr float pi = 3.14159265358979323846f;
         constexpr float radius = 0.5f;
         constexpr float bottomLimit = 0.1f;
         constexpr float curvatureRadius = 0.95f;
@@ -289,13 +289,13 @@ namespace visutwin::canvas
         positions.reserve((latitudeBands + 1) * (longitudeBands + 1) * 3);
 
         for (int lat = 0; lat <= latitudeBands; ++lat) {
-            const float theta = static_cast<float>(lat) * pi / static_cast<float>(latitudeBands);
+            const float theta = static_cast<float>(lat) * PI / static_cast<float>(latitudeBands);
             const float sinTheta = std::sin(theta);
             const float cosTheta = std::cos(theta);
 
             for (int lon = 0; lon <= longitudeBands; ++lon) {
-                // sweep from +Z axis (offset by -pi/2)
-                const float phi = static_cast<float>(lon) * 2.0f * pi / static_cast<float>(longitudeBands) - pi * 0.5f;
+                // sweep from +Z axis (offset by -PI/2)
+                const float phi = static_cast<float>(lon) * 2.0f * PI / static_cast<float>(longitudeBands) - PI * 0.5f;
                 const float sinPhi = std::sin(phi);
                 const float cosPhi = std::cos(phi);
 
@@ -364,7 +364,6 @@ namespace visutwin::canvas
     std::shared_ptr<Mesh> SkyMesh::createSphereMesh(const std::shared_ptr<GraphicsDevice>& device,
         const int latBands, const int lonBands)
     {
-        constexpr float pi = 3.14159265358979323846f;
         // The radius must exceed the near clip (20+ km at globe scale); clip.z goes to the far
         // plane in the vertex stage and the view direction is scale-invariant.
         constexpr float radius = 500000.0f;  // 500 km
@@ -373,12 +372,12 @@ namespace visutwin::canvas
         vertices.reserve((latBands + 1) * (lonBands + 1) * 14);
 
         for (int lat = 0; lat <= latBands; ++lat) {
-            const float theta = static_cast<float>(lat) * pi / static_cast<float>(latBands);
+            const float theta = static_cast<float>(lat) * PI / static_cast<float>(latBands);
             const float sinTheta = std::sin(theta);
             const float cosTheta = std::cos(theta);
 
             for (int lon = 0; lon <= lonBands; ++lon) {
-                const float phi = static_cast<float>(lon) * 2.0f * pi / static_cast<float>(lonBands);
+                const float phi = static_cast<float>(lon) * 2.0f * PI / static_cast<float>(lonBands);
                 const float sinPhi = std::sin(phi);
                 const float cosPhi = std::cos(phi);
 

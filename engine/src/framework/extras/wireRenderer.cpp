@@ -19,13 +19,12 @@
 #include "scene/camera.h"
 #include "scene/immediate/immediate.h"
 #include "scene/scene.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float kTwoPi = 6.28318530718f;
-        constexpr float kDegToRad = 3.14159265358979f / 180.0f;
 
         // The 8 corners of the clip-space cube, near plane first, and the 12 edges joining them.
         constexpr std::array<float, 24> kNdcCorners = {
@@ -264,7 +263,7 @@ namespace visutwin::canvas
         sideLines(start, end, u, v, radius);
 
         // Hemispherical caps: two half arcs bending away from the body at each end.
-        constexpr float kPi = kTwoPi * 0.5f;
+        constexpr float kPi = TAU * 0.5f;
         arc(end, u, dir, radius, half, 0.0f, kPi);
         arc(end, v, dir, radius, half, 0.0f, kPi);
         arc(start, u, dir, radius, half, kPi, kPi);
@@ -279,7 +278,7 @@ namespace visutwin::canvas
         const Vector3 dir = direction.normalized();
         Vector3 u, v;
         buildBasis(dir, u, v);
-        const float radius = length * std::tan(std::min(angle, 89.9f) * kDegToRad);
+        const float radius = length * std::tan(std::min(angle, 89.9f) * DEG_TO_RAD);
         const Vector3 base = apex + dir * length;
 
         const int n = steps();

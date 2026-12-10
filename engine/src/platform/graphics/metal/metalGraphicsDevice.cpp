@@ -35,6 +35,7 @@
 #include "platform/graphics/texture.h"
 #include "scene/materials/material.h"
 #include "spdlog/spdlog.h"
+#include "core/hash.h"
 
 namespace visutwin::canvas
 {
@@ -58,10 +59,10 @@ namespace visutwin::canvas
         const DepthStencilCacheKey& key) const noexcept
     {
         size_t hash = std::hash<uint32_t>{}(key.frontState);
-        hash ^= std::hash<uint32_t>{}(key.backState) + 0x9e3779b9u + (hash << 6u) + (hash >> 2u);
-        hash ^= std::hash<bool>{}(key.depthTest) + 0x9e3779b9u + (hash << 6u) + (hash >> 2u);
-        hash ^= std::hash<bool>{}(key.depthWrite) + 0x9e3779b9u + (hash << 6u) + (hash >> 2u);
-        hash ^= std::hash<uint8_t>{}(static_cast<uint8_t>(key.depthFunc)) + 0x9e3779b9u + (hash << 6u) + (hash >> 2u);
+        hashCombine(hash, std::hash<uint32_t>{}(key.backState));
+        hashCombine(hash, std::hash<bool>{}(key.depthTest));
+        hashCombine(hash, std::hash<bool>{}(key.depthWrite));
+        hashCombine(hash, std::hash<uint8_t>{}(static_cast<uint8_t>(key.depthFunc)));
         return hash;
     }
 

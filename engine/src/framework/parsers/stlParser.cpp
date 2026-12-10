@@ -38,6 +38,8 @@
 #include "platform/graphics/vertexFormat.h"
 #include "scene/materials/standardMaterial.h"
 #include "spdlog/spdlog.h"
+#include "core/hash.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -199,8 +201,8 @@ namespace visutwin::canvas
             size_t operator()(const PositionKey& k) const
             {
                 size_t h = std::hash<int32_t>()(k.ix);
-                h ^= std::hash<int32_t>()(k.iy) + 0x9e3779b9 + (h << 6) + (h >> 2);
-                h ^= std::hash<int32_t>()(k.iz) + 0x9e3779b9 + (h << 6) + (h >> 2);
+                hashCombine(h, std::hash<int32_t>()(k.iy));
+                hashCombine(h, std::hash<int32_t>()(k.iz));
                 return h;
             }
         };
@@ -296,7 +298,7 @@ namespace visutwin::canvas
             Vector3& minPos, Vector3& maxPos)
         {
             const size_t triCount = triangles.size();
-            const float cosCrease = std::cos(config.creaseAngle * 3.14159265358979f / 180.0f);
+            const float cosCrease = std::cos(config.creaseAngle * PI / 180.0f);
 
             struct TransformedTri {
                 Vector3 pos[3];     // 3 vertices
@@ -430,9 +432,9 @@ namespace visutwin::canvas
             struct VertexKeyHash {
                 size_t operator()(const VertexKey& k) const {
                     size_t h = std::hash<uint32_t>()(k.weldedIdx);
-                    h ^= std::hash<int16_t>()(k.qnx) + 0x9e3779b9 + (h << 6) + (h >> 2);
-                    h ^= std::hash<int16_t>()(k.qny) + 0x9e3779b9 + (h << 6) + (h >> 2);
-                    h ^= std::hash<int16_t>()(k.qnz) + 0x9e3779b9 + (h << 6) + (h >> 2);
+                    hashCombine(h, std::hash<int16_t>()(k.qnx));
+                    hashCombine(h, std::hash<int16_t>()(k.qny));
+                    hashCombine(h, std::hash<int16_t>()(k.qnz));
                     return h;
                 }
             };

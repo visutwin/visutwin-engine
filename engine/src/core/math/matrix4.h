@@ -10,7 +10,7 @@
 #include <iomanip>
 
 #include "defines.h"
-#include "util/simd.h"
+#include "simd.h"
 
 namespace visutwin::canvas
 {

@@ -10,6 +10,7 @@
 #include "platform/graphics/bindlessResidency.h"
 #include "platform/graphics/texture.h"
 #include "platform/graphics/textureSamplerState.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -19,16 +20,6 @@ namespace visutwin::canvas
     {
         // Cookie slots: two 2D (spot) and two cube (omni), as many as the local shadow slots.
         constexpr int kMaxCookies = 2;
-
-        float toRadians(const float degrees)
-        {
-            return degrees * (std::numbers::pi_v<float> / 180.0f);
-        }
-
-        float toDegrees(const float radians)
-        {
-            return radians * (180.0f / std::numbers::pi_v<float>);
-        }
 
         GpuLightData makeGpuLight(const LightComponent& lightComponent, const bool physicalUnits)
         {
@@ -58,8 +49,8 @@ namespace visutwin::canvas
             lightData.intensity = std::max(lightComponent.renderIntensity(physicalUnits), 0.0f);
             lightData.range = std::max(lightComponent.range(), 1e-4f);
             // Cone angles are HALF-angles in degrees; do not halve them again.
-            lightData.innerConeCos = std::cos(toRadians(std::max(lightComponent.innerConeAngle(), 0.0f)));
-            lightData.outerConeCos = std::cos(toRadians(std::max(lightComponent.outerConeAngle(), 0.0f)));
+            lightData.innerConeCos = std::cos(degToRad(std::max(lightComponent.innerConeAngle(), 0.0f)));
+            lightData.outerConeCos = std::cos(degToRad(std::max(lightComponent.outerConeAngle(), 0.0f)));
             if (lightData.innerConeCos < lightData.outerConeCos) {
                 lightData.innerConeCos = lightData.outerConeCos;
             }
@@ -212,7 +203,7 @@ namespace visutwin::canvas
                 if (isOmni) {
                     ls.pcssSearchArea = sceneLight->penumbraSize() / res;
                 } else {
-                    const float fovRad = toRadians(std::min(sceneLight->outerConeAngle() * 2.0f, 179.0f));
+                    const float fovRad = degToRad(std::min(sceneLight->outerConeAngle() * 2.0f, 179.0f));
                     const float fovRatio = 1.0f / std::max(std::tan(fovRad * 0.5f), 1e-4f);
                     ls.pcssSearchArea = sceneLight->penumbraSize() / res * fovRatio;
                 }
@@ -491,8 +482,8 @@ namespace visutwin::canvas
                 lcd.intensity = ld.intensity;
                 lcd.range = ld.range;
                 // Back to the half-angle in degrees that WorldClusters re-cosines.
-                lcd.innerConeAngle = toDegrees(std::acos(std::clamp(ld.innerConeCos, -1.0f, 1.0f)));
-                lcd.outerConeAngle = toDegrees(std::acos(std::clamp(ld.outerConeCos, -1.0f, 1.0f)));
+                lcd.innerConeAngle = radToDeg(std::acos(std::clamp(ld.innerConeCos, -1.0f, 1.0f)));
+                lcd.outerConeAngle = radToDeg(std::acos(std::clamp(ld.outerConeCos, -1.0f, 1.0f)));
                 lcd.isSpot = (ld.type == GpuLightType::Spot);
                 lcd.falloffModeLinear = ld.falloffModeLinear;
 

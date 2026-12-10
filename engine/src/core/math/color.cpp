@@ -4,6 +4,7 @@
 // Created by Arnis Lektauers on 21.03.2026
 //
 #include "color.h"
+#include "core/math/scalar.h"
 #include <stdexcept>
 #include <cmath>
 #include <iomanip>
@@ -179,7 +180,7 @@ namespace visutwin::canvas
 
         auto roundToByte = [](float value) -> uint8_t
         {
-            return static_cast<uint8_t>(std::round(clamp(value, 0.0f, 1.0f) * 255.0f));
+            return static_cast<uint8_t>(std::round(saturate(value) * 255.0f));
         };
 
         uint8_t rByte = roundToByte(r);
@@ -264,12 +265,5 @@ namespace visutwin::canvas
         uint8_t b = (i >> 8) & 0xFF;
         uint8_t a = i & 0xFF;
         return {r, g, b, a};
-    }
-
-    float Color::clamp(float value, float min, float max)
-    {
-        if (value >= max) return max;
-        if (value <= min) return min;
-        return value;
     }
 }

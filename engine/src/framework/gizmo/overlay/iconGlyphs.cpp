@@ -8,18 +8,17 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <numbers>
 #include <string>
 
 #include "platform/graphics/constants.h"
 #include "platform/graphics/graphicsDevice.h"
 #include "platform/graphics/texture.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float PI = std::numbers::pi_v<float>;
 
         // In glyph units.
         constexpr float STROKE = 1.6f;

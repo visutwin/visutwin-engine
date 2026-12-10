@@ -6,7 +6,6 @@
 #include "viewCube.h"
 
 #include <cmath>
-#include <numbers>
 
 #include "framework/engine.h"
 #include "framework/entity.h"
@@ -20,6 +19,7 @@
 #include "scene/camera.h"
 #include "scene/constants.h"
 #include "scene/materials/standardMaterial.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -174,7 +174,7 @@ namespace visutwin::canvas
 
         // At a fixed distance in front of the camera, sized by the vertical field of view.
         const float distance = 10.0f;
-        const float fovRad = camera->fov() * (std::numbers::pi_v<float> / 180.0f);
+        const float fovRad = camera->fov() * DEG_TO_RAD;
         const float halfHeight = distance * std::tan(fovRad * 0.5f);
         const float aspect = camera->aspectRatio() > 0.0f ? camera->aspectRatio() : 1.0f;
         const float halfWidth = halfHeight * aspect;

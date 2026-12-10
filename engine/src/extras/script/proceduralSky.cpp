@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 #include <spdlog/spdlog.h>
 
@@ -27,12 +26,13 @@
 #include "scene/materials/material.h"
 #include "scene/scene.h"
 #include "scene/shader-lib/slangShaders.h"
+#include "core/math/scalar.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float kDegToRad = std::numbers::pi_v<float> / 180.0f;
 
         // Preetham atmosphere constants for the view-independent terms (updateAtmosphere).
         constexpr double kTotalRayleigh[3] = {5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5};
@@ -55,7 +55,6 @@ namespace visutwin::canvas
             }
         };
 
-        float saturate(const float value) { return std::clamp(value, 0.0f, 1.0f); }
 
         Color lerpColor(const Color& a, const Color& b, const float t)
         {
@@ -152,8 +151,8 @@ namespace visutwin::canvas
 
     Vector3 ProceduralSky::computeSunDir() const
     {
-        const float el = _elevation * kDegToRad;
-        const float az = (_azimuth + _rotation) * kDegToRad;
+        const float el = _elevation * DEG_TO_RAD;
+        const float az = (_azimuth + _rotation) * DEG_TO_RAD;
         const float cosEl = std::cos(el);
         return Vector3(cosEl * std::sin(az), std::sin(el), cosEl * std::cos(az)).normalized();
     }
@@ -161,7 +160,7 @@ namespace visutwin::canvas
     Vector3 ProceduralSky::computeMoonDir() const
     {
         // Turned around Y the way an increasing azimuth turns the sun.
-        const float a = _rotation * kDegToRad;
+        const float a = _rotation * DEG_TO_RAD;
         const float s = std::sin(a);
         const float c = std::cos(a);
         const float x = _moonDirection.getX();
@@ -325,7 +324,7 @@ namespace visutwin::canvas
         _block.nightColor[3] = _starSize;
         const Vector3 moon = computeMoonDir();
         store3(_block.moonDir, Vector3(-moon.getX(), moon.getY(), moon.getZ()));
-        _block.moonDir[3] = _moonSize * kDegToRad;
+        _block.moonDir[3] = _moonSize * DEG_TO_RAD;
         _block.moonColor[0] = _moonColor.r;
         _block.moonColor[1] = _moonColor.g;
         _block.moonColor[2] = _moonColor.b;
@@ -341,7 +340,7 @@ namespace visutwin::canvas
         // Bake the lighting again only when the sun has moved far enough or the sky changed.
         const std::array<float, 7> params = {_rayleigh, _turbidity, _mieCoefficient, _mieDirectionalG,
             _luminance, static_cast<float>(_atlasSize), static_cast<float>(_lightingResolution)};
-        const float cosThreshold = std::cos(_lightingThreshold * kDegToRad);
+        const float cosThreshold = std::cos(_lightingThreshold * DEG_TO_RAD);
         const bool moved = _skyDir.dot(_bakedDir) < cosThreshold;
         if (!_baked || moved || params != _bakedParams) {
             bakeLighting();

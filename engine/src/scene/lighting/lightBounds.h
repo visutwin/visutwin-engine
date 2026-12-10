@@ -11,10 +11,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 #include "core/math/vector3.h"
 #include "core/shape/boundingBox.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -38,7 +38,7 @@ namespace visutwin::canvas
         }
 
         const float outer = std::clamp(outerConeAngleDegrees, 0.0f, 180.0f)
-            * (std::numbers::pi_v<float> / 180.0f);
+            * DEG_TO_RAD;
 
         // The sector's reach along an axis at cosine cosPhi from the light's axis; never below
         // zero, since the apex is always inside.

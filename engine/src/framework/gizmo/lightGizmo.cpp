@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <numbers>
 
 #include "framework/components/camera/cameraComponent.h"
 #include "framework/components/light/lightComponent.h"
@@ -17,14 +16,12 @@
 #include "framework/gizmo/overlay/overlayRenderer.h"
 #include "scene/camera.h"
 #include "scene/scene.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float PI_F = std::numbers::pi_v<float>;
-        constexpr float DEG_TO_RAD_F = PI_F / 180.0f;
-        constexpr float RAD_TO_DEG_F = 180.0f / PI_F;
 
         const std::array<Vector3, 4> RECT = {
             Vector3(-0.5f, 0.0f, -0.5f), Vector3(0.5f, 0.0f, -0.5f), Vector3(0.5f, 0.0f, 0.5f), Vector3(-0.5f, 0.0f, 0.5f),
@@ -134,12 +131,12 @@ namespace visutwin::canvas
                 _renderer->ring(pos, rot, radius, 1.1f);
                 std::array<Vector3, RAYS> starts;
                 for (int i = 0; i < RAYS; ++i) {
-                    starts[static_cast<size_t>(i)] = circlePoint(entity, pos, radius, 2.0f * PI_F * i / RAYS);
+                    starts[static_cast<size_t>(i)] = circlePoint(entity, pos, radius, 2.0f * PI * i / RAYS);
                 }
                 rays(entity, starts.data(), RAYS, 0.67f * radius);
                 if (isDetailed) {
                     for (int i = 0; i < 4; ++i) {
-                        const Vector3 rim = circlePoint(entity, pos, radius, 0.5f * PI_F * i);
+                        const Vector3 rim = circlePoint(entity, pos, radius, 0.5f * PI * i);
                         if (handle(rim, _theme.primary, entity, "radius", i, pos, (rim - pos).normalized())) {
                             readoutAt(rim, "⌀", _theme.primary, 2.0f * radius);
                         }
@@ -177,8 +174,8 @@ namespace visutwin::canvas
         const float outerConeAngle = light.outerConeAngle();
         const Vector3 apex = entity->position();
         const Vector3 dir = -gizmoNodeUp(entity);
-        const float outer = outerConeAngle * DEG_TO_RAD_F;
-        const float inner = innerConeAngle * DEG_TO_RAD_F;
+        const float outer = outerConeAngle * DEG_TO_RAD;
+        const float inner = innerConeAngle * DEG_TO_RAD;
         const float length = range * std::cos(outer);
         const float radius = range * std::sin(outer);
         const Vector3 center = dir * length + apex;
@@ -192,7 +189,7 @@ namespace visutwin::canvas
 
         // edges along the entity's x and z axes
         for (int i = 0; i < 4; ++i) {
-            _renderer->line(apex, circlePoint(entity, center, radius, 0.5f * PI_F * i));
+            _renderer->line(apex, circlePoint(entity, center, radius, 0.5f * PI * i));
         }
         _renderer->circle(center, dir, radius, 1.1f);
         if (innerConeAngle > 0.0f && innerConeAngle < outerConeAngle) {
@@ -201,7 +198,7 @@ namespace visutwin::canvas
 
         // the range cap's arcs, coloured while their angle handle is active
         for (int i = 0; i < 4; ++i) {
-            const Vector3 radial = circlePoint(entity, Vector3(0.0f), 1.0f, 0.5f * PI_F * i);
+            const Vector3 radial = circlePoint(entity, Vector3(0.0f), 1.0f, 0.5f * PI * i);
             const Color* color = active(entity, "outerConeAngle", i) ? &_theme.tertiary
                 : active(entity, "innerConeAngle", i) ? &_theme.secondary : nullptr;
             _renderer->arc(apex, dir, radial, range, 0.0f, outer, color ? 1.0f : 0.625f, color ? 1.0f : 0.6f, color);
@@ -221,7 +218,7 @@ namespace visutwin::canvas
             readoutAt(tip, "r", _theme.primary, range);
         }
         for (int i = 0; i < 4; ++i) {
-            const float angle = 0.5f * PI_F * i;
+            const float angle = 0.5f * PI * i;
             const Vector3 radial = circlePoint(entity, Vector3(0.0f), 1.0f, angle);
             const Vector3 normal = radial.cross(dir).normalized();
             const Vector3 rim = circlePoint(entity, center, radius, angle);
@@ -246,7 +243,7 @@ namespace visutwin::canvas
         _renderer->ring(pos, rot, radius);
         std::array<Vector3, RAYS> starts;
         for (int i = 0; i < RAYS; ++i) {
-            starts[static_cast<size_t>(i)] = circlePoint(entity, pos, radius, 2.0f * PI_F * i / RAYS);
+            starts[static_cast<size_t>(i)] = circlePoint(entity, pos, radius, 2.0f * PI * i / RAYS);
         }
         rays(entity, starts.data(), RAYS, 0.58f * scale, 0.7f, 0.75f);
         _renderer->arrow(pos, rot * FLIP, scale);
@@ -326,7 +323,7 @@ namespace visutwin::canvas
             const Vector3 dir = -gizmoNodeUp(entity);
             const float along = offset.dot(dir);
             const float across = (dir * -along + offset).length();
-            const float angle = snapAngle(std::atan2(across, along) * RAD_TO_DEG_F);
+            const float angle = snapAngle(std::atan2(across, along) * RAD_TO_DEG);
             if (handle.name == "outerConeAngle") {
                 light->setOuterConeAngle(std::clamp(angle, 1.0f, 89.0f));
                 light->setInnerConeAngle(std::min(light->innerConeAngle(), light->outerConeAngle()));

@@ -8,10 +8,10 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <numbers>
 
 #include "core/math/vector3.h"
 #include "spdlog/spdlog.h"
+#include "core/math/scalar.h"
 
 namespace visutwin::canvas
 {
@@ -22,20 +22,6 @@ namespace visutwin::canvas
         float square(const float value)
         {
             return value * value;
-        }
-
-        float saturate(const float value)
-        {
-            return std::clamp(value, 0.0f, 1.0f);
-        }
-
-        float smoothstep(const float edge0, const float edge1, const float x)
-        {
-            if (std::abs(edge1 - edge0) <= 1e-6f) {
-                return x < edge0 ? 0.0f : 1.0f;
-            }
-            const float t = saturate((x - edge0) / (edge1 - edge0));
-            return t * t * (3.0f - 2.0f * t);
         }
 
         bool nearlyEqual(const float a, const float b, const float eps = kEps)
@@ -152,8 +138,8 @@ namespace visutwin::canvas
 
         // Spot cone falloff sanity: inside full, outside none, between partial.
         {
-            const float innerCone = std::cos(20.0f * std::numbers::pi_v<float> / 180.0f);
-            const float outerCone = std::cos(30.0f * std::numbers::pi_v<float> / 180.0f);
+            const float innerCone = std::cos(20.0f * PI / 180.0f);
+            const float outerCone = std::cos(30.0f * PI / 180.0f);
             LocalLightEvalInput in{};
             in.lightPosition = Vector3(0.0f, 0.0f, 0.0f);
             in.spotDirection = Vector3(0.0f, 0.0f, -1.0f);

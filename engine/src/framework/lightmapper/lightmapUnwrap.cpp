@@ -24,6 +24,7 @@
 #include "platform/graphics/vertexFormat.h"
 #include "scene/mesh.h"
 #include "scene/meshInstance.h"
+#include "core/hash.h"
 
 namespace visutwin::canvas
 {
@@ -102,9 +103,9 @@ namespace visutwin::canvas
         {
             size_t operator()(const PositionKey& key) const
             {
-                uint64_t h = 1469598103934665603ull;
+                uint64_t h = kFnv1aOffsetBasis;
                 for (const uint32_t b : key.bits) {
-                    h = (h ^ b) * 1099511628211ull;
+                    h = fnv1aMix(h, b);
                 }
                 return static_cast<size_t>(h);
             }

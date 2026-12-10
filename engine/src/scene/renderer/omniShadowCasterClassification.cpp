@@ -6,7 +6,6 @@
 #include "omniShadowCasterClassification.h"
 
 #include <cmath>
-#include <numbers>
 #include <vector>
 
 #include "scene/camera.h"
@@ -14,6 +13,7 @@
 #include "scene/light.h"
 #include "scene/meshInstance.h"
 #include "shadowCasterFiltering.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -38,7 +38,7 @@ namespace visutwin::canvas
         const float nearClip = shadowCamera->nearClip();
         const float farClip = shadowCamera->farClip();
         const float slope = std::tan(shadowCamera->fov() * 0.5f *
-            (std::numbers::pi_v<float> / 180.0f));
+            DEG_TO_RAD);
 
         // A cube bounding all six frusta: LARGER than the range, since the flat far planes'
         // corners stick out past the range sphere (a sphere test would drop lit casters).

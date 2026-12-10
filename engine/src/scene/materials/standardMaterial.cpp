@@ -149,12 +149,6 @@ namespace visutwin::canvas
 
     namespace
     {
-        /// An sRGB-authored colour channel in linear space.
-        float toLinear(const float c)
-        {
-            return gammaToLinear(c);
-        }
-
         /// 0 gamma (8-bit), 1 RGBP, 2 RGBM, 3 linear (float).
         int envAtlasEncodingCode(const Texture* atlas)
         {
@@ -249,14 +243,14 @@ namespace visutwin::canvas
         // Always StandardMaterial's emissive, never the base factor (spec-gloss exporters write a
         // white emissiveFactor as a sentinel). Linearise, then scale, so a large intensity stays
         // in half-float range.
-        uniforms.emissiveColor[0] = toLinear(_emissive.r) * _emissiveIntensity;
-        uniforms.emissiveColor[1] = toLinear(_emissive.g) * _emissiveIntensity;
-        uniforms.emissiveColor[2] = toLinear(_emissive.b) * _emissiveIntensity;
+        uniforms.emissiveColor[0] = gammaToLinear(_emissive.r) * _emissiveIntensity;
+        uniforms.emissiveColor[1] = gammaToLinear(_emissive.g) * _emissiveIntensity;
+        uniforms.emissiveColor[2] = gammaToLinear(_emissive.b) * _emissiveIntensity;
         uniforms.emissiveColor[3] = 1.0f;
 
-        uniforms.ambientTint[0] = toLinear(_ambient.r);
-        uniforms.ambientTint[1] = toLinear(_ambient.g);
-        uniforms.ambientTint[2] = toLinear(_ambient.b);
+        uniforms.ambientTint[0] = gammaToLinear(_ambient.r);
+        uniforms.ambientTint[1] = gammaToLinear(_ambient.g);
+        uniforms.ambientTint[2] = gammaToLinear(_ambient.b);
         // 1 unless the specular is kept, so a frame without it is unchanged.
         uniforms.ambientTint[3] = _opacityFadesSpecular ? 1.0f : _alphaFade;
     }
@@ -271,13 +265,13 @@ namespace visutwin::canvas
         uniforms.msdfParams[1] = _msdfIntensity;
         uniforms.msdfParams[2] = static_cast<float>(std::max(_msdfMap->width(), 1u));
         uniforms.msdfParams[3] = static_cast<float>(std::max(_msdfMap->height(), 1u));
-        uniforms.msdfOutlineColor[0] = toLinear(_msdfOutlineColor.r);
-        uniforms.msdfOutlineColor[1] = toLinear(_msdfOutlineColor.g);
-        uniforms.msdfOutlineColor[2] = toLinear(_msdfOutlineColor.b);
+        uniforms.msdfOutlineColor[0] = gammaToLinear(_msdfOutlineColor.r);
+        uniforms.msdfOutlineColor[1] = gammaToLinear(_msdfOutlineColor.g);
+        uniforms.msdfOutlineColor[2] = gammaToLinear(_msdfOutlineColor.b);
         uniforms.msdfOutlineColor[3] = _msdfOutlineColor.a;
-        uniforms.msdfShadowColor[0] = toLinear(_msdfShadowColor.r);
-        uniforms.msdfShadowColor[1] = toLinear(_msdfShadowColor.g);
-        uniforms.msdfShadowColor[2] = toLinear(_msdfShadowColor.b);
+        uniforms.msdfShadowColor[0] = gammaToLinear(_msdfShadowColor.r);
+        uniforms.msdfShadowColor[1] = gammaToLinear(_msdfShadowColor.g);
+        uniforms.msdfShadowColor[2] = gammaToLinear(_msdfShadowColor.b);
         uniforms.msdfShadowColor[3] = _msdfShadowColor.a;
         uniforms.msdfOutlineShadow[0] = _msdfOutlineThickness;
         uniforms.msdfOutlineShadow[1] = _msdfShadowOffset.x;
@@ -350,9 +344,9 @@ namespace visutwin::canvas
         uniforms.envBoxMax[3] = _reflectivity;
 
         // The specular workflow's F0 (linear) and gloss, glossInvert applied.
-        uniforms.specGlossParams[0] = toLinear(_specular.r);
-        uniforms.specGlossParams[1] = toLinear(_specular.g);
-        uniforms.specGlossParams[2] = toLinear(_specular.b);
+        uniforms.specGlossParams[0] = gammaToLinear(_specular.r);
+        uniforms.specGlossParams[1] = gammaToLinear(_specular.g);
+        uniforms.specGlossParams[2] = gammaToLinear(_specular.b);
         uniforms.specGlossParams[3] = _glossInvert ? (1.0f - _gloss) : _gloss;
     }
 
@@ -406,9 +400,9 @@ namespace visutwin::canvas
         uniforms.iridescenceMapParams[0] = _iridescenceMapUv == 1 ? 1.0f : 0.0f;
         uniforms.iridescenceMapParams[1] = _iridescenceThicknessMapUv == 1 ? 1.0f : 0.0f;
 
-        uniforms.diffuseTransmission[0] = toLinear(_diffuseTransmissionColor.r);
-        uniforms.diffuseTransmission[1] = toLinear(_diffuseTransmissionColor.g);
-        uniforms.diffuseTransmission[2] = toLinear(_diffuseTransmissionColor.b);
+        uniforms.diffuseTransmission[0] = gammaToLinear(_diffuseTransmissionColor.r);
+        uniforms.diffuseTransmission[1] = gammaToLinear(_diffuseTransmissionColor.g);
+        uniforms.diffuseTransmission[2] = gammaToLinear(_diffuseTransmissionColor.b);
         uniforms.diffuseTransmission[3] = _diffuseTransmission;
         uniforms.diffuseTransmissionMapParams[0] = _diffuseTransmissionMapUv == 1 ? 1.0f : 0.0f;
         uniforms.diffuseTransmissionMapParams[1] = static_cast<float>(_diffuseTransmissionMapChannel);

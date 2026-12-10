@@ -26,6 +26,7 @@
 #include "platform/graphics/deviceCache.h"
 #include "platform/graphics/graphicsDevice.h"
 #include "platform/graphics/texture.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -37,9 +38,8 @@ namespace visutwin::canvas
 
     void Material::packTextureTransform(const TextureTransform& t, float row0[4], float row1[4])
     {
-        constexpr float degToRad = 3.14159265358979323846f / 180.0f;
-        const float cr = std::cos(t.rotation * degToRad);
-        const float sr = std::sin(t.rotation * degToRad);
+        const float cr = std::cos(t.rotation * DEG_TO_RAD);
+        const float sr = std::sin(t.rotation * DEG_TO_RAD);
         row0[0] = cr * t.tiling.x;
         row0[1] = -sr * t.tiling.y;
         row0[2] = t.offset.x;

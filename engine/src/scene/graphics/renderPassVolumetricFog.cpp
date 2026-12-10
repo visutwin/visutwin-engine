@@ -11,7 +11,6 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
-#include <numbers>
 
 #include "scene/graphics/colorTarget.h"
 #include "scene/shader-lib/slangShaders.h"
@@ -35,6 +34,7 @@
 #include "platform/graphics/shader.h"
 #include "platform/graphics/texture.h"
 #include "spdlog/spdlog.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -185,7 +185,7 @@ namespace visutwin::canvas
         forward.store(params.cameraForward);
 
         // NDC to near-plane scale.
-        const float fovRad = camera->fov() * (std::numbers::pi_v<float> / 180.0f);
+        const float fovRad = camera->fov() * DEG_TO_RAD;
         const float aspect = camera->aspectRatio();
         if (camera->horizontalFov()) {
             params.projScaleX = std::tan(fovRad * 0.5f);

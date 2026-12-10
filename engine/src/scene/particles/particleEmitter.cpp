@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <numbers>
 #include <string>
 #include <vector>
 
@@ -28,6 +27,7 @@
 #include "scene/meshInstance.h"
 #include "scene/materials/material.h"
 #include "scene/shader-lib/slangShaders.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -211,10 +211,9 @@ namespace visutwin::canvas
             if (graph.length() == 0) {
                 return false;
             }
-            constexpr float degToRad = std::numbers::pi_v<float> / 180.0f;
             const auto samples = graph.quantize(kCurveSamples);
             for (int i = 0; i < kCurveSamples; ++i) {
-                lut[i][3] = samples[i] * degToRad;
+                lut[i][3] = samples[i] * DEG_TO_RAD;
             }
             return true;
         };
@@ -342,13 +341,12 @@ namespace visutwin::canvas
         params.timeParams[2] = static_cast<float>(_options.numParticles) * std::max(_options.rate, 0.0f);
         params.graphParams[3] = std::max(_options.rate2.value_or(_options.rate), 0.0f) - std::max(_options.rate, 0.0f);
         params.timeParams[3] = static_cast<float>(_options.numParticles);
-        constexpr float degToRad = std::numbers::pi_v<float> / 180.0f;
         params.lifeRot[0] = std::max(_options.lifetime, 1e-4f);
         params.lifeRot[1] = std::max(_options.lifetime2, 1e-4f);
-        params.lifeRot[2] = _options.rotationSpeed * degToRad;
-        params.lifeRot[3] = _options.rotationSpeed2 * degToRad;
-        params.angleParams[0] = _options.startAngle * degToRad;
-        params.angleParams[1] = _options.startAngle2 * degToRad;
+        params.lifeRot[2] = _options.rotationSpeed * DEG_TO_RAD;
+        params.lifeRot[3] = _options.rotationSpeed2 * DEG_TO_RAD;
+        params.angleParams[0] = _options.startAngle * DEG_TO_RAD;
+        params.angleParams[1] = _options.startAngle2 * DEG_TO_RAD;
         // The hash's step counter: a whole number, exact in a float up to 2^24 steps.
         params.angleParams[2] = static_cast<float>(_step++ & 0xFFFFFFu);
         params.angleParams[3] = onStop ? 1.0f : 0.0f;

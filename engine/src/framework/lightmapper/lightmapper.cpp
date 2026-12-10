@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <numbers>
 #include <span>
 #include <thread>
 
@@ -23,6 +22,8 @@
 #include "platform/graphics/vertexBuffer.h"
 #include "platform/graphics/vertexFormat.h"
 #include "scene/mesh.h"
+#include "core/math/scalar.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -123,15 +124,6 @@ namespace visutwin::canvas
             const float radius = std::sqrt(std::max(0.0f, 1.0f - y * y));
             const float theta = GOLDEN_ANGLE * static_cast<float>(index);
             return Vector3(std::cos(theta) * radius, y, std::sin(theta) * radius);
-        }
-
-        int nextPowerOfTwo(int value)
-        {
-            int result = 1;
-            while (result < value) {
-                result <<= 1;
-            }
-            return result;
         }
 
     }
@@ -356,7 +348,7 @@ namespace visutwin::canvas
                 const Vector3 tangent = up.cross(L).normalized();
                 const Vector3 bitangent = L.cross(tangent);
                 const float spread = std::tan(light.bakeArea * 0.5f *
-                    std::numbers::pi_v<float> / 180.0f);
+                    PI / 180.0f);
                 int unshadowed = 0;
                 for (int vs = 0; vs < light.bakeNumSamples; ++vs) {
                     float jx = 0.0f, jy = 0.0f;
@@ -405,7 +397,7 @@ namespace visutwin::canvas
                     const float u1 = (static_cast<float>(s) + 0.5f) / static_cast<float>(_options.aoSamples);
                     const float u2 = radicalInverse2(static_cast<uint32_t>(s) + 1u);
                     const float r = std::sqrt(u1);
-                    const float phi = 2.0f * std::numbers::pi_v<float> * u2;
+                    const float phi = TAU * u2;
                     const float x = r * std::cos(phi);
                     const float y = r * std::sin(phi);
                     const float z = std::sqrt(std::max(0.0f, 1.0f - u1));

@@ -8,13 +8,13 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 #include <spdlog/spdlog.h>
 
 #include "graphNode.h"
 #include "platform/graphics/graphicsDevice.h"
 #include "renderer/shadowRenderer.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -300,7 +300,7 @@ namespace visutwin::canvas
             axis = axis.normalized();
         }
 
-        const float outerRadians = _outerConeAngle * (std::numbers::pi_v<float> / 180.0f);
+        const float outerRadians = _outerConeAngle * DEG_TO_RAD;
         const float cosOuter = std::cos(outerRadians);
         if (_outerConeAngle > 45.0f) {
             const float radius = _range * std::sin(outerRadians);

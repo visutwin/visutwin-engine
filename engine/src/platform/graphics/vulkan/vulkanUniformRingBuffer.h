@@ -18,6 +18,7 @@
 #include <vulkan/vulkan.h>
 #include <vk_mem_alloc.h>
 #include <spdlog/spdlog.h>
+#include "core/math/scalar.h"
 
 namespace visutwin::canvas
 {
@@ -150,12 +151,6 @@ namespace visutwin::canvas
         [[nodiscard]] VkDeviceSize capacityPerFrame() const { return _regionSize; }
 
     private:
-        static VkDeviceSize alignUp(VkDeviceSize value, VkDeviceSize alignment)
-        {
-            if (alignment <= 1) return value;
-            return (value + alignment - 1) & ~(alignment - 1);
-        }
-
         VkDeviceSize _requestedBytes = 0;
 
         VmaAllocator _allocator = VK_NULL_HANDLE;

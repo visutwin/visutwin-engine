@@ -14,7 +14,6 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <numbers>
 #include <tuple>
 #include <unordered_map>
 
@@ -26,14 +25,13 @@
 #include "envReproject.h"
 #include "platform/graphics/texture.h"
 #include "platform/graphics/graphicsDevice.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     // ----------------------------------------------------------------
     // Constants
     // ----------------------------------------------------------------
-    static constexpr float ENV_PI = std::numbers::pi_v<float>;
-    static constexpr float ENV_TWO_PI = 2.0f * ENV_PI;
 
     static int calcLevels(int size)
     {
@@ -67,7 +65,7 @@ namespace visutwin::canvas
     // ----------------------------------------------------------------
     void EnvLighting::hemisphereSampleGGX(float& hx, float& hy, float& hz, float xi1, float xi2, float a)
     {
-        const float phi = xi2 * ENV_TWO_PI;
+        const float phi = xi2 * TAU;
         const float cosTheta = std::sqrt((1.0f - xi1) / (1.0f + (a * a - 1.0f) * xi1));
         const float sinTheta = std::sqrt(std::max(0.0f, 1.0f - cosTheta * cosTheta));
         hx = std::cos(phi) * sinTheta;
@@ -83,7 +81,7 @@ namespace visutwin::canvas
 
     void EnvLighting::hemisphereSampleLambert(float& hx, float& hy, float& hz, float xi1, float xi2)
     {
-        const float phi = xi2 * ENV_TWO_PI;
+        const float phi = xi2 * TAU;
         const float cosTheta = std::sqrt(1.0f - xi1);
         const float sinTheta = std::sqrt(xi1);
         hx = std::cos(phi) * sinTheta;
@@ -101,7 +99,7 @@ namespace visutwin::canvas
     {
         const float a = NoH * linearRoughness;
         const float k = linearRoughness / (1.0f - NoH * NoH + a * a);
-        return k * k * (1.0f / ENV_PI);
+        return k * k * (1.0f / PI);
     }
 
 
@@ -164,7 +162,7 @@ namespace visutwin::canvas
             hemisphereSampleLambert(hx, hy, hz,
                 static_cast<float>(i) / static_cast<float>(numSamples),
                 Random::radicalInverse(i));
-            const float pdf = hz / ENV_PI;
+            const float pdf = hz / PI;
             const float mip = 0.5f * std::log2(pixelsPerSample / std::max(pdf, 0.001f));
             table.push_back(hx);
             table.push_back(hy);

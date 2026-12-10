@@ -45,6 +45,7 @@
 #include "scene/scene.h"
 #include "scene/sprite.h"
 #include "scene/textureAtlas.h"
+#include "core/math/scalar.h"
 
 namespace visutwin::canvas
 {
@@ -94,7 +95,6 @@ namespace visutwin::canvas
             }
         };
 
-        float clamp01(const float v) { return std::clamp(v, 0.0f, 1.0f); }
 
         /// The MSDF distance (0.5 at the edge) at a pixel coordinate, texel centres at +0.5.
         float sampleMsdf(const uint8_t* pixels, const int width, const int height, const float x, const float y)
@@ -175,7 +175,7 @@ namespace visutwin::canvas
                         const float distance = sampleMsdf(pixels, pageW, pageH, g->x + u * g->width,
                                                           g->y + v * g->height);
                         float& c = coverage[static_cast<size_t>(py) * size + px];
-                        c = std::max(c, clamp01((distance - 0.5f) * pxRange + 0.5f));
+                        c = std::max(c, saturate((distance - 0.5f) * pxRange + 0.5f));
                     }
                 }
                 pen += g->xadvance * scale;
@@ -313,8 +313,8 @@ namespace visutwin::canvas
 
                 // A black disc, its white border and the white label, each anti-aliased.
                 Pixel p;
-                p.over(0.0f, clamp01(radius - d + 0.5f));
-                p.over(1.0f, clamp01(kHotspotBorderWidth * 0.5f - std::abs(d - radius) + 0.5f));
+                p.over(0.0f, saturate(radius - d + 0.5f));
+                p.over(1.0f, saturate(kHotspotBorderWidth * 0.5f - std::abs(d - radius) + 0.5f));
                 if (!text.empty()) {
                     p.over(1.0f, text[static_cast<size_t>(y) * size + x]);
                 }
@@ -322,7 +322,7 @@ namespace visutwin::canvas
                 const auto alpha = static_cast<uint8_t>(std::lround(p.a * 255.0f));
                 // Semitransparent pixels white, so edges blend correctly.
                 const float c = alpha < 255 ? 1.0f : p.r / std::max(p.a, 1e-6f);
-                const auto channel = static_cast<uint8_t>(std::lround(clamp01(c) * 255.0f));
+                const auto channel = static_cast<uint8_t>(std::lround(saturate(c) * 255.0f));
                 uint8_t* out = &rgba[(static_cast<size_t>(y) * size + x) * 4u];
                 out[0] = out[1] = out[2] = channel;
                 out[3] = alpha;

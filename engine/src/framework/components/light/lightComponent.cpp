@@ -8,11 +8,11 @@
 #include "framework/components/componentRegistry.h"
 
 #include <cmath>
-#include <numbers>
 
 #include "framework/engine.h"
 #include "framework/entity.h"
 #include "scene/light.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -91,7 +91,7 @@ namespace visutwin::canvas
             if (_cookieAngle != 0.0f || _cookieScale) {
                 const float sx = _cookieScale ? _cookieScale->x : 1.0f;
                 const float sy = _cookieScale ? _cookieScale->y : 1.0f;
-                const float radians = _cookieAngle * (std::numbers::pi_v<float> / 180.0f);
+                const float radians = _cookieAngle * DEG_TO_RAD;
                 const float c = std::cos(radians);
                 const float s = std::sin(radians);
                 transform = Vector4(c / sx, -s / sx, s / sy, c / sy);
@@ -124,11 +124,11 @@ namespace visutwin::canvas
         case LightType::LIGHTTYPE_SPOT: {
             const float falloffEnd = std::cos(outerAngleRadians);
             const float falloffStart = std::cos(innerAngleRadians);
-            return 2.0f * std::numbers::pi_v<float> * ((1.0f - falloffStart) + (falloffStart - falloffEnd) / 2.0f);
+            return TAU * ((1.0f - falloffStart) + (falloffStart - falloffEnd) / 2.0f);
         }
         case LightType::LIGHTTYPE_OMNI:
         case LightType::LIGHTTYPE_POINT:
-            return 4.0f * std::numbers::pi_v<float>;
+            return 4.0f * PI;
         default:
             // Directional (lux); an area light has no conversion.
             return 1.0f;
@@ -140,8 +140,7 @@ namespace visutwin::canvas
         if (!physicalUnits) {
             return _intensity;
         }
-        constexpr float degToRad = std::numbers::pi_v<float> / 180.0f;
-        const float conversion = lightUnitConversion(_type, _outerConeAngle * degToRad, _innerConeAngle * degToRad);
+        const float conversion = lightUnitConversion(_type, _outerConeAngle * DEG_TO_RAD, _innerConeAngle * DEG_TO_RAD);
         return conversion > 0.0f ? _luminance / conversion : 0.0f;
     }
 

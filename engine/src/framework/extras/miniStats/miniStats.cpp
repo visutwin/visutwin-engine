@@ -20,6 +20,7 @@
 #include "scene/composition/layerComposition.h"
 #include "scene/constants.h"
 #include "scene/scene.h"
+#include "core/math/scalar.h"
 
 namespace visutwin::canvas
 {
@@ -56,15 +57,6 @@ namespace visutwin::canvas
         int groupOrder(const MiniStatsGraph& graph)
         {
             return graph.group == MiniStats::ENGINE ? 0 : graph.group == MiniStats::USER ? 1 : graph.group + 1;
-        }
-
-        int nextPowerOfTwo(const int value)
-        {
-            int result = 1;
-            while (result < value) {
-                result <<= 1;
-            }
-            return result;
         }
 
         using Style = MiniStatsText::Style;

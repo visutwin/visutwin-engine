@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 #include <cstdint>
 #include <string>
 
@@ -36,12 +35,12 @@
 #include "scene/meshInstance.h"
 #include "scene/scene.h"
 #include "scene/shader-lib/slangShaders.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float kDegToRad = std::numbers::pi_v<float> / 180.0f;
 
         // Feature word 0 of the water program (programs/water.slang: kWater*).
         enum WaterSwitch : uint32_t
@@ -493,17 +492,17 @@ namespace visutwin::canvas
         block.foam[3] = foamDepth;
 
         block.waveParams[0] = waveAmplitude;
-        block.waveParams[1] = 2.0f * std::numbers::pi_v<float> / std::max(waveLength, 0.01f);
+        block.waveParams[1] = TAU / std::max(waveLength, 0.01f);
         block.waveParams[2] = waveSpeed;
         block.waveParams[3] = waveSteepness;
         block.swellParams[0] = swellAmplitude;
-        block.swellParams[1] = 2.0f * std::numbers::pi_v<float> / std::max(swellLength, 0.01f);
+        block.swellParams[1] = TAU / std::max(swellLength, 0.01f);
         block.swellParams[2] = swellSpeed;
         block.swellParams[3] = waveSteepness;
-        block.waveDirs[0] = std::cos(waveDirection * kDegToRad);
-        block.waveDirs[1] = std::sin(waveDirection * kDegToRad);
-        block.waveDirs[2] = std::cos(swellDirection * kDegToRad);
-        block.waveDirs[3] = std::sin(swellDirection * kDegToRad);
+        block.waveDirs[0] = std::cos(waveDirection * DEG_TO_RAD);
+        block.waveDirs[1] = std::sin(waveDirection * DEG_TO_RAD);
+        block.waveDirs[2] = std::cos(swellDirection * DEG_TO_RAD);
+        block.waveDirs[3] = std::sin(swellDirection * DEG_TO_RAD);
 
         const Camera* camera = mainCamera->camera();
         block.output[0] = camera->nearClip();

@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 #include "core/scopedTimer.h"
 #include "lightCamera.h"
@@ -24,6 +23,7 @@
 #include "scene/graphNode.h"
 #include "platform/graphics/graphicsDevice.h"
 #include "spdlog/spdlog.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -161,7 +161,7 @@ namespace visutwin::canvas
                         const float atlasSize = static_cast<float>(light->shadowMap()->shadowTexture()->width());
                         const float tileSize = std::max(atlasSize * light->atlasViewport().getZ() / 3.0f, 1.0f);
                         const float filterSize = (2.0f / tileSize) * static_cast<float>(LightTextureAtlas::kShadowEdgePixels);
-                        fov = std::atan(1.0f + filterSize) * (180.0f / std::numbers::pi_v<float>) * 2.0f;
+                        fov = std::atan(1.0f + filterSize) * RAD_TO_DEG * 2.0f;
                     }
                     shadowCam->setFov(fov);
                     shadowCam->setNearClip(light->localShadowNearClip());

@@ -45,6 +45,7 @@
 #include "scene/gsplat/gsplatResource.h"
 #include "scene/materials/standardMaterial.h"
 #include "spdlog/spdlog.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -188,7 +189,6 @@ namespace visutwin::canvas
                 }
             }
 
-            constexpr float RAD_TO_DEG = 180.0f / 3.14159265358979323846f;
             out.tiling = Vector2(scaleX, scaleY);
             out.offset = Vector2(offsetX, 1.0f - scaleY - offsetY);
             out.rotation = -rotation * RAD_TO_DEG;

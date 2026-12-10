@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 #include <spdlog/spdlog.h>
 
@@ -18,6 +17,7 @@
 #include "scene/camera.h"
 #include "scene/graphics/renderPassShaderQuad.h"
 #include "xrBackend.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -285,7 +285,7 @@ namespace visutwin::canvas
             const float height = std::tan(fov.up) - std::tan(fov.down);
             const float width = std::tan(fov.right) - std::tan(fov.left);
             if (height > 0.0f && width > 0.0f) {
-                cam->setFov(2.0f * std::atan(height * 0.5f) * 180.0f / std::numbers::pi_v<float>);
+                cam->setFov(2.0f * std::atan(height * 0.5f) * 180.0f / PI);
                 cam->setAspectRatio(width / height);
             }
         }

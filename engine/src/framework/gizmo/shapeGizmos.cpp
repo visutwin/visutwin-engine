@@ -8,15 +8,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <numbers>
 
 #include "framework/gizmo/overlay/overlayRenderer.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        constexpr float PI_F = std::numbers::pi_v<float>;
         constexpr float MIN_SIZE = 0.005f;
         constexpr float MIN_RADIUS = 0.005f;
 
@@ -126,8 +125,8 @@ namespace visutwin::canvas
             _renderer->line(side * radius + top, side * radius + bottom, 0.5f, 0.35f);
         }
         for (int i = 0; i < 2; ++i) {
-            _renderer->arc(top, sides[static_cast<size_t>(i)], up, radius, 0.0f, PI_F, 0.5f, 0.35f);
-            _renderer->arc(bottom, sides[static_cast<size_t>(i)], up, radius, PI_F, 2.0f * PI_F, 0.5f, 0.35f);
+            _renderer->arc(top, sides[static_cast<size_t>(i)], up, radius, 0.0f, PI, 0.5f, 0.35f);
+            _renderer->arc(bottom, sides[static_cast<size_t>(i)], up, radius, PI, 2.0f * PI, 0.5f, 0.35f);
         }
         outline(top, bottom, up, radius);
 
@@ -199,7 +198,7 @@ namespace visutwin::canvas
         const Vector3 x = axis.cross(*across);
         const Vector3 y = (view * -view.dot(axis) + axis).normalized();
         const float from = std::atan2(r * cos * across->dot(y), r * std::sqrt(1.0f - cos * cos));
-        _renderer->arc(outlineCenter, x, y, size, from, PI_F - from, 1.1f);
+        _renderer->arc(outlineCenter, x, y, size, from, PI - from, 1.1f);
     }
 
     void CapsuleGizmo::moveHandle(const GizmoHandle& handle, const Vector3& point)

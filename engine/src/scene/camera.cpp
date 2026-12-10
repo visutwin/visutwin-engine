@@ -11,6 +11,7 @@
 #include "graphNode.h"
 #include "platform/graphics/graphicsDevice.h"
 #include "platform/graphics/texture.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -134,7 +135,7 @@ namespace visutwin::canvas
         const float viewAngle = std::asin(sphere.radius() / distance);
         const float sphereViewHeight = std::tan(viewAngle);
         const float screenViewHeight =
-            std::tan(_fov * 0.5f * (std::numbers::pi_v<float> / 180.0f));
+            std::tan(_fov * 0.5f * DEG_TO_RAD);
         if (screenViewHeight <= 0.0f) {
             return 0.0f;
         }

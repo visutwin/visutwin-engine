@@ -18,6 +18,7 @@
 #include "framework/gizmo/shape/shapes.h"
 #include "scene/camera.h"
 #include "scene/layer.h"
+#include "core/math/scalar.h"
 
 namespace visutwin::canvas
 {
@@ -25,11 +26,6 @@ namespace visutwin::canvas
     {
         constexpr float RING_FACING_EPSILON = 1e-4f;
         constexpr float UPDATE_EPSILON = 1e-6f;
-
-        float sign(const float v)
-        {
-            return v > 0.0f ? 1.0f : (v < 0.0f ? -1.0f : 0.0f);
-        }
 
         bool equalsApprox(const Vector3& a, const Vector3& b, const float epsilon)
         {

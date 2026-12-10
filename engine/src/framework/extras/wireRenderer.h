@@ -13,6 +13,7 @@
 #include "core/math/matrix4.h"
 #include "core/math/vector3.h"
 #include "scene/constants.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -98,7 +99,7 @@ namespace visutwin::canvas
         void segment(const Vector3& a, const Vector3& b);
         void vertex(const Vector3& p, const Color& c);
         void arc(const Vector3& center, const Vector3& u, const Vector3& v, float radius, int steps,
-            float start = 0.0f, float sweep = 6.28318530718f);
+            float start = 0.0f, float sweep = TAU);
         void sideLines(const Vector3& start, const Vector3& end, const Vector3& u, const Vector3& v, float radius);
         void writePoints(std::span<const Vector3> positions, std::span<const Color> colors, bool strip, bool closed);
 

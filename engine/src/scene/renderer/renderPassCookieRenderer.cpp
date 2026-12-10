@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <numbers>
 
 #include "cookieBlitShaders.h"
 #include "lightCamera.h"
@@ -23,6 +22,7 @@
 #include "scene/graphNode.h"
 #include "scene/graphics/quadRender.h"
 #include "scene/lighting/lightTextureAtlas.h"
+#include "core/math/defines.h"
 
 namespace visutwin::canvas
 {
@@ -128,7 +128,7 @@ namespace visutwin::canvas
                 // so cookie and shadow are read at the same texel.
                 const float tileSize = std::max(static_cast<float>(shadowResolution) * slot.getZ() / 3.0f, 1.0f);
                 const float filterSize = (2.0f / tileSize) * static_cast<float>(LightTextureAtlas::kShadowEdgePixels);
-                const float fov = std::atan(1.0f + filterSize) * (180.0f / std::numbers::pi_v<float>) * 2.0f;
+                const float fov = std::atan(1.0f + filterSize) * RAD_TO_DEG * 2.0f;
                 for (int face = 0; face < 6; ++face) {
                     auto& camera = _faceCameras[static_cast<size_t>(face)];
                     if (!camera) {

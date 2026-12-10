@@ -13,6 +13,7 @@
 
 #include "metalGraphicsDevice.h"
 #include "spdlog/spdlog.h"
+#include "core/hash.h"
 
 namespace visutwin::canvas
 {
@@ -36,15 +37,6 @@ namespace visutwin::canvas
         {
             static CompileTable table;
             return table;
-        }
-
-        uint64_t sourceHash(const std::string& source)
-        {
-            uint64_t hash = 14695981039346656037ull;
-            for (const unsigned char c : source) {
-                hash = (hash ^ c) * 1099511628211ull;
-            }
-            return hash;
         }
     }
 
@@ -72,7 +64,7 @@ namespace visutwin::canvas
 
         _compileDevice = device;
 
-        const uint64_t hash = sourceHash(_sourceCode);
+        const uint64_t hash = fnv1a64(_sourceCode);
         {
             CompileTable& table = compileTable();
             const std::lock_guard lock(table.mutex);

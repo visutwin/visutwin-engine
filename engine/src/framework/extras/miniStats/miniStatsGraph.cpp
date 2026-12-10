@@ -13,19 +13,12 @@
 
 #include "platform/graphics/graphicsDevice.h"
 #include "platform/graphics/texture.h"
+#include "core/math/scalar.h"
 
 namespace visutwin::canvas
 {
     namespace
     {
-        int nextPowerOfTwo(const int value)
-        {
-            int result = 1;
-            while (result < value) {
-                result <<= 1;
-            }
-            return result;
-        }
     }
 
     MiniStatsHistory::MiniStatsHistory(GraphicsDevice* device)
