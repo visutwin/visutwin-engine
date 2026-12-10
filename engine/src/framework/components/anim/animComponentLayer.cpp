@@ -49,5 +49,8 @@ namespace visutwin::canvas
                     component->consumeTrigger(parameterName);
                 }
             });
+        if (component && component->speed() < 0.0f) {
+            _controller->setPlaybackDirection(-1);
+        }
     }
 }

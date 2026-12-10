@@ -73,6 +73,14 @@ namespace visutwin::canvas
         float activeStateCurrentTime() const { return _timeInState; }
         void setActiveStateCurrentTime(float time);
 
+        /**
+         * Sets the playback direction, 1 or -1. The clips are reversed rather than the elapsed time,
+         * so transitions still advance forwards; playback continues from the current position, and
+         * a finished non-looping clip resumes from its end.
+         */
+        void setPlaybackDirection(int direction);
+        int playbackDirection() const { return _playbackDirection; }
+
         bool transitioning() const { return _isTransitioning; }
         float transitionProgress() const
         {
@@ -159,5 +167,8 @@ namespace visutwin::canvas
 
         float _timeInState = 0.0f;
         float _timeInStateBefore = 0.0f;
+
+        // Every clip speed is created and updated multiplied by it.
+        int _playbackDirection = 1;
     };
 }

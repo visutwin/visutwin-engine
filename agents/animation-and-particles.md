@@ -39,6 +39,12 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   at construction): measured against a progress that never moves, only an exit time of exactly 1
   ever passed and any other left the controller in START for good. `tests/animControllerTests.cpp`
   holds the cases at speeds 0.5, 1, 2 and -2, looping and not, a blend tree and an assigned speed.
+- **A negative `AnimComponent::speed` reverses the CLIPS, not the clock.** Its sign becomes the
+  controller's playback direction, which multiplies every clip speed where a clip is created or
+  re-synced; layers update with `|speed|`, so transitions and weight blends still run forwards.
+  Flipping the sign remaps the time in state to the same clip position measured from the other end
+  and resumes a finished non-looping clip, so `speed = -1` closes a door that has opened. Any new
+  place that sets a clip's speed must multiply by `playbackDirection()` too.
 - **An anim component is VISIBLE when a skinned or morphed draw marked its root that frame.**
   The forward and depth-only draws of a skinned or morphed mesh instance call
   `GraphNode::markDeformedRendered(device.renderVersion())` on the instance's node and the skin's

@@ -588,6 +588,24 @@ namespace
             gizmo->pointerDown(at.getX(), at.getY(), 0);
             check(selected == lightEntity, "clicking the icon selects its entity");
         }
+        {
+            // an icon at the eye, or behind the camera, is not placed: it would cover the view and
+            // take every click
+            GizmoScene scene = makeScene(800);
+            Entity* atEye = addEntity(*scene.engine);
+            atEye->setPosition(scene.camera->entity()->position());
+            atEye->addComponent<LightComponent>();
+            Entity* behind = addEntity(*scene.engine);
+            behind->setPosition(scene.camera->entity()->position() +
+                Vector3(scene.camera->entity()->worldTransform().getColumn(2)));
+            behind->addComponent<LightComponent>();
+            Entity* inFront = addEntity(*scene.engine);
+            inFront->addComponent<LightComponent>();
+            auto gizmo = std::make_unique<IconGizmo>(scene.camera, scene.layer);
+            gizmo->attach(std::vector<GraphNode*>{atEye, behind, inFront});
+            gizmo->prerender();
+            check(gizmo->renderer().icons().count() == 1, "only the icon in front of the near clip is placed");
+        }
     }
 
     void transformStyle()

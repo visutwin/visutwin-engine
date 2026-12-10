@@ -88,8 +88,14 @@ namespace visutwin::canvas
         bool playing() const;
         void setPlaying(bool value);
 
+        /**
+         * The playback speed multiplier: 1 is normal speed, 0 pauses. A negative speed plays the
+         * animations backwards, firing their events in reverse order; changing the sign reverses from
+         * the current position, finished non-looping animations included. Transitions and layer
+         * weight blends always advance forwards, at the absolute speed.
+         */
         float speed() const { return _speed; }
-        void setSpeed(const float value) { _speed = value; }
+        void setSpeed(float value);
 
         /**
          * Off, a layer's weight is its plain contribution; on, the weights driving a node are divided

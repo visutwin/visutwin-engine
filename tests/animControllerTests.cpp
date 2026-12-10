@@ -226,5 +226,44 @@ int main()
                 " (loop " + std::to_string(c.loop) + ")");
     }
 
+    {
+        // reversing a finished non-looping clip plays it back from its end, and the state's time
+        // runs towards minus the duration and stops there
+        auto rig = createRig(1.0f, false, std::nullopt);
+        AnimClip* clip = rig->evaluator->clips()[0].get();
+        // the clip pauses on the first frame that would take it past its end
+        updateFrames(*rig->controller, 65);
+        check(near(clip->time(), kDuration, 1e-6f) && !clip->playing(), "the non looping clip stops at its end");
+        rig->controller->setPlaybackDirection(-1);
+        check(clip->speed() == -1.0f && clip->playing(), "reversing flips the clip speed and resumes it");
+        updateFrames(*rig->controller, 16);
+        check(near(clip->time(), kDuration - 1.0f, 1e-6f), "it plays back from its end: " + std::to_string(clip->time()));
+        check(near(rig->controller->activeStateProgress(), 0.25f, 1e-6f),
+            "the progress counts from the end it now plays away from");
+        updateFrames(*rig->controller, 50);
+        check(near(clip->time(), 0.0f, 1e-6f) && !clip->playing(), "played backwards it stops at its start");
+        check(near(rig->controller->activeStateCurrentTime(), -kDuration, 1e-6f),
+            "the time in state stops at minus the duration");
+        rig->controller->setPlaybackDirection(1);
+        updateFrames(*rig->controller, 16);
+        check(clip->speed() == 1.0f && near(clip->time(), 1.0f, 1e-6f), "and forwards again from its start");
+    }
+
+    {
+        // a looping state reversed a quarter of the way in has a quarter left to its exit time of 1
+        auto rig = createRig(1.0f, true, 1.0f);
+        updateFrames(*rig->controller, 16);
+        rig->controller->setPlaybackDirection(-1);
+        check(near(rig->controller->activeStateProgress(), 0.75f, 1e-6f), "reversed at 0.25 the progress is 0.75");
+        updateFrames(*rig->controller, 15);
+        check(rig->controller->activeStateName() == "A", "reversed: still in A the frame before the exit time");
+        updateFrames(*rig->controller, 1);
+        check(rig->controller->activeStateName() == "B", "reversed: transitions on the exit time");
+        const AnimClip* clipB = rig->evaluator->findClip("B");
+        // the frame that transitions also advances the new clip by one step
+        check(clipB && clipB->speed() == -1.0f && near(clipB->time(), kDuration - kDt, 1e-6f),
+            "the next state's clip plays backwards from its end");
+    }
+
     return finish("anim-controller");
 }

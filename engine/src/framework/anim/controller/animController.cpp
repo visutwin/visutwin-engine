@@ -111,6 +111,44 @@ namespace visutwin::canvas
         }
     }
 
+    void AnimController::setPlaybackDirection(const int direction)
+    {
+        if (direction == _playbackDirection) {
+            return;
+        }
+
+        // The progress through the active state, measured in the direction it played so far.
+        const AnimState* state = activeState();
+        const AnimClip* activeClip = activeStateClip();
+        const float progress = activeClip ? getActiveStateProgressForTime(_timeInState) : 0.0f;
+
+        _playbackDirection = direction;
+        for (const auto& clip : _animEvaluator->clips()) {
+            clip->setSpeed(-clip->speed());
+        }
+
+        if (activeClip && state) {
+            // The clips stay where they are, so the progress is measured from the end they now play
+            // away from; a looping state keeps its completed loops. The time in state advances at the
+            // clip speed, so it is negative while playing backwards.
+            const float newProgress = state->loop()
+                ? std::floor(progress) + std::ceil(progress) - progress
+                : 1.0f - std::clamp(progress, 0.0f, 1.0f);
+            const float sign = activeClip->speed() < 0.0f ? -1.0f : (activeClip->speed() > 0.0f ? 1.0f : 0.0f);
+            const float time = newProgress * activeClip->track()->duration() * sign;
+            _timeInState = time;
+            _timeInStateBefore = time;
+
+            // A non-looping clip pauses at its end; resume it so it plays back from there.
+            for (const auto* animation : state->animations()) {
+                if (!animation) continue;
+                if (AnimClip* clip = _animEvaluator->findClip(animation->name()); clip && !clip->playing()) {
+                    clip->resume();
+                }
+            }
+        }
+    }
+
     const AnimClip* AnimController::activeStateClip() const
     {
         const AnimState* state = activeState();
@@ -130,7 +168,7 @@ namespace visutwin::canvas
             return clip->speed();
         }
         const AnimState* state = activeState();
-        return state ? state->speed() : 1.0f;
+        return (state ? state->speed() : 1.0f) * static_cast<float>(_playbackDirection);
     }
 
     float AnimController::getActiveStateProgressForTime(const float time) const
@@ -386,7 +424,8 @@ namespace visutwin::canvas
             AnimClip* clip = _animEvaluator->findClip(animation->name());
             if (!clip) {
                 auto newClip = std::make_shared<AnimClip>(animation->animTrack(), _timeInState,
-                    animation->speed(), true, newActiveState->loop(), _eventHandler);
+                    animation->speed() * static_cast<float>(_playbackDirection), true, newActiveState->loop(),
+                    _eventHandler);
                 newClip->setName(animation->name());
                 _animEvaluator->addClip(newClip);
                 clip = newClip.get();
@@ -402,7 +441,7 @@ namespace visutwin::canvas
             if (hasTransitionOffset) {
                 clip->setTime(newActiveState->timelineDuration() * transition.transitionOffset());
             } else {
-                clip->setTime(newActiveState->speed() >= 0.0f ? 0.0f : activeStateDuration());
+                clip->setTime(clip->speed() >= 0.0f ? 0.0f : activeStateDuration());
             }
         }
     }
@@ -508,14 +547,17 @@ namespace visutwin::canvas
             return;
         }
 
-        // Past a non-looping state's end the step is shortened to reach it, in real time.
-        if (state->loop() || _timeInState < activeStateDuration()) {
-            const float timeScale = activeStateTimeScale();
+        // Past a non-looping state's end the step is shortened to reach it, in real time. The time in
+        // state runs towards the duration forwards and towards minus the duration backwards.
+        const float timeScale = activeStateTimeScale();
+        const bool reverse = timeScale < 0.0f;
+        const float stateEnd = reverse ? -activeStateDuration() : activeStateDuration();
+        if (state->loop() || (reverse ? _timeInState > stateEnd : _timeInState < stateEnd)) {
             _timeInStateBefore = _timeInState;
             _timeInState += dt * timeScale;
-            if (!state->loop() && _timeInState > activeStateDuration()) {
-                _timeInState = activeStateDuration();
-                dt = timeScale != 0.0f ? (activeStateDuration() - _timeInStateBefore) / timeScale : 0.0f;
+            if (!state->loop() && (reverse ? _timeInState < stateEnd : _timeInState > stateEnd)) {
+                _timeInState = stateEnd;
+                dt = timeScale != 0.0f ? (stateEnd - _timeInStateBefore) / timeScale : 0.0f;
             }
         }
 
@@ -574,7 +616,7 @@ namespace visutwin::canvas
                 if (AnimClip* clip = _animEvaluator->findClip(animation->name())) {
                     clip->setBlendWeight(animation->normalizedWeight());
                     if (animation->parent() && animation->parent()->syncAnimations()) {
-                        clip->setSpeed(animation->speed());
+                        clip->setSpeed(animation->speed() * static_cast<float>(_playbackDirection));
                     }
                 }
             }

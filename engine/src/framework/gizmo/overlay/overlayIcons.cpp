@@ -5,6 +5,8 @@
 //
 #include "overlayIcons.h"
 
+#include <algorithm>
+
 #include "framework/components/camera/cameraComponent.h"
 #include "framework/entity.h"
 #include "framework/gizmo/gizmo.h"
@@ -35,8 +37,15 @@ namespace visutwin::canvas
             return;
         }
         Entity* entity = camera->entity();
-        const float size = _renderer->pixels(position, _renderer->iconSize);
         const Vector3 forward = (-Vector3(entity->worldTransform().getColumn(2))).normalized();
+
+        // A point at or within the near clip shows no icon: it would cover the view and take every
+        // click. An orthographic near clip can be zero or negative, but behind the camera still hides.
+        if ((position - entity->position()).dot(forward) <= std::max(camera->camera()->nearClip(), 0.0f)) {
+            return;
+        }
+
+        const float size = _renderer->pixels(position, _renderer->iconSize);
 
         // the backdrop sits a pixel behind the glyph, away from the camera
         Vector3 away = camera->camera()->projection() == ProjectionType::Perspective

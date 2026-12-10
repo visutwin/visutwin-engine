@@ -18,6 +18,7 @@
 #include "framework/anim/controller/animState.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <spdlog/spdlog.h>
 
@@ -65,6 +66,16 @@ namespace visutwin::canvas
         _binder.reset();
         _parameters.clear();
         _consumedTriggers.clear();
+    }
+
+    void AnimComponent::setSpeed(const float value)
+    {
+        _speed = value;
+        if (value != 0.0f) {
+            for (const auto& layer : _layers) {
+                layer->controller()->setPlaybackDirection(value < 0.0f ? -1 : 1);
+            }
+        }
     }
 
     void AnimComponent::cloneFrom(const Component* source)
@@ -374,7 +385,7 @@ namespace visutwin::canvas
         clearContributions();
         // Every layer advances whatever its weight, so fading back in resumes in time.
         for (const auto& layer : _layers) {
-            layer->update(dt * _speed, evaluate);
+            layer->update(dt * std::abs(_speed), evaluate);
         }
         composeTargets();
         // Triggers consumed by transitions this frame.
