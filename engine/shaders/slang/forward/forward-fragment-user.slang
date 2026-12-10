@@ -5,7 +5,8 @@
 //
 // Hooks of the lit fragment stage, replaced by a chunk override of this file
 // (Material::setShaderChunk("forward-fragment-user", source)); the identity here. An override
-// defines all three, reading Scene::setUserShaderData's lighting.userData[0..3] and userMap.
+// defines all three, reading Scene::setUserShaderData's lighting.userData[0..3] and userMap, and
+// the draw's transforms (vtdraw: drawModel(), drawNormalMatrix()), bound to both stages.
 
 // The lit colour (linear, before fog and tone mapping) from the lighting, linear `albedo`,
 // shading normal and world position: a shading model of its own.

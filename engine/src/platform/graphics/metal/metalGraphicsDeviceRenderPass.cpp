@@ -412,6 +412,7 @@ namespace visutwin::canvas
 
         // Bound once per pass; draws set offsets only, until a ring grows mid-pass.
         _renderPassEncoder->setVertexBuffer(_transformRing->buffer(), 0, 2);
+        _renderPassEncoder->setFragmentBuffer(_transformRing->buffer(), 0, 2);   // drawModel() in fragment chunks
         _renderPassEncoder->setFragmentBuffer(_uniformRing->buffer(), 0, 3);
         _renderPassEncoder->setVertexBuffer(_uniformRing->buffer(), 0, 3);
         _renderPassEncoder->setFragmentBuffer(_uniformRing->buffer(), 0, 4);

@@ -75,11 +75,14 @@ namespace visutwin::canvas
         // The dither offset rides in the model's [0].w; the normal matrix is built without it.
         modelData.modelMatrix.columns[0][3] = ditherId;
         const size_t transformOffset = transformRing->allocate(&modelData, sizeof(ModelData));
+        // The fragment stage too: drawModel() in a fragment chunk reads it, as on Vulkan.
         if (transformRing->buffer() != _encoderTransformBuffer) {
             encoder->setVertexBuffer(transformRing->buffer(), transformOffset, 2);
+            encoder->setFragmentBuffer(transformRing->buffer(), transformOffset, 2);
             _encoderTransformBuffer = transformRing->buffer();
         } else {
             encoder->setVertexBufferOffset(transformOffset, 2);
+            encoder->setFragmentBufferOffset(transformOffset, 2);
         }
     }
 

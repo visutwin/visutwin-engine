@@ -4,7 +4,8 @@
 // Created by Arnis Lektauers on 07.10.2026
 //
 // The per-draw transforms of a mesh draw for a program with its own shader. Metal binds the
-// scene block at buffer 1 and the model block at 2; Vulkan pushes both as one 128-byte block.
+// scene block at buffer 1 and the model block at 2, for both stages; Vulkan pushes both as one
+// 128-byte block, also to both stages.
 module vtdraw;
 
 struct SceneData
