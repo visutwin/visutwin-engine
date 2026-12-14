@@ -42,8 +42,10 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   same scene with different pixels from run to run (`orbit`'s statue: up to 190 pixels).
   Anything else that orders draws must likewise use an id or the collection order, not
   a pointer.
-- **A draw BUCKET (default 127) is the primary key of BACK2FRONT (higher first) and
-  FRONT2BACK (lower first)**, ahead of depth (`distanceSortsBefore` in `sortKey.h`).
+- **A draw BUCKET (default 127) is the primary key of MATERIALMESH and BACK2FRONT (higher
+  first) and FRONT2BACK (lower first)**, ahead of the material or the depth
+  (`makeForwardSortKey` and `distanceSortsBefore` in `sortKey.h`). An opaque mesh that should
+  draw after the rest, a sky dome, takes a LOW bucket under MATERIALMESH.
 - **Blending is NOT a shadow-caster rule.** A blended mesh casts solid depth unless it
   alpha-tests or dithers its shadow; turn `castShadows` off for one that should not (UI
   element visuals do).

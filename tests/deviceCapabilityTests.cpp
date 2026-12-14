@@ -55,6 +55,11 @@ namespace
                          " answers claims a capability it was never asked about\n";
             return false;
         }
+        if (device->textureFloatFilterable()) {
+            std::cerr << "textureFloatFilterable defaults to true, so a backend that never"
+                         " answers has shaders trust a filter the sampler may not apply\n";
+            return false;
+        }
         if (device->supportsTimestampQuery()) {
             std::cerr << "supportsTimestampQuery is true without a profiler\n";
             return false;

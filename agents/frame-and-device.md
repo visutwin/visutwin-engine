@@ -80,7 +80,7 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   a `RenderPassForward` among them takes its layers with `addLayer` (actions the pass owns).
 - **A device capability is ASKED FOR, and the answer has a home on
   `GraphicsDevice`.** `maxTextureSize` / `maxCubeMapSize`, `maxAnisotropy`,
-  `textureHalfFloatRenderable` / `textureFloatRenderable`, `maxSamples`,
+  `textureHalfFloatRenderable` / `textureFloatRenderable`, `textureFloatFilterable`, `maxSamples`,
   `maxFramesInFlight`, `supportsCompressedFormat`, `supportsDualSourceBlending`,
   `supportsIndependentBlending`,
   `supportsCompute`, `maxComputeWorkgroupsPerDimension`, `supportsGpuInstanceCulling`,

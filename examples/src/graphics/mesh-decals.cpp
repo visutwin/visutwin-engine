@@ -210,8 +210,8 @@ protected:
         auto decalDepth = std::make_shared<DepthState>();
         decalDepth->setDepthTest(true);
         decalDepth->setDepthWrite(false);  // host plane already wrote depth; don't double-up
-        decalDepth->setDepthBias(-0.1f);
-        decalDepth->setSlopeDepthBias(-0.1f);
+        decalDepth->setDepthBias(-1.0f);
+        decalDepth->setSlopeDepthBias(-1.0f);
         _decalMaterial->setDepthState(decalDepth);
 
         auto* decalEntity = new Entity();

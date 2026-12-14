@@ -120,5 +120,10 @@ system's OpenXR runtime, `SimulatedXrBackend` for a desk and for tests.
   then paces the loop beside the runtime's: turn vsync off there
   (`GraphicsDeviceOptions::vsync` or `GraphicsDevice::setVsync`).
 - Not ported from upstream's XR: hit testing, anchors, plane and mesh detection, image
-  tracking, light estimation, hand joints, camera colour and depth, DOM overlay, and XR
-  select events on UI elements.
+  tracking, light estimation, hand joints, camera colour and depth, DOM overlay, XR
+  select events on UI elements, and the controller models script with its `xr/xr-controllers`
+  and `xr/xr-hands` examples.
+- **Wide lines are not sized per view.** `WideLineRenderer::setScreenSize` is one size the
+  application sets, so a line drawn into an eye whose target is not that size has the wrong
+  width; upstream derives the viewport's width from the projection's aspect.
+- `CameraControls` drops its input while a session is active: the head poses the camera.

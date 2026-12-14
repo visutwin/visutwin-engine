@@ -33,10 +33,10 @@ int main()
 {
     // ── The documented priority order ────────────────────────────────────────
     {
-        // A higher bucket sorts after everything in a lower one, whatever else differs.
-        check(makeForwardSortKey(0, true, 0x7FFFFF, meshB)
-            < makeForwardSortKey(1, false, 0, meshA),
-            "the draw bucket outranks every other field");
+        // A higher bucket sorts before everything in a lower one, whatever else differs.
+        check(makeForwardSortKey(1, true, 0x7FFFFF, meshB)
+            < makeForwardSortKey(0, false, 0, meshA),
+            "the draw bucket outranks every other field, the higher bucket first");
 
         // A masked material goes after plain opaque: it disables early depth for what is behind it.
         check(makeForwardSortKey(0, false, 0x7FFFFF, meshB)

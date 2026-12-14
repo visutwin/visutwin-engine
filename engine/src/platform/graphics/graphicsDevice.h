@@ -954,6 +954,12 @@ namespace visutwin::canvas
          */
         bool textureHalfFloatRenderable() const { return _textureHalfFloatRenderable; }
         bool textureFloatRenderable() const { return _textureFloatRenderable; }
+        /**
+         * Whether a 32-bit float texture (R32F, RGBA32F) can be sampled with LINEAR filtering.
+         * Where it cannot, a sampler on one reads the nearest texel whatever filter it asks for,
+         * so a shader that needs smooth values must blend the texels itself. False by default.
+         */
+        bool textureFloatFilterable() const { return _textureFloatFilterable; }
         /// Whether RG11B10F can be rendered to, filtered and blended (false by default).
         bool textureRG11B10Renderable() const { return _textureRG11B10Renderable; }
 
@@ -1197,6 +1203,8 @@ namespace visutwin::canvas
         /** Float colour-attachment support; see textureHalfFloatRenderable(). */
         void setTextureHalfFloatRenderable(const bool value) { _textureHalfFloatRenderable = value; }
         void setTextureFloatRenderable(const bool value) { _textureFloatRenderable = value; }
+        /** Linear filtering of 32-bit float textures; see textureFloatFilterable(). */
+        void setTextureFloatFilterable(const bool value) { _textureFloatFilterable = value; }
         void setTextureRG11B10Renderable(const bool value) { _textureRG11B10Renderable = value; }
         void recordDrawCall(int count = 1) { _drawCallsPerFrame += count; }
         /// Each backend's computeDispatch calls it once per call (frame statistics).
@@ -1384,6 +1392,7 @@ namespace visutwin::canvas
         uint32_t _maxComputeWorkgroupsPerDimension = 65535u;
         bool _textureHalfFloatRenderable = false;
         bool _textureFloatRenderable = false;
+        bool _textureFloatFilterable = false;
         bool _textureRG11B10Renderable = false;
 
         // Resources alive on this device, so teardown can detach those that outlive it. The mutex

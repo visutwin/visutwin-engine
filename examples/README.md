@@ -418,4 +418,4 @@ original scenes, marked *original*, sit in the category nearest to what they sho
 
 | Example | Description |
 |---------|-------------|
-| vr-basic | The gallery model in a VR session through OpenXR, or a simulated headset without one |
+| vr-basic | A room with baked lighting in a VR session through OpenXR, or a simulated headset without one |

@@ -878,6 +878,15 @@ namespace visutwin::canvas
         };
         setTextureHalfFloatRenderable(colorRenderable(VK_FORMAT_R16G16B16A16_SFLOAT));
         setTextureFloatRenderable(colorRenderable(VK_FORMAT_R32G32B32A32_SFLOAT));
+        // Optional too (many mobile GPUs lack it); VulkanTexture samples such a format NEAREST.
+        const auto linearFilterable = [this](const VkFormat format) {
+            VkFormatProperties formatProps{};
+            vkGetPhysicalDeviceFormatProperties(_physicalDevice, format, &formatProps);
+            return (formatProps.optimalTilingFeatures &
+                VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0;
+        };
+        setTextureFloatFilterable(linearFilterable(VK_FORMAT_R32_SFLOAT) &&
+            linearFilterable(VK_FORMAT_R32G32B32A32_SFLOAT));
         // RG11B10F is a camera frame's scene format, blended and filtered: it needs both.
         {
             VkFormatProperties formatProps{};
@@ -916,9 +925,9 @@ namespace visutwin::canvas
                 : VK_RESOLVE_MODE_NONE;
         spdlog::info("Vulkan MSAA: max {} samples, depth resolve {}", maxSamples(),
             _depthResolveMode == VK_RESOLVE_MODE_NONE ? "unsupported" : "sample-zero");
-        spdlog::info("Vulkan limits: texture {}, cube {}, float renderable 16F={} 32F={} RG11B10F={}",
+        spdlog::info("Vulkan limits: texture {}, cube {}, float renderable 16F={} 32F={} RG11B10F={}, 32F filterable={}",
             maxTextureSize(), maxCubeMapSize(),
-            textureHalfFloatRenderable(), textureFloatRenderable(), textureRG11B10Renderable());
+            textureHalfFloatRenderable(), textureFloatRenderable(), textureRG11B10Renderable(), textureFloatFilterable());
 
         // Dynamic UBO offsets must be a multiple of this (256 on MoltenVK).
         _uboOffsetAlignment = std::max(

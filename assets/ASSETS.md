@@ -117,6 +117,9 @@ for details.
   same names (authored in the upstream repository, no separate licence file; covered by
   upstream's MIT licence). The room has a `RoomFloor` node with a `Floor` material; the
   drone has `Rotor*` nodes and an `LED` node. Used by `reflection-planar`.
+- `xr-studio.glb` — the room of the XR examples, byte-identical to upstream's example asset of
+  that name (built by a Blender script in the upstream repository, lighting baked into four
+  WebP images, meshopt compressed; covered by upstream's MIT licence). Used by `vr-basic`.
 - `trefoil-knot.glb` — byte-identical to upstream's example asset of that name (authored in the
   upstream repository, no separate licence file; covered by upstream's MIT licence). Used by
   `texture-gen` and `histogram`.

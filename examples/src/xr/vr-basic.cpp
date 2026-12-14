@@ -5,12 +5,15 @@
 //
 // Port of upstream xr/vr-basic.
 //
-// The gallery model in a VR session; the window mirrors the left eye.
+// The Studio, a room with its lighting baked into its textures, in a VR session; the window
+// mirrors the left eye. Before the session, drag to orbit around the table.
 //
-// DEVIATION: X starts and ends the session (upstream: a click or touch, and Escape, which closes
-// this window).
+// DEVIATION: X starts and ends the session (upstream: a button on the page, and Escape, which
+// closes this window).
 // DEVIATION: without an OpenXR headset the session runs on the simulated one, so stereo shows on
 // any machine: the arrow keys turn the head, W and S move it. Upstream reports "not available".
+// DEVIATION: the camera hangs under a rig entity, the session's reference space, where upstream
+// parents it to the root.
 //
 #include <cmath>
 #include <cstdlib>
@@ -19,8 +22,8 @@
 #include <spdlog/spdlog.h>
 
 #include "exampleApp.h"
+#include "extras/script/cameraControls.h"
 #include "framework/assets/asset.h"
-#include "framework/components/light/lightComponent.h"
 #include "framework/xr/openxr/openXrBackend.h"
 #include "framework/xr/simulatedXrBackend.h"
 #include "framework/xr/xrManager.h"
@@ -51,48 +54,39 @@ protected:
 
     bool create() override
     {
-        _envAtlasAsset = std::make_unique<Asset>("env-atlas", AssetType::TEXTURE,
-            assetPath("cubemaps/table-mountain-env-atlas.png"),
-            AssetData{.type = TextureType::TEXTURETYPE_RGBP, .mipmaps = false});
-        _galleryAsset = std::make_unique<Asset>("gallery", AssetType::CONTAINER, assetPath("models/xr_gallery.glb"));
-
-        if (Texture* envAtlas = _envAtlasAsset->resourceAs<Texture>()) {
-            scene()->setEnvAtlas(envAtlas);
-        }
-        scene()->setSkyboxMip(0);
-        scene()->setExposure(0.5f);
-
-        auto* container = _galleryAsset->resourceAs<ContainerResource>();
+        _studioAsset = std::make_unique<Asset>("studio", AssetType::CONTAINER, assetPath("models/xr-studio.glb"));
+        auto* container = _studioAsset->resourceAs<ContainerResource>();
         if (!container) {
-            spdlog::error("VR Basic needs models/xr_gallery.glb");
+            spdlog::error("VR Basic needs models/xr-studio.glb");
             return false;
         }
+        // The Studio's lighting is baked into its textures: no lights.
         root()->addChild(container->instantiateRenderEntity());
 
-        // The session's reference space is the camera's parent: the rig stands on the floor.
+        // The session's reference space is the camera's parent. With the local-floor space the
+        // origin is the floor in the middle of the Studio, facing the window wall.
         _rig = new Entity();
         _rig->setEngine(engine());
         _rig->setName("rig");
         root()->addChild(_rig);
 
-        Entity* camera = createCamera(Vector3(1.35f, 2.45f, 3.0f));
-        camera->lookAt(Vector3(0.0f, 1.25f, 0.0f));
+        Entity* camera = createCamera(Vector3(2.1f, 1.6f, 1.55f));
         _rig->addChild(camera);
         _camera = camera->findComponent<CameraComponent>();
         if (!_camera || !_camera->camera()) {
             return false;
         }
-        _camera->camera()->setClearColor(Color(44.0f / 255.0f, 62.0f / 255.0f, 80.0f / 255.0f, 1.0f));
-        _camera->camera()->setFarClip(10000.0f);
+        _camera->camera()->setNearClip(0.05f);
+        _camera->camera()->setFarClip(30.0f);
 
-        auto* light = new Entity();
-        light->setEngine(engine());
-        if (auto* component = static_cast<LightComponent*>(light->addComponent<LightComponent>())) {
-            component->setType(LightType::LIGHTTYPE_SPOT);
-            component->setRange(30.0f);
+        // Orbits the table, within the walls; the controls leave the camera alone in a session.
+        CameraControls* controls = addOrbitControls(camera, Vector3(0.0f, 0.95f, -1.1f));
+        if (!controls) {
+            return false;
         }
-        light->setLocalPosition(0.0f, 10.0f, 0.0f);
-        root()->addChild(light);
+        controls->setEnablePan(false);
+        controls->setPitchRange(Vector2(-70.0f, 5.0f));
+        controls->setZoomRange(Vector2(1.5f, 3.5f));
 
         // A headset where there is one, the simulated one otherwise.
         if (_openXr && _openXr->isAvailable(XrSessionType::Vr)) {
@@ -168,11 +162,10 @@ private:
     std::shared_ptr<XrManager> _xr;
     std::shared_ptr<SimulatedXrBackend> _simulated;
     std::shared_ptr<XrBackend> _openXr;
-    std::unique_ptr<Asset> _envAtlasAsset;
-    std::unique_ptr<Asset> _galleryAsset;
+    std::unique_ptr<Asset> _studioAsset;
     Entity* _rig = nullptr;
     CameraComponent* _camera = nullptr;
-    Vector3 _position{0.0f, 1.6f, 3.0f};
+    Vector3 _position{0.0f, 1.6f, 0.0f};
     float _yaw = 0.0f;
     float _pitch = 0.0f;
 };

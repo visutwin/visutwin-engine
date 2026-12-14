@@ -135,6 +135,8 @@ namespace visutwin::canvas
         setTextureHalfFloatRenderable(true);
         setTextureFloatRenderable(true);
         setTextureRG11B10Renderable(true);
+        // Optional on the older Apple GPU families.
+        setTextureFloatFilterable(_device->supports32BitFloatFiltering());
 
         spdlog::info("Metal limits: {} samples, texture {}, cube {}, anisotropy {}",
             maxSamples(), maxTextureSize(), maxCubeMapSize(), maxAnisotropy());

@@ -16,6 +16,7 @@
 #include "framework/components/camera/cameraComponent.h"
 #include "framework/engine.h"
 #include "framework/entity.h"
+#include "framework/xr/xrManager.h"
 #include "platform/input/inputConstants.h"
 #include "platform/input/mouse.h"
 
@@ -560,6 +561,12 @@ namespace visutwin::canvas
 
         // gamepad rotate
         appendVector(rotate, Vector3(rightStick[0], rightStick[1], 0.0f) * (fly * rotateJoystickMult));
+
+        // A session poses the camera from the head: the frame's input is dropped.
+        if (const Engine* engine = entity()->engine(); engine && engine->xr() && engine->xr()->active()) {
+            _frame.read();
+            return;
+        }
 
         // focus ends when it arrives or any input interrupts it
         if (_mode == Mode::FOCUS) {

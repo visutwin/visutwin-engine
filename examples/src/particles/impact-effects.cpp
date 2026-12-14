@@ -194,7 +194,7 @@ namespace
         auto depth = std::make_shared<DepthState>();
         depth->setDepthTest(true);
         depth->setDepthWrite(false);
-        depth->setDepthBias(-0.1f);
+        depth->setDepthBias(-1.0f);
         depth->setSlopeDepthBias(-2.0f);
         material->setDepthState(depth);
         if (glow > 0.0f) {
