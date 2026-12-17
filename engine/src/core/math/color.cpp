@@ -125,6 +125,16 @@ namespace visutwin::canvas
         }
 
         std::string hexStr = hex.substr(1);
+        if (hexStr.length() == 3 || hexStr.length() == 4)
+        {
+            // CSS shorthand: each digit stands for itself twice, '#f00' is '#ff0000'.
+            std::string expanded;
+            for (const char digit : hexStr)
+            {
+                expanded.append(2, digit);
+            }
+            hexStr = expanded;
+        }
         uint32_t i = std::stoul(hexStr, nullptr, 16);
 
         std::array<uint8_t, 4> bytes;

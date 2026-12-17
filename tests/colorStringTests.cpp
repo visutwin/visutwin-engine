@@ -51,5 +51,12 @@ int main()
     // HDR: numbers, not hex.
     check(Color(2.0f, 0.5f, 0.0f, 1.0f).toString().front() != '#', "an HDR colour is not written as hex");
 
+    // CSS shorthand: each digit doubled.
+    Color shorthand;
+    shorthand.fromString("#F0c");
+    check(shorthand.toString(true) == "#ff00ccff", "three digits: " + shorthand.toString(true));
+    shorthand.fromString("#f008");
+    check(shorthand.toString(true) == "#ff000088", "four digits carry alpha: " + shorthand.toString(true));
+
     return finish("color-string");
 }

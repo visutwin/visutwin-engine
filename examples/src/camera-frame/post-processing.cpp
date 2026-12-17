@@ -549,7 +549,7 @@ private:
         auto ssao = _cameraComp->ssao();
         ssao.enabled = on && s.ssao;
         ssao.type = "lighting";
-        ssao.intensity = 0.5f;
+        ssao.intensity = 0.75f;
         ssao.radius = 0.8f;
         ssao.samples = 12;
         ssao.blurEnabled = true;

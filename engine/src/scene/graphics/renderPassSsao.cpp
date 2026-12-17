@@ -26,7 +26,9 @@ namespace visutwin::canvas
         struct SsaoPassParams
         {
             Texture* depthTexture = nullptr;
-            float aspect = 1.0f;
+            float positionParamsX = 1.0f;
+            float positionParamsY = 1.0f;
+            float orthographic = 0.0f;
             float invResolutionX = 0.0f;
             float invResolutionY = 0.0f;
             int sampleCount = 12;
@@ -130,7 +132,15 @@ namespace visutwin::canvas
             return;
         }
 
-        const float aspect = width / height;
+        // The view-space extent of the screen: per unit of depth under a perspective projection,
+        // in total under an orthographic one.
+        const Matrix4& projection = _cameraComponent->projectionMatrix();
+        const float projectionX = std::abs(projection.getElement(0, 0));
+        const float projectionY = std::abs(projection.getElement(1, 1));
+        if (projectionX <= 0.0f || projectionY <= 0.0f) {
+            return;
+        }
+        const bool orthographic = camera->projection() == ProjectionType::Orthographic;
         const float spiralTurns = 10.0f;
         const float step = (1.0f / (static_cast<float>(_sampleCount) - 0.5f)) * spiralTurns * 2.0f * PI;
 
@@ -141,9 +151,10 @@ namespace visutwin::canvas
         const float peak = 0.1f * worldRadius;
         const float computedIntensity = 2.0f * (peak * 2.0f * PI) * _intensity / static_cast<float>(_sampleCount);
 
-        // From the actual (possibly scaled) target height, so the sampling disk covers the same screen
-        // area at any scale; the shader converts it to UV through invResolution of the same target.
-        const float projectionScale = 0.5f * height;
+        // Pixels per world unit at unit depth (at any depth, orthographic), from the actual
+        // (possibly scaled) target height: the disk covers the world radius at any field of view
+        // and scale. The shader converts it to UV through invResolution of the same target.
+        const float projectionScale = 0.5f * height * projectionY;
 
         const float minAngleSin = std::sin(_minAngle * DEG_TO_RAD);
 
@@ -156,7 +167,9 @@ namespace visutwin::canvas
 
         SsaoPassParams params;
         params.depthTexture = depthTexture;
-        params.aspect = aspect;
+        params.positionParamsX = 2.0f / projectionX;
+        params.positionParamsY = 2.0f / projectionY;
+        params.orthographic = orthographic ? 1.0f : 0.0f;
         params.invResolutionX = 1.0f / width;
         params.invResolutionY = 1.0f / height;
         params.sampleCount = _sampleCount;
@@ -181,7 +194,9 @@ namespace visutwin::canvas
         }
 
         ssao_shaders::SsaoUniforms uniforms{};
-        uniforms.aspect = params.aspect;
+        uniforms.positionParams[0] = params.positionParamsX;
+        uniforms.positionParams[1] = params.positionParamsY;
+        uniforms.orthographic = params.orthographic;
         uniforms.invResolution[0] = params.invResolutionX;
         uniforms.invResolution[1] = params.invResolutionY;
         uniforms.sampleCount[0] = static_cast<float>(params.sampleCount);

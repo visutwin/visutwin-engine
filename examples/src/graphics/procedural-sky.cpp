@@ -233,7 +233,7 @@ protected:
             ssao.enabled = true;
             ssao.type = "lighting";
             ssao.blurEnabled = true;
-            ssao.intensity = 0.4f;
+            ssao.intensity = 0.55f;
             ssao.power = 6.0f;
             ssao.radius = 30.0f;
             ssao.samples = 12;

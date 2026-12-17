@@ -22,8 +22,13 @@ namespace visutwin::canvas
     void Scene::setSkyboxMip(int value)
     {
         if (value != _skyboxMip) {
+            // The level is a uniform; the sky is rebuilt only when it changes texture (level 0
+            // shows the skybox, the others the environment atlas).
+            const bool textureChanges = (value == 0) != (_skyboxMip == 0);
             _skyboxMip = value;
-            resetSkyMesh();
+            if (textureChanges) {
+                resetSkyMesh();
+            }
         }
     }
 
@@ -67,10 +72,8 @@ namespace visutwin::canvas
     }
 
     void Scene::setSkyboxIntensity(float value) {
-        if (value != _skyboxIntensity) {
-            _skyboxIntensity = value;
-            resetSkyMesh();
-        }
+        // A uniform set every frame: nothing to rebuild.
+        _skyboxIntensity = value;
     }
 
     void Scene::setSkyType(const int value)

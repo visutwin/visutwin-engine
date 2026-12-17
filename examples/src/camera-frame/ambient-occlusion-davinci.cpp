@@ -289,9 +289,9 @@ protected:
             auto ssao = _cameraComp->ssao();
             ssao.enabled = true;
             ssao.blurEnabled = true;
-            ssao.radius = 30.0f;
+            ssao.radius = 25.0f;
             ssao.samples = 12;
-            ssao.intensity = 0.4f;
+            ssao.intensity = 0.55f;
             ssao.power = 6.0f;
             ssao.minAngle = 10.0f;
             ssao.scale = 1.0f;

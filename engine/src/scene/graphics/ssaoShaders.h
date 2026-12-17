@@ -17,12 +17,11 @@ namespace visutwin::canvas::ssao_shaders
      */
     struct alignas(16) SsaoUniforms
     {
-        float aspect = 1.0f;                      // offset  0
-        float _pad0 = 0.0f;                       // offset  4
+        float positionParams[2] = {1.0f, 1.0f};   // offset  0  view-space extent of the screen
         float invResolution[2] = {0.0f, 0.0f};    // offset  8
         float sampleCount[2] = {12.0f, 1.0f};     // offset 16  x = count, y = 1/count
         float spiralTurns = 10.0f;                // offset 24
-        float _pad1 = 0.0f;                       // offset 28
+        float orthographic = 0.0f;                // offset 28
         float angleIncCosSin[2] = {0.0f, 0.0f};   // offset 32
         float maxLevel = 0.0f;                    // offset 40
         float invRadiusSquared = 0.0f;            // offset 44

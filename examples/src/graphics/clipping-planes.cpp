@@ -254,7 +254,7 @@ private:
         ssao.radius = 0.4f;
         ssao.samples = 12;
         ssao.scale = 0.5f;
-        ssao.intensity = 0.5f;
+        ssao.intensity = 0.7f;
         _cameraComp->setSsao(ssao);
     }
 

@@ -15,8 +15,8 @@ import vtquad;
 // SsaoUniforms (ssaoShaders.h) as six vec4s, so no vec2 packing rule can move a field.
 struct SsaoUniforms
 {
-    float4 v0;   // aspect, pad, invResolution.xy
-    float4 v1;   // sampleCount (x = count, y = 1/count), spiralTurns, pad
+    float4 v0;   // positionParams.xy (view-space extent of the screen), invResolution.xy
+    float4 v1;   // sampleCount (x = count, y = 1/count), spiralTurns, orthographic
     float4 v2;   // angleIncCosSin.xy, maxLevel, invRadiusSquared
     float4 v3;   // minHorizonAngleSineSquared, bias, peak2, intensity
     float4 v4;   // power, projectionScaleRadius, randomize, cameraNear
@@ -31,6 +31,9 @@ float getLinearDepth(float rawDepth)
 {
     const float n = u.v4.w;
     const float f = u.v5.x;
+    if (u.v1.w > 0.5) {
+        return n + rawDepth * (f - n);
+    }
     return (n * f) / (f - rawDepth * (f - n));
 }
 
@@ -41,9 +44,10 @@ float randomIGN(float2 fragCoord)
     return frac(m.z * frac(dot(fragCoord, m.xy)));
 }
 
-float3 viewPosFromDepth(float2 uv, float linearDepth, float aspect)
+// The screen's extent grows with the depth under a perspective projection only.
+float3 viewPosFromDepth(float2 uv, float linearDepth)
 {
-    return float3((0.5 - uv) * float2(aspect, 1.0) * linearDepth, linearDepth);
+    return float3((0.5 - uv) * u.v0.xy * lerp(linearDepth, 1.0, u.v1.w), linearDepth);
 }
 
 float2 snapToDepthTexelCenter(float2 uv, float2 size, float2 invSize)
@@ -51,12 +55,12 @@ float2 snapToDepthTexelCenter(float2 uv, float2 size, float2 invSize)
     return (floor(uv * size) + 0.5) * invSize;
 }
 
-float3 viewNormal(float3 position, float2 uv, float2 invRes, float aspect, float2 depthSize, float2 invDepthSize)
+float3 viewNormal(float3 position, float2 uv, float2 invRes, float2 depthSize, float2 invDepthSize)
 {
     const float2 uvdx = snapToDepthTexelCenter(uv + float2(invRes.x, 0.0), depthSize, invDepthSize);
     const float2 uvdy = snapToDepthTexelCenter(uv + float2(0.0, invRes.y), depthSize, invDepthSize);
-    const float3 px = viewPosFromDepth(uvdx, getLinearDepth(depthTexture.Sample(uvdx)), aspect);
-    const float3 py = viewPosFromDepth(uvdy, getLinearDepth(depthTexture.Sample(uvdy)), aspect);
+    const float3 px = viewPosFromDepth(uvdx, getLinearDepth(depthTexture.Sample(uvdx)));
+    const float3 py = viewPosFromDepth(uvdy, getLinearDepth(depthTexture.Sample(uvdy)));
     const float3 n = cross(px - position, py - position);
     return dot(n, n) > 1e-12 ? normalize(n) : float3(0.0, 0.0, -1.0);
 }
@@ -76,13 +80,12 @@ float4 ssaoFragment(QuadVarying input) : SV_Target0
     const float2 depthSize = float2(float(depthWidth), float(depthHeight));
     const float2 invDepthSize = 1.0 / depthSize;
 
-    const float aspect = u.v0.x;
     const float2 invRes = u.v0.zw;
     const float2 uv = snapToDepthTexelCenter(clamp(input.uv, float2(0.0, 0.0), float2(1.0, 1.0)), depthSize, invDepthSize);
 
     const float depth = getLinearDepth(depthTexture.Sample(uv));
-    const float3 origin = viewPosFromDepth(uv, depth, aspect);
-    const float3 normal = -viewNormal(origin, uv, invRes, aspect, depthSize, invDepthSize);
+    const float3 origin = viewPosFromDepth(uv, depth);
+    const float3 normal = -viewNormal(origin, uv, invRes, depthSize, invDepthSize);
 
     float occlusion = 0.0;
     const float intensity = u.v3.w;
@@ -94,7 +97,8 @@ float4 ssaoFragment(QuadVarying input) : SV_Target0
         const float c = u.v2.x;
         const float s = u.v2.y;
 
-        const float ssDiskRadius = u.v4.y / origin.z;
+        // The world radius projected at the origin's depth; at any depth when orthographic.
+        const float ssDiskRadius = u.v4.y / lerp(origin.z, 1.0, u.v1.w);
         const float sampleCount = u.v1.x;
         const float invSampleCount = u.v1.y;
         const float invRadiusSquared = u.v2.w;
@@ -108,7 +112,7 @@ float4 ssaoFragment(QuadVarying input) : SV_Target0
             const float2 uvSamplePos = snapToDepthTexelCenter(uv + ssRadius * tapPos * invRes, depthSize, invDepthSize);
 
             const float occlusionDepth = getLinearDepth(depthTexture.Sample(uvSamplePos));
-            const float3 p = viewPosFromDepth(uvSamplePos, occlusionDepth, aspect);
+            const float3 p = viewPosFromDepth(uvSamplePos, occlusionDepth);
 
             const float3 v = p - origin;
             const float vv = dot(v, v);
