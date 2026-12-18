@@ -216,7 +216,7 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   own runs AHEAD of everything still in the open buffer, so code that reads a result
   back or waits (`MetalTexture::read`, the staging blit of a private texture write, the
   waited GPU-cull path) calls `flushCommands()` first, and code that draws over the
-  frame (visutwin-viz's ImGui overlay) encodes into the open buffer instead of committing its own,
+  frame (visutwin-sciviz's ImGui overlay) encodes into the open buffer instead of committing its own,
   or the frame is drawn over it. (2) Work encoded OUTSIDE a frame — a compute dispatch
   from `Engine::update`, where the particle systems simulate — stays in the open buffer
   until the next frame end, as Vulkan queues its dispatches; `copyRenderTarget`,

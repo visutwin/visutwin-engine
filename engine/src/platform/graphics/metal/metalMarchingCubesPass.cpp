@@ -18,7 +18,7 @@ namespace visutwin::canvas
     namespace
     {
         // ── Embedded Metal Shading Language ─────────────────────────────
-        // Writes the engine's 56-byte packed vertex. The tables match visutwin-viz's CPU
+        // Writes the engine's 56-byte packed vertex. The tables match visutwin-sciviz's CPU
         // implementation (viz/algorithms/marchingCubes.h).
         constexpr const char* MC_COMPUTE_SOURCE = R"(
 #include <metal_stdlib>

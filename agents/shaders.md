@@ -10,10 +10,10 @@ Every engine shader is written once, in Slang, under `engine/shaders/slang/`: th
 shadow programs, the effect passes, compute kernels, gizmo, outline, HUD, wide lines,
 particles and splats (the twin MSL / GLSL trees they replaced are gone; history in the local
 `docs/slang-shader-migration-plan.md`, 2026-10-07/08). Outside the tree: marching cubes
-(Metal only: its API hands raw Metal buffers to visutwin-viz) and CUSTOM shaders, which are
+(Metal only: its API hands raw Metal buffers to visutwin-sciviz) and CUSTOM shaders, which are
 still source in the device's own language (`createShader`, `ShaderMaterial` with a
 `ShaderSourceSet`, `RenderPassShaderQuad::useCachedShader`; MSL on Metal, GLSL through shaderc
-on Vulkan), as are visutwin-geo's globe surface and visutwin-viz's volume shaders. A custom
+on Vulkan), as are visutwin-geo's globe surface and visutwin-sciviz's volume shaders. A custom
 shader may instead be Slang handed over as a string (`getOrCreateSlangShaderFromSource`,
 `RenderPassShaderQuad::useSlangSource`), compiled at run time against the engine's modules and
 bindings like a program of the tree, so it needs the source tree at run time. What binds:
@@ -161,7 +161,7 @@ bindings like a program of the tree, so it needs the source tree at run time. Wh
   the data directory), and its fingerprint keys the variant. Override the SMALLEST chunk that
   does the job: `forward-vertex-local` is a hook every mesh entry calls in the mesh's own space
   (`forwardLocalVertex(position, normal, tangent, uv0, uv1)`, a no-op by default), which a
-  deforming material replaces instead of the whole vertex chunk (visutwin-viz's Navier-Stokes
+  deforming material replaces instead of the whole vertex chunk (visutwin-sciviz's Navier-Stokes
   tubes do); the shadow program shares it, so the shadow follows. The fragment twin is
   `forward-fragment-user`: `forwardUserLitColor` (the lit colour from the albedo and normal,
   before fog and tone mapping: a shading model of its own, `instancing-gooch`'s Gooch),

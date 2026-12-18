@@ -60,7 +60,7 @@ visutwin-engine/
 
 Sibling repositories (separate CMake projects, same parent dir):
 - `visutwin-geo/` - Geospatial: WGS84 ellipsoid, 3D Tiles, terrain tiling, globe camera, atmosphere
-- `visutwin-viz/` - Scientific visualization: volume loading, marching cubes, streamlines, transfer functions
+- `visutwin-sciviz/` - Scientific visualization: volume loading, marching cubes, streamlines, transfer functions
 - `VisuTwin.jl/` - Julia package over the C API (`capi/`): loads `libvisutwin_engine_c` from a sibling
   build or `VISUTWIN_LIB`; a change to the C header that removes or reorders anything breaks it
 
