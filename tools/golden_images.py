@@ -70,6 +70,8 @@ CASES = [
     # reference when a case reuses another case's example.
     {"example": "graphics/clustered-decals", "frame": 90},
     {"example": "graphics/mesh-lod", "frame": 90},
+    # An application's own shader drawing instances from a texture array baked in the first frame.
+    {"example": "render-targets/texture-array-impostors", "frame": 90},
     # Contact shadows mostly darken what the shadow map already darkened, so only a long march
     # moves enough of the downscaled frame for a lost mask to fail the case.
     {"example": "camera-frame/ambient-occlusion", "frame": 90,

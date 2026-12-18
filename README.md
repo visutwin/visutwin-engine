@@ -113,7 +113,7 @@ overlap:
   Slang and compiled to Metal and SPIR-V, with shader features bound as
   function and specialization constants on both, and every material map read
   through one bindless texture table (a Metal argument buffer, a Vulkan
-  update-after-bind set). Fourteen golden-image scenes are checked against
+  update-after-bind set). Fifteen golden-image scenes are checked against
   reference images on each backend at two pixel densities. A few paths are
   still Metal-only; FEATURES.md lists them.
 - **Scriptable from outside** — every editable setting of the scene, its
@@ -204,7 +204,7 @@ Changes since [v0.1.0](https://github.com/visutwin/visutwin-engine/releases/tag/
   shader hot reload, parallel pipeline precompilation, deferred draws, vsync
   switchable at run time on both backends.
 - **UI:** a widget kit with charts replaces ImGui, which left the engine.
-- **Quality:** fourteen golden-image scenes at two densities on each backend,
+- **Quality:** fifteen golden-image scenes at two densities on each backend,
   Vulkan validation and GPU tests on Linux CI, a zero-warning build enforced in
   every CI job, and fixes to GPU synchronisation, resource lifetimes and event
   re-entrancy.
@@ -416,7 +416,7 @@ trace of one frame) and others — each read and commented where it is used in
 `ctest --preset vulkan-smoke` runs the Vulkan backend under the validation
 layers, `ctest --preset gpu` (`vulkan-gpu` in a Vulkan build) runs kernels and
 readbacks on the build's own device, and `ctest --preset golden` compares
-fourteen deterministic examples against reference images on each backend, at 1x
+fifteen deterministic examples against reference images on each backend, at 1x
 and 2x pixel density. CI builds the Metal preset with every example, runs the
 unit tests on macOS (also under the sanitizers) and on Linux with Vulkan, runs
 the Vulkan validation and GPU tests on Linux through lavapipe, checks the SIMD

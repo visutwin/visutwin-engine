@@ -90,6 +90,13 @@
     ],
     "frame": 60
   },
+  "render-targets/texture-array-impostors": {
+    "capture_size": [
+      900,
+      700
+    ],
+    "frame": 90
+  },
   "test/lightmap-sources": {
     "capture_size": [
       900,
