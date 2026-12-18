@@ -138,6 +138,9 @@ namespace visutwin::canvas
     private:
         void compactRemovedHandles();
 
+        /// Empties a removed handle's callback without destroying one that may be executing.
+        void retireCallback(EventHandle& handle);
+
         /// A null `name` / `scope` matches any; without `matchAll`, only callbacks whose identity
         /// is `identity` (a null identity removes nothing).
         EventHandler* removeCallbacks(const std::string& name, EventCallbackIdentity identity, bool matchAll,
@@ -258,6 +261,8 @@ namespace visutwin::canvas
         {
             bool alive = true;
             DispatchGuard* prev = nullptr;
+            // Callbacks removed during this dispatch, destroyed when the fire() returns.
+            std::vector<HandleEventCallback> retired;
         };
 
         std::unordered_map<std::string, std::vector<EventHandle*>> _callbacks;
@@ -289,7 +294,7 @@ namespace visutwin::canvas
         eventArgs.reserve(sizeof...(Args));
         (eventArgs.emplace_back(std::forward<Args>(args)), ...);
 
-        DispatchGuard guard{true, _activeDispatch};
+        DispatchGuard guard{true, _activeDispatch, {}};
         _activeDispatch = &guard;
 
         // Unwinds even when a callback throws, and guards against callbacks that destroy `this`.
@@ -323,7 +328,8 @@ namespace visutwin::canvas
 
             if (evt->_once) {
                 // Removed BEFORE it is called, so a re-fire or a throw cannot call it twice.
-                const HandleEventCallback callback = evt->_callback;
+                const HandleEventCallback callback = std::move(evt->_callback);
+                evt->_callback = nullptr;
                 offByHandle(evt);
                 callback(eventArgs);
                 continue;

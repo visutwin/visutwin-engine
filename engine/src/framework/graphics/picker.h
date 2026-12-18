@@ -51,6 +51,7 @@ namespace visutwin::canvas
         Picker(const Picker&) = delete;
         Picker& operator=(const Picker&) = delete;
 
+        /// A change of size drops the last prepare()'s results: nothing is picked until the next one.
         void resize(int width, int height);
 
         void prepare(CameraComponent* camera, Scene* scene, const std::vector<int>& layers = {});
@@ -108,7 +109,8 @@ namespace visutwin::canvas
         void ensureTargets();
         PickDraw& pickDrawFor(MeshInstance* source, uint32_t id);
 
-        bool projectPoint(const Vector3& worldPos, float& outX, float& outY) const;
+        bool projectPoint(const Matrix4& viewMatrix, const Matrix4& projMatrix, const Vector3& worldPos,
+            float& outX, float& outY) const;
         bool buildRay(int x, int y, Vector3& outOrigin, Vector3& outDirection) const;
         Rect sanitizeRect(int x, int y, int width, int height) const;
         bool isLayerAllowed(const std::vector<int>& objectLayers) const;

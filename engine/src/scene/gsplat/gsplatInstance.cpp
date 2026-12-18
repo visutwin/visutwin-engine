@@ -19,8 +19,6 @@ namespace visutwin::canvas
     GSplatInstance::GSplatInstance(const std::shared_ptr<GSplatResource>& resource)
         : _resource(resource)
     {
-        _sorter = std::make_unique<GSplatSorter>(resource->data().centers());
-
         // Identity order, so the frames before the first sort lands draw everything.
         const int numSplats = resource->numSplats();
         std::vector<uint32_t> identity(static_cast<size_t>(numSplats));
@@ -101,6 +99,11 @@ namespace visutwin::canvas
         // non-uniform scale.
         const Vector3 localDirection = sortDirection(model, cameraForward);
         if (sortOnThread) {
+            // Made on first use: an instance sorted on the GPU never needs the thread or its
+            // copy of the centers.
+            if (!_sorter) {
+                _sorter = std::make_unique<GSplatSorter>(_resource->data().centers());
+            }
             _sorter->setCamera(localPosition, localDirection);
         }
 
@@ -111,9 +114,7 @@ namespace visutwin::canvas
         if (sortOnThread && renderVersion != _lastUploadVersion &&
             _sorter->fetchResult(_fetchScratch, visibleCount)) {
             const size_t next = (_activeOrderBuffer + 1) % _orderBuffers.size();
-            std::vector<uint8_t> bytes(_fetchScratch.size() * sizeof(uint32_t));
-            std::memcpy(bytes.data(), _fetchScratch.data(), bytes.size());
-            if (_orderBuffers[next]->setData(bytes)) {
+            if (_orderBuffers[next]->setData(_fetchScratch.data(), _fetchScratch.size() * sizeof(uint32_t))) {
                 _activeOrderBuffer = next;
                 _visibleCount = visibleCount;
                 _lastUploadVersion = renderVersion;

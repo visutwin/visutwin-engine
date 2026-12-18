@@ -88,8 +88,19 @@ namespace visutwin::canvas
 
     void Picker::resize(const int width, const int height)
     {
-        _width = std::max(1, width);
-        _height = std::max(1, height);
+        const int newWidth = std::max(1, width);
+        const int newHeight = std::max(1, height);
+        if (newWidth == _width && newHeight == _height) {
+            return;
+        }
+        _width = newWidth;
+        _height = newHeight;
+        // The id pixels and the candidates' projected bounds are in the old size's pixels.
+        _candidates.clear();
+        _candidateIndex.clear();
+        _idPixels.clear();
+        _depthPixels.clear();
+        _idBufferValid = false;
     }
 
     void Picker::prepare(CameraComponent* camera, Scene* scene, const std::vector<int>& layers)
@@ -119,6 +130,8 @@ namespace visutwin::canvas
     void Picker::collectCandidates()
     {
         const Vector3 cameraPos = _camera->entity()->position();
+        const Matrix4 view = _camera->entity()->worldTransform().inverse();
+        const Matrix4& projection = _camera->camera()->projectionMatrix();
 
         for (auto* renderComponent : instancesOf<RenderComponent>(_app ? &_app->components() : nullptr)) {
             if (!renderComponent || !renderComponent->active()) {
@@ -159,7 +172,7 @@ namespace visutwin::canvas
                 for (const auto& corner : corners) {
                     float sx = 0.0f;
                     float sy = 0.0f;
-                    if (!projectPoint(corner, sx, sy)) {
+                    if (!projectPoint(view, projection, corner, sx, sy)) {
                         continue;
                     }
                     anyProjected = true;
@@ -479,15 +492,9 @@ namespace visutwin::canvas
         return nearestPoint;
     }
 
-    bool Picker::projectPoint(const Vector3& worldPos, float& outX, float& outY) const
+    bool Picker::projectPoint(const Matrix4& viewMatrix, const Matrix4& projMatrix, const Vector3& worldPos,
+        float& outX, float& outY) const
     {
-        if (!_camera || !_camera->camera() || !_camera->entity()) {
-            return false;
-        }
-
-        const Matrix4 viewMatrix = _camera->entity()->worldTransform().inverse();
-        const Matrix4& projMatrix = _camera->camera()->projectionMatrix();
-
         const Vector3 viewPos = viewMatrix.transformPoint(worldPos);
         if (viewPos.getZ() >= 0.0f) {
             return false;

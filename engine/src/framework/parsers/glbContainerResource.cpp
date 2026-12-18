@@ -6,6 +6,7 @@
 #include "glbContainerResource.h"
 
 #include <algorithm>
+#include <unordered_map>
 
 #include <spdlog/spdlog.h>
 
@@ -322,15 +323,21 @@ namespace visutwin::canvas
             }
             variant = static_cast<int>(it - _variantNames.begin());
         }
+        // The first payload of each mesh, as a search from the front finds it.
+        std::unordered_map<const Mesh*, const GlbMeshPayload*> payloadOf;
+        payloadOf.reserve(_meshPayloads.size());
+        for (const auto& candidate : _meshPayloads) {
+            payloadOf.emplace(candidate.mesh.get(), &candidate);
+        }
         for (auto* instance : instances) {
             if (!instance || !instance->mesh()) {
                 continue;
             }
-            const auto payload = std::find_if(_meshPayloads.begin(), _meshPayloads.end(),
-                [instance](const GlbMeshPayload& p) { return p.mesh.get() == instance->mesh(); });
-            if (payload == _meshPayloads.end()) {
+            const auto found = payloadOf.find(instance->mesh());
+            if (found == payloadOf.end()) {
                 continue;   // not built from this container
             }
+            const GlbMeshPayload* payload = found->second;
             if (variant < 0) {
                 // DEVIATION: a reset puts the primitive's OWN material back, not the engine default.
                 instance->setMaterial(payload->material);

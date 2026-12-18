@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <functional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "cullVersion.h"
@@ -28,14 +29,25 @@ namespace visutwin::canvas
 
         const std::string& name() const { return _name; }
 
+        /// Appends the instances not already listed, in the order given.
         void addMeshInstances(const std::vector<MeshInstance*>& meshInstances)
         {
             CullVersion::bump();
-            for (auto* meshInstance : meshInstances) {
-                if (!meshInstance) {
-                    continue;
+            if (meshInstances.size() < kHashedBatch) {
+                for (auto* meshInstance : meshInstances) {
+                    if (meshInstance && std::find(_meshInstances.begin(), _meshInstances.end(), meshInstance) ==
+                        _meshInstances.end()) {
+                        _meshInstances.push_back(meshInstance);
+                    }
                 }
-                if (std::find(_meshInstances.begin(), _meshInstances.end(), meshInstance) == _meshInstances.end()) {
+                return;
+            }
+            // A large batch: a linear search per instance is quadratic.
+            std::unordered_set<MeshInstance*> listed(_meshInstances.begin(), _meshInstances.end());
+            listed.reserve(_meshInstances.size() + meshInstances.size());
+            _meshInstances.reserve(_meshInstances.size() + meshInstances.size());
+            for (auto* meshInstance : meshInstances) {
+                if (meshInstance && listed.insert(meshInstance).second) {
                     _meshInstances.push_back(meshInstance);
                 }
             }
@@ -49,9 +61,14 @@ namespace visutwin::canvas
                 return;
             }
             CullVersion::bump();
-            std::erase_if(_meshInstances, [&](MeshInstance* meshInstance) {
-                return std::find(meshInstances.begin(), meshInstances.end(), meshInstance) != meshInstances.end();
-            });
+            if (meshInstances.size() < kHashedBatch) {
+                std::erase_if(_meshInstances, [&](MeshInstance* meshInstance) {
+                    return std::find(meshInstances.begin(), meshInstances.end(), meshInstance) != meshInstances.end();
+                });
+                return;
+            }
+            const std::unordered_set<MeshInstance*> removed(meshInstances.begin(), meshInstances.end());
+            std::erase_if(_meshInstances, [&](MeshInstance* meshInstance) { return removed.contains(meshInstance); });
         }
 
         void clearMeshInstances()
@@ -99,6 +116,9 @@ namespace visutwin::canvas
         void setDirtyComposition(const bool value) { _dirtyComposition = value; }
 
     private:
+        // Batches from this size are matched through a hash set instead of a linear search.
+        static constexpr size_t kHashedBatch = 16;
+
         int _id;
 
         std::string _name;

@@ -44,17 +44,17 @@ namespace visutwin::canvas
 
     EventHandler::~EventHandler()
     {
-        for (auto* guard = _activeDispatch; guard != nullptr; guard = guard->prev) {
-            guard->alive = false;
-        }
-        _activeDispatch = nullptr;
         for (auto& handle : _eventHandles) {
             if (handle) {
                 handle->setRemoved(true);
                 handle->_handler = nullptr;
-                handle->_callback = HandleEventCallback();
+                retireCallback(*handle);
             }
         }
+        for (auto* guard = _activeDispatch; guard != nullptr; guard = guard->prev) {
+            guard->alive = false;
+        }
+        _activeDispatch = nullptr;
     }
 
     EventHandlePtr EventHandler::on(const std::string& name, HandleEventCallback callback, void* scope)
@@ -119,7 +119,7 @@ namespace visutwin::canvas
                         if (removePredicate(evt)) {
                             evt->setRemoved(true);
                             evt->_handler = nullptr;
-                            evt->_callback = HandleEventCallback();
+                            retireCallback(*evt);
                             _hasRemovedHandles = true;
                             return true;
                         }
@@ -151,7 +151,7 @@ namespace visutwin::canvas
                 if (removePredicate(evt)) {
                     evt->setRemoved(true);
                     evt->_handler = nullptr;
-                    evt->_callback = HandleEventCallback();
+                    retireCallback(*evt);
                     _hasRemovedHandles = true;
                     return true;
                 }
@@ -176,7 +176,7 @@ namespace visutwin::canvas
         const std::string& name = handle->_name;
         handle->setRemoved(true);
         handle->_handler = nullptr;
-        handle->_callback = HandleEventCallback();
+        retireCallback(*handle);
         _hasRemovedHandles = true;
 
         auto callbacksIt = _callbacks.find(name);
@@ -209,13 +209,29 @@ namespace visutwin::canvas
                 if (handle) {
                     handle->setRemoved(true);
                     handle->_handler = nullptr;
-                    handle->_callback = HandleEventCallback();
+                    retireCallback(*handle);
                     _hasRemovedHandles = true;
                 }
             }
         }
         _callbacks.clear();
         compactRemovedHandles();
+    }
+
+    void EventHandler::retireCallback(EventHandle& handle)
+    {
+        if (!handle._callback) {
+            return;
+        }
+        // It may be the callback now running (one that removes itself, or destroys the emitter):
+        // the outermost fire() keeps it, and what it captured, until that fire() returns.
+        if (DispatchGuard* guard = _activeDispatch) {
+            while (guard->prev) {
+                guard = guard->prev;
+            }
+            guard->retired.push_back(std::move(handle._callback));
+        }
+        handle._callback = nullptr;
     }
 
     void EventHandler::compactRemovedHandles()

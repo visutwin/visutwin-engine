@@ -131,6 +131,51 @@ int main()
         check(true, "and is freed without reaching the camera");
     }
 
+    std::cout << "\na resize drops the prepared results\n";
+    {
+        Picker resized(engine.get(), 100, 100, /*depth*/ true);
+        resized.prepare(camera, engine->scene().get());
+        check(resized.getSelectionSingle(50, 50) != nullptr, "prepared at 100x100, the box is picked");
+        resized.resize(100, 100);
+        check(resized.getSelectionSingle(50, 50) != nullptr, "a resize to the same size keeps the results");
+        resized.resize(1920, 1080);
+        check(resized.getSelectionSingle(1500, 900) == nullptr && resized.getSelectionSingle(960, 540) == nullptr &&
+            resized.getSelection(0, 0, 1920, 1080).empty() && !resized.getWorldPoint(960, 540).has_value(),
+            "after a resize nothing is picked until the next prepare (no read past the old buffer)");
+        resized.prepare(camera, engine->scene().get());
+        check(resized.getSelectionSingle(960, 540) != nullptr, "prepared again, the box is picked at the new centre");
+    }
+
+    // A large batch takes the hashed path: same order, duplicates and nulls dropped.
+    {
+        Layer layer("Bulk", 2);
+        auto shared = std::make_shared<StandardMaterial>();
+        std::vector<std::unique_ptr<MeshInstance>> instances;
+        std::vector<MeshInstance*> raw;
+        for (int i = 0; i < 200; ++i) {
+            instances.push_back(std::make_unique<MeshInstance>(static_cast<Mesh*>(nullptr), shared.get()));
+            raw.push_back(instances.back().get());
+        }
+        layer.addMeshInstances({raw[7], raw[3]});
+        std::vector<MeshInstance*> batch = raw;
+        batch.push_back(raw[0]);
+        batch.insert(batch.begin() + 10, nullptr);
+        layer.addMeshInstances(batch);
+        bool ordered = layer.meshInstances().size() == 200 && layer.meshInstances()[0] == raw[7] &&
+            layer.meshInstances()[1] == raw[3];
+        size_t next = 2;
+        for (int i = 0; ordered && i < 200; ++i) {
+            if (i != 7 && i != 3) {
+                ordered = layer.meshInstances()[next++] == raw[static_cast<size_t>(i)];
+            }
+        }
+        check(ordered, "a large batch appends each new instance once, in the order given");
+        const std::vector<MeshInstance*> half(raw.begin(), raw.begin() + 100);
+        layer.removeMeshInstances(half);
+        check(layer.meshInstances().size() == 100 && layer.meshInstances().front() == raw[100] &&
+            layer.meshInstances().back() == raw[199], "removing a large batch keeps the rest in order");
+    }
+
     // The picker empties its private layer before each prepare without erasing from the list
     // it iterates.
     {

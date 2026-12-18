@@ -9,6 +9,7 @@
 // handler removed DURING a fire is skipped (DEVIATION: upstream still calls it).
 
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -186,6 +187,83 @@ int main()
         const EventHandler* result = emitter->fire("test");
         check(result == nullptr && calls == std::vector<std::string>{"first"},
             "destroying the emitter inside a handler stops dispatch without touching freed memory");
+    }
+
+    std::cout << "a removed handler's captures outlive its call\n";
+    {
+        Emitter e;
+        auto resource = std::make_shared<int>(7);
+        const std::weak_ptr<int> watch = resource;
+        EventHandlePtr handle;
+        bool aliveAfterOff = false;
+        handle = e.on("test", [&handle, &aliveAfterOff, watch, held = std::move(resource)] {
+            handle->off();
+            aliveAfterOff = !watch.expired() && *held == 7;
+        });
+        e.fire("test");
+        check(aliveAfterOff, "a handler that removes itself still owns what it captured");
+        check(watch.expired() && handle->removed(), "and releases it once the fire returns");
+    }
+    {
+        Emitter e;
+        auto resource = std::make_shared<int>(7);
+        const std::weak_ptr<int> watch = resource;
+        bool aliveAfterOff = false;
+        e.on("test", [&e, &aliveAfterOff, watch, held = std::move(resource)] {
+            e.off("test");
+            aliveAfterOff = !watch.expired();
+        });
+        e.fire("test");
+        check(aliveAfterOff && watch.expired(), "the same when it removes every handler of the event");
+    }
+    {
+        Emitter e;
+        auto resource = std::make_shared<int>(7);
+        const std::weak_ptr<int> watch = resource;
+        EventHandlePtr handle;
+        bool aliveInNested = false;
+        handle = e.on("outer", [&e, &aliveInNested, watch, held = std::move(resource)] {
+            e.fire("inner");   // removes this handler while it is on the stack
+            aliveInNested = !watch.expired() && *held == 7;
+        });
+        e.on("inner", [&handle] { handle->off(); });
+        e.fire("outer");
+        check(aliveInNested && watch.expired() && handle->removed(),
+            "a handler removed by a nested fire keeps its captures until the outer fire returns");
+    }
+    {
+        auto emitter = std::make_unique<Emitter>();
+        auto resource = std::make_shared<int>(7);
+        const std::weak_ptr<int> watch = resource;
+        bool aliveAfterReset = false;
+        emitter->on("test", [&emitter, &aliveAfterReset, watch, held = std::move(resource)] {
+            emitter.reset();
+            aliveAfterReset = !watch.expired();
+        });
+        emitter->fire("test");
+        check(aliveAfterReset && watch.expired(),
+            "a handler that destroys the emitter owns its captures until it returns");
+    }
+    {
+        Emitter e;
+        auto resource = std::make_shared<int>(7);
+        const std::weak_ptr<int> watch = resource;
+        EventHandlePtr handle;
+        handle = e.on("test", [&handle, held = std::move(resource)] {
+            handle->off();
+            throw std::runtime_error("after self-removal");
+        });
+        bool threw = false;
+        try {
+            e.fire("test");
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        int later = 0;
+        e.on("test", [&] { ++later; });
+        e.fire("test");
+        check(threw && watch.expired() && later == 1,
+            "a throw after self-removal releases the captures and leaves the emitter usable");
     }
 
     return finish("event handler dispatch");

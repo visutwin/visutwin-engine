@@ -41,6 +41,9 @@ namespace visutwin::canvas
 
         bool setData(const std::vector<uint8_t>& data);
 
+        /// The same from `size` bytes at `data`, for a caller whose data is not a byte vector.
+        bool setData(const void* data, size_t size);
+
         /**
          * Overwrites `size` bytes at `offset`, CPU copy and GPU, leaving the rest. On Metal a
          * range a frame in flight still draws must not be rewritten (maxFramesInFlight). False,

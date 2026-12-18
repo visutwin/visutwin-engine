@@ -111,13 +111,19 @@ namespace visutwin::canvas
 
     bool VertexBuffer::setData(const std::vector<uint8_t>& data)
     {
-        if (data.size() != static_cast<size_t>(_numBytes)) {
+        return setData(data.data(), data.size());
+    }
+
+    bool VertexBuffer::setData(const void* data, const size_t size)
+    {
+        if (size != static_cast<size_t>(_numBytes) || (!data && size != 0)) {
             spdlog::error("VertexBuffer: wrong initial data size: expected " +
-                std::to_string(_numBytes) + ", got " + std::to_string(data.size()));
+                std::to_string(_numBytes) + ", got " + std::to_string(size));
             return false;
         }
 
-        _storage = data;
+        const auto* bytes = static_cast<const uint8_t*>(data);
+        _storage.assign(bytes, bytes + size);
         if (_device) {
             unlock();
         }
