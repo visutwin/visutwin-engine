@@ -3390,6 +3390,15 @@ redraws. Tests: C 122 (bounds picking, empty input, keys) and the GPU test's id-
 glTF box on both backends (15); Julia 71; the inspector driven from code on Metal and Vulkan (pick,
 a toggle, an engine-side change reaching the panel, a slider, a vector text box).
 
+**Picking without blocking (2026-12-18, C API 0.10).** `vt_pick_request` draws the id buffer
+with `Picker::prepareAsync` on a picker of its own (a blocking `vt_pick` redrawing the buffer
+would empty the answers on their way) and asks for the one pixel; `vt_pick_result` polls for
+the answer, ready a couple of frames later and given once. The requests made before a frame
+ends share that one pass, so they must name one camera and window size
+(`VT_ERROR_INVALID_STATE` otherwise). The picked mesh instance is read only if a render
+component still lists it when the answer arrives, so an entity destroyed in between reads as
+no hit. Polled, not a callback, so a Julia frame loop needs no C callback.
+
 **GLMakie beside the engine (checked 2026-11-10, GLMakie 0.13.17).** One Julia process, two
 windows, two windowing libraries pumping the one macOS event queue on the main thread (GLFW for
 Makie, SDL for the engine), each render loop a task there: no crash and no stall, under `-t 1` and

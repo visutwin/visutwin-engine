@@ -51,7 +51,7 @@ extern "C" {
 /* ---- Version and status --------------------------------------------------------------- */
 
 #define VT_API_VERSION_MAJOR 0
-#define VT_API_VERSION_MINOR 9
+#define VT_API_VERSION_MINOR 10
 
 /** The library's API version: (major << 16) | minor. A caller built against major M runs on
  *  a library of major M and any minor at least its own. */
@@ -489,6 +489,21 @@ VT_API vt_status vt_render_set_material(vt_engine* engine, vt_entity entity, vt_
  *  Renders an id buffer of the camera's view on each call, so call it on a click, not every frame.
  *  The null backend answers from the meshes' bounds. Hardware-instanced meshes are not picked. */
 VT_API vt_status vt_pick(vt_engine* engine, vt_entity camera, float x, float y, int32_t* hit, vt_entity* out,
+    vt_vec3* point);
+
+/** (0.10) vt_pick without waiting for the GPU: draws the id buffer, asks for the one pixel and
+ *  returns at once with *request, never 0. The answer is ready a few vt_frame calls later; ask
+ *  vt_pick_result for it. Cheap enough to call every frame (a hover), where vt_pick is not.
+ *  The requests made between two frames share one id buffer, drawn at the first: they must name
+ *  one camera (VT_ERROR_INVALID_STATE for another, or after the window changed size) and see
+ *  the scene as it was then. At most 1024 answers wait unasked for; the oldest are dropped. */
+VT_API vt_status vt_pick_request(vt_engine* engine, vt_entity camera, float x, float y, uint64_t* request);
+
+/** The answer to a vt_pick_request: *ready is 0 while it is on its way (ask again after the next
+ *  vt_frame), or 1 with *hit, *out and `point` (may be NULL) as vt_pick gives them. An entity
+ *  destroyed in the meantime reads as no hit. A ready answer is given once: the request is then
+ *  gone, and asking again is VT_ERROR_NOT_FOUND, as is a request never made. */
+VT_API vt_status vt_pick_result(vt_engine* engine, uint64_t request, int32_t* ready, int32_t* hit, vt_entity* out,
     vt_vec3* point);
 
 /* ---- Offscreen rendering and capture ---------------------------------------------------- */

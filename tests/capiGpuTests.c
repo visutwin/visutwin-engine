@@ -168,7 +168,7 @@ int main(void)
         {
             /* An id-buffer pick at the window's middle finds the model; a corner finds nothing. */
             int32_t hit = 0;
-            vt_entity picked = 0, up = 0;
+            vt_entity picked = 0, up = 0, picked0 = 0;
             vt_vec3 at = {0.0f, 0.0f, 0.0f};
             int inModel = 0;
             check(vt_pick(engine, camera, 160.0f, 120.0f, &hit, &picked, &at) == VT_OK && hit == 1, "the middle picks something");
@@ -179,8 +179,34 @@ int main(void)
                 }
             }
             printf("        picked entity %llu at %.3f %.3f %.3f\n", (unsigned long long)picked, at.x, at.y, at.z);
+            picked0 = picked;
             check(inModel && at.z > 0.0f && at.z < 5.0f, "an entity of the model, at a point on its front");
             check(vt_pick(engine, camera, 3.0f, 3.0f, &hit, &picked, NULL) == VT_OK && hit == 0, "a corner picks nothing");
+            {
+                /* The same picks without waiting: answered a few frames later, the same. */
+                uint64_t middle = 0, corner = 0, doomed = 0;
+                int32_t ready = 0, asyncHit = 0, frames = 0;
+                vt_entity asyncPicked = 0;
+                vt_vec3 asyncAt = {0.0f, 0.0f, 0.0f};
+                check(vt_pick_request(engine, camera, 160.0f, 120.0f, &middle) == VT_OK &&
+                    vt_pick_request(engine, camera, 3.0f, 3.0f, &corner) == VT_OK && middle != 0 && corner != middle,
+                    "two picks are requested");
+                check(vt_pick_result(engine, middle, &ready, &asyncHit, &asyncPicked, &asyncAt) == VT_OK && ready == 0,
+                    "neither is answered before a frame");
+                check(vt_pick_request(engine, sun, 1.0f, 1.0f, &doomed) == VT_ERROR_NO_TARGET, "an entity without a camera cannot ask");
+                for (frames = 0; frames < 10 && !ready; ++frames) {
+                    vt_frame(engine, 1.0f / 60.0f, NULL);
+                    vt_pick_result(engine, middle, &ready, &asyncHit, &asyncPicked, &asyncAt);
+                }
+                printf("        answered after %d frames: entity %llu at %.3f %.3f %.3f\n", frames,
+                    (unsigned long long)asyncPicked, asyncAt.x, asyncAt.y, asyncAt.z);
+                check(ready == 1 && asyncHit == 1 && asyncPicked == picked0 && asyncAt.x == at.x && asyncAt.y == at.y &&
+                    asyncAt.z == at.z, "the middle's answer is vt_pick's entity and point");
+                check(vt_pick_result(engine, corner, &ready, &asyncHit, &asyncPicked, NULL) == VT_OK && ready == 1 &&
+                    asyncHit == 0 && asyncPicked == 0, "the corner's answer is nothing");
+                check(vt_pick_result(engine, corner, &ready, &asyncHit, &asyncPicked, NULL) == VT_ERROR_NOT_FOUND,
+                    "an answer is given once");
+            }
         }
     }
 

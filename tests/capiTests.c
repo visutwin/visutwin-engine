@@ -516,6 +516,44 @@ int main(void)
                 "a corner picks nothing");
             check(vt_pick(engine, target, 160.0f, 100.0f, &hit, &picked, NULL) == VT_ERROR_NO_TARGET,
                 "an entity without a camera cannot pick");
+            {
+                /* The null backend answers a requested pick at once, from the bounds. */
+                uint64_t middle = 0, corner = 0, outside = 0;
+                int32_t ready = 0;
+                vt_vec3 asked = {0.0f, 0.0f, 0.0f};
+                check(vt_pick_request(engine, viewer, 160.0f, 100.0f, &middle) == VT_OK && middle != 0 &&
+                    vt_pick_request(engine, viewer, 2.0f, 2.0f, &corner) == VT_OK && corner != middle &&
+                    vt_pick_request(engine, viewer, -5.0f, 1.0e9f, &outside) == VT_OK, "three picks are requested");
+                check(vt_pick_result(engine, middle, &ready, &hit, &picked, &asked) == VT_OK && ready == 1 && hit == 1 &&
+                    picked == target && asked.x == at.x && asked.y == at.y && asked.z == at.z,
+                    "the middle's answer is the box, at the point vt_pick gives");
+                check(vt_pick_result(engine, corner, &ready, &hit, &picked, NULL) == VT_OK && ready == 1 && hit == 0 &&
+                    picked == 0, "the corner's answer is nothing");
+                check(vt_pick_result(engine, outside, &ready, &hit, &picked, NULL) == VT_OK && ready == 1 && hit == 0,
+                    "a point outside the window is answered with nothing");
+                check(vt_pick_result(engine, middle, &ready, &hit, &picked, NULL) == VT_ERROR_NOT_FOUND && ready == 0,
+                    "an answer is given once");
+                check(vt_pick_request(engine, target, 1.0f, 1.0f, &middle) == VT_ERROR_NO_TARGET &&
+                    vt_pick_request(engine, viewer, 1.0f, 1.0f, NULL) == VT_ERROR_INVALID_ARGUMENT,
+                    "a request needs a camera and somewhere to put its handle");
+                {
+                    /* The requests made before a frame share one id buffer, so one camera. */
+                    vt_entity other = 0;
+                    uint64_t first = 0, second = 0;
+                    check(vt_entity_create(engine, 0, "OtherCamera", &other) == VT_OK &&
+                        vt_component_add(engine, other, "camera") == VT_OK, "a second camera");
+                    vt_frame(engine, 1.0f / 60.0f, NULL);
+                    check(vt_pick_request(engine, viewer, 160.0f, 100.0f, &first) == VT_OK &&
+                        vt_pick_request(engine, other, 160.0f, 100.0f, &second) == VT_ERROR_INVALID_STATE,
+                        "a second camera cannot ask before the frame");
+                    vt_frame(engine, 1.0f / 60.0f, NULL);
+                    check(vt_pick_request(engine, other, 160.0f, 100.0f, &second) == VT_OK, "and can after it");
+                    check(vt_pick_result(engine, first, &ready, &hit, &picked, NULL) == VT_OK && ready == 1 && hit == 1 &&
+                        picked == target, "the first camera's answer is unaffected");
+                    vt_pick_result(engine, second, &ready, &hit, &picked, NULL);
+                    vt_entity_destroy(engine, other);
+                }
+            }
             input.size = sizeof(input);
             check(vt_input_get(engine, &input) == VT_OK && input.buttons == 0 && input.pressed == 0 && input.inside == 0,
                 "a windowless engine has no input");

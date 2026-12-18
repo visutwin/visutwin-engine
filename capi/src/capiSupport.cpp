@@ -314,6 +314,7 @@ namespace visutwin::canvas::capi
         // engine lifetime).
         // The picker draws through the engine: it goes first.
         engine->picker.reset();
+        engine->asyncPicker.reset();   // its answers on their way are then never delivered
         if (engine->renderRemoved) {
             engine->renderRemoved->off();
             engine->cameraRemoved->off();

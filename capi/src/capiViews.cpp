@@ -6,6 +6,12 @@
 // C API: offscreen cameras and capture, input and picking.
 #include "capiInternal.h"
 
+#include <algorithm>
+#include <optional>
+#include <vector>
+
+#include "framework/components/componentRegistry.h"
+
 using namespace visutwin::canvas;
 using namespace visutwin::canvas::capi;
 
@@ -195,6 +201,132 @@ vt_status vt_pick(vt_engine* engine, const vt_entity cameraId, const float x, co
                 *point = vt_vec3{0.0f, 0.0f, 0.0f};
             }
         }
+        return VT_OK;
+    });
+}
+
+vt_status vt_pick_request(vt_engine* engine, const vt_entity cameraId, const float x, const float y,
+    uint64_t* request)
+{
+    return guarded([&]() -> vt_status {
+        Entity* cameraEntity = nullptr;
+        if (const vt_status status = findEntity(engine, cameraId, cameraEntity); status != VT_OK) {
+            return status;
+        }
+        auto* camera = cameraEntity->findComponent<CameraComponent>();
+        if (!camera) {
+            return fail(VT_ERROR_NO_TARGET, "entity " + std::to_string(cameraId) + " has no camera");
+        }
+        if (!request) {
+            return fail(VT_ERROR_INVALID_ARGUMENT, "no output");
+        }
+        const auto [width, height] = engine->engine->canvasSize();
+        const int w = std::max(1, width);
+        const int h = std::max(1, height);
+        const auto device = engine->engine->graphicsDevice();
+        const uint64_t frame = device ? device->framesEnded() : 0;
+        // A redraw before the frame ends would empty the answers already asked of this pass.
+        const bool passDrawn = engine->asyncPicker && engine->asyncPickFrame == frame;
+        if (passDrawn && (engine->asyncPickCamera != cameraId || engine->asyncPicker->width() != w ||
+                engine->asyncPicker->height() != h)) {
+            return fail(VT_ERROR_INVALID_STATE, "the picks requested before a frame share one camera and window size");
+        }
+        if (!passDrawn) {
+            if (!engine->asyncPicker) {
+                engine->asyncPicker = std::make_unique<Picker>(engine->engine.get(), w, h, true);
+            } else {
+                engine->asyncPicker->resize(w, h);
+            }
+            engine->asyncPicker->prepareAsync(camera, engine->engine->scene().get());
+            engine->asyncPickCamera = cameraId;
+            engine->asyncPickFrame = frame;
+        }
+
+        const uint64_t id = engine->nextPickRequest++;
+        *request = id;
+        while (engine->pickAnswers.size() >= 1024) {
+            engine->pickAnswers.erase(engine->pickAnswers.begin());
+        }
+        vt_engine::PickAnswer& answer = engine->pickAnswers[id];
+        const int px = std::isfinite(x) ? static_cast<int>(std::floor(x)) : -1;
+        const int py = std::isfinite(y) ? static_cast<int>(std::floor(y)) : -1;
+        if (px < 0 || py < 0 || px >= w || py >= h) {
+            answer.waiting = 0;   // outside the window: nothing, at once
+            return VT_OK;
+        }
+        // Both may run before these calls return (a device that cannot read back without
+        // blocking), and neither runs once the picker is gone, which goes before the engine.
+        engine->asyncPicker->getSelectionAsync(px, py, 1, 1, [engine, id](const std::vector<MeshInstance*>& picked) {
+            const auto it = engine->pickAnswers.find(id);
+            if (it == engine->pickAnswers.end()) {
+                return;
+            }
+            --it->second.waiting;
+            if (picked.empty()) {
+                return;
+            }
+            // The instance may have been destroyed since the pass: only one still listed is read.
+            for (auto* render : instancesOf<RenderComponent>(&engine->engine->components())) {
+                if (!render) {
+                    continue;
+                }
+                const auto& instances = render->meshInstances();
+                if (std::find(instances.begin(), instances.end(), picked.front()) == instances.end()) {
+                    continue;
+                }
+                for (GraphNode* node = picked.front()->node(); node; node = node->parent()) {
+                    if (auto* entity = dynamic_cast<Entity*>(node)) {
+                        it->second.entity = entity->id().value;
+                        it->second.hit = true;
+                        break;
+                    }
+                }
+                break;
+            }
+        });
+        engine->asyncPicker->getWorldPointAsync(px, py, [engine, id](const std::optional<Vector3>& world) {
+            const auto it = engine->pickAnswers.find(id);
+            if (it == engine->pickAnswers.end()) {
+                return;
+            }
+            --it->second.waiting;
+            if (world) {
+                it->second.point = vt_vec3{world->getX(), world->getY(), world->getZ()};
+            }
+        });
+        return VT_OK;
+    });
+}
+
+vt_status vt_pick_result(vt_engine* engine, const uint64_t request, int32_t* ready, int32_t* hit, vt_entity* out,
+    vt_vec3* point)
+{
+    return guarded([&]() -> vt_status {
+        if (const vt_status status = checkEngine(engine); status != VT_OK) {
+            return status;
+        }
+        if (!ready || !hit || !out) {
+            return fail(VT_ERROR_INVALID_ARGUMENT, "no output");
+        }
+        *ready = 0;
+        *hit = 0;
+        *out = 0;
+        const auto it = engine->pickAnswers.find(request);
+        if (it == engine->pickAnswers.end()) {
+            return fail(VT_ERROR_NOT_FOUND, "no pick request " + std::to_string(request));
+        }
+        if (it->second.waiting > 0) {
+            return VT_OK;
+        }
+        *ready = 1;
+        if (it->second.hit) {
+            *hit = 1;
+            *out = it->second.entity;
+        }
+        if (point) {
+            *point = it->second.hit ? it->second.point : vt_vec3{0.0f, 0.0f, 0.0f};
+        }
+        engine->pickAnswers.erase(it);
         return VT_OK;
     });
 }

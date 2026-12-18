@@ -16,6 +16,7 @@
 #include <array>
 #include <exception>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -114,6 +115,21 @@ struct vt_engine
 
     // Made on the first pick.
     std::unique_ptr<visutwin::canvas::Picker> picker;
+
+    // vt_pick_request: its own picker, since a blocking pick redrawing the id buffer would
+    // empty the answers on their way. One id pass serves the requests made before a frame ends.
+    std::unique_ptr<visutwin::canvas::Picker> asyncPicker;
+    vt_entity asyncPickCamera = 0;
+    uint64_t asyncPickFrame = UINT64_MAX;   // GraphicsDevice::framesEnded at that pass
+    struct PickAnswer
+    {
+        int waiting = 2;   // the entity and the point
+        bool hit = false;
+        vt_entity entity = 0;
+        vt_vec3 point{0.0f, 0.0f, 0.0f};
+    };
+    std::map<uint64_t, PickAnswer> pickAnswers;   // ordered: the oldest are dropped first
+    uint64_t nextPickRequest = 1;
 
     // Extensions' callbacks, run when the engine is destroyed (vt_engine_on_destroy).
     std::vector<std::pair<vt_engine_destroy_callback, void*>> onDestroy;
