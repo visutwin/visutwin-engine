@@ -75,7 +75,10 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   mip chain over the gamma-encoded faces darkens a bright feature on a dark surround at every
   level, and an atlas prefiltered from it reflected it 1.2x too dark per bounce
   (`reflection-box`, whose walls reflect each other, read 7.4 against upstream; now 4.4). The
-  atlas bake's own bilinear taps still filter the gamma values before decoding. An HDR probe
+  atlas bake's own bilinear taps still filter the gamma values before decoding. The levels
+  past the fourth are averaged from a linear float copy of that level, not from the capture:
+  a texel of level L averages 4^L capture texels inside ONE fragment, and the last two levels
+  of a 256 cube alone cost a probe updated every frame about 90 ms of GPU time. An HDR probe
   (`ReflectionProbe(engine, size, true)`: RGBA16F, face cameras with `Camera::setLinearOutput`)
   holds LINEAR colours: its mips average them as they are (the `linear` variant), an atlas bake
   from it passes `decodeSrgb = false`, and the scene probe lookup skips its decode by
