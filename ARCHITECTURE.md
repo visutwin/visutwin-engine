@@ -2468,6 +2468,17 @@ already cheap, and 22 of the 58 reuse every set while the rest animate something
 reads. The payoff is the large, mostly static twin scene (hierarchy's 0.56 ms sweep is what
 such a scene pays every frame today) and the retained list steps (b)-(d) build on this set.
 
+**Cull lists (2026-12-18).** A set is no longer culled by visiting the scene: each layer keeps
+a `Renderer::CullList`, a dense array in the bucket's order of what the visibility tests read
+of an instance that no camera changes (world bounds, mask, and the cull, skybox, transparent,
+sky-replacing, one-camera and visibility-range flags), and a camera's cull is a pass over that
+array. The list is rebuilt when `CullVersion::structure()` moved (any `bump()`), has only its
+bounds refreshed when a node of the layer moved (a node's `aabbVer` tells which), and is shared
+by every camera drawing the layer. The pass over the scene (`sweepMeshInstances`) stays as the
+reference: it serves a precompile frame, `VISUTWIN_CULL_LISTS=0`, and a layer whose structure
+changes on consecutive frames, where a list would be rebuilt for a single cull.
+`VISUTWIN_CULL_CHECK=1` compares every set culled from a list with it.
+
 **Step (b) result (2026-11-07).** The pyramid exists and is tested; nothing consumes it yet.
 `CameraComponent::requestHiZ` (counted, and requesting the scene depth map with it) gives the
 camera a `RenderPassHiZ` (`scene/graphics/hiZPyramid.h`), which the forward renderer runs after

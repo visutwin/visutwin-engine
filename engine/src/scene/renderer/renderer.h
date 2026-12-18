@@ -110,6 +110,8 @@ namespace visutwin::canvas
 
         /// Mismatches found under VISUTWIN_CULL_CHECK.
         uint64_t cullCheckMismatches() const { return _cullCheckMismatches; }
+        /// Layer cull lists rebuilt so far.
+        uint64_t cullListBuilds() const { return _cullListBuilds; }
 
         /// Drops the per-frame grid assignments. The pooled grids themselves survive.
         void resetClusters();
@@ -121,6 +123,7 @@ namespace visutwin::canvas
         void invalidateCulledInstances(Camera* camera, Layer* layer)
         {
             _culledInstances.erase(std::make_pair(camera, layer));
+            _cullLists.erase(layer);
         }
 
         /// An Engine::precompile frame: no frustum test unless `frustumCulling`, no one-shot
@@ -303,8 +306,65 @@ namespace visutwin::canvas
 
         void cullMeshInstancesInto(Camera* camera, GraphNode* cameraNode, Layer* layer,
             CulledInstances& out);
-        // One sweep of the scene for all of a camera's layers.
+        // All of a camera's layers: from the layers' cull lists, or by the sweep of the scene.
         void cullMeshInstances(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
+            CulledInstances* const* outs, size_t layerCount);
+        // One sweep of the scene for all of a camera's layers: the reference the lists must match.
+        void sweepMeshInstances(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
+            CulledInstances* const* outs, size_t layerCount);
+
+        /// What the sweep reads of one instance that no camera changes, in the bucket's order.
+        struct CullItem
+        {
+            enum Flag : uint8_t
+            {
+                FrustumCulled = 1 << 0,
+                Skybox = 1 << 1,
+                Transparent = 1 << 2,
+                ReplacesSky = 1 << 3,
+                OnlyCamera = 1 << 4,
+                VisibilityRange = 1 << 5,
+            };
+            BoundingBox bounds;
+            MeshInstance* instance = nullptr;
+            GraphNode* node = nullptr;
+            int nodeAabbVer = 0;
+            uint32_t mask = 0;
+            uint8_t flags = 0;
+            uint8_t boundsSource = 0;   // MeshInstance::BoundsSource
+        };
+        /// A layer's instances a camera could draw, kept under the layer's CullVersion stamps:
+        /// rebuilt when anything but a node moved, its bounds refreshed when a node did.
+        struct CullList
+        {
+            std::vector<CullItem> items;
+            uint64_t structure = 0;   // CullVersion::structure
+            uint64_t version = 0;     // CullVersion::forLayer
+            int layerId = 0;
+            bool used = false;
+            // The structure stamp moved on consecutive frames: a list would be rebuilt for one
+            // cull, so the layer is swept until a frame leaves the stamp alone.
+            uint64_t seenStructure = 0;
+            uint64_t changedFrame = 0;
+            bool churning = false;
+        };
+        // The pointer keys are never dereferenced.
+        std::unordered_map<const Layer*, CullList> _cullLists;
+        // VISUTWIN_CULL_LISTS=0 culls by the sweep of the scene instead.
+        bool _cullListsEnabled = true;
+        // Counts resetCulledInstances calls; from 2, so a new list is not churning.
+        uint64_t _cullFrame = 2;
+        uint64_t _cullListBuilds = 0;
+        /// Rebuilds the given layers' lists in one pass of the scene.
+        void buildCullLists(Layer* const* layers, CullList* const* lists, size_t layerCount);
+        static void refreshCullListBounds(CullList& list);
+        void cullFromLists(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
+            CulledInstances* const* outs, size_t layerCount);
+        /// Culls the layers with a list and returns the ones to sweep instead.
+        void cullFromListsTimed(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
+            CulledInstances* const* outs, size_t layerCount, std::vector<Layer*>& sweptLayers,
+            std::vector<CulledInstances*>& sweptOuts);
+        void checkCulledAgainstSweep(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
             CulledInstances* const* outs, size_t layerCount);
      };
 }

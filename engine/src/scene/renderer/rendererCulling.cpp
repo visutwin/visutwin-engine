@@ -52,7 +52,8 @@ namespace visutwin::canvas
         const CulledInstances& reused)
     {
         CulledInstances fresh;
-        cullMeshInstancesInto(camera, cameraNode, layer, fresh);
+        CulledInstances* outs[1] = {&fresh};
+        sweepMeshInstances(camera, cameraNode, &layer, outs, 1);
         if (fresh.opaque == reused.opaque && fresh.transparent == reused.transparent) {
             return;
         }
@@ -164,11 +165,292 @@ namespace visutwin::canvas
     void Renderer::cullMeshInstances(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
         CulledInstances* const* outs, const size_t layerCount)
     {
+        // A precompile frame culls by other rules and is rare: the sweep serves it.
+        if (!_cullListsEnabled || _precompileFrame) {
+            sweepMeshInstances(camera, cameraNode, layers, outs, layerCount);
+            return;
+        }
+        cullFromLists(camera, cameraNode, layers, outs, layerCount);
+        if (_cullCheck) {
+            checkCulledAgainstSweep(camera, cameraNode, layers, outs, layerCount);
+        }
+    }
+
+    void Renderer::checkCulledAgainstSweep(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
+        CulledInstances* const* outs, const size_t layerCount)
+    {
+        for (size_t i = 0; i < layerCount; ++i) {
+            if (!layers[i]) {
+                continue;
+            }
+            CulledInstances fresh;
+            CulledInstances* freshOuts[1] = {&fresh};
+            sweepMeshInstances(camera, cameraNode, &layers[i], freshOuts, 1);
+            if (fresh.opaque == outs[i]->opaque && fresh.transparent == outs[i]->transparent) {
+                continue;
+            }
+            ++_cullCheckMismatches;
+            spdlog::error("[Renderer] VISUTWIN_CULL_CHECK: the set culled from the cull list of camera {} layer {} "
+                "differs from the sweep (opaque {} vs {}, transparent {} vs {}); the list holds something that "
+                "changed without moving the CullVersion", static_cast<const void*>(camera), layers[i]->id(),
+                outs[i]->opaque.size(), fresh.opaque.size(), outs[i]->transparent.size(), fresh.transparent.size());
+        }
+    }
+
+    void Renderer::buildCullLists(Layer* const* layers, CullList* const* lists, const size_t layerCount)
+    {
+        constexpr size_t kMaxLayersPerPass = 64;
+        if (layerCount > kMaxLayersPerPass) {
+            buildCullLists(layers, lists, kMaxLayersPerPass);
+            buildCullLists(layers + kMaxLayersPerPass, lists + kMaxLayersPerPass, layerCount - kMaxLayersPerPass);
+            return;
+        }
+        std::array<int, kMaxLayersPerPass> layerIds{};
+        std::array<uint64_t, kMaxLayersPerPass> layerBits{};
+        for (size_t i = 0; i < layerCount; ++i) {
+            CullList& list = *lists[i];
+            list.items.clear();
+            layerIds[i] = layers[i]->id();
+            layerBits[i] = CullVersion::layerBit(layerIds[i]);
+            list.layerId = layerIds[i];
+            // Read before the pass, which moves nothing.
+            list.structure = CullVersion::structure();
+            list.version = CullVersion::forLayer(layerIds[i]);
+        }
+
+        const auto fallbackMaterial = getDefaultMaterial(_device);
+        // What the sweep's classify rejects whatever the camera is not listed.
+        const auto describe = [&](MeshInstance* meshInstance, CullItem& item) {
+            if (!meshInstance->visible() || !meshInstance->mesh() || !meshInstance->mesh()->hasVertexBuffer()) {
+                return false;
+            }
+            const Material* material = meshInstance->material() ? meshInstance->material() : fallbackMaterial.get();
+            if (!material) {
+                return false;
+            }
+            const bool skybox = material->isSkybox();
+            item.instance = meshInstance;
+            item.node = meshInstance->node();
+            item.mask = meshInstance->mask();
+            item.flags = static_cast<uint8_t>(
+                (skybox ? CullItem::Skybox : 0) |
+                (!skybox && meshInstance->cull() ? CullItem::FrustumCulled : 0) |
+                (material->transparent() ? CullItem::Transparent : 0) |
+                (meshInstance->replacesSky() ? CullItem::ReplacesSky : 0) |
+                (meshInstance->onlyCamera() ? CullItem::OnlyCamera : 0) |
+                (!skybox && meshInstance->visibilityRange().limits() ? CullItem::VisibilityRange : 0));
+            const MeshInstance::BoundsSource source = meshInstance->boundsSource();
+            item.boundsSource = static_cast<uint8_t>(source);
+            // Uncached bounds are asked for at each cull.
+            if ((item.flags & CullItem::FrustumCulled) && source != MeshInstance::BoundsSource::Uncached) {
+                item.bounds = meshInstance->aabb();
+                item.nodeAabbVer = item.node ? item.node->aabbVer() : 0;
+            }
+            return true;
+        };
+
+        // Each list in its bucket's order: components in creation order, then the layer's own.
+        for (auto* renderComponent : instancesOf<RenderComponent>(componentRegistry())) {
+            if (!renderComponent || !renderComponent->active()) {
+                continue;
+            }
+            uint64_t onLayers = 0;
+            for (const int layerId : renderComponent->layers()) {
+                for (size_t i = 0; i < layerCount; ++i) {
+                    if (layerIds[i] == layerId) {
+                        onLayers |= uint64_t{1} << i;
+                    }
+                }
+            }
+            if (onLayers == 0) {
+                continue;
+            }
+            uint64_t stamped = 0;
+            for (uint64_t remaining = onLayers; remaining != 0; remaining &= remaining - 1) {
+                stamped |= layerBits[static_cast<size_t>(std::countr_zero(remaining))];
+            }
+            for (auto* meshInstance : renderComponent->meshInstances()) {
+                if (!meshInstance) {
+                    continue;
+                }
+                // Also one not listed: it must stamp these layers when it moves or changes.
+                meshInstance->addCullLayers(stamped);
+                CullItem item;
+                if (!describe(meshInstance, item)) {
+                    continue;
+                }
+                for (uint64_t remaining = onLayers; remaining != 0; remaining &= remaining - 1) {
+                    lists[static_cast<size_t>(std::countr_zero(remaining))]->items.push_back(item);
+                }
+            }
+        }
+        for (size_t i = 0; i < layerCount; ++i) {
+            for (auto* meshInstance : layers[i]->meshInstances()) {
+                if (!meshInstance) {
+                    continue;
+                }
+                meshInstance->addCullLayers(layerBits[i]);
+                if (CullItem item; describe(meshInstance, item)) {
+                    lists[i]->items.push_back(item);
+                }
+            }
+        }
+    }
+
+    void Renderer::refreshCullListBounds(CullList& list)
+    {
+        for (CullItem& item : list.items) {
+            if (!(item.flags & CullItem::FrustumCulled)) {
+                continue;
+            }
+            switch (static_cast<MeshInstance::BoundsSource>(item.boundsSource)) {
+            case MeshInstance::BoundsSource::Node:
+                if (item.node->aabbVer() != item.nodeAabbVer) {
+                    item.bounds = item.instance->aabb();
+                    item.nodeAabbVer = item.node->aabbVer();
+                }
+                break;
+            case MeshInstance::BoundsSource::Bones:
+                item.bounds = item.instance->aabb();
+                break;
+            case MeshInstance::BoundsSource::Fixed:
+            case MeshInstance::BoundsSource::Uncached:
+                break;
+            }
+        }
+    }
+
+    void Renderer::cullFromLists(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
+        CulledInstances* const* outs, const size_t layerCount)
+    {
+        // Layers whose list is not worth rebuilding this frame.
+        static thread_local std::vector<Layer*> sweptLayers;
+        static thread_local std::vector<CulledInstances*> sweptOuts;
+        sweptLayers.clear();
+        sweptOuts.clear();
+        cullFromListsTimed(camera, cameraNode, layers, outs, layerCount, sweptLayers, sweptOuts);
+        if (!sweptLayers.empty()) {
+            sweepMeshInstances(camera, cameraNode, sweptLayers.data(), sweptOuts.data(), sweptLayers.size());
+        }
+    }
+
+    void Renderer::cullFromListsTimed(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
+        CulledInstances* const* outs, const size_t layerCount, std::vector<Layer*>& sweptLayers,
+        std::vector<CulledInstances*>& sweptOuts)
+    {
+        const ScopedMilliseconds cullTimer(_device->frameCounters().cullTime);
+
+        const bool hasCameraFrustum = camera && cameraNode;
+        const Frustum cameraFrustum = hasCameraFrustum ? buildCameraFrustum(camera, cameraNode) : Frustum{};
+        const Vector3 cameraPosition = hasCameraFrustum ? cameraNode->position() : Vector3();
+        const bool frustumTest = hasCameraFrustum;
+        const uint32_t cullingMask = camera ? camera->cullingMask() : 0xFFFFFFFFu;
+        const bool skyVisible = camera ? camera->skyVisible() : true;
+
+        // The lists first: every stale one in one pass of the scene, or only its bounds.
+        static thread_local std::vector<CullList*> lists;
+        static thread_local std::vector<Layer*> staleLayers;
+        static thread_local std::vector<CullList*> staleLists;
+        lists.assign(layerCount, nullptr);
+        staleLayers.clear();
+        staleLists.clear();
+        const uint64_t structure = CullVersion::structure();
+        for (size_t i = 0; i < layerCount; ++i) {
+            if (!layers[i]) {
+                continue;
+            }
+            CullList& list = _cullLists[layers[i]];
+            list.used = true;
+            if (list.changedFrame != _cullFrame) {
+                const bool changed = list.seenStructure != structure;
+                list.churning = changed && list.changedFrame + 1 == _cullFrame;
+                if (changed) {
+                    list.changedFrame = _cullFrame;
+                }
+            }
+            list.seenStructure = structure;
+            if (list.structure == structure && list.layerId == layers[i]->id()) {
+                lists[i] = &list;
+            } else if (list.churning) {
+                sweptLayers.push_back(layers[i]);
+                sweptOuts.push_back(outs[i]);
+            } else {
+                lists[i] = &list;
+                // A layer may be requested twice in one call: built once.
+                if (std::find(staleLayers.begin(), staleLayers.end(), layers[i]) == staleLayers.end()) {
+                    staleLayers.push_back(layers[i]);
+                    staleLists.push_back(&list);
+                }
+            }
+        }
+        if (!staleLayers.empty()) {
+            buildCullLists(staleLayers.data(), staleLists.data(), staleLayers.size());
+            _cullListBuilds += staleLayers.size();
+        }
+
+        for (size_t i = 0; i < layerCount; ++i) {
+            if (layers[i] && !lists[i]) {
+                continue;   // swept
+            }
+            CulledInstances& out = *outs[i];
+            out.opaque.clear();
+            out.transparent.clear();
+            out.opaqueOrder.valid = false;
+            out.transparentOrder.valid = false;
+            if (!layers[i]) {
+                continue;
+            }
+            CullList& list = *lists[i];
+            const uint64_t version = CullVersion::forLayer(list.layerId);
+            if (list.version != version) {
+                refreshCullListBounds(list);
+                list.version = version;
+            }
+
+            out.frustum = cameraFrustum;
+            out.cullVersion = version;
+            out.cullingMask = cullingMask;
+            out.skyVisible = skyVisible;
+            out.valid = true;
+            out.used = true;
+
+            for (const CullItem& item : list.items) {
+                if ((item.mask & cullingMask) == 0u) {
+                    continue;
+                }
+                if ((item.flags & CullItem::OnlyCamera) && item.instance->onlyCamera() != camera) {
+                    continue;
+                }
+                if ((item.flags & CullItem::ReplacesSky) && (!camera || skyVisible)) {
+                    continue;
+                }
+                if ((item.flags & CullItem::Skybox) && camera && !skyVisible) {
+                    continue;
+                }
+                if (frustumTest && (item.flags & CullItem::FrustumCulled)) {
+                    const bool uncached =
+                        item.boundsSource == static_cast<uint8_t>(MeshInstance::BoundsSource::Uncached);
+                    if (!isVisibleInFrustum(cameraFrustum, uncached ? item.instance->aabb() : item.bounds)) {
+                        continue;
+                    }
+                }
+                if (frustumTest && (item.flags & CullItem::VisibilityRange) &&
+                    item.instance->visibilityFrom(cameraPosition).hidden()) {
+                    continue;
+                }
+                ((item.flags & CullItem::Transparent) ? out.transparent : out.opaque).push_back(item.instance);
+            }
+        }
+    }
+
+    void Renderer::sweepMeshInstances(Camera* camera, GraphNode* cameraNode, Layer* const* layers,
+        CulledInstances* const* outs, const size_t layerCount)
+    {
         // A bit per requested layer, so a sweep serves at most this many (more go in slices).
         constexpr size_t kMaxLayersPerSweep = 64;
         if (layerCount > kMaxLayersPerSweep) {
-            cullMeshInstances(camera, cameraNode, layers, outs, kMaxLayersPerSweep);
-            cullMeshInstances(camera, cameraNode, layers + kMaxLayersPerSweep, outs + kMaxLayersPerSweep,
+            sweepMeshInstances(camera, cameraNode, layers, outs, kMaxLayersPerSweep);
+            sweepMeshInstances(camera, cameraNode, layers + kMaxLayersPerSweep, outs + kMaxLayersPerSweep,
                 layerCount - kMaxLayersPerSweep);
             return;
         }

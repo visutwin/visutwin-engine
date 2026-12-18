@@ -243,9 +243,72 @@ int main()
     runFrame(*engine);
     runFrame(*engine);
 
+    std::cout << "\nthe layers' cull lists\n";
+    {
+        // The check compares every set culled from a list with a sweep of the scene, so each
+        // frame here also tests the list against it.
+        const int drawn = runFrame(*engine).forward;
+        const uint64_t structure = CullVersion::structure();
+        box1->entity()->setLocalPosition(5000.0f, 0.0f, 0.0f);
+        check(runFrame(*engine).forward == drawn - 1 && CullVersion::structure() == structure,
+            "a box moved out of the frustum is dropped from bounds refreshed in place");
+        box1->entity()->setLocalPosition(0.0f, 0.0f, 0.0f);
+        check(runFrame(*engine).forward == drawn, "and drawn again when it moves back");
+        group->setLocalPosition(5000.0f, 0.0f, 0.0f);
+        check(runFrame(*engine).forward == drawn - 1, "a box whose parent moved out is dropped");
+        group->setLocalPosition(0.0f, 0.0f, 0.0f);
+        check(runFrame(*engine).forward == drawn, "and drawn again when the parent moves back");
+
+        // A frame with no change between two changes, so each is culled from a rebuilt list.
+        const auto rebuilt = [&](const std::string& what, const int forward) {
+            const uint64_t builds = engine->renderer()->cullListBuilds();
+            const Frame frame = runFrame(*engine);
+            check(frame.forward == forward && engine->renderer()->cullListBuilds() > builds, what);
+            runFrame(*engine);
+        };
+        RenderComponent* fixed = addBox(*engine, engine->root(), "Fixed", materialB.get(), 0.0f);
+        rebuilt("a box added is in the rebuilt list", drawn + 1);
+        MeshInstance* fixedInstance = fixed->meshInstances().front();
+        fixedInstance->setCustomAabb(BoundingBox(Vector3(5000.0f, 0.0f, 0.0f), Vector3(0.5f, 0.5f, 0.5f)));
+        rebuilt("world bounds set out of the frustum drop it", drawn);
+        fixed->entity()->setLocalPosition(1.0f, 0.0f, 0.0f);
+        check(runFrame(*engine).forward == drawn, "and its node moving does not replace them");
+        fixedInstance->setCustomAabb(BoundingBox(Vector3(0.0f, 0.0f, 0.0f), Vector3(0.5f, 0.5f, 0.5f)));
+        rebuilt("world bounds set back in the frustum draw it", drawn + 1);
+        fixedInstance->setCull(false);
+        fixedInstance->setCustomAabb(BoundingBox(Vector3(5000.0f, 0.0f, 0.0f), Vector3(0.5f, 0.5f, 0.5f)));
+        rebuilt("an instance not culled is drawn whatever its bounds", drawn + 1);
+        fixedInstance->setMask(0u);
+        rebuilt("a mask the camera does not draw drops it", drawn);
+        fixedInstance->setMask(0xFFFFFFFFu);
+        fixedInstance->setVisible(false);
+        rebuilt("a hidden instance is not listed", drawn);
+        fixedInstance->setVisible(true);
+        rebuilt("and is listed again when shown", drawn + 1);
+
+        // A change on every frame: the layer is swept rather than its list rebuilt for one cull.
+        uint64_t builds = 0;
+        bool drawnRight = true;
+        for (int i = 0; i < 5; ++i) {
+            fixedInstance->setMask(i % 2 == 0 ? 0u : 0xFFFFFFFFu);
+            drawnRight = drawnRight && runFrame(*engine).forward == (i % 2 == 0 ? drawn : drawn + 1);
+            if (i == 0) {
+                builds = engine->renderer()->cullListBuilds();   // the first change still rebuilds
+            }
+        }
+        check(drawnRight && engine->renderer()->cullListBuilds() == builds,
+            "a change on every frame is drawn right with no list rebuilt after the first");
+        runFrame(*engine);
+        box1->entity()->setLocalPosition(5000.0f, 0.0f, 0.0f);
+        check(runFrame(*engine).forward == drawn - 1 && engine->renderer()->cullListBuilds() > builds,
+            "and the lists are rebuilt once a frame leaves the scene's structure alone");
+        box1->entity()->setLocalPosition(0.0f, 0.0f, 0.0f);
+        runFrame(*engine);
+    }
+
     std::cout << "\nthe in-process check\n";
     check(engine->renderer()->cullCheckMismatches() == 0,
-        "VISUTWIN_CULL_CHECK found no reused set or order that a fresh sweep or sort disagrees with");
+        "VISUTWIN_CULL_CHECK found no set or order that a fresh sweep or sort disagrees with");
 
     return finish("cull-set-reuse");
 }

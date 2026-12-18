@@ -81,6 +81,10 @@ namespace visutwin::canvas
         if (const char* value = std::getenv("VISUTWIN_CULL_CHECK"); value && *value && *value != '0') {
             _cullCheck = true;
         }
+        // VISUTWIN_CULL_LISTS=0: cull by the sweep of the scene, the A/B control.
+        if (const char* value = std::getenv("VISUTWIN_CULL_LISTS"); value && *value == '0') {
+            _cullListsEnabled = false;
+        }
         // VISUTWIN_CULL_REUSE=0: cull every set every frame, the A/B control.
         if (const char* value = std::getenv("VISUTWIN_CULL_REUSE"); value && *value == '0') {
             _cullReuse = false;
@@ -256,6 +260,16 @@ namespace visutwin::canvas
             it->second.used = false;
             ++it;
         }
+        // A list no camera culled from last frame: its layer is gone or draws nothing now.
+        for (auto it = _cullLists.begin(); it != _cullLists.end();) {
+            if (!it->second.used) {
+                it = _cullLists.erase(it);
+                continue;
+            }
+            it->second.used = false;
+            ++it;
+        }
+        ++_cullFrame;
         _cullCameras.clear();
         _cullRequests.clear();
     }

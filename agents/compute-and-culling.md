@@ -217,6 +217,28 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   away, and do not give it a tolerance: both frusta come from the same code, so they
   are bit-identical unless the camera really changed.
 
+  **A set is culled from its layer's CULL LIST, not from the scene.** `Renderer::CullList`
+  holds, per layer and in the bucket's order, a copy of what the sweep's classify reads of
+  each instance that no camera changes: world bounds, mask, and the cull, skybox,
+  transparent, sky-replacing, one-camera and visibility-range flags; an instance that is
+  hidden or has no mesh or material is not in it. `cullFromLists` tests the copies, so a cull
+  touches no instance, mesh, material or node. The list lives under the same stamps as the
+  sets: it is REBUILT (`buildCullLists`, which also makes the `addCullLayers` calls) when
+  `CullVersion::structure()` moved, that is on any `bump()`, and only its BOUNDS are refreshed
+  when the layer's stamp alone moved, that is when a node did. So a writer of anything the
+  list copies must call `bump()`, never `bumpLayers`: a layer bump re-reads bounds only, and
+  only of an instance whose node's `aabbVer` changed or whose bounds come from bones
+  (`MeshInstance::boundsSource`; bounds with no node or from a callback are asked for at
+  every cull). What a camera decides (`onlyCamera`, the visibility range) is still read from
+  the instance at each cull. `sweepMeshInstances`, the pass over the scene, is the reference:
+  it serves a precompile frame, `VISUTWIN_CULL_LISTS=0` (the A/B control) and a layer whose
+  structure stamp moved on consecutive frames (a list rebuilt for one cull costs more than
+  the sweep; the list comes back once a frame leaves the stamp alone), and
+  `VISUTWIN_CULL_CHECK=1` compares every set culled from a list with it. A new input to the
+  sweep's classify is a change to BOTH, plus a `CullItem` field. A test of the list must
+  leave a frame without a `bump()` before the change it makes, or the sweep serves it
+  (`Renderer::cullListBuilds` tells which ran).
+
   `Camera::cullingMask` is ANDed with `MeshInstance::mask()` here. Verify a change to
   any of this by running the OLD sweep inline alongside the new one and comparing the
   two sets in one process (`VISUTWIN_CULL_CHECK` does it for the reuse) — the animated

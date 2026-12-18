@@ -26,6 +26,9 @@ namespace visutwin::canvas
         /// Moved by every bump of either kind. Never 0.
         static uint64_t current() noexcept { return _counter.load(std::memory_order_relaxed); }
 
+        /// Moved by bump() alone: everything but a node moving. Never 0.
+        static uint64_t structure() noexcept { return _all.load(std::memory_order_relaxed); }
+
         /// The stamp of a cull set of this layer. Never 0, so a set stamped 0 never matches.
         static uint64_t forLayer(const int layerId) noexcept
         {

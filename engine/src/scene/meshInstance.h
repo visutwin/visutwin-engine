@@ -166,6 +166,25 @@ namespace visutwin::canvas
         VisibilityState visibilityFrom(const Vector3& viewer);
 
         bool cull() const { return _cull; }
+
+        /// What moves aabb(), for a holder of a copy (the renderer's cull list).
+        enum class BoundsSource : uint8_t
+        {
+            Fixed,     ///< nothing but a setter
+            Node,      ///< its node's aabbVer()
+            Bones,     ///< its skin's bones: ask again whenever a node of its layers moved
+            Uncached,  ///< a function of its own, or no node: ask every time
+        };
+        BoundsSource boundsSource() const
+        {
+            if (!_updateAabb) {
+                return BoundsSource::Fixed;
+            }
+            if (_updateAabbFunc || !_node) {
+                return BoundsSource::Uncached;
+            }
+            return _skinInstance && !_customAabb ? BoundsSource::Bones : BoundsSource::Node;
+        }
         void setCull(const bool value) { bumpCullVersionIf(_cull != value); _cull = value; }
 
         /// The node's world transform is CLIP space (a screen-space UI element). Turns culling
