@@ -7,15 +7,19 @@
 // positive scale and an offset, under NON-uniform scale too (an inverse-model view direction holds
 // only under uniform scale).
 //
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <random>
+#include <thread>
 #include <vector>
 
 #include "core/math/matrix4.h"
 #include "core/math/quaternion.h"
 #include "core/math/vector3.h"
 #include "scene/gsplat/gsplatInstance.h"
+#include "scene/gsplat/gsplatSorter.h"
 #include "support/check.h"
 
 using namespace visutwin::canvas;
@@ -96,6 +100,35 @@ int main()
         const float angle = static_cast<float>(i) * 6.2831853f / 16.0f;
         const Vector3 direction(std::cos(angle), 0.4f, std::sin(angle));
         check(depthError(flattened, direction.normalized()) < 1e-5f, "swept camera angle");
+    }
+
+    // The sorter reads the centres in place: no copy, and its owner reference alone keeps them.
+    {
+        constexpr int kCount = 1000;
+        auto centres = std::make_shared<std::vector<float>>();
+        for (int i = 0; i < kCount; ++i) {
+            centres->insert(centres->end(), {0.0f, 0.0f, static_cast<float>((i * 37) % kCount)});
+        }
+        const std::weak_ptr<std::vector<float>> watch = centres;
+        std::vector<uint32_t> order;
+        uint32_t visible = 0;
+        {
+            GSplatSorter sorter(*centres, centres);
+            centres.reset();
+            check(!watch.expired(), "the sorter keeps the centres it was given alive");
+            // From z = -1 looking down +z: every splat is in front, farthest (largest z) first.
+            sorter.setCamera(Vector3(0.0f, 0.0f, -1.0f), Vector3(0.0f, 0.0f, 1.0f));
+            for (int i = 0; i < 2000 && !sorter.fetchResult(order, visible); ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            bool sorted = order.size() == kCount && visible == kCount;
+            const auto locked = watch.lock();
+            for (size_t i = 1; sorted && i < order.size(); ++i) {
+                sorted = (*locked)[order[i - 1] * 3 + 2] >= (*locked)[order[i] * 3 + 2];
+            }
+            check(sorted, "and sorts them farthest first from the shared storage");
+        }
+        check(watch.expired(), "destroyed, it releases them");
     }
 
     return finish("gsplat sort direction");

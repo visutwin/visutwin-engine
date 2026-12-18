@@ -18,8 +18,8 @@ namespace visutwin::canvas
         constexpr int CHUNK_SIZE = 256;
     }
 
-    GSplatSorter::GSplatSorter(std::vector<float> centers)
-        : _centers(std::move(centers))
+    GSplatSorter::GSplatSorter(const std::span<const float> centers, std::shared_ptr<const void> owner)
+        : _centersOwner(std::move(owner)), _centers(centers)
     {
         // Precompute per-chunk bounding spheres + overall bounds.
         const size_t numVertices = _centers.size() / 3;

@@ -7,7 +7,9 @@
 
 #include <condition_variable>
 #include <cstdint>
+#include <memory>
 #include <mutex>
+#include <span>
 #include <thread>
 #include <vector>
 
@@ -25,8 +27,11 @@ namespace visutwin::canvas
     class GSplatSorter
     {
     public:
-        /** `centers` holds xyz per splat in model space (copied). */
-        explicit GSplatSorter(std::vector<float> centers);
+        /**
+         * `centers` holds xyz per splat in model space and is read in place, from the worker
+         * thread too: `owner` keeps it alive, and nothing may write it while the sorter lives.
+         */
+        GSplatSorter(std::span<const float> centers, std::shared_ptr<const void> owner);
         ~GSplatSorter();
 
         /** Post the latest camera (in splat model space); wakes the worker. */
@@ -42,7 +47,8 @@ namespace visutwin::canvas
         void workerLoop();
         void sort(const Vector3& position, const Vector3& direction);
 
-        std::vector<float> _centers;
+        std::shared_ptr<const void> _centersOwner;
+        std::span<const float> _centers;
         std::vector<float> _chunks;      // center xyz + radius per 256-splat chunk
         Vector3 _boundMin;
         Vector3 _boundMax;

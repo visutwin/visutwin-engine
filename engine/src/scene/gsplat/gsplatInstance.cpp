@@ -99,10 +99,9 @@ namespace visutwin::canvas
         // non-uniform scale.
         const Vector3 localDirection = sortDirection(model, cameraForward);
         if (sortOnThread) {
-            // Made on first use: an instance sorted on the GPU never needs the thread or its
-            // copy of the centers.
+            // Made on first use: an instance sorted on the GPU never needs the thread.
             if (!_sorter) {
-                _sorter = std::make_unique<GSplatSorter>(_resource->data().centers());
+                _sorter = std::make_unique<GSplatSorter>(_resource->data().centers(), _resource);
             }
             _sorter->setCamera(localPosition, localDirection);
         }
