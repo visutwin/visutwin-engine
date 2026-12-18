@@ -80,7 +80,7 @@ namespace visutwin::canvas
             std::vector<MeshInstance*> transparent;
             // Compared exactly: on the first frame the aspect can change between cull and draw.
             Frustum frustum{};
-            uint64_t cullVersion = 0;
+            uint64_t cullVersion = 0;   // CullVersion::forLayer of its layer
             uint32_t cullingMask = 0xFFFFFFFFu;
             bool skyVisible = true;
             bool valid = false;
@@ -264,7 +264,8 @@ namespace visutwin::canvas
 
         // The pointer keys are never dereferenced, so a stale key is harmless.
         std::map<std::pair<Camera*, Layer*>, CulledInstances> _culledInstances;
-        bool cullSetCurrent(const CulledInstances& set, const Camera* camera, const Frustum& frustum) const;
+        bool cullSetCurrent(const CulledInstances& set, const Camera* camera, const Layer* layer,
+            const Frustum& frustum) const;
         // VISUTWIN_CULL_REUSE=0 turns reuse off.
         bool _cullReuse = true;
         // VISUTWIN_GPU_SHADOW_CULL=0 turns the shadow faces' GPU culling off.

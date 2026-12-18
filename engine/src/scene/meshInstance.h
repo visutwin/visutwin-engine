@@ -440,7 +440,18 @@ namespace visutwin::canvas
             _aabbVer = -1;
         }
 
+        /// Called by the cull sweep for every layer it visits this instance for, culled or not:
+        /// the nodes its bounds are read through then stamp those layers when they move.
+        void addCullLayers(const uint64_t layerBits)
+        {
+            if ((_cullLayers & layerBits) != layerBits || (_node && (_node->cullLayers() & layerBits) != layerBits)) {
+                growCullLayers(layerBits);
+            }
+        }
+
     private:
+        void growCullLayers(uint64_t layerBits);
+
         std::unique_ptr<MeshInstance> cloneFor(GraphNode* node, Mesh* mesh, const std::shared_ptr<Mesh>& meshOwned,
             bool copyDeformers) const;
 
@@ -460,6 +471,8 @@ namespace visutwin::canvas
         std::shared_ptr<Material> _materialOwned;
 
         GraphNode* _node = nullptr;
+        // CullVersion bits of the layers a cull sweep has visited this instance for.
+        uint64_t _cullLayers = 0;
 
         BoundingBox _aabb;
         bool _updateAabb = true;

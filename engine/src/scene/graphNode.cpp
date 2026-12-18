@@ -75,7 +75,7 @@ namespace visutwin::canvas
         // Only nodes mesh instance bounds are read through bump it; the recursion above
         // covers a moving parent.
         if (_cullRelevant) {
-            CullVersion::bump();
+            CullVersion::bumpLayers(_cullLayers);
         }
     }
 

@@ -36,9 +36,11 @@ namespace visutwin::canvas
         _precompileFrustumCulling = active && frustumCulling;
     }
 
-    bool Renderer::cullSetCurrent(const CulledInstances& set, const Camera* camera, const Frustum& frustum) const
+    bool Renderer::cullSetCurrent(const CulledInstances& set, const Camera* camera, const Layer* layer,
+        const Frustum& frustum) const
     {
-        if (_precompileFrame || !_cullReuse || !set.valid || set.cullVersion != CullVersion::current()) {
+        if (_precompileFrame || !_cullReuse || !set.valid || !layer ||
+            set.cullVersion != CullVersion::forLayer(layer->id())) {
             return false;
         }
         const uint32_t cullingMask = camera ? camera->cullingMask() : 0xFFFFFFFFu;
@@ -98,7 +100,7 @@ namespace visutwin::canvas
                 const Frustum frustum = hasCameraFrustum ? buildCameraFrustum(camera, cameraNode) : Frustum{};
                 for (Layer* layer : layers) {
                     CulledInstances& set = _culledInstances[{camera, layer}];
-                    if (cullSetCurrent(set, camera, frustum)) {
+                    if (cullSetCurrent(set, camera, layer, frustum)) {
                         set.used = true;
                         ++_device->frameCounters().cullSetsReused;
                         if (_cullCheck) {
@@ -143,7 +145,7 @@ namespace visutwin::canvas
 
         // A pair the graph never asked for (an app-appended pass) or a changed camera; a kept
         // set still stands if nothing it reads changed.
-        if (cullSetCurrent(entry, camera, current)) {
+        if (cullSetCurrent(entry, camera, layer, current)) {
             entry.used = true;
             ++_device->frameCounters().cullSetsReused;
             return entry;
@@ -181,11 +183,11 @@ namespace visutwin::canvas
         const bool frustumTest = hasCameraFrustum && (!_precompileFrame || _precompileFrustumCulling);
         const uint32_t cullingMask = camera ? camera->cullingMask() : 0xFFFFFFFFu;
 
-        // The stamps, read before the sweep (which moves nothing).
-        const uint64_t cullVersion = CullVersion::current();
+        // The stamps are read before the sweep (which moves nothing).
         const bool skyVisible = camera ? camera->skyVisible() : true;
 
         std::array<int, kMaxLayersPerSweep> layerIds{};
+        std::array<uint64_t, kMaxLayersPerSweep> layerBits{};
         uint64_t requested = 0;
         for (size_t i = 0; i < layerCount; ++i) {
             CulledInstances& out = *outs[i];
@@ -197,12 +199,13 @@ namespace visutwin::canvas
                 continue;
             }
             out.frustum = cameraFrustum;
-            out.cullVersion = cullVersion;
+            out.cullVersion = CullVersion::forLayer(layers[i]->id());
             out.cullingMask = cullingMask;
             out.skyVisible = skyVisible;
             out.valid = true;
             out.used = true;
             layerIds[i] = layers[i]->id();
+            layerBits[i] = CullVersion::layerBit(layerIds[i]);
             requested |= uint64_t{1} << i;
         }
         if (requested == 0) {
@@ -276,7 +279,15 @@ namespace visutwin::canvas
             if (onLayers == 0) {
                 continue;
             }
+            uint64_t stamped = 0;
+            for (uint64_t remaining = onLayers; remaining != 0; remaining &= remaining - 1) {
+                stamped |= layerBits[static_cast<size_t>(std::countr_zero(remaining))];
+            }
             for (auto* meshInstance : renderComponent->meshInstances()) {
+                // Before the tests: one culled now must still stamp these layers when it moves.
+                if (meshInstance) {
+                    meshInstance->addCullLayers(stamped);
+                }
                 const Bucket bucket = classify(meshInstance);
                 if (bucket == Bucket::None) {
                     continue;
@@ -293,6 +304,9 @@ namespace visutwin::canvas
                 continue;
             }
             for (auto* meshInstance : layers[i]->meshInstances()) {
+                if (meshInstance) {
+                    meshInstance->addCullLayers(layerBits[i]);
+                }
                 if (const Bucket bucket = classify(meshInstance); bucket != Bucket::None) {
                     push(i, bucket, meshInstance);
                 }

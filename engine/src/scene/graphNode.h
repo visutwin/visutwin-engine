@@ -138,9 +138,11 @@ namespace visutwin::canvas
 
         int aabbVer() const { return _aabbVer;}
         /// Marks this node as one a mesh instance's bounds are read through, so moving it bumps
-        /// the CullVersion. Never cleared.
-        void markCullRelevant() { _cullRelevant = true; }
+        /// the CullVersion: of the layers in `layerBits` (CullVersion::layerBit) once any is
+        /// named, of every layer until then. Never cleared.
+        void markCullRelevant(const uint64_t layerBits = 0) { _cullRelevant = true; _cullLayers |= layerBits; }
         bool cullRelevant() const { return _cullRelevant; }
+        uint64_t cullLayers() const { return _cullLayers; }
         int graphDepth() const { return _graphDepth; }
         float worldScaleSign();
 
@@ -233,6 +235,7 @@ namespace visutwin::canvas
         bool _dirtyWorldRotation = true;
         bool _frozen = false;
         bool _cullRelevant = false;
+        uint64_t _cullLayers = 0;
 
         bool _scaleCompensation = false;
 

@@ -477,6 +477,22 @@ namespace visutwin::canvas
         }
     }
 
+    void MeshInstance::growCullLayers(const uint64_t layerBits)
+    {
+        _cullLayers |= layerBits;
+        if (_node) {
+            _node->markCullRelevant(_cullLayers);
+        }
+        // Bones marked before these layers were known.
+        if (_skinInstance) {
+            for (auto* bone : _skinInstance->bones()) {
+                if (bone && bone->cullRelevant()) {
+                    bone->markCullRelevant(_cullLayers);
+                }
+            }
+        }
+    }
+
     BoundingBox MeshInstance::aabb()
     {
         if (!_updateAabb) {
@@ -521,7 +537,7 @@ namespace visutwin::canvas
                             continue;
                         }
                         // A bone moving bumps the cull version.
-                        bones[i]->markCullRelevant();
+                        bones[i]->markCullRelevant(_cullLayers);
                         BoundingBox boneWorld;
                         boneWorld.setFromTransformedAabb(boneAabbs[i],
                             bones[i]->worldTransform() * inverseBinds[i]);

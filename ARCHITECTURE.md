@@ -2434,7 +2434,9 @@ sweep or the sort reads bumps: the full list is in AGENTS.md's culling entry), t
 frustum, culling mask and sky flag, compared in `executeMeshInstanceCull` after `precull` —
 and each bucket's sorted draw order is kept with it (`SortedOrder`, a permutation of the whole
 bucket under one sort mode, never under a custom comparator or sort distance), so the forward
-pass collects in that order and skips the sort. A node moves the version only if a mesh
+pass collects in that order and skips the sort. Since 2026-12-18 the stamp is per layer
+(`CullVersion::forLayer`): a node moving stamps only the layers whose sweeps visited a mesh
+instance bounded through it, every other writer stamps all. A node moves the version only if a mesh
 instance is bounded through it (`GraphNode::markCullRelevant`, set by `MeshInstance` on its
 node and by its skinned bounds on each bone), so a camera or a light moving does not; a
 setter bumps only when its value changes, because the HUD and the immediate lines write

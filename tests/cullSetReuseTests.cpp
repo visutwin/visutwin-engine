@@ -115,9 +115,10 @@ int main()
     check(runFrame(*engine).reused == steadyReuse, "a third frame reuses the same sets");
 
     // Moves one input: the next frame re-culls and draws `forward` draws, the one after reuses.
-    const auto moved = [&](const std::string& what, const int forward) {
+    // `kept` sets are still reused on the changed frame: those of the layers the change is not in.
+    const auto moved = [&](const std::string& what, const int forward, const int kept = 0) {
         const Frame changed = runFrame(*engine);
-        check(changed.reused == 0 && changed.forward == forward,
+        check(changed.reused == kept && changed.forward == forward,
             what + ": re-culled (reused " + std::to_string(changed.reused) + "), " + std::to_string(changed.forward) +
             " draws");
         const Frame after = runFrame(*engine);
@@ -126,10 +127,11 @@ int main()
     };
 
     std::cout << "\neach input the sweep or the sort reads\n";
+    // A node moving stamps only the layers whose sets read it: here the World layer's one set.
     box0->entity()->setLocalPosition(-3.0f, 0.5f, 0.0f);
-    moved("a box moved", 3);
+    moved("a box moved", 3, steadyReuse - 1);
     group->setLocalPosition(0.0f, 0.0f, -1.0f);
-    moved("a box's parent moved", 3);
+    moved("a box's parent moved", 3, steadyReuse - 1);
     box1->setMaterial(materialA.get());
     moved("a material swapped", 3);
     box1->setMaterial(materialB.get());
@@ -177,6 +179,22 @@ int main()
     RenderComponent* box3 = addBox(*engine, engine->root(), "Box3", materialB.get(), 5.0f);
     moved("an instance added", 4);
     Entity* box3Entity = box3->entity();
+
+    // Culled in every sweep so far, it must still stamp its layer when it moves into view.
+    box3Entity->setLocalPosition(500.0f, 0.0f, 0.0f);
+    moved("a box moved out of view", 3, steadyReuse - 1);
+    box3Entity->setLocalPosition(5.0f, 0.0f, 0.0f);
+    moved("and back into view", 4, steadyReuse - 1);
+    // On another layer (which this camera's frame does not draw a box of) its moves stamp
+    // that layer too, and still the one it left.
+    box3->setLayers({LAYERID_UI});
+    moved("a box put on another layer", 3);
+    box3Entity->setLocalPosition(500.0f, 0.0f, 0.0f);
+    moved("moved there", 3, steadyReuse - 2);
+    box3->setLayers({LAYERID_WORLD});
+    moved("and put back", 3);
+    box3Entity->setLocalPosition(5.0f, 0.0f, 0.0f);
+    moved("then moved into view", 4, steadyReuse - 2);
     box3Entity->destroy();
     engine->root()->removeChild(box3Entity).reset();
     moved("and destroyed", 3);
@@ -200,6 +218,30 @@ int main()
     box0->setBatchGroupId(-1);
     engine->batcher()->updateAll();
     moved("one source leaving its group", 3);
+
+    std::cout << "\nthe layer stamps\n";
+    {
+        const uint64_t world = CullVersion::forLayer(LAYERID_WORLD);
+        const uint64_t ui = CullVersion::forLayer(LAYERID_UI);
+        const uint64_t all = CullVersion::current();
+        CullVersion::bumpLayers(CullVersion::layerBit(LAYERID_UI));
+        check(CullVersion::forLayer(LAYERID_WORLD) == world && CullVersion::forLayer(LAYERID_UI) != ui &&
+            CullVersion::current() != all, "a bump naming one layer moves its stamp and the global one, not another's");
+        const uint64_t uiAfter = CullVersion::forLayer(LAYERID_UI);
+        CullVersion::bumpLayers(0);
+        check(CullVersion::forLayer(LAYERID_WORLD) != world && CullVersion::forLayer(LAYERID_UI) != uiAfter,
+            "a bump naming none moves every layer's");
+        // A node no sweep has read a mesh instance through stamps every layer.
+        Entity* loose = addEntity(*engine, engine->root(), "Loose");
+        MeshInstance unlisted(static_cast<Mesh*>(nullptr), materialA.get(), loose);
+        (void)loose->worldTransform();   // a node already dirty stamps nothing more
+        const uint64_t before = CullVersion::forLayer(LAYERID_WORLD);
+        loose->setLocalPosition(1.0f, 0.0f, 0.0f);
+        check(CullVersion::forLayer(LAYERID_WORLD) != before,
+            "a mesh instance's node no sweep has visited moves every layer's stamp");
+    }
+    runFrame(*engine);
+    runFrame(*engine);
 
     std::cout << "\nthe in-process check\n";
     check(engine->renderer()->cullCheckMismatches() == 0,

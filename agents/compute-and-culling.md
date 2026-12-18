@@ -173,9 +173,19 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   **A (camera, layer) set is KEPT across frames and reused while nothing it reads
   changed**, and so is each bucket's sorted draw order, so a static scene skips the
   sweep and the sort (`FrameCounters::cullSetsReused` counts the sets taken over; the
-  CPU_STATS line prints it). The stamps are the `CullVersion` (`scene/cullVersion.h`, a
-  process-wide counter), the camera's frustum, culling mask and sky flag, compared in
-  `executeMeshInstanceCull` AFTER `precull` fires. EVERY writer of something the sweep
+  CPU_STATS line prints it). The stamps are the layer's `CullVersion`
+  (`scene/cullVersion.h`, `forLayer`), the camera's frustum, culling mask and sky flag, compared in
+  `executeMeshInstanceCull` AFTER `precull` fires. `CullVersion::bump()` moves EVERY layer's
+  stamp and is what every writer below calls, except a node moving: that calls `bumpLayers`
+  with the layers whose sets read it, so a mover on one layer keeps the sets of the others.
+  The node learns those layers from the SWEEP, not from its owners: `cullMeshInstances` calls
+  `MeshInstance::addCullLayers` for every instance it visits for a layer, BEFORE the
+  visibility tests (one culled now must still stamp the layer when it moves into view), which
+  records the layer on the instance's node and its skin's bones. A node no sweep has visited
+  names no layer and stamps them all. So a new way for an instance to reach a cull set must go
+  through that call, and a new node the bounds or the sort read must be marked with the
+  instance's layers (`GraphNode::markCullRelevant(bits)`). Layers share 64 stamp slots by id,
+  which only costs reuse. EVERY writer of something the sweep
   (`cullMeshInstances`' classify) or the sort (`makeOpaqueSortKey`, the sort distance,
   `drawOrder`) reads bumps the version: a node a mesh instance is bounded through moving
   (`GraphNode::markCullRelevant`, set by `MeshInstance`'s constructors on its node and by
