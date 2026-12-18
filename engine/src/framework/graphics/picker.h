@@ -14,6 +14,10 @@
 // the fragment writes the id packed into rgb. The buffers are read back with
 // Texture::read once per prepare().
 //
+// prepareAsync() draws the same pass and reads nothing back; getSelectionAsync and
+// getWorldPointAsync then read only the pixels asked for, without blocking, and answer a
+// few frames later.
+//
 // A device that cannot render or read the buffer back (no backend: a test stub) falls
 // back to the bounds of the mesh instances: a selection by projected bounding box,
 // nearest first, and getWorldPoint on the bounding sphere. DEVIATION, that fallback only.
@@ -21,6 +25,8 @@
 //
 #pragma once
 
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -59,6 +65,27 @@ namespace visutwin::canvas
         std::vector<MeshInstance*> getSelection(int x, int y, int width = 1, int height = 1) const;
         MeshInstance* getSelectionSingle(int x, int y) const;
         std::optional<Vector3> getWorldPoint(int x, int y) const;
+
+        /**
+         * prepare() without the blocking read-back of the whole buffer, for the Async queries.
+         * The synchronous queries answer from bounds after it (usesIdBuffer() is false).
+         */
+        void prepareAsync(CameraComponent* camera, Scene* scene, const std::vector<int>& layers = {});
+
+        using SelectionCallback = std::function<void(const std::vector<MeshInstance*>&)>;
+        using WorldPointCallback = std::function<void(const std::optional<Vector3>&)>;
+
+        /**
+         * The queries above without blocking: only the rectangle is read back, and `callback`
+         * runs on this thread at a later frame start, with what the LAST prepare before this
+         * call drew. It names the mesh instances of that prepare: one destroyed since is a
+         * dangling pointer. A query whose buffer is redrawn before its frame ends answers
+         * nothing; a destroyed picker's queries are never answered. Where the device cannot
+         * read back without blocking, `callback` runs before the call returns, with the
+         * synchronous answer.
+         */
+        void getSelectionAsync(int x, int y, int width, int height, SelectionCallback callback);
+        void getWorldPointAsync(int x, int y, WorldPointCallback callback);
 
         int width() const { return _width; }
         int height() const { return _height; }
@@ -104,8 +131,19 @@ namespace visutwin::canvas
             int height = 1;
         };
 
+        /// One asynchronous query, shared with its read-back callback.
+        struct AsyncQuery
+        {
+            uint64_t framesEnded = 0;   // the device's count when queued: staged when it advances
+            bool stale = false;         // the buffer was redrawn before it was staged
+            bool cancelled = false;     // the picker is gone
+        };
+
+        void beginPrepare(CameraComponent* camera, Scene* scene, const std::vector<int>& layers);
         void collectCandidates();
-        bool renderIdBuffer();
+        bool drawIdPass();
+        bool readIdBuffer();
+        std::shared_ptr<AsyncQuery> trackQuery();
         void ensureTargets();
         PickDraw& pickDrawFor(MeshInstance* source, uint32_t id);
 
@@ -139,10 +177,13 @@ namespace visutwin::canvas
         std::shared_ptr<RenderTarget> _renderTarget;
         std::unique_ptr<Layer> _pickLayer;
         std::unordered_map<MeshInstance*, PickDraw> _pickDraws;
-        std::vector<MeshInstance*> _idToMeshInstance;   // index = id - 1
+        // index = id - 1. Replaced, not rewritten, by each id pass: a query in flight keeps its own.
+        std::shared_ptr<const std::vector<MeshInstance*>> _idToMeshInstance;
         std::vector<uint8_t> _idPixels;                 // RGBA8, row 0 at the top
         std::vector<float> _depthPixels;                // [0, 1] window depth
         Matrix4 _inverseViewProjection = Matrix4::identity();
-        bool _idBufferValid = false;
+        bool _idBufferValid = false;    // the pixels above are the last id pass
+        bool _idPassDrawn = false;      // the textures hold an id pass of the current camera and size
+        std::vector<std::weak_ptr<AsyncQuery>> _queries;
     };
 }

@@ -27,6 +27,12 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   heap-use-after-free the C API's picking found under the sanitizers). It empties its private
   layer with `Layer::clearMeshInstances`; `removeMeshInstances` handed the layer's OWN list used
   to erase from the vector it iterated, leaving freed clones listed.
+  `prepareAsync` draws the same pass and reads nothing back; `getSelectionAsync` /
+  `getWorldPointAsync` then read only their rectangle with `Texture::readAsync`. That read is
+  staged at the END of the frame, so a query whose buffer is redrawn before then would pair the
+  new pixels with its old id table: the id pass marks every query queued since the last frame
+  end (`GraphicsDevice::framesEnded`) stale, and it answers nothing. The id table is replaced,
+  never rewritten, per pass, so a query in flight keeps its own (`tests/pickerGpuTests.cpp`).
 - **The forward sort key packs its fields; it must never XOR them.** The layout is
   in `scene/renderer/sortKey.h` — draw bucket, alpha test, material ID, mesh — each
   owning its own bits, and `tests/sortKeyTests.cpp` holds it. XORing overlapping

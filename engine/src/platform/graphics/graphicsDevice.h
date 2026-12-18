@@ -1159,6 +1159,10 @@ namespace visutwin::canvas
 
         int renderVersion() const { return _renderVersion; }
 
+        /// Frames ended so far. A Texture::readAsync is staged when this next advances, so a
+        /// texture redrawn before then is read as redrawn.
+        uint64_t framesEnded() const { return _framesEnded; }
+
         /// The view of a multi-view camera the current pass draws, or -1 outside such a pass.
         int currentViewIndex() const { return _currentViewIndex; }
         void setCurrentViewIndex(const int index) { _currentViewIndex = index; }
@@ -1326,6 +1330,7 @@ namespace visutwin::canvas
 
         // Incremented every frame; frameStart increments it before it is first read.
         int _renderVersion = 0;
+        uint64_t _framesEnded = 0;
         int _currentViewIndex = -1;
 
         std::shared_ptr<VertexBuffer> _indirectDrawArgs;

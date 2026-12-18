@@ -10,6 +10,7 @@
 #include <cmath>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "framework/components/camera/cameraComponent.h"
@@ -144,6 +145,33 @@ int main()
             "after a resize nothing is picked until the next prepare (no read past the old buffer)");
         resized.prepare(camera, engine->scene().get());
         check(resized.getSelectionSingle(960, 540) != nullptr, "prepared again, the box is picked at the new centre");
+    }
+
+    std::cout << "\nasynchronous queries on a device that cannot read back answer at once\n";
+    {
+        Picker async(engine.get(), 100, 100, /*depth*/ true);
+        async.prepareAsync(camera, engine->scene().get());
+        MeshInstance* boxInstance = render->meshInstances().empty() ? nullptr : render->meshInstances().front();
+        int answers = 0;
+        std::vector<MeshInstance*> selection;
+        async.getSelectionAsync(50, 50, 1, 1, [&](const std::vector<MeshInstance*>& picked) {
+            ++answers;
+            selection = picked;
+        });
+        check(answers == 1 && selection.size() == 1 && selection.front() == boxInstance,
+            "the selection callback runs before the call returns, with the box");
+        std::optional<Vector3> point;
+        async.getWorldPointAsync(50, 50, [&](const std::optional<Vector3>& picked) {
+            ++answers;
+            point = picked;
+        });
+        const auto expected = async.getWorldPoint(50, 50);
+        check(answers == 2 && point.has_value() && expected.has_value() &&
+            (*point - *expected).length() < 1e-6f, "and the world point callback, with the synchronous point");
+        async.getSelectionAsync(0, 0, 1, 1, [&](const std::vector<MeshInstance*>& picked) {
+            answers += picked.empty() ? 1 : 0;
+        });
+        check(answers == 3, "a query that hits nothing is answered with an empty selection");
     }
 
     // A large batch takes the hashed path: same order, duplicates and nulls dropped.

@@ -46,6 +46,23 @@ namespace visutwin::canvas
         // No component names this layer, so the cull finds only the picker's clones.
         constexpr int kPickLayerId = 0x7FFF0001;
 
+        // Unprojected through the pixel's CENTRE; the far plane shows nothing.
+        std::optional<Vector3> unprojectPixel(const Matrix4& inverseViewProjection, const int x, const int y,
+            const int width, const int height, const float depth)
+        {
+            if (!(depth < 1.0f)) {
+                return std::nullopt;
+            }
+            const float ndcX = (static_cast<float>(x) + 0.5f) / static_cast<float>(width) * 2.0f - 1.0f;
+            const float ndcY = 1.0f - (static_cast<float>(y) + 0.5f) / static_cast<float>(height) * 2.0f;
+            // Window depth is the GL-style NDC z remapped to [0, 1].
+            const Vector4 world = inverseViewProjection * Vector4(ndcX, ndcY, depth * 2.0f - 1.0f, 1.0f);
+            if (std::abs(world.getW()) < 1e-12f) {
+                return std::nullopt;
+            }
+            return world.perspectiveDivide();
+        }
+
         // 24-bit id in rgb (0 = nothing), exact through RGBA8.
         Color idColor(const uint32_t id)
         {
@@ -63,6 +80,11 @@ namespace visutwin::canvas
 
     Picker::~Picker()
     {
+        for (const auto& weak : _queries) {
+            if (const auto query = weak.lock()) {
+                query->cancelled = true;
+            }
+        }
         if (_app && _app->renderer() && _pickLayer && _camera && _camera->camera()) {
             _app->renderer()->invalidateCulledInstances(_camera->camera(), _pickLayer.get());
         }
@@ -78,6 +100,7 @@ namespace visutwin::canvas
         _candidates.clear();
         _candidateIndex.clear();
         _idBufferValid = false;
+        _idPassDrawn = false;
     }
 
     void Picker::forgetCamera()
@@ -101,9 +124,10 @@ namespace visutwin::canvas
         _idPixels.clear();
         _depthPixels.clear();
         _idBufferValid = false;
+        _idPassDrawn = false;
     }
 
-    void Picker::prepare(CameraComponent* camera, Scene* scene, const std::vector<int>& layers)
+    void Picker::beginPrepare(CameraComponent* camera, Scene* scene, const std::vector<int>& layers)
     {
         if (camera != _camera) {
             forgetCamera();
@@ -118,13 +142,30 @@ namespace visutwin::canvas
         _candidates.clear();
         _candidateIndex.clear();
         _idBufferValid = false;
+        _idPassDrawn = false;
+    }
 
+    void Picker::prepare(CameraComponent* camera, Scene* scene, const std::vector<int>& layers)
+    {
+        beginPrepare(camera, scene, layers);
         if (!_camera || !_camera->camera() || !_camera->entity()) {
             return;
         }
 
         collectCandidates();
-        _idBufferValid = renderIdBuffer();
+        _idPassDrawn = drawIdPass();
+        _idBufferValid = _idPassDrawn && readIdBuffer();
+    }
+
+    void Picker::prepareAsync(CameraComponent* camera, Scene* scene, const std::vector<int>& layers)
+    {
+        beginPrepare(camera, scene, layers);
+        if (!_camera || !_camera->camera() || !_camera->entity()) {
+            return;
+        }
+
+        collectCandidates();
+        _idPassDrawn = drawIdPass();
     }
 
     void Picker::collectCandidates()
@@ -275,7 +316,18 @@ namespace visutwin::canvas
         return draw;
     }
 
-    bool Picker::renderIdBuffer()
+    std::shared_ptr<Picker::AsyncQuery> Picker::trackQuery()
+    {
+        std::erase_if(_queries, [](const std::weak_ptr<AsyncQuery>& query) { return query.expired(); });
+        auto query = std::make_shared<AsyncQuery>();
+        if (const auto device = _app ? _app->graphicsDevice() : nullptr) {
+            query->framesEnded = device->framesEnded();
+        }
+        _queries.push_back(query);
+        return query;
+    }
+
+    bool Picker::drawIdPass()
     {
         auto device = _app ? _app->graphicsDevice() : nullptr;
         auto renderer = _app ? _app->renderer() : nullptr;
@@ -287,21 +339,30 @@ namespace visutwin::canvas
             return false;
         }
 
+        // A query not staged yet would read this pass with the last one's ids.
+        for (const auto& weak : _queries) {
+            if (const auto query = weak.lock(); query && query->framesEnded == device->framesEnded()) {
+                query->stale = true;
+            }
+        }
+
         // One id per candidate, a stand-in drawn for each.
         for (auto& [source, draw] : _pickDraws) {
             draw.used = false;
         }
-        _idToMeshInstance.clear();
+        auto ids = std::make_shared<std::vector<MeshInstance*>>();
+        ids->reserve(_candidates.size());
         std::vector<MeshInstance*> clones;
         clones.reserve(_candidates.size());
         for (const auto& candidate : _candidates) {
-            const auto id = static_cast<uint32_t>(_idToMeshInstance.size() + 1);
+            const auto id = static_cast<uint32_t>(ids->size() + 1);
             if (id > 0xFFFFFFu) {
                 break;
             }
             clones.push_back(pickDrawFor(candidate.meshInstance, id).clone.get());
-            _idToMeshInstance.push_back(candidate.meshInstance);
+            ids->push_back(candidate.meshInstance);
         }
+        _idToMeshInstance = std::move(ids);
         for (auto it = _pickDraws.begin(); it != _pickDraws.end();) {
             it = it->second.used ? std::next(it) : _pickDraws.erase(it);
         }
@@ -334,6 +395,13 @@ namespace visutwin::canvas
         device->endRenderPass(&pass);
         device->endOfflineWork();
 
+        const Matrix4 view = _camera->entity()->worldTransform().inverse();
+        _inverseViewProjection = (camera->projectionMatrix() * view).inverse();
+        return true;
+    }
+
+    bool Picker::readIdBuffer()
+    {
         std::vector<uint8_t> pixels;
         const size_t pixelCount = static_cast<size_t>(_width) * static_cast<size_t>(_height);
         if (!_colorBuffer->read(pixels) || pixels.size() < pixelCount * 4) {
@@ -351,9 +419,6 @@ namespace visutwin::canvas
                 spdlog::warn("Picker: the depth buffer could not be read back; getWorldPoint has no answer");
             }
         }
-
-        const Matrix4 view = _camera->entity()->worldTransform().inverse();
-        _inverseViewProjection = (camera->projectionMatrix() * view).inverse();
         return true;
     }
 
@@ -374,10 +439,10 @@ namespace visutwin::canvas
                 const size_t i = (static_cast<size_t>(py) * static_cast<size_t>(_width) + static_cast<size_t>(px)) * 4;
                 const uint32_t id = static_cast<uint32_t>(_idPixels[i]) |
                     (static_cast<uint32_t>(_idPixels[i + 1]) << 8) | (static_cast<uint32_t>(_idPixels[i + 2]) << 16);
-                if (id == 0 || id > _idToMeshInstance.size() || !seen.insert(id).second) {
+                if (id == 0 || id > _idToMeshInstance->size() || !seen.insert(id).second) {
                     continue;
                 }
-                selection.push_back(_idToMeshInstance[id - 1]);
+                selection.push_back((*_idToMeshInstance)[id - 1]);
             }
         }
         return selection;
@@ -401,21 +466,81 @@ namespace visutwin::canvas
             return std::nullopt;
         }
 
-        // Unprojected through the pixel's CENTRE; the far plane shows nothing.
         const Rect rect = sanitizeRect(x, y, 1, 1);
         const float depth = _depthPixels[static_cast<size_t>(rect.y) * static_cast<size_t>(_width) +
             static_cast<size_t>(rect.x)];
-        if (!(depth < 1.0f)) {
-            return std::nullopt;
+        return unprojectPixel(_inverseViewProjection, rect.x, rect.y, _width, _height, depth);
+    }
+
+    void Picker::getSelectionAsync(const int x, const int y, const int width, const int height,
+        SelectionCallback callback)
+    {
+        if (!callback) {
+            return;
         }
-        const float ndcX = (static_cast<float>(rect.x) + 0.5f) / static_cast<float>(_width) * 2.0f - 1.0f;
-        const float ndcY = 1.0f - (static_cast<float>(rect.y) + 0.5f) / static_cast<float>(_height) * 2.0f;
-        // Window depth is the GL-style NDC z remapped to [0, 1].
-        const Vector4 world = _inverseViewProjection * Vector4(ndcX, ndcY, depth * 2.0f - 1.0f, 1.0f);
-        if (std::abs(world.getW()) < 1e-12f) {
-            return std::nullopt;
+        if (_camera && _idPassDrawn && _colorBuffer) {
+            const Rect rect = sanitizeRect(x, y, width, height);
+            const size_t pixelCount = static_cast<size_t>(rect.width) * static_cast<size_t>(rect.height);
+            // Shared with the read's callback, so a device that refuses the read leaves it here.
+            const auto shared = std::make_shared<SelectionCallback>(std::move(callback));
+            const bool queued = _colorBuffer->readAsync(
+                [query = trackQuery(), shared, ids = _idToMeshInstance, pixelCount](const uint8_t* data,
+                    const size_t size) {
+                    if (query->cancelled) {
+                        return;
+                    }
+                    std::vector<MeshInstance*> selection;
+                    if (!query->stale && data && size >= pixelCount * 4) {
+                        std::unordered_set<uint32_t> seen;
+                        for (size_t i = 0; i < pixelCount * 4; i += 4) {
+                            const uint32_t id = static_cast<uint32_t>(data[i]) |
+                                (static_cast<uint32_t>(data[i + 1]) << 8) | (static_cast<uint32_t>(data[i + 2]) << 16);
+                            if (id != 0 && id <= ids->size() && seen.insert(id).second) {
+                                selection.push_back((*ids)[id - 1]);
+                            }
+                        }
+                    }
+                    (*shared)(selection);
+                },
+                static_cast<uint32_t>(rect.x), static_cast<uint32_t>(rect.y),
+                static_cast<uint32_t>(rect.width), static_cast<uint32_t>(rect.height));
+            if (queued) {
+                return;
+            }
+            callback = std::move(*shared);
         }
-        return world.perspectiveDivide();
+        callback(getSelection(x, y, width, height));
+    }
+
+    void Picker::getWorldPointAsync(const int x, const int y, WorldPointCallback callback)
+    {
+        if (!callback) {
+            return;
+        }
+        if (_depth && _camera && _idPassDrawn && _depthBuffer) {
+            const Rect rect = sanitizeRect(x, y, 1, 1);
+            const auto shared = std::make_shared<WorldPointCallback>(std::move(callback));
+            const bool queued = _depthBuffer->readAsync(
+                [query = trackQuery(), shared, inverse = _inverseViewProjection, rect, width = _width,
+                    height = _height](const uint8_t* data, const size_t size) {
+                    if (query->cancelled) {
+                        return;
+                    }
+                    std::optional<Vector3> point;
+                    if (!query->stale && data && size >= sizeof(float)) {
+                        float depth = 1.0f;
+                        std::memcpy(&depth, data, sizeof(float));
+                        point = unprojectPixel(inverse, rect.x, rect.y, width, height, depth);
+                    }
+                    (*shared)(point);
+                },
+                static_cast<uint32_t>(rect.x), static_cast<uint32_t>(rect.y), 1, 1);
+            if (queued) {
+                return;
+            }
+            callback = std::move(*shared);
+        }
+        callback(getWorldPoint(x, y));
     }
 
     // Bounds fallback: projected boxes overlapping the rect, nearest first.

@@ -212,6 +212,7 @@ namespace visutwin::canvas
         _indirectDrawNext = 0;
         _indirectDispatchNext = 0;
         ++_indirectFrame;
+        ++_framesEnded;
 
         for (auto* map : _mapsToClear) {
             map->clear();
