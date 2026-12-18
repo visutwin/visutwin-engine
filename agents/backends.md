@@ -22,7 +22,10 @@ entry point, with its reflected layout checked against the descriptor contract w
 pipeline layer is built (`validateForwardLayout`). A pipeline declares only the vertex
 attributes its vertex module reads (`VulkanShader::vertexInputLocations`, read from the
 SPIR-V by `spirvInputLocations`), so a mesh format richer than the entry raises no validation
-warning. Feature flags arrive as
+warning. The per-instance buffer is declared for an engine program's instanced variant, and
+for an application's single vertex stage when it reads a location only the instance format
+supplies; leave that second case out and its pipeline fails to compile and the draw is skipped.
+Feature flags arrive as
 **specialization constants**, not runtime branches, in BOTH stages. A custom shader may
 still be GLSL source, compiled at run time through shaderc.
 

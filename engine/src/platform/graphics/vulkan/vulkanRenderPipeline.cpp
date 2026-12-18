@@ -773,9 +773,24 @@ namespace visutwin::canvas
         // Every variant of the splat program (colour, shadow) generates its vertices.
         const bool gpuDrivenVertex =
             shader->name() == "slang:particle-render" || shader->name().starts_with("slang:gsplat-render@");
+        // An application's shader has no instanced variant: its one vertex stage may read the
+        // per-instance attributes itself, at locations the vertex buffer does not supply.
+        bool readsInstances = instanced;
+        if (!readsInstances && instanceFormat && consumedLocations) {
+            const auto locationsOf = [](const VertexFormat* format) {
+                uint64_t mask = 0;
+                for (const auto& element : format ? format->elements() : std::vector<VertexElement>{}) {
+                    if (const int location = semanticLocation(element.semantic); location >= 0 && location < 64) {
+                        mask |= uint64_t{1} << location;
+                    }
+                }
+                return mask;
+            };
+            readsInstances = (*consumedLocations & locationsOf(instanceFormat) & ~locationsOf(vertexFormat)) != 0;
+        }
         if ((!gpuDrivenVertex &&
              !appendFormat(vertexFormat, 0, VK_VERTEX_INPUT_RATE_VERTEX)) ||
-            (instanced && !appendFormat(instanceFormat, 1, VK_VERTEX_INPUT_RATE_INSTANCE))) {
+            (readsInstances && !appendFormat(instanceFormat, 1, VK_VERTEX_INPUT_RATE_INSTANCE))) {
             return VK_NULL_HANDLE;
         }
 
