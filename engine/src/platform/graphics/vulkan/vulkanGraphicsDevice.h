@@ -191,6 +191,7 @@ namespace visutwin::canvas
 
         // How far the frame loop runs ahead; uploads are queue-ordered, so callers need not respect it.
         int maxFramesInFlight() const override { return static_cast<int>(kMaxFramesInFlight); }
+        UniformRingStats uniformRingStats() const override;
 
         // ── Vulkan accessors (for internal use by Vulkan subsystems) ─────
         [[nodiscard]] VkDevice device() const { return _device; }

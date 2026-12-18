@@ -8,8 +8,22 @@
 //
 #pragma once
 
+#include <cstdint>
+
 namespace visutwin::canvas
 {
+    /// One per-draw uniform ring of a backend (GraphicsDevice::uniformRingStats,
+    /// transformRingStats); all zero where a device has none.
+    struct UniformRingStats
+    {
+        uint64_t capacityBytes = 0;   ///< one frame's room
+        uint64_t usedBytes = 0;       ///< what the last frame asked for, fitted or not
+        uint64_t peakBytes = 0;       ///< the most any frame asked for since the device was made
+        uint32_t growths = 0;         ///< reallocations since the device was made
+        /// Frames that left draws out for want of room (Vulkan; Metal grows inside the frame).
+        uint32_t overflowFrames = 0;
+    };
+
     struct FrameCounters
     {
         int camerasRendered = 0;    ///< cameras the frame culled for

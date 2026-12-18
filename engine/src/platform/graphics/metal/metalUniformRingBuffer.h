@@ -8,6 +8,7 @@
 #include <Metal/Metal.hpp>
 #include "metalFrameGate.h"
 #include "core/math/scalar.h"
+#include "platform/graphics/frameCounters.h"
 #include <spdlog/spdlog.h>
 #include <algorithm>
 #include <cassert>
@@ -68,6 +69,7 @@ namespace visutwin::canvas
             });
             _frameIndex = (_frameIndex + 1) % kMaxInflightFrames;
             _drawCount = 0;
+            _frameDraws = 0;
         }
 
         /// Copies one draw's uniforms (at most alignedSlotSize bytes) in; returns the offset into
@@ -86,6 +88,7 @@ namespace visutwin::canvas
             const size_t offset = regionIndex() * _regionSize + _drawCount * _alignedSlotSize;
             std::memcpy(_basePtr + offset, data, std::min(dataSize, _alignedSlotSize));
             ++_drawCount;
+            _peakFrameDraws = std::max(_peakFrameDraws, ++_frameDraws);
             return offset;
         }
 
@@ -95,7 +98,13 @@ namespace visutwin::canvas
         {
             if (_frameIndex < 0) {
                 _drawCount = 0;
+                _frameDraws = 0;
             }
+        }
+
+        [[nodiscard]] UniformRingStats stats() const
+        {
+            return {_regionSize, _frameDraws * _alignedSlotSize, _peakFrameDraws * _alignedSlotSize, _growths, 0};
         }
 
         [[nodiscard]] MTL::Buffer* buffer() const { return _buffer; }
@@ -145,6 +154,7 @@ namespace visutwin::canvas
             }
             allocateBuffer(previous * 2);
             _drawCount = 0;
+            ++_growths;
             spdlog::debug("{}: grown from {} to {} slots a frame ({} KB)", _label, previous,
                 _maxDrawsPerFrame, _totalSize / 1024);
         }
@@ -154,6 +164,11 @@ namespace visutwin::canvas
         MTL::Buffer* _buffer = nullptr;
         uint8_t* _basePtr = nullptr;
         std::vector<Retired> _retired;
+
+        // Slots taken this frame, across a mid-frame growth (which restarts _drawCount).
+        size_t _frameDraws = 0;
+        size_t _peakFrameDraws = 0;
+        uint32_t _growths = 0;
 
         size_t _alignedSlotSize = 0;
         size_t _regionSize = 0;

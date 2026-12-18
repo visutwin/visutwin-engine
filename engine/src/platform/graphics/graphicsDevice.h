@@ -973,6 +973,13 @@ namespace visutwin::canvas
          */
         virtual int maxFramesInFlight() const { return 1; }
 
+        /// Room and demand of the ring holding each draw's material and lighting uniforms, as
+        /// of the last frame rendered.
+        virtual UniformRingStats uniformRingStats() const { return {}; }
+        /// The same for the ring of each draw's model matrices, where a backend keeps one apart
+        /// (Metal; Vulkan passes them as push constants).
+        virtual UniformRingStats transformRingStats() const { return {}; }
+
         std::shared_ptr<RenderTarget> renderTarget() const { return _renderTarget; }
         void setRenderTarget(const std::shared_ptr<RenderTarget>& target) { _renderTarget = target; }
         bool insideRenderPass() const { return _insideRenderPass; }

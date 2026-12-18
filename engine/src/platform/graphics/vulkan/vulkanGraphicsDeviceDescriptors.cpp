@@ -269,6 +269,11 @@ namespace visutwin::canvas
         }
     }
 
+    UniformRingStats VulkanGraphicsDevice::uniformRingStats() const
+    {
+        return _uniformRing ? _uniformRing->stats() : UniformRingStats{};
+    }
+
     std::optional<uint32_t> VulkanGraphicsDevice::allocateUniform(
         const void* data, const VkDeviceSize size)
     {

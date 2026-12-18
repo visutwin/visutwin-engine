@@ -51,6 +51,8 @@ visutwin_add_unit_test(visutwin-occlusion-two-phase-gpu-tests occlusion-two-phas
     LABELS gpu TIMEOUT 60)
 # The picker's asynchronous queries on a real device (tests/pickerGpuTests.cpp).
 visutwin_add_unit_test(visutwin-picker-gpu-tests picker-gpu pickerGpuTests.cpp LABELS gpu TIMEOUT 60)
+# FrameStats::uniformRing through a ring growth on a real device (tests/uniformRingGpuTests.cpp).
+visutwin_add_unit_test(visutwin-uniform-ring-gpu-tests uniform-ring-gpu uniformRingGpuTests.cpp LABELS gpu TIMEOUT 60)
 # drawModel() in a fragment chunk on a real device (tests/fragmentModelGpuTests.cpp).
 visutwin_add_unit_test(visutwin-fragment-model-gpu-tests fragment-model-gpu fragmentModelGpuTests.cpp LABELS gpu TIMEOUT 60)
 # GPU culling of shadow casters through the engine (tests/shadowCullGpuTests.cpp).

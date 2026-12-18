@@ -96,6 +96,9 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   alias safely) and says so once; a skipped draw never asks for what it would have
   needed, so growth is `max(requested, current * 2)` and a first overflow can take two
   frames to settle.
+  `FrameStats::uniformRing` / `transformRing` (`GraphicsDevice::uniformRingStats`) report each
+  ring's room, the last frame's demand, the peak, the growths and (Vulkan) the frames that left
+  draws out; a new ring or a new growth path keeps those counts (`tests/uniformRingGpuTests.cpp`).
 - **A matrix palette is uploaded once a FRAME, named by a version, and Metal's palette
   ring grows at a frame boundary, as Vulkan's uniform ring does.** `SkinInstance` and `SkinBatchInstance` take a new
   `paletteVersion()` (`GraphicsDevice::nextPaletteVersion()`, process-wide, never 0)

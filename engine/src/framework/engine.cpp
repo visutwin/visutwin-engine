@@ -785,6 +785,8 @@ namespace visutwin::canvas
         stats.cameras = counters.camerasRendered;
         stats.cullSetsReused = counters.cullSetsReused;
         stats.deferredDraws = counters.deferredDraws;
+        stats.uniformRing = _graphicsDevice->uniformRingStats();
+        stats.transformRing = _graphicsDevice->transformRingStats();
         stats.materials = counters.materialSwitches;
         stats.shaders = _graphicsDevice->_shaderSwitchesPerFrame;
         stats.shadowMapUpdates = counters.shadowMapUpdates;

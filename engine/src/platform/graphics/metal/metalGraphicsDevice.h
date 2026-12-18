@@ -193,6 +193,14 @@ namespace visutwin::canvas
 
         /// Copies a per-frame CPU-written shared buffer needs (the CPU runs this many frames ahead).
         int maxFramesInFlight() const override { return MetalUniformRingBuffer::kMaxInflightFrames; }
+        UniformRingStats uniformRingStats() const override
+        {
+            return _uniformRing ? _uniformRing->stats() : UniformRingStats{};
+        }
+        UniformRingStats transformRingStats() const override
+        {
+            return _transformRing ? _transformRing->stats() : UniformRingStats{};
+        }
 
         std::pair<int, int> size() const override;
         float devicePixelRatio() const override;

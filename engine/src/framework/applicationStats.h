@@ -37,6 +37,11 @@ namespace visutwin::canvas
         int cullSetsReused = 0;
         /// Draws left out while their shader or pipeline was still building (Engine::setDeferUnreadyDraws).
         int deferredDraws = 0;
+        /// The backend's per-draw rings: material and lighting uniforms, and (Metal) model
+        /// matrices. A `usedBytes` near `capacityBytes` precedes a growth; on Vulkan a growth
+        /// costs a frame of missing draws and a device-wide wait.
+        UniformRingStats uniformRing;
+        UniformRingStats transformRing;
         int shadowMapUpdates = 0;
         double shadowMapTime = 0.0;
         double depthMapTime = 0.0; // deprecated

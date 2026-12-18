@@ -19,6 +19,7 @@
 #include <vk_mem_alloc.h>
 #include <spdlog/spdlog.h>
 #include "core/math/scalar.h"
+#include "platform/graphics/frameCounters.h"
 
 namespace visutwin::canvas
 {
@@ -53,6 +54,7 @@ namespace visutwin::canvas
                          "({} MB); the next frame is correct.",
                          _requestedBytes, previous, _regionSize, _totalSize / (1024 * 1024));
             _requestedBytes = 0;
+            ++_growths;
             return true;
         }
 
@@ -110,6 +112,7 @@ namespace visutwin::canvas
             _frameIndex = frameIndex % _framesInFlight;
             _cursor = 0;
             _requestedBytes = 0;
+            _overflowed = false;
         }
 
         // The absolute offset of the copy, for a dynamic offset. On failure the caller skips
@@ -124,7 +127,12 @@ namespace visutwin::canvas
             const VkDeviceSize aligned = alignUp(size, _alignment);
             // Counted whether or not it fits: growth follows the demand.
             _requestedBytes += aligned;
+            _peakRequestedBytes = std::max(_peakRequestedBytes, _requestedBytes);
             if (aligned > _regionSize || _cursor > _regionSize - aligned) {
+                if (!_overflowed) {
+                    _overflowed = true;
+                    ++_overflowFrames;
+                }
                 return std::nullopt;
             }
             const VkDeviceSize offset = _frameIndex * _regionSize + _cursor;
@@ -150,8 +158,17 @@ namespace visutwin::canvas
         [[nodiscard]] VkDeviceSize usedBytes() const { return _cursor; }
         [[nodiscard]] VkDeviceSize capacityPerFrame() const { return _regionSize; }
 
+        [[nodiscard]] UniformRingStats stats() const
+        {
+            return {_regionSize, _requestedBytes, _peakRequestedBytes, _growths, _overflowFrames};
+        }
+
     private:
         VkDeviceSize _requestedBytes = 0;
+        VkDeviceSize _peakRequestedBytes = 0;
+        uint32_t _growths = 0;
+        uint32_t _overflowFrames = 0;
+        bool _overflowed = false;   // this frame
 
         VmaAllocator _allocator = VK_NULL_HANDLE;
         VkBuffer _buffer = VK_NULL_HANDLE;
