@@ -7,6 +7,7 @@
 // positive scale and an offset, under NON-uniform scale too (an inverse-model view direction holds
 // only under uniform scale).
 //
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -129,6 +130,76 @@ int main()
             check(sorted, "and sorts them farthest first from the shared storage");
         }
         check(watch.expired(), "destroyed, it releases them");
+    }
+
+    // Many sorters share a bounded pool: every one is served, by no more threads than the bound.
+    {
+        constexpr int kSorters = 12;
+        constexpr int kCount = 20000;
+        constexpr float kKeyWidth = 64.0f;
+        auto centres = std::make_shared<std::vector<float>>();
+        for (int i = 0; i < kCount; ++i) {
+            centres->insert(centres->end(), {0.0f, 0.0f, static_cast<float>((i * 7919) % kCount)});
+        }
+        const auto farthestFirst = [&](const std::vector<uint32_t>& order, const bool alongZ) {
+            bool sorted = order.size() == kCount;
+            for (size_t i = 1; sorted && i < order.size(); ++i) {
+                const float a = (*centres)[order[i - 1] * 3 + 2];
+                const float b = (*centres)[order[i] * 3 + 2];
+                // The counting sort has fewer keys than splats: neighbours of one key keep any order.
+                sorted = alongZ ? a >= b - kKeyWidth : a <= b + kKeyWidth;
+            }
+            return sorted;
+        };
+        check(GSplatSorter::liveThreads() == 0, "no sorter, no sort thread");
+        {
+            std::vector<std::unique_ptr<GSplatSorter>> sorters;
+            for (int i = 0; i < kSorters; ++i) {
+                sorters.push_back(std::make_unique<GSplatSorter>(*centres, centres));
+            }
+            // One sorter gets a new camera all the time; the others must still get their turn.
+            std::vector<bool> done(kSorters, false);
+            std::vector<uint32_t> order;
+            uint32_t visible = 0;
+            int peakThreads = 0;
+            int served = 0;
+            bool allSorted = true;
+            for (int i = 1; i < kSorters; ++i) {
+                sorters[static_cast<size_t>(i)]->setCamera(Vector3(0.0f, 0.0f, -1.0f), Vector3(0.0f, 0.0f, 1.0f));
+            }
+            for (int spin = 0; spin < 5000 && served < kSorters - 1; ++spin) {
+                sorters[0]->setCamera(Vector3(static_cast<float>(spin), 0.0f, -1.0f), Vector3(0.0f, 0.0f, 1.0f));
+                peakThreads = std::max(peakThreads, GSplatSorter::liveThreads());
+                for (int i = 1; i < kSorters; ++i) {
+                    if (!done[static_cast<size_t>(i)] && sorters[static_cast<size_t>(i)]->fetchResult(order, visible)) {
+                        done[static_cast<size_t>(i)] = true;
+                        ++served;
+                        allSorted = allSorted && visible == kCount && farthestFirst(order, true);
+                    }
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            std::printf("  %d sorters on %d of at most %d threads\n", kSorters, peakThreads, GSplatSorter::maxThreads());
+            check(served == kSorters - 1 && allSorted,
+                "every sorter is served, each with its own correct order, while one is kept busy");
+            check(peakThreads >= 1 && peakThreads <= GSplatSorter::maxThreads(),
+                "by no more threads than the bound");
+
+            // A later camera replaces the order: looking the other way reverses it.
+            sorters[1]->setCamera(Vector3(0.0f, 0.0f, 2.0f * kCount), Vector3(0.0f, 0.0f, -1.0f));
+            bool reversed = false;
+            for (int spin = 0; spin < 5000 && !reversed; ++spin) {
+                reversed = sorters[1]->fetchResult(order, visible) && farthestFirst(order, false);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            check(reversed, "a sorter's next camera is sorted too");
+
+            // Destroyed while queued and while being sorted.
+            for (auto& sorter : sorters) {
+                sorter->setCamera(Vector3(5.0f, 5.0f, 5.0f), Vector3(0.0f, 1.0f, 0.0f));
+            }
+        }
+        check(GSplatSorter::liveThreads() == 0, "the last sorter gone, the pool's threads are too");
     }
 
     return finish("gsplat sort direction");

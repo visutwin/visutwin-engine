@@ -7,8 +7,11 @@
 #include "gsplatSortKeys.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <deque>
 #include <limits>
+#include <thread>
 
 namespace visutwin::canvas
 {
@@ -16,10 +19,105 @@ namespace visutwin::canvas
     {
         constexpr int NUM_BINS = GSPLAT_SORT_BINS;
         constexpr int CHUNK_SIZE = 256;
+        constexpr int kMaxPoolThreads = 4;
+
+        std::atomic<int> livePoolThreads{0};
+    }
+
+    /// The threads every sorter shares. Lock order: a sorter's mutex, then the pool's.
+    class GSplatSortPool
+    {
+    public:
+        /// The process's pool, made for the first sorter and destroyed with the last.
+        static std::shared_ptr<GSplatSortPool> acquire()
+        {
+            static std::mutex mutex;
+            static std::weak_ptr<GSplatSortPool> shared;
+            std::lock_guard lock(mutex);
+            auto pool = shared.lock();
+            if (!pool) {
+                pool = std::make_shared<GSplatSortPool>();
+                shared = pool;
+            }
+            return pool;
+        }
+
+        ~GSplatSortPool()
+        {
+            {
+                std::lock_guard lock(_mutex);
+                _quit = true;
+            }
+            _wake.notify_all();
+            for (auto& thread : _threads) {
+                thread.join();
+            }
+            livePoolThreads -= static_cast<int>(_threads.size());
+        }
+
+        void submit(GSplatSorter* sorter)
+        {
+            {
+                std::lock_guard lock(_mutex);
+                _queue.push_back(sorter);
+                // A thread per waiting sorter, up to the bound.
+                if (_queue.size() > _idle && static_cast<int>(_threads.size()) < GSplatSorter::maxThreads()) {
+                    _threads.emplace_back([this] { loop(); });
+                    ++livePoolThreads;
+                }
+            }
+            _wake.notify_one();
+        }
+
+        /// Takes a waiting sorter out; false when a thread already has it.
+        bool cancel(GSplatSorter* sorter)
+        {
+            std::lock_guard lock(_mutex);
+            return std::erase(_queue, sorter) > 0;
+        }
+
+    private:
+        void loop()
+        {
+            for (;;) {
+                GSplatSorter* sorter = nullptr;
+                {
+                    std::unique_lock lock(_mutex);
+                    ++_idle;
+                    _wake.wait(lock, [this] { return !_queue.empty() || _quit; });
+                    --_idle;
+                    if (_quit) {
+                        return;
+                    }
+                    sorter = _queue.front();
+                    _queue.pop_front();
+                }
+                sorter->runPending();
+            }
+        }
+
+        std::mutex _mutex;
+        std::condition_variable _wake;
+        std::deque<GSplatSorter*> _queue;
+        std::vector<std::thread> _threads;
+        size_t _idle = 0;
+        bool _quit = false;
+    };
+
+    int GSplatSorter::maxThreads()
+    {
+        static const int count = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 1,
+            kMaxPoolThreads);
+        return count;
+    }
+
+    int GSplatSorter::liveThreads()
+    {
+        return livePoolThreads.load();
     }
 
     GSplatSorter::GSplatSorter(const std::span<const float> centers, std::shared_ptr<const void> owner)
-        : _centersOwner(std::move(owner)), _centers(centers)
+        : _pool(GSplatSortPool::acquire()), _centersOwner(std::move(owner)), _centers(centers)
     {
         // Precompute per-chunk bounding spheres + overall bounds.
         const size_t numVertices = _centers.size() / 3;
@@ -46,31 +144,29 @@ namespace visutwin::canvas
         }
         _boundMin = boundMin;
         _boundMax = boundMax;
-
-        _worker = std::thread([this] { workerLoop(); });
     }
 
     GSplatSorter::~GSplatSorter()
     {
-        {
-            std::lock_guard lock(_mutex);
-            _quit = true;
+        std::unique_lock lock(_mutex);
+        _quit = true;
+        if (_scheduled && _pool->cancel(this)) {
+            _scheduled = false;
         }
-        _condition.notify_all();
-        if (_worker.joinable()) {
-            _worker.join();
-        }
+        // A pool thread that has it finishes its sort first.
+        _unscheduled.wait(lock, [this] { return !_scheduled; });
     }
 
     void GSplatSorter::setCamera(const Vector3& position, const Vector3& direction)
     {
-        {
-            std::lock_guard lock(_mutex);
-            _requestPosition = position;
-            _requestDirection = direction;
-            _requestPending = true;
+        std::lock_guard lock(_mutex);
+        _requestPosition = position;
+        _requestDirection = direction;
+        _requestPending = true;
+        if (!_scheduled) {
+            _scheduled = true;
+            _pool->submit(this);
         }
-        _condition.notify_one();
     }
 
     bool GSplatSorter::fetchResult(std::vector<uint32_t>& outOrder, uint32_t& outVisibleCount)
@@ -85,37 +181,45 @@ namespace visutwin::canvas
         return true;
     }
 
-    void GSplatSorter::workerLoop()
+    void GSplatSorter::runPending()
     {
-        for (;;) {
-            Vector3 position, direction;
-            {
-                std::unique_lock lock(_mutex);
-                _condition.wait(lock, [this] { return _requestPending || _quit; });
-                if (_quit) {
-                    return;
-                }
-                position = _requestPosition;
-                direction = _requestDirection;
-                _requestPending = false;
+        Vector3 position, direction;
+        {
+            std::lock_guard lock(_mutex);
+            if (_quit || !_requestPending) {
+                // Nothing of this sorter may be touched once the lock is released.
+                _scheduled = false;
+                _unscheduled.notify_all();
+                return;
             }
+            position = _requestPosition;
+            direction = _requestDirection;
+            _requestPending = false;
+        }
 
-            // Skip when the camera barely moved. Per component, not maxComponent(), which would
-            // drop a NaN lane: a NaN camera must still reach the sort.
-            constexpr float epsilon = 0.001f;
-            const Vector3 movedPosition = (position - _lastPosition).abs();
-            const Vector3 movedDirection = (direction - _lastDirection).abs();
-            if (movedPosition.getX() < epsilon && movedPosition.getY() < epsilon &&
-                movedPosition.getZ() < epsilon &&
-                movedDirection.getX() < epsilon && movedDirection.getY() < epsilon &&
-                movedDirection.getZ() < epsilon) {
-                continue;
-            }
+        // Skip when the camera barely moved. Per component, not maxComponent(), which would
+        // drop a NaN lane: a NaN camera must still reach the sort.
+        constexpr float epsilon = 0.001f;
+        const Vector3 movedPosition = (position - _lastPosition).abs();
+        const Vector3 movedDirection = (direction - _lastDirection).abs();
+        const bool moved = !(movedPosition.getX() < epsilon && movedPosition.getY() < epsilon &&
+            movedPosition.getZ() < epsilon &&
+            movedDirection.getX() < epsilon && movedDirection.getY() < epsilon &&
+            movedDirection.getZ() < epsilon);
+        if (moved) {
             _lastPosition = position;
             _lastDirection = direction;
-
             sort(position, direction);
         }
+
+        std::lock_guard lock(_mutex);
+        if (_quit || !_requestPending) {
+            _scheduled = false;
+            _unscheduled.notify_all();
+            return;
+        }
+        // A camera came in meanwhile: to the back of the queue, so the other sorters get a turn.
+        _pool->submit(this);
     }
 
     void GSplatSorter::sort(const Vector3& position, const Vector3& direction)
@@ -140,16 +244,20 @@ namespace visutwin::canvas
             static_cast<int>(std::lround(std::log2(std::max(1.0, static_cast<double>(numVertices) / 4.0))))));
         const uint32_t bucketCount = (1u << compareBits) + 1u;
 
-        _distances.resize(numVertices);
-        _countBuffer.assign(bucketCount, 0u);
-        _order.resize(numVertices);
+        // Scratch of the pool thread, shared by every sorter it serves.
+        static thread_local std::vector<uint32_t> distances;
+        static thread_local std::vector<uint32_t> countBuffer;
+        static thread_local std::vector<uint32_t> order;
+        distances.resize(numVertices);
+        countBuffer.assign(bucketCount, 0u);
+        order.resize(numVertices);
 
         const float range = maxDist - minDist;
         if (range < 1e-6f) {
             for (size_t i = 0; i < numVertices; ++i) {
-                _distances[i] = 0;
+                distances[i] = 0;
             }
-            _countBuffer[0] = static_cast<uint32_t>(numVertices);
+            countBuffer[0] = static_cast<uint32_t>(numVertices);
         } else {
             // Coarse histogram over chunks: distribute sort-key bits by density.
             int binCount[NUM_BINS] = {};
@@ -187,24 +295,24 @@ namespace visutwin::canvas
             keyParams.binBase = binBase;
             keyParams.binDivider = binDivider;
             keyParams.bucketCount = bucketCount;
-            computeGSplatSortKeys(_centers.data(), numVertices, keyParams, _distances.data());
+            computeGSplatSortKeys(_centers.data(), numVertices, keyParams, distances.data());
             for (size_t i = 0; i < numVertices; ++i) {
-                _countBuffer[_distances[i]]++;
+                countBuffer[distances[i]]++;
             }
         }
 
         // Prefix sum, then scatter — ascending distance along the view direction.
         for (uint32_t i = 1; i < bucketCount; ++i) {
-            _countBuffer[i] += _countBuffer[i - 1];
+            countBuffer[i] += countBuffer[i - 1];
         }
         for (size_t i = 0; i < numVertices; ++i) {
-            _order[--_countBuffer[_distances[i]]] = static_cast<uint32_t>(i);
+            order[--countBuffer[distances[i]]] = static_cast<uint32_t>(i);
         }
 
         // Splats behind the camera occupy the front of the ascending order.
         const float cameraDist = position.dot(direction);
         const auto distAt = [&](const size_t i) {
-            return Vector3::load(&_centers[static_cast<size_t>(_order[i]) * 3]).dot(direction) - cameraDist;
+            return Vector3::load(&_centers[static_cast<size_t>(order[i]) * 3]).dot(direction) - cameraDist;
         };
         size_t behindCount = 0;
         {
@@ -225,7 +333,7 @@ namespace visutwin::canvas
             std::lock_guard lock(_mutex);
             _resultOrder.resize(numVertices);
             for (size_t i = 0; i < numVertices; ++i) {
-                _resultOrder[i] = _order[numVertices - 1 - i];
+                _resultOrder[i] = order[numVertices - 1 - i];
             }
             _resultVisibleCount = static_cast<uint32_t>(numVertices - behindCount);
             _resultReady = true;

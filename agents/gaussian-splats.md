@@ -9,6 +9,18 @@ Part of the agent guidelines: `AGENTS.md` holds the rules that bind everywhere a
 Each entry has cost real time and is self-contained: the incident that produced it is in the
 local `ENGINEERING-LOG.md` where that file is present, but no rule here depends on reading it.
 
+- **The CPU sorters share ONE bounded thread pool** (`GSplatSortPool` in
+  `scene/gsplat/gsplatSorter.cpp`, at most `GSplatSorter::maxThreads()` threads, made for the
+  first sorter and destroyed with the last). A sorter is in the queue at most once and its
+  latest camera replaces an unsorted one; after a sort it goes to the BACK of the queue if
+  another camera came in, so one moving view cannot starve the rest. Lock order is the
+  sorter's mutex, then the pool's. A sorter's destructor takes it out of the queue or waits
+  out the one sort a thread has it for, so the pool never holds a dead pointer. The sort's
+  scratch is the pool thread's (`thread_local`), not the sorter's; the centres are read in
+  place from the resource the sorter keeps alive, so nothing may write them while a sorter
+  lives. An instance makes its sorter on the first threaded sort, never for a GPU-sorted one.
+  With more CPU-sorted instances than threads the sorts take turns: an order arrives later,
+  it is never wrong (`tests/gsplatSortTests.cpp`).
 - **A gaussian splat may be sorted and culled on the GPU, per camera and per frame**
   (`GSplatComponent::setGpuSort`, off by default; `scene/gsplat/gsplatGpuSorter.h`, the
   program `gsplat-sort`). Before any pass draws, `Renderer::dispatchGSplatSorts` runs six
