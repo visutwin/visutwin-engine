@@ -54,6 +54,13 @@ wins every depth test on Vulkan.
 Each entry has cost real time and is self-contained: the incident that produced it is in the
 local `ENGINEERING-LOG.md` where that file is present, but no rule here depends on reading it.
 
+- **A black frame on Metal is usually a FAILED command buffer, and the log says so.** A shader
+  that runs too long (one fragment looping over tens of thousands of texture reads did it)
+  makes macOS declare a GPU hang; its recovery discards the buffers in flight, may flicker the
+  whole screen, and then ignores the process's buffers for a while ("Ignored for causing
+  prior/excessive GPU errors"), so frames are presented undrawn. `flushCommands` gives every
+  buffer a completion handler that logs the failure (the first four, then every 256th). Bound
+  the work of a single fragment; do not look for the cause in the frame that came out black.
 - **An offline bake needs the per-draw uniform RINGS, which are frame-scoped, and a bake
   BEFORE THE FIRST FRAME (an env atlas built at load time, as upstream's examples do) is
   the special case.** `frameStart` is what advances a ring onto a region of its own. Before

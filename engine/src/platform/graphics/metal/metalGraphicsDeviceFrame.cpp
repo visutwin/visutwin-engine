@@ -13,6 +13,7 @@
 #include <typeinfo>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <ranges>
@@ -35,6 +36,29 @@
 
 namespace visutwin::canvas
 {
+    namespace
+    {
+        // A buffer the system failed drew nothing. After a GPU hang (a shader that ran too long)
+        // the recovery discards what is in flight and then ignores the process's buffers for a
+        // while, which shows as black frames.
+        void reportFailedCommandBuffer(MTL::CommandBuffer* buffer)
+        {
+            if (buffer->status() != MTL::CommandBufferStatusError) {
+                return;
+            }
+            static std::atomic<uint64_t> failures{0};
+            const uint64_t count = failures.fetch_add(1, std::memory_order_relaxed) + 1;
+            // The first few, then every 256th: a recovery fails hundreds in a row.
+            if (count > 4 && count % 256 != 0) {
+                return;
+            }
+            const NS::Error* error = buffer->error();
+            const NS::String* text = error ? error->localizedDescription() : nullptr;
+            spdlog::error("Metal command buffer failed and its passes were dropped ({} so far): {}", count,
+                text ? text->utf8String() : "no description");
+        }
+    }
+
     void MetalGraphicsDevice::onFrameStart()
     {
         if (!_metalLayer) {
@@ -273,6 +297,7 @@ namespace visutwin::canvas
             return false;
         }
         if (_openCommandBuffer) {
+            _openCommandBuffer->addCompletedHandler(&reportFailedCommandBuffer);
             _openCommandBuffer->commit();
             _openCommandBuffer->release();
             _openCommandBuffer = nullptr;
