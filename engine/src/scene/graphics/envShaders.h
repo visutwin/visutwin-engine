@@ -28,7 +28,8 @@ namespace visutwin::canvas::env_shaders
         uint32_t face = 0u;
         uint32_t level = 0u;
         uint32_t sourceSize = 1u;
-        uint32_t _pad0 = 0u;
+        /// 0: source to target; 1: the source's linear average, not encoded; 2: from such an average.
+        uint32_t stage = 0u;
     };
     static_assert(sizeof(CubeMipsUniforms) == 16);
 

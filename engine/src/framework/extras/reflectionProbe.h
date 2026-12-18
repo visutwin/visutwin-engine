@@ -12,6 +12,7 @@
 #include "core/math/color.h"
 #include "core/math/vector3.h"
 #include "framework/ownedEntity.h"
+#include "scene/graphics/envBake.h"
 
 namespace visutwin::canvas
 {
@@ -86,7 +87,7 @@ namespace visutwin::canvas
 
         std::shared_ptr<Texture> _capture;   // level 0 only: what the face cameras render into
         std::shared_ptr<Texture> _cube;      // mipmapped, filled from _capture by update()
-        std::vector<std::shared_ptr<RenderTarget>> _mipTargets;
+        CubeMipsCache _mipCache;
         std::vector<std::shared_ptr<RenderTarget>> _faceTargets;
 
         OwnedEntity _node;

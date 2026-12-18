@@ -48,7 +48,10 @@ halves diverge in opposite directions, test the mirror before theorising. Instea
    default 40 units leaves a large scene entirely past it, and unshadowed.
 9. `VISUTWIN_FIXED_DT=seconds` replaces the measured frame time, so an animated
    example reaches the same state at the same frame in every run. With it, two runs
-   of one binary are bit-identical and two builds CAN be screenshot-diffed.
+   of one binary are bit-identical and two builds CAN be screenshot-diffed. The step is
+   taken once per frame that RENDERED (an iteration after one that ended no frame gets a
+   zero step), because a capture counts rendered frames and a window slow to become
+   drawable, as under several examples started at once, would otherwise run the scene ahead.
 10. `VISUTWIN_LOCAL_LIGHT=x,y,z,intensity,range[,shadows[,spotAngle[,clustered]]]` adds a
     white omni light, which under the default clustered lighting goes through the CLUSTER
     loop. The frame minus a run without it is that light alone; compare it across backends.

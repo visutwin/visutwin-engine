@@ -5,7 +5,8 @@
 //
 // One mip of one face of a gamma-encoded cube as the LINEAR average of its level-0 texels
 // (a blit averages encoded values and darkens bright features). Taps land on texel centres.
-// `linear` serves a cube storing linear colours: a plain average.
+// `linear` serves a cube storing linear colours: a plain average. `stage` splits the average in
+// two, through a linear copy of a coarse level, so no fragment reads the whole face.
 //
 // @variant gamma: CUBE_MIPS_GAMMA=1
 // @variant linear: CUBE_MIPS_LINEAR=1
@@ -19,7 +20,7 @@ struct MipUniforms
     uint face;         // 0..5
     uint level;        // the target level; each target texel covers 2^level source texels a side
     uint sourceSize;   // the source's level-0 face size
-    uint pad0;
+    uint stage;        // 0: source to target; 1: the linear average, not encoded; 2: from such an average
 };
 VT_DECLARE_QUAD_UNIFORMS(MipUniforms, u)
 VT_DECLARE_QUAD_CUBE_INPUT0(sourceCube)
@@ -47,7 +48,7 @@ float4 cubeMipsFragment(QuadVarying input) : SV_Target0
 #if defined(CUBE_MIPS_LINEAR)
             sum += s.rgb;
 #else
-            sum += srgbToLinear(s.rgb);
+            sum += u.stage == 2u ? s.rgb : srgbToLinear(s.rgb);
 #endif
             alpha += s.a;
         }
@@ -56,6 +57,6 @@ float4 cubeMipsFragment(QuadVarying input) : SV_Target0
 #if defined(CUBE_MIPS_LINEAR)
     return float4(sum / count, alpha / count);
 #else
-    return float4(linearToSrgb(sum / count), alpha / count);
+    return float4(u.stage == 1u ? sum / count : linearToSrgb(sum / count), alpha / count);
 #endif
 }

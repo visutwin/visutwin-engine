@@ -145,8 +145,7 @@ namespace visutwin::canvas
         }
     }
 
-    bool bakeCubeMipsLinear(GraphicsDevice* device, Texture* source, Texture* target,
-        std::vector<std::shared_ptr<RenderTarget>>& targets)
+    bool bakeCubeMipsLinear(GraphicsDevice* device, Texture* source, Texture* target, CubeMipsCache& cache)
     {
         if (!device || !source || !target || !source->isCubemap() || !target->isCubemap() ||
             source->width() != target->width()) {
@@ -161,45 +160,86 @@ namespace visutwin::canvas
         }
 
         const uint32_t levels = std::max(target->getNumLevels(), 1u);
-        if (targets.size() != static_cast<size_t>(levels) * 6u) {
-            targets.assign(static_cast<size_t>(levels) * 6u, nullptr);
+        if (cache.targets.size() != static_cast<size_t>(levels) * 6u) {
+            cache.targets.assign(static_cast<size_t>(levels) * 6u, nullptr);
         }
 
+        // A texel of level L averages 4^L source texels in one fragment, so the levels past
+        // kCoarseLevel are averaged from a linear float copy of that level instead.
+        constexpr uint32_t kCoarseLevel = 4u;
+        const bool twoStage = levels > kCoarseLevel + 1u && device->textureHalfFloatRenderable();
+        const uint32_t coarseSize = std::max(source->width() >> kCoarseLevel, 1u);
+        if (twoStage && (!cache.coarse || cache.coarse->width() != coarseSize)) {
+            TextureOptions options;
+            options.width = coarseSize;
+            options.height = coarseSize;
+            options.format = PixelFormat::PIXELFORMAT_RGBA16F;
+            options.cubemap = true;
+            options.mipmaps = false;
+            options.numLevels = 1;
+            options.minFilter = FilterMode::FILTER_NEAREST;
+            options.magFilter = FilterMode::FILTER_NEAREST;
+            options.name = "cubeMipsCoarse";
+            cache.coarse = std::make_shared<Texture>(device, options);
+            cache.coarse->upload();
+            cache.coarseTargets.assign(6u, nullptr);
+        }
+
+        const auto targetFor = [&](std::shared_ptr<RenderTarget>& renderTarget, Texture* colorBuffer,
+            const uint32_t face, const uint32_t level) {
+            if (!renderTarget) {
+                RenderTargetOptions targetOptions;
+                targetOptions.graphicsDevice = device;
+                targetOptions.colorBuffer = colorBuffer;
+                targetOptions.face = static_cast<int>(face);
+                targetOptions.mipLevel = static_cast<int>(level);
+                targetOptions.depth = false;
+                targetOptions.samples = 1;
+                targetOptions.name = "cubeMipsLevelFace";
+                renderTarget = device->createRenderTarget(targetOptions);
+            }
+            return renderTarget;
+        };
+
         QuadRender quad(shader);
-        quad.setTexture(0, source);
+        const auto bake = [&](const std::shared_ptr<RenderTarget>& renderTarget, Texture* from, const uint32_t face, const uint32_t level,
+            const uint32_t stage) {
+            if (!renderTarget) {
+                return;
+            }
+            EnvBakePass pass(device, "EnvCubeMips");
+            pass.init(renderTarget);
+
+            env_shaders::CubeMipsUniforms uniforms{};
+            uniforms.face = face;
+            uniforms.level = level;
+            uniforms.sourceSize = from->width();
+            uniforms.stage = stage;
+            quad.setTexture(0, from);
+            quad.setUniforms(uniforms);
+
+            device->startRenderPass(&pass);
+            setBakeRenderState(device);
+            quad.render();
+            device->endRenderPass(&pass);
+        };
 
         device->beginOfflineWork();
-        for (uint32_t level = 0; level < levels; ++level) {
+        if (twoStage) {
             for (uint32_t face = 0; face < 6u; ++face) {
-                auto& renderTarget = targets[static_cast<size_t>(level) * 6u + face];
-                if (!renderTarget) {
-                    RenderTargetOptions targetOptions;
-                    targetOptions.graphicsDevice = device;
-                    targetOptions.colorBuffer = target;
-                    targetOptions.face = static_cast<int>(face);
-                    targetOptions.mipLevel = static_cast<int>(level);
-                    targetOptions.depth = false;
-                    targetOptions.samples = 1;
-                    targetOptions.name = "cubeMipsLevelFace";
-                    renderTarget = device->createRenderTarget(targetOptions);
-                    if (!renderTarget) {
-                        continue;
-                    }
+                bake(targetFor(cache.coarseTargets[face], cache.coarse.get(), face, 0u), source, face, kCoarseLevel, 1u);
+            }
+        }
+        for (uint32_t level = 0; level < levels; ++level) {
+            const bool fromCoarse = twoStage && level > kCoarseLevel;
+            for (uint32_t face = 0; face < 6u; ++face) {
+                const auto renderTarget = targetFor(cache.targets[static_cast<size_t>(level) * 6u + face], target,
+                    face, level);
+                if (fromCoarse) {
+                    bake(renderTarget, cache.coarse.get(), face, level - kCoarseLevel, 2u);
+                } else {
+                    bake(renderTarget, source, face, level, 0u);
                 }
-
-                EnvBakePass pass(device, "EnvCubeMips");
-                pass.init(renderTarget);
-
-                env_shaders::CubeMipsUniforms uniforms{};
-                uniforms.face = face;
-                uniforms.level = level;
-                uniforms.sourceSize = source->width();
-                quad.setUniforms(uniforms);
-
-                device->startRenderPass(&pass);
-                setBakeRenderState(device);
-                quad.render();
-                device->endRenderPass(&pass);
             }
         }
         device->endOfflineWork();

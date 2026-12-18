@@ -205,7 +205,7 @@ namespace visutwin::canvas
             return;
         }
 
-        bakeCubeMipsLinear(_engine->graphicsDevice().get(), _capture.get(), _cube.get(), _mipTargets);
+        bakeCubeMipsLinear(_engine->graphicsDevice().get(), _capture.get(), _cube.get(), _mipCache);
 
         if (!_installed) {
             applyProbe();

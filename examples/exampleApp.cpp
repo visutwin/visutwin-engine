@@ -748,6 +748,7 @@ namespace visutwin::canvas
         // The frame the last pass timings describe: they resolve late and not once per CPU frame.
         int gpuPassVersion = -1;
         int frameIndex = 0;
+        uint64_t previousFramesEnded = 0;
 
         // A scripted capture (VISUTWIN_SCREENSHOT) drops user input before anything sees it;
         // window and quit events still arrive. VISUTWIN_ISOLATE_INPUT=0/1 overrides it.
@@ -772,7 +773,12 @@ namespace visutwin::canvas
             }
 
             const uint64_t nowCounter = SDL_GetPerformanceCounter();
-            const auto dt = fixedDt > 0.0f ? fixedDt : static_cast<float>(
+            // A fixed step is taken once per frame that rendered: a window slow to become
+            // drawable must not run the scene ahead of the frame a capture counts.
+            const uint64_t framesEnded = _engine->graphicsDevice()->framesEnded();
+            const bool renderStalled = frameIndex > 0 && framesEnded == previousFramesEnded;
+            previousFramesEnded = framesEnded;
+            const auto dt = fixedDt > 0.0f ? (renderStalled ? 0.0f : fixedDt) : static_cast<float>(
                 static_cast<double>(nowCounter - previousCounter) / static_cast<double>(perfFrequency));
             previousCounter = nowCounter;
             // Clamped and scaled as Engine::update will, so both see the same time.

@@ -52,10 +52,16 @@ namespace visutwin::canvas
     /**
      * Fill every mip of `target`, a gamma-encoded RGBA8 cube, from level 0 of `source`, averaging in
      * LINEAR light as an sRGB format's mips would (a blit darkens bright features). A float source
-     * is averaged as it is. Pass the same `targets` cache each call. Returns false when unusable.
+     * is averaged as it is. Pass the same `cache` each call. Returns false when unusable.
      */
-    bool bakeCubeMipsLinear(GraphicsDevice* device, Texture* source, Texture* target,
-        std::vector<std::shared_ptr<RenderTarget>>& targets);
+    struct CubeMipsCache
+    {
+        std::vector<std::shared_ptr<RenderTarget>> targets;
+        /// The linear average at a coarse level, which the levels below it are averaged from.
+        std::shared_ptr<Texture> coarse;
+        std::vector<std::shared_ptr<RenderTarget>> coarseTargets;
+    };
+    bool bakeCubeMipsLinear(GraphicsDevice* device, Texture* source, Texture* target, CubeMipsCache& cache);
 
     /**
      * Resample `source` into `request.rects` on `target` across equirect, octahedral and cube
