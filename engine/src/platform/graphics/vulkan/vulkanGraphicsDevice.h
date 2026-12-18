@@ -460,6 +460,15 @@ namespace visutwin::canvas
          */
         void growUniformRingIfNeeded();
 
+        /// A pool with the material and lighting sets, written to the ring's buffer. Replaces
+        /// _persistentDescriptorPool and the two sets; the caller keeps or destroys the old pool.
+        void createUniformRingDescriptorSets();
+
+        /// Mid-frame: the ring moves to a larger buffer (VulkanUniformRingBuffer::spill) and the
+        /// draws that follow bind new sets naming it. False when either could not be made.
+        bool spillUniformRing(VkDeviceSize minBytes);
+        void destroyRetiredUniformRingPools();
+
         /// Points the persistent material and lighting sets at the ring's current buffer; also
         /// used at initialization, so the two cannot drift.
         void writeUniformRingDescriptors();
@@ -864,6 +873,8 @@ namespace visutwin::canvas
         // Feeds the dynamic material (set 0) and lighting (set 2) sets; only the offsets change.
         std::unique_ptr<VulkanUniformRingBuffer> _uniformRing;
         VkDescriptorPool _persistentDescriptorPool = VK_NULL_HANDLE;
+        // Pools whose sets the spilling frame's earlier draws bound; freed behind a device idle.
+        std::vector<VkDescriptorPool> _retiredUniformRingPools;
         VkDescriptorSet _materialDescriptorSet = VK_NULL_HANDLE;
         VkDescriptorSet _lightingDescriptorSet = VK_NULL_HANDLE;
         VkDeviceSize _uboOffsetAlignment = 256;

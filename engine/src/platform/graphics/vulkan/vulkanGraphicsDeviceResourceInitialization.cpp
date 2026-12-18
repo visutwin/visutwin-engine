@@ -365,9 +365,14 @@ namespace visutwin::canvas
         // The per-draw uniform ring; slot sizes are aligned to the dynamic-UBO granularity.
         constexpr VkDeviceSize kRegionBytes = 8u * 1024u * 1024u;  // 8 MB / frame
         _uniformRing = std::make_unique<VulkanUniformRingBuffer>(
-            _vmaAllocator, kMaxFramesInFlight, kRegionBytes, _uboOffsetAlignment);
+            _vmaAllocator, kMaxFramesInFlight, kRegionBytes, _uboOffsetAlignment,
+            std::max<VkDeviceSize>(kPerDrawUniformCapacity, sizeof(VulkanLightingUBO)));
+        createUniformRingDescriptorSets();
+    }
 
-        // Never reset: the two sets name the stable ring buffer and only their dynamic offsets
+    void VulkanGraphicsDevice::createUniformRingDescriptorSets()
+    {
+        // Never reset: the two sets name the ring's buffer and only their dynamic offsets
         // change per draw.
         std::array<VkDescriptorPoolSize, 1> sizes{};
         sizes[0] = {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 3};   // the material block, its lanes, the lighting
@@ -583,6 +588,7 @@ namespace visutwin::canvas
         _vulkanGpuProfiler.reset();
         _gpuProfiler.reset();
 
+        destroyRetiredUniformRingPools();
         if (_persistentDescriptorPool != VK_NULL_HANDLE)
             vkDestroyDescriptorPool(_device, _persistentDescriptorPool, nullptr);
         _uniformRing.reset();
@@ -650,6 +656,7 @@ namespace visutwin::canvas
         _gpuProfiler.reset();
 
         if (_device != VK_NULL_HANDLE) {
+            destroyRetiredUniformRingPools();
             if (_persistentDescriptorPool != VK_NULL_HANDLE) {
                 vkDestroyDescriptorPool(
                     _device, _persistentDescriptorPool, nullptr);

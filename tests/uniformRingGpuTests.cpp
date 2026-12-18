@@ -5,7 +5,7 @@
 //
 // FrameStats::uniformRing on this build's real device: a small scene uses part of the ring's
 // room; thousands of draws added at once outgrow it, which the growth count, the larger room and
-// the peak report (and, on Vulkan, the frame that left draws out). Label `gpu`.
+// the peak report, and the frame that outgrew it draws every one of them. Label `gpu`.
 // This executable carries the metal-cpp implementation unit.
 #ifdef VISUTWIN_HAS_METAL
 #define NS_PRIVATE_IMPLEMENTATION
@@ -146,7 +146,20 @@ int main()
         const int extra = perBox > 0 ? static_cast<int>(small.uniformRing.capacityBytes / perBox) + 500 : 12000;
         addBoxes(extra);
         std::cout << (extra + 20) << " boxes\n";
-        const FrameStats large = frames(4);
+        // The frame that outgrows the ring, then the frames after it has grown: the same image.
+        const FrameStats outgrowing = frames(1);
+        std::vector<uint8_t> first;
+        const bool readFirst = colour->read(first);
+        const FrameStats large = frames(3);
+        std::vector<uint8_t> later;
+        const bool readLater = colour->read(later);
+        size_t covered = 0;
+        for (size_t i = 0; i + 3 < later.size(); i += 4) {
+            covered += later[i] != later[0] || later[i + 1] != later[1] || later[i + 2] != later[2] ? 1 : 0;
+        }
+        std::cout << "    " << covered << " of " << later.size() / 4 << " pixels drawn\n";
+        check(readFirst && readLater && covered > 0 && first == later,
+            "the frame that outgrew the ring drew every box, as the frames after it");
         print("uniform ring", large.uniformRing);
         print("transform ring", large.transformRing);
         check(large.uniformRing.growths >= 1 && large.uniformRing.capacityBytes > small.uniformRing.capacityBytes,
@@ -154,9 +167,10 @@ int main()
         check(large.uniformRing.usedBytes > small.uniformRing.capacityBytes && sane(large.uniformRing) &&
             sane(large.transformRing), "the frame's use fits the new room and the peak follows it");
         if (backend == Backend::Vulkan) {
-            check(large.uniformRing.overflowFrames >= 1, "Vulkan reports the frame that left draws out before it grew");
+            check(outgrowing.uniformRing.overflowFrames == 1 && large.uniformRing.overflowFrames == 1,
+                "Vulkan reports the one frame that spilled into a larger buffer");
         } else {
-            check(large.uniformRing.overflowFrames == 0, "Metal grows inside the frame and leaves nothing out");
+            check(large.uniformRing.overflowFrames == 0, "Metal grows in place and counts no spill");
         }
         const FrameStats steady = frames(2);
         check(steady.uniformRing.growths == large.uniformRing.growths &&

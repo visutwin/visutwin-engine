@@ -20,7 +20,7 @@ namespace visutwin::canvas
         uint64_t usedBytes = 0;       ///< what the last frame asked for, fitted or not
         uint64_t peakBytes = 0;       ///< the most any frame asked for since the device was made
         uint32_t growths = 0;         ///< reallocations since the device was made
-        /// Frames that left draws out for want of room (Vulkan; Metal grows inside the frame).
+        /// Frames that outgrew the room and spilled into a larger buffer (Vulkan; Metal counts a growth).
         uint32_t overflowFrames = 0;
     };
 

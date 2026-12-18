@@ -74,8 +74,8 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   `MetalUniformBinder::sharedDefaultBlockKey()` for a draw with no material at all, whose
   default block is uploaded once a pass (every opaque shadow caster and prepass draw
   carries it).
-- **The per-draw uniform rings GROW; Metal's inside the frame, Vulkan's at the next
-  frame boundary.** Metal's two rings (`MetalUniformRingBuffer`: transform, and the
+- **The per-draw uniform rings GROW inside the frame on both backends; Vulkan's then
+  settles at the next frame boundary.** Metal's two rings (`MetalUniformRingBuffer`: transform, and the
   material + lighting slots) start at 256 slots a frame and DOUBLE on the allocation that
   does not fit: the new buffer takes over, the frame continues in its own region of it,
   and the old buffer is retired until `kMaxInflightFrames` frame starts later, since the
@@ -87,18 +87,25 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   (`ambient-occlusion`'s VRAM 249.5 MB against upstream's 171; now 177). Starting at one
   slot, `taa`, `ambient-occlusion` and `clustered-lighting` grow 13-17 times in their first
   frames and render them bit-identically to a ring that never grows; skipping the slot-2
-  rebind moves 147k pixels. Vulkan's ring cannot do the same: its offsets are named by
-  persistent dynamic-UBO descriptor sets. It counts what the frame ASKED for (including
-  what did not fit) and reallocates at the next frame boundary behind `vkDeviceWaitIdle`,
-  then REWRITES the two descriptor sets through `writeUniformRingDescriptors`, which is
-  also what initialization calls so the two cannot describe the buffer differently. The
-  overflowing Vulkan frame skips the excess draws (a variable-size bump allocator cannot
-  alias safely) and says so once; a skipped draw never asks for what it would have
-  needed, so growth is `max(requested, current * 2)` and a first overflow can take two
-  frames to settle.
+  rebind moves 147k pixels. Vulkan's ring cannot do the same in place: its offsets are named
+  by persistent dynamic-UBO descriptor sets, which the draws already recorded hold. A frame
+  that fills its region SPILLS (`VulkanUniformRingBuffer::spill`, `spillUniformRing`): the
+  ring moves to a larger buffer holding every byte at the SAME offset plus an extension the
+  rest of the frame allocates from, and the draws that follow bind NEW material and lighting
+  sets from a new pool (`createUniformRingDescriptorSets`). So an offset handed out before a
+  spill stays valid against either buffer, and nothing may cache `_materialDescriptorSet`,
+  `_lightingDescriptorSet` or `buffer()` across an `allocateUniform`. The buffer and pool
+  left behind live until the next frame start, where `growUniformRingIfNeeded` idles the
+  device (`vkDeviceWaitIdle`, one stall per growth), frees them, reallocates to
+  `max(requested, current * 2)` a frame and REWRITES the two sets through
+  `writeUniformRingDescriptors`, which is also what creating them calls so the two paths
+  cannot describe the buffer differently. No draw is skipped unless the larger buffer cannot
+  be made. Every buffer ends in a reserve as wide as the widest dynamic range, so an
+  allocation at the very end still binds inside it.
   `FrameStats::uniformRing` / `transformRing` (`GraphicsDevice::uniformRingStats`) report each
-  ring's room, the last frame's demand, the peak, the growths and (Vulkan) the frames that left
-  draws out; a new ring or a new growth path keeps those counts (`tests/uniformRingGpuTests.cpp`).
+  ring's room, the last frame's demand, the peak, the growths and (Vulkan) the frames that
+  spilled; a new ring or a new growth path keeps those counts, and `tests/uniformRingGpuTests.cpp`
+  holds that the spilling frame draws the same image as the frames after it.
 - **A matrix palette is uploaded once a FRAME, named by a version, and Metal's palette
   ring grows at a frame boundary, as Vulkan's uniform ring does.** `SkinInstance` and `SkinBatchInstance` take a new
   `paletteVersion()` (`GraphicsDevice::nextPaletteVersion()`, process-wide, never 0)

@@ -264,9 +264,31 @@ namespace visutwin::canvas
         }
         // Frames in flight still use sets naming the old buffer: drain first (a stall per growth).
         vkDeviceWaitIdle(_device);
+        destroyRetiredUniformRingPools();
         if (_uniformRing->growIfNeeded()) {
             writeUniformRingDescriptors();
         }
+    }
+
+    void VulkanGraphicsDevice::destroyRetiredUniformRingPools()
+    {
+        for (const VkDescriptorPool pool : _retiredUniformRingPools) {
+            vkDestroyDescriptorPool(_device, pool, nullptr);
+        }
+        _retiredUniformRingPools.clear();
+    }
+
+    bool VulkanGraphicsDevice::spillUniformRing(const VkDeviceSize minBytes)
+    {
+        if (!_uniformRing->spill(minBytes)) {
+            return false;
+        }
+        // The draws already recorded keep the sets naming the buffer the ring left.
+        const VkDescriptorPool previous = _persistentDescriptorPool;
+        _persistentDescriptorPool = VK_NULL_HANDLE;
+        _retiredUniformRingPools.push_back(previous);
+        createUniformRingDescriptorSets();
+        return true;
     }
 
     UniformRingStats VulkanGraphicsDevice::uniformRingStats() const
@@ -277,13 +299,16 @@ namespace visutwin::canvas
     std::optional<uint32_t> VulkanGraphicsDevice::allocateUniform(
         const void* data, const VkDeviceSize size)
     {
-        const auto offset = _uniformRing->allocate(data, size);
+        auto offset = _uniformRing->allocate(data, size);
+        if (!offset && spillUniformRing(size)) {
+            offset = _uniformRing->allocate(data, size);
+        }
         if (!offset && !_uniformOverflowReportedThisFrame) {
             _uniformOverflowReportedThisFrame = true;
             spdlog::warn(
                 "VulkanGraphicsDevice: uniform ring allocation failed "
-                "(requested {}, used {} of {} bytes); the draws past this point are "
-                "skipped for this frame and the ring grows before the next one",
+                "(requested {}, used {} of {} bytes) and no larger buffer could be made; the "
+                "draws past this point are skipped for this frame",
                 size, _uniformRing->usedBytes(),
                 _uniformRing->capacityPerFrame());
         }
