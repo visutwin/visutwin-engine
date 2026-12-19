@@ -52,7 +52,7 @@ visutwin-engine/
     shaders/slang/  # every engine shader, once, in Slang: programs/, modules/, forward/ (the forward chunks)
   agents/          # Topic files of the agent guidelines (indexed in AGENTS.md)
   capi/            # The C API: include/visutwin/visutwin.h (C99), the visutwin_engine_c shared library, a C example
-  examples/        # 202 example applications derived from ExampleApp, in src/<category>/<name>.cpp named as upstream's: upstream ports + five original scenes (camera-frame/ambient-occlusion-davinci, graphics/order-independent-transparency, graphics/visibility-range, graphics/mesh-lod, graphics/clustered-decals)
+  examples/        # Example applications derived from ExampleApp, in src/<category>/<name>.cpp named as upstream's: upstream ports + five original scenes (camera-frame/ambient-occlusion-davinci, graphics/order-independent-transparency, graphics/visibility-range, graphics/mesh-lod, graphics/clustered-decals)
   tests/           # Unit tests + Vulkan validation smoke test
   assets/          # Shared assets (models, textures, HDR environments)
   tools/           # Build/utility scripts
@@ -97,7 +97,7 @@ ctest --preset default
 - **The tree builds with ZERO warnings under `-Wall -Wextra`** (`VISUTWIN_WARNINGS`, on
   by default; `-Wmissing-field-initializers` is off because `Desc{name}` partial
   aggregate init is an idiom here). Every CI job that builds the tree adds
-  `-DVISUTWIN_WARNINGS_AS_ERRORS=ON` (the Linux GCC 14 one since 2026-11-11), so a new
+  `-DVISUTWIN_WARNINGS_AS_ERRORS=ON`, so a new
   warning fails the build. GCC warns where Apple clang does not: `cond ? ENUM_VALUE : 0u`
   mixes an enum and an unsigned (`-Wextra`), so cast the enumerator (`uint32_t{VT_X}`). Keep a
   parameter a virtual default ignores by commenting its NAME out, not by `(void)`; a
@@ -105,7 +105,7 @@ ctest --preset default
   because Release drops the assert and a Release build warns where Debug does not.
 - **CI's macOS compiler is OLDER than the local one** (Xcode 16.4's Apple clang 17 on the
   `macos-15` runners; Apple clang 21 here), and the local one accepts code it rejects. The
-  one that broke CI for three days: a member of a REFERENCE parameter in a constant
+  known case: a member of a REFERENCE parameter in a constant
   expression (`constexpr auto n = std::size(block.lights)` with `block` a parameter), legal
   only under P2280, which clang implements from 20. Take such a size from the TYPE
   (`std::extent_v<decltype(T::member)>`). GCC 14 on the Linux job accepts it too, so only
@@ -116,11 +116,11 @@ ctest --preset default
   that uses `std::sqrt`, `uint32_t` or `std::array` without including them builds
   on macOS and fails on Linux, and one such header can cascade into dozens of failed
   files. Include what you use; the Linux CI job is what catches it.
-- **The engine's only UI is its own: no ImGui or ImPlot.** They left the engine (2026-11-10):
-  its UI is the element system (screens, text, images, layout groups, scroll views) and the
+- **The engine's only UI is its own: no ImGui or ImPlot.** Its UI is the
+  element system (screens, text, images, layout groups, scroll views) and the
   small widget kit built from it in `framework/ui` (panels, labels, buttons, checkboxes, radio
   groups, sliders, tables, charts; ARCHITECTURE.md, Widget kit), which tool panels are meant
-  to use. geo, viz and robotics draw their panels with it too (2026-12-05); none links ImGui.
+  to use. geo, viz and robotics draw their panels with it too; none links ImGui.
   Code outside the engine that draws into the frame itself has two backend hooks, which must
   survive any refactor of the frame end: Metal's `openCommandBuffer()` with
   `frameDrawable()`, and Vulkan's `beginOverlayRendering()` / `endOverlayRendering()`,
@@ -219,8 +219,8 @@ category too.
 
 ## Topic files (`agents/`)
 
-Subsystem rules and traps live in `agents/<topic>.md`, moved there word for word from this
-file. Read the matching file BEFORE changing code in that area; each entry stands alone.
+Subsystem rules and traps live in `agents/<topic>.md`. Read the matching file BEFORE
+changing code in that area; each entry stands alone.
 
 - **[`agents/build-and-ci.md`](agents/build-and-ci.md)** — Build options, CI jobs, sanitizers, golden images, toolchain and vcpkg traps.
 - **[`agents/shaders.md`](agents/shaders.md)** — Slang single-source shaders, the shader system, shader creation and caches, and the contracts for material uniforms, shader features, texture slots and Metal buffer slots.
@@ -261,35 +261,15 @@ convention, the SSAO/prepass pairing, camera priority, PCSS, lightmaps and probe
 wide lines, parallax, opacity dither, the scalar maps, normal-map
 scaling and the Nishita atmosphere. Read that file before touching any of them.
 
-What stays in this file is only what bites during UNRELATED work; the rest is in `agents/`.
-
-## Reference kept elsewhere
-
-`ARCHITECTURE.md` holds the per-subsystem detail: the examples harness and its two
-backend rules, layers and depth state, the ECS, the graphics abstraction, and the
-asset pipeline. The rules from those sections that bind while working on them are
-in the topic files (`agents/`).
-
-## SIMD Math
-
-Multi-backend: scalar, SSE, Apple SIMD, NEON. Controlled via `USE_SIMD_MATH` /
-`USE_SIMD_PREFER_NEON` in `defines.h`. `USE_SIMD_MATH` **is** set, so on Apple
-Silicon the Apple SIMD backend is the active path and scalar is the fallback.
-
 ## Coding Conventions
 
 - `shared_ptr` for ownership (replaces JS GC), raw pointers for non-owning references
 - `_camelCase` for private members
 - `camelCase()` for getters, `setCamelCase()` for setters
-- **Comments say what the code cannot, briefly.** A comment states a non-obvious
-  constraint, a reason, or a trap at the line it guards, in one or two sentences. No
-  history, incident stories, measurements or "until <date> this did X" (that is the
-  engineering log); no restating the code, the signature or the field list a function
-  copies; a contract already in this file or `ARCHITECTURE.md` is named in a few words,
-  not explained again. A doc comment says what a declaration does and what the caller
-  must know, not how it is implemented. An obvious getter, setter or member gets no
-  comment. A comment that no longer matches the code is deleted or fixed in the same
-  change that makes it stale.
+- **Comments say what the code cannot, in a sentence or two**: a non-obvious constraint,
+  reason or trap at the line it guards. History, incident stories and measurements go in
+  the engineering log; a contract already in this file, `agents/` or `ARCHITECTURE.md` is
+  named in a few words, not explained again.
 - `DEVIATION:` comments where diverging from upstream behaviour or algorithms: the
   deviation and its reason, a sentence or two. Put it at the code it describes; this
   file records only the ones that would change a design decision before you open a file.
