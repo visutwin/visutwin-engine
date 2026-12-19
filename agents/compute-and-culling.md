@@ -44,7 +44,7 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   the camera's stored ones (`storeShaderMatrices`, from the forward view) unless the producer
   passes its own: a producer that publishes BEFORE the camera has drawn in the frame must pass
   the matrix its depth is drawn with, as the camera frame does (it publishes in its first pass,
-  and passes `prepassViewProjection`); until 2026-11-07 it did not, and its handle carried the
+  and passes `prepassViewProjection`); it once did not, and its handle carried the
   previous frame's matrices, so a kernel unprojecting the depth placed every point where the
   camera looked a frame earlier. `tests/sceneDepthPublishTests.cpp` holds it, with and
   without TAA jitter. The texture is held WEAKLY,

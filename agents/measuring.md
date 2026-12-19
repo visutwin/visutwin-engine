@@ -211,9 +211,9 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   1-2%; across processes the same pass moved 2x.
 - **Our HUD's GPU figure and upstream's are not comparable as read, for three reasons
   that are not the profiler** (both profilers reproduce `xctrace` per-encoder intervals
-  within 10%). (1) PIXELS: since 2026-10-06 both render 900x700 pixels for a 900x700
+  within 10%). (1) PIXELS: both render 900x700 pixels for a 900x700
   window (`ExampleApp` at one pixel per point, upstream's `GraphicsDevice` capping
-  `maxPixelRatio` at 1); measurements before that date ran ours at a 1800x1400 drawable
+  `maxPixelRatio` at 1); earlier measurements ran ours at a 1800x1400 drawable
   on Retina, four times the pixels. Both multisample the back buffer 4x unless the example
   turns it off, as upstream's do. (2) CLOCK: the
   `gpu-performance-state-intervals` table shows the GPU in its MINIMUM state 55-88% of the

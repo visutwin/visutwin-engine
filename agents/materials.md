@@ -171,7 +171,7 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   differs from a literal 0.04 wherever a metallic-rough material carries
   `KHR_materials_ior` or a black specular colour: `procedural-sky`'s sand
   (`specularColorFactor [0,0,0]` — no specular at all, as upstream), `materials/material-refraction`
-  (IOR 1.33) and, until its removal on 2026-11-04 with the old `post-processing` scene, the
+  (IOR 1.33) and, until its removal with the old `post-processing` scene, the
   mosquito amber (1.55).
 - **Anisotropy has a DIRECTION** (`StandardMaterial::setAnisotropyRotation`, degrees,
   upstream `material_anisotropyRotation`): `T' = cos r * T + sin r * B` in both

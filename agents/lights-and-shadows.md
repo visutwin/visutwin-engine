@@ -323,8 +323,8 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   Vulkan binds no comparison sampler (MoltenVK's sampler limit), so `shadowTap` /
   `directionalShadowTap` GATHER the four texels at the corner they share and blend the
   comparisons by a fraction computed in the shader, and `pcf3x3Taps` / `pcf5x5Taps` are
-  upstream's kernels, shared by the directional, local and clustered-atlas paths. Until
-  2026-10-06 Vulkan compared 9 or 25 texels with uniform weights: every shadow edge a
+  upstream's kernels, shared by the directional, local and clustered-atlas paths. Vulkan
+  once compared 9 or 25 texels with uniform weights: every shadow edge a
   staircase of whole texels, invisible at small texels and plain where a texel covers
   several pixels (`graphics/batching-dynamic`'s 150 m shadow distance: 14k pixels off by up to 107
   counts; now none above 6, and every golden case agrees across backends to a few

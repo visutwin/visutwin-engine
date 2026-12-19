@@ -106,7 +106,7 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   (a camera frame effect, a render pass, a reader, a wide-line renderer) is released in the
   example's `destroy()` hook, which runs while the engine is alive; left to the example's
   destructor it outlives the window and SDL, and the harness logs "the graphics device outlived
-  the engine". All 197 examples exit 0 on both backends without that line (2026-11-10). A new static cache keyed on a device
+  the engine". All 197 examples exit 0 on both backends without that line. A new static cache keyed on a device
   must not hold the device (or anything that does) beyond the engine's `destroy()`:
   `tests/engineLifetimeTests.cpp` builds and destroys an engine three times and fails if the
   device survives.

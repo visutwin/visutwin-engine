@@ -2,6 +2,7 @@
 
 build
 build-*
+!agents/build-and-ci.md
 cmake-build-*
 
 # IDEs and editors

@@ -9,7 +9,7 @@ Part of the agent guidelines: `AGENTS.md` holds the rules that bind everywhere a
 Every engine shader is written once, in Slang, under `engine/shaders/slang/`: the forward and
 shadow programs, the effect passes, compute kernels, gizmo, outline, HUD, wide lines,
 particles and splats (the twin MSL / GLSL trees they replaced are gone; history in the local
-`docs/slang-shader-migration-plan.md`, 2026-10-07/08). Outside the tree: marching cubes
+`docs/slang-shader-migration-plan.md`). Outside the tree: marching cubes
 (Metal only: its API hands raw Metal buffers to visutwin-sciviz) and CUSTOM shaders, which are
 still source in the device's own language (`createShader`, `ShaderMaterial` with a
 `ShaderSourceSet`, `RenderPassShaderQuad::useCachedShader`; MSL on Metal, GLSL through shaderc
@@ -505,7 +505,7 @@ the quad inputs in the others (its clouds read white, "no clouds", with the lane
 Adding a map is one line in `materialMapLanes.h` (its slot
 number, which stays the material-facing name) plus a `VT_MAP_FUNCTIONS` line in the forward head
 and the read; no row, no binder case. Every map reads through its TEXTURE's own sampler state
-(wrap, filter; sampler 0 is the default state), whatever lane it is on: until 2026-11-08 only
+(wrap, filter; sampler 0 is the default state), whatever lane it is on: formerly only
 the six former combined rows (0, 1, 3, 4, 5, 19) did and every other map read the default
 state, so a clamped planar reflection map or material env atlas wrapped at its edges. The capacities
 (`kBindlessTableTextureCapacity` 16384 on both backends: a globe's ground view draws ~1,800 tile

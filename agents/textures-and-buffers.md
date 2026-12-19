@@ -111,7 +111,7 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   copied back by a second quad: two small passes per level, between device passes. A level fills
   only the scratch's CORNER (every level from 2 on, and level 1 too once a larger texture grew
   the scratch), so the copy scales its uv by the level's size over the scratch's
-  (`MipmapUniforms::scale`); reading the whole scratch, as it did until 2026-11-07, stretched
+  (`MipmapUniforms::scale`); reading the whole scratch, as it once did, stretched
   each level and showed the level above around it (a doubled image in `grab-pass`'s frosted
   panel and in `car-showcase`'s floor reflection, identical on both backends, so no backend
   comparison saw it). `tests/gaussianMipmapsGpuTests.cpp` (`gpu`) holds every level of a linear
@@ -177,8 +177,8 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   left dangling: an invalid view, a layout mismatch, then a crash, on the first upload into a
   texture after its target was made.
 - **An array texture's layers are host data per FACE index** (`Texture::setLevelData(mip, data,
-  size, layer)`, as a cubemap's faces): both backends upload each layer to its own slice. Until
-  2026-10-17 the setter forced face 0 for anything but a cubemap and Metal uploaded level 0 into
+  size, layer)`, as a cubemap's faces): both backends upload each layer to its own slice. The
+  setter once forced face 0 for anything but a cubemap and Metal uploaded level 0 into
   every layer, so a CPU-filled array (the dynamic sky's 3D cloud noise) came out as one layer
   repeated, with nothing logged. The same `face` names a LAYER everywhere else: `Texture::read`
   / `readAsync` / `copy` take one up to `layerCount()` (6 for a cube, the array length for an

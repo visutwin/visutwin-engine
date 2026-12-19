@@ -369,7 +369,7 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   `RenderingSettings::renderFormats` (`[RG11B10F, RGBA16F, RGBA32F]`, upstream's default) is
   tried in order through `GraphicsDevice::renderableHdrFormat` (each asked of its capability:
   `textureRG11B10Renderable` and the two float flags; RGBA8, which turns bloom off, when none
-  answers). Until 2026-11-12 the scene was always RGBA16F. So a frame whose ALPHA matters (a
+  answers). So a frame whose ALPHA matters (a
   camera rendering into a transparent texture) lists RGBA16F or RGBA8 (`taa-alpha`: RGBA8, as
   upstream; linear and clamped to [0, 1], with no bloom), and one that needs precision or
   negative values RGBA16F, as upstream's ports do (`ambient-occlusion`, `procedural-sky`,

@@ -77,13 +77,13 @@ Part of the agent guidelines: `AGENTS.md` holds the rules that bind everywhere a
   grab; either request splits the scene pass at the grab layer. Under MSAA the scene
   target's depth is an internal multisampled buffer no copy can read, so the frame
   publishes its PREPASS depth texture as the grab map instead; the depth request is a
-  depth consumer itself, so it renders the prepass (until 2026-10-21 it did not, and a
+  depth consumer itself, so it renders the prepass (it once did not, and a
   depth request under MSAA with no other consumer warned and left SSR with no depth).
   Without a depth grab in the frame, SSR under any post-processing does nothing on
   either backend. The standalone `RenderPassDepthGrab` publishes the scene depth in
   `before()` for the depth-layer flow; with a source set it only copies. Check with
   `VISUTWIN_SSR_FLOOR` under a camera frame: on the old `post-processing` scene (before its
-  2026-11-04 redesign into the area-lights room) the floor's SSR on/off difference was ~10.8k
+  redesign into the area-lights room) the floor's SSR on/off difference was ~10.8k
   pixels on both backends and both paths, Metal and Vulkan agreeing on the floor mean to 0.1;
   re-measure on the new scene.
 - **UI not ported yet**: right-to-left text, XR select events and grapheme clusters (emoji
@@ -134,7 +134,7 @@ Part of the agent guidelines: `AGENTS.md` holds the rules that bind everywhere a
   decodes it); here every colour texture is decoded with the exact sRGB curve, which is what
   upstream's MATERIALS do with an unflagged 8-bit map, and what its sRGB-flagged textures come out
   as (measured under the old pow 2.2 decode, the UI sweeps matched at image-fit 0.30; re-measure
-  since the switch to the exact curve on 2026-11-04). Audited 2026-10-13: of the ported examples only `texture-copy` shows an unflagged
+  since the switch to the exact curve). Audited: of the ported examples only `texture-copy` shows an unflagged
   texture in an image element (its thumbnails read lighter upstream, by exactly one decode);
   every UI atlas is flagged (`uiAtlasData.srgb`), and no port uses an unflagged colour map in a
   material. A BASE COLOUR or EMISSIVE map in a float format (half, float, BC6H) is linear, as
@@ -159,8 +159,7 @@ Part of the agent guidelines: `AGENTS.md` holds the rules that bind everywhere a
   for its comparator sort) is SLOWER here: draws arrive in creation order, nearly grouped,
   where `std::stable_sort` takes 0.025 ms at 5,461 draws (0.6% of render) and a radix sort
   about 6x that; it wins only on shuffled lists. Revisit them only with a scene that shows
-  them in a profile. GPU, measured and dropped on `anti-aliasing`'s forward pass (2026-11-12,
-  alternated runs, whose noise is about +/-0.02 ms): reading a material map through the
+  them in a profile. GPU, measured and dropped on `anti-aliasing`'s forward pass (alternated runs, whose noise is about +/-0.02 ms): reading a material map through the
   bindless table against binding it directly (no difference); reading a glTF ORM texture once
   for occlusion and metal-rough instead of through two lanes (no difference: the second read
   is a cache hit); compiling out the runtime-gated fog, non-directional light code, second
