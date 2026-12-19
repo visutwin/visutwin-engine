@@ -497,7 +497,8 @@ written over the lightmap lane). So a material with a block of its own (the wate
 the gizmos, the particles, the dynamic sky, the examples' shader materials) packs lanes like
 any other, and its program declares `VT_DECLARE_BINDLESS_TABLE` and `VT_DECLARE_MAP_LANES` and
 reads `VT_MAP_SAMPLE(VT_MAP_LANE_<name>, uv)` (`_LEVEL`, `VT_MAP_ARRAY_SAMPLE`,
-`VT_MAP_VOLUME_SAMPLE_LEVEL`). A QUAD pass has no material, so its lanes are zero and a lane
+`VT_MAP_VOLUME_SAMPLE_LEVEL`), on BOTH backends: a fixed sampler in one backend's branch drops
+the texture's addressing and mips there, and the two then draw the map differently. A QUAD pass has no material, so its lanes are zero and a lane
 read there returns the white 1x1: a program serving a material draw AND quad passes (the
 dynamic sky) declares one reader per map PER PASS, over the lanes in the material pass and over
 the quad inputs in the others (its clouds read white, "no clouds", with the lane readers shared).

@@ -53,14 +53,8 @@ struct ParticleRenderParams
 // The colour and normal maps through the emitter material's lanes (base colour, normal).
 VT_DECLARE_BINDLESS_TABLE
 VT_DECLARE_MAP_LANES
-#if defined(VT_TARGET_METAL)
-[[vk::binding(12, 3)]] SamplerState linearClampSampler : register(s7);
-float4 sampleColorMap(float2 uv) { return VT_BINDLESS_TEXTURE(VT_MATERIAL_LANE(VT_MAP_LANE_baseColorMap)).Sample(linearClampSampler, uv); }
-float4 sampleNormalMap(float2 uv) { return VT_BINDLESS_TEXTURE(VT_MATERIAL_LANE(VT_MAP_LANE_normalMap)).Sample(linearClampSampler, uv); }
-#else
 float4 sampleColorMap(float2 uv) { return VT_MAP_SAMPLE(VT_MAP_LANE_baseColorMap, uv); }
 float4 sampleNormalMap(float2 uv) { return VT_MAP_SAMPLE(VT_MAP_LANE_normalMap, uv); }
-#endif
 VT_DECLARE_sceneDepthGrab
 
 struct ParticleVaryings
