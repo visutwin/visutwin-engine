@@ -5,7 +5,8 @@
 //
 #include "wideLineRenderer.h"
 
-#include <cstring>
+#include <algorithm>
+#include <cstddef>
 
 #include <spdlog/spdlog.h>
 
@@ -16,6 +17,7 @@
 #include "platform/graphics/blendState.h"
 #include "platform/graphics/depthState.h"
 #include "platform/graphics/graphicsDevice.h"
+#include "platform/graphics/lightingBlock.h"
 #include "platform/graphics/vertexBuffer.h"
 #include "platform/graphics/vertexFormat.h"
 #include "scene/graphics/wideLineShaders.h"
@@ -38,8 +40,17 @@ namespace visutwin::canvas
             float startColor[4];
             float endColor[4];
             float style[4];         // join, cap, dashLength, gapLength
-            float dashFlags[4];     // dashOffset, connectedFlags, worldSpaceWidth, pad
+            float dashFlags[4];     // dashOffset, connectedFlags, unused, unused
         };
+
+        /// Matching `LineParams` in wide-line.slang.
+        struct LineParams
+        {
+            float widthUnits[4];    // x: 1 for world-space widths
+        };
+
+        // `WideLineCameraData` in wide-line.slang reads the viewport size at this offset.
+        static_assert(offsetof(LightingBlock, screenInvResolution) == 148 * 4 * sizeof(float));
 
         Vector3 readPoint(const WideLine& line, const size_t index)
         {
@@ -155,17 +166,6 @@ namespace visutwin::canvas
         _material->setDepthState(enabled ? std::make_shared<DepthState>() : DepthState::noDepth());
     }
 
-    void WideLineRenderer::setScreenSize(const float width, const float height)
-    {
-        _params.screenSize[0] = width;
-        _params.screenSize[1] = height;
-        _params.screenSize[2] = width > 0.0f ? 1.0f / width : 1.0f;
-        _params.screenSize[3] = height > 0.0f ? 1.0f / height : 1.0f;
-
-        // The draw holds a copy of the params taken at rebuild, so a size change must rebuild.
-        _dirty = true;
-    }
-
     void WideLineRenderer::update()
     {
         bool needsRebuild = _dirty;
@@ -232,7 +232,6 @@ namespace visutwin::canvas
                 record.dashFlags[0] = line->dashOffset();
                 record.dashFlags[1] = static_cast<float>(
                     (startConnected ? 1u : 0u) | (endConnected ? 2u : 0u));
-                record.dashFlags[2] = _widthUnits == LineWidthUnits::World ? 1.0f : 0.0f;
 
                 records.push_back(record);
                 travelled += segmentLength;
@@ -276,7 +275,8 @@ namespace visutwin::canvas
 
         render->clearMeshInstances();
         auto instance = std::make_unique<MeshInstance>(_mesh, _material, _entity);
-        instance->setStorageDraw(segmentBuffer, count, &_params, sizeof(_params));
+        const LineParams params{{_widthUnits == LineWidthUnits::World ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f}};
+        instance->setStorageDraw(segmentBuffer, count, &params, sizeof(params));
         // World-space lines reach wherever their points do.
         instance->setCull(false);
         instance->setCastShadows(false);

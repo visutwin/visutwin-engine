@@ -84,7 +84,6 @@ protected:
 
         _renderer = std::make_unique<WideLineRenderer>(engine(), device());
         _renderer->setLayers({LAYERID_IMMEDIATE});
-        syncScreenSize();
 
         for (size_t row = 0; row < kStyles.size(); ++row) {
             const LineStyle& style = kStyles[row];
@@ -146,7 +145,6 @@ protected:
             updateWidthUnits();
             spdlog::info("[world-space widths] {}", _worldSpaceWidths ? "ON" : "OFF");
         }
-        syncScreenSize();
         if (_renderer) {
             _renderer->update();
         }
@@ -173,22 +171,8 @@ private:
         }
     }
 
-// Told only when the back buffer size changes, since telling it forces a rebuild.
-    void syncScreenSize()
-    {
-        if (!_renderer || !device()) {
-            return;
-        }
-        const auto size = device()->size();
-        if (size != _screenSize) {
-            _screenSize = size;
-            _renderer->setScreenSize(static_cast<float>(size.first), static_cast<float>(size.second));
-        }
-    }
-
     std::unique_ptr<WideLineRenderer> _renderer;
     std::vector<StyledLine> _lines;
-    std::pair<int, int> _screenSize{0, 0};
     bool _worldSpaceWidths = false;
 };
 

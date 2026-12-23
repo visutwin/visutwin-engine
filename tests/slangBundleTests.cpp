@@ -6,6 +6,7 @@
 // The Slang program lookup on a stub device: the bundle holds the program with the stages and
 // targets this build's backends take, and the runtime path compiles it from the source tree. In a
 // SPIR-V build the reflected blocks the C++ side fills are held against their structs.
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <optional>
@@ -119,6 +120,9 @@ int main()
     // extras/grid/grid.cpp: GridBlock, asserted 144 bytes there.
     checkBlock("grid", "gridVertex", "grid", 144);
     checkBlock("grid", "gridFragment", "grid", 144);
+    // The wide lines' view of the lighting block ends with the viewport size.
+    checkBlock("wide-line", "wideLineVS", "wideLineCamera",
+        offsetof(LightingBlock, screenInvResolution) + sizeof(LightingBlock::screenInvResolution));
 
     // A depth-only shadow pass keeps a fragment stage only when it writes nothing: the splat shadow
     // variant discards, its moments and colour variants write a target.

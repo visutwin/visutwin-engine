@@ -10,7 +10,8 @@
 //   6 .. 53   start disc       (kind 1)
 //  54 ..101   end disc         (kind 2)
 // 102 ..107   bevel triangles  (kinds 3/4/5)
-// Bindings: segments Metal 7 / set 6 binding 0, parameters 11 / binding 3.
+// Bindings: segments Metal 7 / set 6 binding 0, parameters 11 / binding 3, the forward lighting
+// block Metal 4 / set 2 binding 0.
 import vtdraw;
 
 struct Segment
@@ -22,16 +23,25 @@ struct Segment
     float4 startColor;     // rgb, opacity
     float4 endColor;       // rgb, opacity
     float4 style;          // join, cap, dashLength, gapLength
-    float4 dashFlags;      // dashOffset, flags, worldSpaceWidth, unused
+    float4 dashFlags;      // dashOffset, flags, unused, unused
 };
 
 struct LineParams
 {
-    float4 screenSize;     // width, height, 1/width, 1/height
+    float4 widthUnits;     // x: 1 for world-space widths, 0 for pixels
 };
 
 [[vk::binding(0, 6)]] StructuredBuffer<Segment> segments : register(t7);
 [[vk::binding(3, 6)]] ConstantBuffer<LineParams> params : register(b11);
+
+// The forward lighting block up to the size of the viewport this camera draws into, which can be
+// part of the target or an XR view. wideLineRenderer.cpp asserts the offset.
+struct WideLineCameraData
+{
+    float4 before[148];
+    float4 screenInvResolution;     // xy 1 / viewport, zw viewport
+};
+[[vk::binding(0, 2)]] ConstantBuffer<WideLineCameraData> wideLineCamera : register(b4);
 
 struct Varyings
 {
@@ -98,11 +108,21 @@ float4 offsetClip(float4 clipPosition, float2 pixelOffset, float4 screenSize)
     return clipPosition;
 }
 
+// The projection's vertical scale: clip y's world gradient without its share along the view axis (an
+// off-centre projection's), so the camera's rotation drops out. Orthographic: w has no gradient.
+float projectionScaleY(float4x4 projView)
+{
+    const float3 yAxis = float3(projView[0][1], projView[1][1], projView[2][1]);
+    const float3 wAxis = float3(projView[0][3], projView[1][3], projView[2][3]);
+    const float wLengthSquared = dot(wAxis, wAxis);
+    return length(wLengthSquared > 1e-12 ? yAxis - wAxis * (dot(yAxis, wAxis) / wLengthSquared) : yAxis);
+}
+
 // A world-space width has to become pixels before the screen-space expansion can use it.
 float resolveHalfWidth(float width, float4 clipPosition, float worldSpace, float4x4 projView, float4 screenSize)
 {
     if (worldSpace > 0.5) {
-        const float pixelsPerWorldUnit = abs(projView[1][1]) * screenSize.y * 0.5 / max(abs(clipPosition.w), 0.00001);
+        const float pixelsPerWorldUnit = projectionScaleY(projView) * screenSize.y * 0.5 / max(abs(clipPosition.w), 0.00001);
         return width * 0.5 * pixelsPerWorldUnit;
     }
     return width * 0.5;
@@ -121,7 +141,8 @@ float2 miterOffset(float2 firstDirection, float2 secondDirection, float side, fl
 Varyings wideLineVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstanceID)
 {
     const Segment seg = segments[iid];
-    const float4 screenSize = params.screenSize;
+    // width, height, 1 / width, 1 / height
+    const float4 screenSize = wideLineCamera.screenInvResolution.zwxy;
     const float4x4 projView = drawViewProjection();
 
     const float4 prevClip = mul(float4(seg.prevWidth.xyz, 1.0), projView);
@@ -129,7 +150,7 @@ Varyings wideLineVS(uint vid : SV_VulkanVertexID, uint iid : SV_VulkanInstanceID
     const float4 endClip = mul(float4(seg.endDistance.xyz, 1.0), projView);
     const float4 nextClip = mul(float4(seg.nextDistance.xyz, 1.0), projView);
 
-    const float worldSpace = seg.dashFlags.z;
+    const float worldSpace = params.widthUnits.x;
     const float startHalfWidth = resolveHalfWidth(seg.prevWidth.w, startClip, worldSpace, projView, screenSize);
     const float endHalfWidth = resolveHalfWidth(seg.startWidth.w, endClip, worldSpace, projView, screenSize);
 

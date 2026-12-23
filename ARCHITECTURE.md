@@ -636,7 +636,9 @@ per-segment record.
   the pattern is continuous across segments.
 - `setWidthUnits` picks screen PIXELS (the default) or world units. Either way the
   expansion happens in screen space after the projection, which is what keeps a
-  pixel width constant with distance.
+  pixel width constant with distance. The viewport size comes from the forward lighting
+  block (`screenInvResolution`), so a camera with a partial rect, a second camera and each
+  XR view get their own; `setScreenSize` is an empty leftover. Pixels are the target's.
 - The renderer uploads only when a line reports itself dirty, so `update()` every
   frame costs nothing while the lines are still, and a line whose points move does
   not reallocate its buffer unless the segment count grows.

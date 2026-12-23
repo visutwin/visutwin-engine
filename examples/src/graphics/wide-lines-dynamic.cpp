@@ -132,7 +132,6 @@ protected:
         _renderer = std::make_unique<WideLineRenderer>(engine(), device());
         _renderer->setLayers({LAYERID_IMMEDIATE});
         _renderer->setWidthUnits(LineWidthUnits::World);
-        syncScreenSize();
 
         _connections.reserve(kConnectionCount);
         for (int i = 0; i < kConnectionCount; ++i) {
@@ -174,7 +173,6 @@ protected:
     void update(const float dt) override
     {
         writeConnections(dt);
-        syncScreenSize();
         if (_renderer) {
             _renderer->update();
         }
@@ -294,19 +292,6 @@ private:
         }
     }
 
-// Only on a change, since telling the renderer forces a rebuild.
-    void syncScreenSize()
-    {
-        if (!_renderer || !device()) {
-            return;
-        }
-        const auto size = device()->size();
-        if (size != _screenSize) {
-            _screenSize = size;
-            _renderer->setScreenSize(static_cast<float>(size.first), static_cast<float>(size.second));
-        }
-    }
-
     std::unique_ptr<Asset> _sky;
     std::unique_ptr<Texture> _skybox;
     std::shared_ptr<StandardMaterial> _planetMaterial;
@@ -315,7 +300,6 @@ private:
     std::array<Vec3d, kCityCount> _cities{};
     std::vector<Connection> _connections;
     uint32_t _randomState = 0x5f3759dfu;
-    std::pair<int, int> _screenSize{0, 0};
 };
 
 VISUTWIN_EXAMPLE_MAIN(WideLinesDynamicExample)

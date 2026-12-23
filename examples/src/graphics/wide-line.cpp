@@ -53,7 +53,6 @@ protected:
         controls->storeResetState();
 
         _renderer = std::make_unique<WideLineRenderer>(engine(), device());
-        _renderer->setScreenSize(static_cast<float>(windowWidth()), static_cast<float>(windowHeight()));
         _renderer->add(&_line);
 
         _line.setCap(LineCap::Round);

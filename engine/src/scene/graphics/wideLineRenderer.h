@@ -54,8 +54,8 @@ namespace visutwin::canvas
         /// Test (and write) depth (default on).
         void setDepthTest(bool enabled);
 
-        /// The render target size in pixels, needed to expand a screen-space width.
-        void setScreenSize(float width, float height);
+        /// Does nothing: the draw takes the size of each camera's viewport. Kept for existing callers.
+        void setScreenSize(float /*width*/, float /*height*/) {}
 
         /// Rebuilds the instance data of every line that changed; cheap when none did.
         void update();
@@ -72,9 +72,6 @@ namespace visutwin::canvas
         std::shared_ptr<ShaderMaterial> _material;
         // One segment buffer per frame in flight (wideLineSegmentBuffer.h).
         wideline::SegmentBufferRing _segmentBuffers;
-
-        struct LineParams { float screenSize[4] = {1.0f, 1.0f, 1.0f, 1.0f}; };
-        LineParams _params;
 
         std::vector<int> _layers;
         LineWidthUnits _widthUnits = LineWidthUnits::Pixels;
