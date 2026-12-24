@@ -453,8 +453,9 @@ namespace visutwin::canvas
         bindDrawSampler(passEncoder);
         applyDepthStencilState(passEncoder);
         bindPendingDrawResources(passEncoder);
-        bindBindlessTable(passEncoder);
+        // Lanes first: packing them gives a new texture its index, which the table's sync must see.
         bindMapLanes(passEncoder);
+        bindBindlessTable(passEncoder);
         return indexBinding;
     }
 

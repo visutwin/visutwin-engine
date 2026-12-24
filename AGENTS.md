@@ -16,6 +16,12 @@ The project is VisuTwin Engine (repo, CMake package `VisuTwinEngine`, targets
 its installed headers sit under `include/visutwin/canvas`, beside the sibling layers'
 `visutwin::geo` and `visutwin::robotics`. That split is deliberate: do not "fix" either half.
 
+## Scope
+
+The engine is used mainly for research and teaching, but is not limited to them. Bug fixes are
+always welcome. Parity with upstream or another engine is not a reason by itself; when a feature's
+purpose is unclear, ask.
+
 ## Where things are written down
 
 - **This file (`AGENTS.md`)** — the rules that bind during ANY work, and the index

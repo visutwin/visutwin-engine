@@ -12,6 +12,8 @@
 //   sampler 1 repeat  at uv (1.25, 2.25) -> texel (0, 0): green 0,   blue 0
 //   sampler 2 mirror  at uv (1.25, 2.25) -> texel (1, 0): green 255, blue 0
 //   sampler 3 linear  at uv (0.5, 0.5)   -> the mean of the four texels: 127 or 128
+// Last, a material's map through the engine's own table: a texture made between frames must be read
+// by its FIRST draw, which is the draw that gives it its index.
 // A device without support says so and passes (a finding, not a failure). Label `gpu`.
 //
 // This executable's metal-cpp implementation unit, as slangGpuTests.cpp.
@@ -42,6 +44,8 @@
 #include "platform/graphics/slangCompiler.h"
 #include "platform/graphics/texture.h"
 #include "scene/graphics/quadRender.h"
+#include "scene/materials/standardMaterial.h"
+#include "scene/shader-lib/slangShaders.h"
 #include "support/check.h"
 
 using namespace visutwin::canvas;
@@ -93,6 +97,20 @@ float4 fsMain(VSOut i) : SV_Target0
     float2 uv = s == 3u ? float2(0.5, 0.5) : float2(1.25, 2.25);
     return table.textures[VT_NONUNIFORM(k)].Sample(table.samplers[VT_NONUNIFORM(s)], uv);
 }
+)";
+
+    constexpr const char* kMapModule = R"(
+#include "bindings.slang"
+VT_DECLARE_BINDLESS_TABLE
+VT_DECLARE_MAP_LANES
+
+struct VSIn { [[vk::location(0)]] float3 position : POSITION; };
+
+[shader("vertex")]
+float4 mapVertex(VSIn i) : SV_Position { return float4(i.position.xy, 0.0, 1.0); }
+
+[shader("fragment")]
+float4 mapFragment() : SV_Target0 { return VT_MAP_SAMPLE_LEVEL(VT_MAP_LANE_baseColorMap, float2(0.25, 0.25), 0.0); }
 )";
 
     struct Params
@@ -336,6 +354,37 @@ int main()
             check(matches(centre, expected(k)) && matches(corner, expected(k)),
                 "a uniform index " + std::to_string(k) + " reads entry " + std::to_string(k) + " everywhere: "
                 + describe(centre) + " " + describe(corner) + ", expected " + describe(expected(k)));
+        }
+
+        // A new texture each frame, as a volume that is replaced while it is drawn.
+        const auto mapShader = getOrCreateSlangShaderFromSource(device.get(), "bindless-gpu-map", kMapModule);
+        if (check(mapShader != nullptr, "the map program is created")) {
+            StandardMaterial material;
+            std::unique_ptr<Texture> map;
+            for (const uint32_t k : {10u, 20u, 30u}) {
+                auto fresh = makeEntry(device.get(), k);
+                material.setBaseColorTexture(fresh.get());
+                map = std::move(fresh);
+                for (const char* draw : {"first", "second"}) {
+                    RenderPass pass(sharedDevice);
+                    pass.init(target);
+                    pass.setClearColor(&clearColor);
+                    device->frameStart();
+                    device->startRenderPass(&pass);
+                    device->setMaterial(&material);
+                    QuadRender(mapShader).render();
+                    device->setMaterial(nullptr);
+                    device->endRenderPass(&pass);
+                    device->frameEnd();
+                    std::vector<uint8_t> pixels;
+                    check(color->read(pixels) && pixels.size() == static_cast<size_t>(kSize) * kSize * 4, "the target reads back");
+                    const Pixel centre = at(pixels, kSize / 2, kSize / 2);
+                    const Pixel wanted{redOf(k), 0, 0, 255};
+                    check(matches(centre, wanted), "the " + std::string(draw) + " draw of new map " + std::to_string(k) + " reads "
+                        + describe(centre) + ", expected " + describe(wanted));
+                }
+            }
+            material.setBaseColorTexture(nullptr);
         }
 
         table.reset();

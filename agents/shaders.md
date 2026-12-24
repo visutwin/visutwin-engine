@@ -489,7 +489,9 @@ update-after-bind set per in-flight frame, synced from the process-wide registry
 `bindlessResidency.h` at frame start AND before a draw when the registry moved since, so a
 texture that joins or is recreated mid-frame, such as a render target resized in the update, is
 seen by that frame's draws (synced at frame start alone, the dynamic sky's cloud buffer read a
-freed texture for its first frame on Metal); 2D textures, texture ARRAYS and VOLUMES each in an
+freed texture for its first frame on Metal; the draw's lanes are packed BEFORE that sync, because
+packing is what gives a new texture its index: the other way round its first draw read white, and
+a texture replaced every frame never showed); 2D textures, texture ARRAYS and VOLUMES each in an
 index space of their own, a cube map in none), by the lane the device uploads per draw at Metal buffer 14 /
 Vulkan set 0 binding 1 (`MaterialMapLanes`, 112 bytes: `GraphicsDevice::drawMapLanes`, the
 bound material's `packedMapLanes()` from `getTextureSlots` with the instance's own lightmap
