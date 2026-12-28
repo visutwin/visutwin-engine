@@ -189,6 +189,9 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   with casters on the wrong faces. `tests/omniFaceAxisTests.cpp` is what holds the
   order; if it fails, fix the table or rewrite the classification, do not adjust
   the test.
+- **A caster can be for one light only** (`MeshInstance::setOnlyLight`): a stand-in whose
+  shape depends on where the light is, such as a volume's. Every caster list, and the
+  passes' own collection, asks `castsFor(light)`. The pointer is only compared.
 - **Every shadowed local light culls from ONE caster list a frame, and its passes draw
   the lists that cull prepared.** `ShadowRendererLocal::cullLocalLights` collects the
   scene's casters once (`collectLightIndependentShadowCasters`: the collector, then

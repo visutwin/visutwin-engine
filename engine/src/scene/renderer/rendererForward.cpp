@@ -212,7 +212,7 @@ namespace visutwin::canvas
                 // Only with the map allocated: an unbound depth parameter would be nil.
                 if (lc->castShadows() && type != LightType::LIGHTTYPE_DIRECTIONAL &&
                     sceneLight && sceneLight->shadowMap()) {
-                    if (type == LightType::LIGHTTYPE_OMNI) {
+                    if (type == LightType::LIGHTTYPE_OMNI || type == LightType::LIGHTTYPE_POINT) {
                         use.omniShadows = true;
                     } else {
                         use.localShadows = true;

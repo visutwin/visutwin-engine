@@ -208,6 +208,49 @@ namespace
               spotData->visibleCasters == referenceSpotCasters(*engine, spotLight) &&
               stats.drawCalls().shadow == listed(spotLight) + listed(omniLight),
             "switched back on, it is prepared and drawn again");
+
+        // ── A caster for one light only ──────────────────────────────────────────
+        Entity* sunEntity = addEntity(*engine, "Sun");
+        auto* sun = static_cast<LightComponent*>(sunEntity->addComponent<LightComponent>());
+        sun->setType(LightType::LIGHTTYPE_DIRECTIONAL);
+        sun->setCastShadows(true);
+        Camera* camera = static_cast<CameraComponent*>(cameraEntity->findComponent<CameraComponent>())->camera();
+        const auto inOmni = [&](const MeshInstance* meshInstance) {
+            for (int face = 0; face < 6; ++face) {
+                const LightRenderData* rd = omniLight->getRenderData(nullptr, face);
+                if (rd && contains(rd->visibleCasters, meshInstance)) return true;
+            }
+            return false;
+        };
+        const auto inSun = [&](const MeshInstance* meshInstance) {
+            const LightRenderData* rd = sun->light()->getRenderData(camera, 0);
+            return rd && contains(rd->visibleCasters, meshInstance);
+        };
+        const auto inSpot = [&](const MeshInstance* meshInstance) { return contains(spotData->visibleCasters, meshInstance); };
+        boxes[0]->setLocalPosition(-1.0f, 0.0f, 0.0f);   // reached by all three
+        renderFrame();
+        const MeshInstance* box = boxInstances[0];
+        check(inSpot(box) && inOmni(box) && inSun(box), "a box all three lights reach is in the lists of all");
+        boxInstances[0]->setOnlyLight(spotLight);
+        renderFrame();
+        check(inSpot(box) && !inOmni(box) && !inSun(box), "for the spot only, in the spot's alone");
+        boxInstances[0]->setOnlyLight(omniLight);
+        renderFrame();
+        check(!inSpot(box) && inOmni(box) && !inSun(box), "for the omni only, in the omni's");
+        boxInstances[0]->setOnlyLight(sun->light());
+        renderFrame();
+        check(!inSpot(box) && !inOmni(box) && inSun(box), "for the directional light only, in its");
+        boxInstances[0]->setOnlyLight(nullptr);
+        renderFrame();
+        check(inSpot(box) && inOmni(box) && inSun(box), "and for any again");
+
+        // "point" is another name for the omni.
+        const int before = listed(omniLight);
+        omni->setType(LightType::LIGHTTYPE_POINT);
+        renderFrame();
+        renderFrame();
+        check(omni->type() == LightType::LIGHTTYPE_POINT && omniLight->numShadowFaces() == 6 && inOmni(box) && listed(omniLight) == before,
+            "a point light casts as an omni does");
     }
 }
 

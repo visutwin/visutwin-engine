@@ -120,7 +120,7 @@ namespace visutwin::canvas
         std::vector<MeshInstance*> casters;
         collectShadowCasters(casters, registry);
         for (auto* meshInstance : casters) {
-            if (!meshInstance || !meshInstance->visible()) {
+            if (!meshInstance || !meshInstance->visible() || !meshInstance->castsFor(light)) {
                 continue;
             }
             if (!shouldRenderShadowMeshInstance(meshInstance, shadowCamera, shadowFrustum)) {

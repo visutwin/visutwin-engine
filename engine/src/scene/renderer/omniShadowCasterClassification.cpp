@@ -48,6 +48,9 @@ namespace visutwin::canvas
 
         for (const auto& caster : casters) {
             MeshInstance* meshInstance = caster.meshInstance;
+            if (!meshInstance->castsFor(light)) {
+                continue;
+            }
             // Culling off: in every face.
             if (!caster.cull) {
                 for (auto* face : faces) {

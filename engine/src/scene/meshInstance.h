@@ -38,6 +38,7 @@ namespace visutwin::canvas
     class InstanceCuller;
     class MultiMesh;
     class Camera;
+    class Light;
     class SkinBatchInstance;
 }
 
@@ -413,6 +414,11 @@ namespace visutwin::canvas
         const Camera* onlyCamera() const { return _onlyCamera; }
         void setOnlyCamera(const Camera* camera) { bumpCullVersionIf(_onlyCamera != camera); _onlyCamera = camera; }
 
+        /// Casts a shadow from this light only (null: from any light). Compared, never dereferenced.
+        const Light* onlyLight() const { return _onlyLight; }
+        void setOnlyLight(const Light* light) { bumpCullVersionIf(_onlyLight != light); _onlyLight = light; }
+        bool castsFor(const Light* light) const { return !_onlyLight || _onlyLight == light; }
+
         /// A sky drawn in place of the scene's: culled for a camera that draws the scene's sky.
         bool replacesSky() const { return _replacesSky; }
         void setReplacesSky(const bool value) { bumpCullVersionIf(_replacesSky != value); _replacesSky = value; }
@@ -583,6 +589,7 @@ namespace visutwin::canvas
         bool _visible = true;     // false when merged into a batch
         bool _pick = true;
         const Camera* _onlyCamera = nullptr;
+        const Light* _onlyLight = nullptr;
         bool _replacesSky = false;
         bool _dynamicBatch = false;
     };

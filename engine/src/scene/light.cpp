@@ -166,8 +166,10 @@ namespace visutwin::canvas
         return requested;
     }
 
-    void Light::setType(const LightType value)
+    void Light::setType(const LightType type)
     {
+        // Two names for one light: the shadow and cookie passes ask for an omni.
+        const LightType value = type == LightType::LIGHTTYPE_POINT ? LightType::LIGHTTYPE_OMNI : type;
         if (_type == value) {
             return;
         }

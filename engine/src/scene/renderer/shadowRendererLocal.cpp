@@ -42,6 +42,9 @@ namespace visutwin::canvas
             rd->visibleCasters.clear();
             rd->visibleCastersFrame = frame;
             for (const auto& caster : casters) {
+                if (!caster.meshInstance->castsFor(light)) {
+                    continue;
+                }
                 if (caster.cull && !isVisibleInFrustum(frustum, caster.aabb)) {
                     continue;
                 }

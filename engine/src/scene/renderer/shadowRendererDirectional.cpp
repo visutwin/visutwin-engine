@@ -253,8 +253,8 @@ namespace visutwin::canvas
         static thread_local std::vector<MeshInstance*> casters;
         casters.clear();
         collectShadowCasters(casters, _shadowRenderer->componentRegistry(), camera);
-        std::erase_if(casters, [](MeshInstance* meshInstance) {
-            return !meshInstance || !meshInstance->visible() ||
+        std::erase_if(casters, [light](MeshInstance* meshInstance) {
+            return !meshInstance || !meshInstance->visible() || !meshInstance->castsFor(light) ||
                 !shouldRenderShadowMeshInstanceIgnoringVisibility(meshInstance);
         });
 
@@ -376,7 +376,7 @@ namespace visutwin::canvas
         const float farDepth = z + halfDepth;
         float nearDepth = z - halfDepth;
         std::erase_if(casters, [&](MeshInstance* meshInstance) {
-            if (!meshInstance || !meshInstance->visible() ||
+            if (!meshInstance || !meshInstance->visible() || !meshInstance->castsFor(light) ||
                 !shouldRenderShadowMeshInstanceIgnoringVisibility(meshInstance)) {
                 return true;
             }

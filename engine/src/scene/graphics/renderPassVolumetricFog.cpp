@@ -403,7 +403,8 @@ namespace visutwin::canvas
                 continue;
             }
             const bool isSpot = component->type() == LightType::LIGHTTYPE_SPOT;
-            const bool isOmni = component->type() == LightType::LIGHTTYPE_OMNI;
+            const bool isOmni = component->type() == LightType::LIGHTTYPE_OMNI ||
+                component->type() == LightType::LIGHTTYPE_POINT;
             if (!(isSpot ? _settings.localSpotLights : isOmni && _settings.localOmniLights)) {
                 continue;
             }
