@@ -596,4 +596,11 @@ namespace visutwin::canvas::gpu
         }
         return metalDevice->encodeTextureCopy(metalSource->_metalTexture, _metalTexture, region);
     }
+
+    bool MetalTexture::write(GraphicsDevice* device, const std::span<const TextureWriteRegion> regions,
+        const size_t bytesPerPixel)
+    {
+        auto* metalDevice = dynamic_cast<MetalGraphicsDevice*>(device);
+        return metalDevice && metalDevice->encodeTextureWrite(_metalTexture, regions, bytesPerPixel);
+    }
 }

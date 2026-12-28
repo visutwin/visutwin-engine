@@ -11,6 +11,7 @@
 #include <optional>
 #include <cstddef>
 #include <vector>
+#include <span>
 
 #include "bindlessResidency.h"
 #include "constants.h"
@@ -158,6 +159,15 @@ namespace visutwin::canvas
         };
         bool copy(const Texture& source, const CopyOptions& options);
         bool copy(const Texture& source) { return copy(source, CopyOptions{}); }
+
+        /**
+         * Writes blocks of host data over parts of the GPU texture, all in one submission and
+         * without waiting: frames already submitted still read the old texels. The data is copied
+         * before this returns. The host levels (setLevelData) are not changed, so a later upload()
+         * undoes it. Between frames, on the drawing thread. False, writing nothing, for a block
+         * that leaves its level, a compressed or RGB8 format, or a texture last used as a target.
+         */
+        bool write(std::span<const gpu::TextureWriteRegion> regions);
 
         bool isCubemap() const { return _cubemap; }
 

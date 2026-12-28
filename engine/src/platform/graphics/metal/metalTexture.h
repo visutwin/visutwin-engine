@@ -56,6 +56,8 @@ namespace visutwin::canvas::gpu
 
         bool copyFrom(GraphicsDevice* device, HardwareTexture& source,
             const TextureCopyRegion& region) override;
+        bool write(GraphicsDevice* device, std::span<const TextureWriteRegion> regions,
+            size_t bytesPerPixel) override;
 
         void uploadData(GraphicsDevice* device);
 

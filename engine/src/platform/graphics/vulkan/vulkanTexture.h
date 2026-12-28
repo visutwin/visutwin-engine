@@ -40,6 +40,8 @@ namespace visutwin::canvas::gpu
             TextureReadCallback callback) override;
         bool copyFrom(GraphicsDevice* device, HardwareTexture& source,
             const TextureCopyRegion& region) override;
+        bool write(GraphicsDevice* device, std::span<const TextureWriteRegion> regions,
+            size_t bytesPerPixel) override;
 
         /// Records `region` into `buffer` (tightly packed), handing the subresource back in the
         /// layout it was found in: a non-blocking read's copy, at frame end.

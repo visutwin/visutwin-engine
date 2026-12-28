@@ -104,21 +104,23 @@ namespace visutwin::canvas::gpu
             uint32_t width = 1;
             uint32_t height = 1;
             uint32_t depth = 1;
+            VkOffset3D at{0, 0, 0};
         };
 
         /// The host data a texture carries, laid out for one staging buffer.
         struct HostUploads
         {
             std::vector<SubresourceUpload> uploads;
-            // Bytes the staging buffer needs, each upload 4-byte aligned.
+            // Bytes the staging buffer needs, each upload aligned (alignCopy).
             size_t totalSize = 0;
             bool allBaseLayersPresent = false;
             bool hasExplicitHigherMips = false;
         };
 
-        size_t alignTo4(const size_t value)
+        /// Of the staging buffer's copies: a multiple of 4 and of every texel size.
+        size_t alignCopy(const size_t value)
         {
-            return (value + 3u) & ~size_t(3u);
+            return (value + 15u) & ~size_t(15u);
         }
 
         /// The size one mip level of the owner's format needs, block-rounded when the
@@ -169,7 +171,7 @@ namespace visutwin::canvas::gpu
                         continue;
                     }
 
-                    result.totalSize = alignTo4(result.totalSize);
+                    result.totalSize = alignCopy(result.totalSize);
                     result.uploads.push_back({source, expectedSize, mip, layer, mipWidth, mipHeight, mipDepth});
                     result.totalSize += expectedSize;
                     basePresent |= mip == 0;
@@ -214,12 +216,13 @@ namespace visutwin::canvas::gpu
             staged.regions.reserve(host.uploads.size());
             size_t offset = 0;
             for (const auto& upload : host.uploads) {
-                offset = alignTo4(offset);
+                offset = alignCopy(offset);
                 memcpy(static_cast<uint8_t*>(mapped) + offset, upload.data, upload.size);
 
                 VkBufferImageCopy region{};
                 region.bufferOffset = offset;
                 region.imageSubresource = {aspect, upload.mipLevel, upload.layer, 1};
+                region.imageOffset = upload.at;
                 region.imageExtent = {upload.width, upload.height, upload.depth};
                 staged.regions.push_back(region);
 
@@ -247,6 +250,8 @@ namespace visutwin::canvas::gpu
             // Written over an image that frames already submitted may still be reading: the
             // upload then waits for every earlier command before it discards the contents.
             bool reused = false;
+            // Only parts are written: the rest keeps its texels (and with them its layout).
+            bool partial = false;
 
             /// A volume's barrier names VK_REMAINING_ARRAY_LAYERS (a count of 1 changes meaning
             /// under maintenance9).
@@ -319,7 +324,7 @@ namespace visutwin::canvas::gpu
                 barrier.srcAccessMask = VK_ACCESS_2_NONE;
                 barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
                 barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-                barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                barrier.oldLayout = target.partial ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
                 barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
                 barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
                 barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -1012,6 +1017,45 @@ namespace visutwin::canvas::gpu
                 layer, 1);
             transitionLayout(cmd, restored(destPrevious), region.destMipLevel, 1, layer, 1);
         });
+    }
+
+    bool VulkanTexture::write(GraphicsDevice* device, const std::span<const TextureWriteRegion> regions,
+        const size_t bytesPerPixel)
+    {
+        auto* vulkanDevice = dynamic_cast<VulkanGraphicsDevice*>(device);
+        if (!vulkanDevice || isDepth()) {
+            return false;
+        }
+        if (_image == VK_NULL_HANDLE) {
+            uploadImmediate(device);
+        }
+        if (_image == VK_NULL_HANDLE || !std::all_of(_subresourceLayouts.begin(), _subresourceLayouts.end(),
+                [](const VkImageLayout l) { return l == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; })) {
+            spdlog::warn("VulkanTexture::write: the image is missing or in use for something else than sampling");
+            return false;
+        }
+        HostUploads host;
+        for (const auto& r : regions) {
+            const size_t size = static_cast<size_t>(r.width) * r.height * r.depth * bytesPerPixel;
+            host.totalSize = alignCopy(host.totalSize) + size;
+            host.uploads.push_back({r.data, size, r.mipLevel, r.face, r.width, r.height, r.depth,
+                {static_cast<int32_t>(r.x), static_cast<int32_t>(r.y), static_cast<int32_t>(r.z)}});
+        }
+        auto staged = stageHostUploads(_allocator, _aspect, host);
+        if (!staged) {
+            return false;
+        }
+        UploadTarget target{_image, _aspect, _mipLevels, _arrayLayers, _owner->width(), _owner->height(),
+            _owner->levelDepth(0), _owner->isVolume()};
+        target.reused = target.partial = true;
+        vulkanDevice->enqueueUpload(
+            [target, stagingBuffer = staged->buffer, regions = std::move(staged->regions)](VkCommandBuffer cmd) {
+                recordStagedUpload(cmd, target, stagingBuffer, regions, false);
+            },
+            [allocator = _allocator, stagingBuffer = staged->buffer, stagingAlloc = staged->allocation] {
+                vmaDestroyBuffer(allocator, stagingBuffer, stagingAlloc);
+            });
+        return true;
     }
 
     void VulkanTexture::destroySampler()

@@ -235,4 +235,48 @@ namespace visutwin::canvas
         }
         return true;
     }
+
+    bool MetalGraphicsDevice::encodeTextureWrite(MTL::Texture* destination,
+        const std::span<const gpu::TextureWriteRegion> regions, const size_t bytesPerPixel)
+    {
+        if (!destination) {
+            return false;
+        }
+        const auto sizeOf = [&](const gpu::TextureWriteRegion& r) {
+            return static_cast<size_t>(r.width) * r.height * r.depth * bytesPerPixel;
+        };
+        const auto aligned = [](const size_t offset) { return (offset + 15) & ~size_t{15}; };
+        size_t total = 0;
+        for (const auto& r : regions) {
+            total = aligned(total) + sizeOf(r);
+        }
+        MTL::Buffer* staging = _device->newBuffer(total, MTL::ResourceStorageModeShared);
+        if (!staging) {
+            spdlog::error("MetalGraphicsDevice: failed to allocate {} bytes to stage a texture write", total);
+            return false;
+        }
+        auto* commandBuffer = openCommandBuffer();
+        auto* blitEncoder = commandBuffer ? commandBuffer->blitCommandEncoder() : nullptr;
+        if (!blitEncoder) {
+            spdlog::warn("MetalGraphicsDevice: a texture write cannot be encoded inside a render pass");
+            staging->release();
+            return false;
+        }
+        const bool volume = destination->textureType() == MTL::TextureType3D;
+        size_t offset = 0;
+        for (const auto& r : regions) {
+            offset = aligned(offset);
+            const size_t rowBytes = r.width * bytesPerPixel;
+            std::memcpy(static_cast<uint8_t*>(staging->contents()) + offset, r.data, sizeOf(r));
+            blitEncoder->copyFromBuffer(staging, offset, rowBytes, rowBytes * r.height, MTL::Size(r.width, r.height, r.depth),
+                destination, volume ? 0 : r.face, r.mipLevel, MTL::Origin(r.x, r.y, r.z));
+            offset += sizeOf(r);
+        }
+        blitEncoder->endEncoding();
+        staging->release();   // the command buffer holds it
+        if (!_insideFrame && _envBatchDepth <= 0) {
+            flushCommands();
+        }
+        return true;
+    }
 }

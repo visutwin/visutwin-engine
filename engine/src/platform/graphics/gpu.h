@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <span>
 
 namespace visutwin::canvas
 {
@@ -52,6 +53,20 @@ namespace visutwin::canvas::gpu
         uint32_t depth = 1;
     };
 
+    /// Host data for a block of one mip level, rows and slices tightly packed.
+    struct TextureWriteRegion
+    {
+        const void* data = nullptr;
+        uint32_t x = 0;
+        uint32_t y = 0;
+        uint32_t z = 0;         // of a volume
+        uint32_t width = 0;
+        uint32_t height = 0;
+        uint32_t depth = 1;
+        uint32_t mipLevel = 0;
+        uint32_t face = 0;      // a face or layer
+    };
+
     class HardwareTexture
     {
     public:
@@ -91,6 +106,14 @@ namespace visutwin::canvas::gpu
         /// Copies `region` of a same-format texture of this backend; call it via Texture::copy.
         virtual bool copyFrom(GraphicsDevice* /*device*/, HardwareTexture& /*source*/,
             const TextureCopyRegion& /*region*/)
+        {
+            return false;
+        }
+
+        /// Copies the regions' data (`bytesPerPixel` a texel) and queues the write; call it via
+        /// Texture::write.
+        virtual bool write(GraphicsDevice* /*device*/, std::span<const TextureWriteRegion> /*regions*/,
+            size_t /*bytesPerPixel*/)
         {
             return false;
         }

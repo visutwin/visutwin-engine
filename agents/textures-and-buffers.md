@@ -45,6 +45,12 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   records, as a read is, and hands both subresources back in the layout it found them (a
   destination never written is left ready to sample). `tests/textureCopyTests.cpp` (`gpu`)
   round-trips a whole level, a mip, a sub-rectangle over existing data and a cube face.
+- **Part of a texture is rewritten through `Texture::write(regions)`** (blocks of host data, any
+  mip, face or box of a volume; uncompressed, not RGB8), the cheap way to stream into an atlas:
+  one submission for all blocks and no wait on either backend. Metal blits from a staging buffer
+  in the queue's order (`replaceRegion` would change texels under a frame in flight), Vulkan
+  queues a staged upload that keeps the image's contents. Host levels are left as they are, so
+  `upload()` afterwards undoes it. `tests/textureCopyTests.cpp` (`gpu`).
 - **stb_image's vertical-flip flag is set ONLY through `StbVerticalFlipScope`**
   (`framework/assets/stbImageFlip.h`). stb keeps a global flag and a thread-local
   one, and once the thread-local flag is set on a thread it overrides the global

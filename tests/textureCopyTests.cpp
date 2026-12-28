@@ -912,6 +912,62 @@ int main()
             // Vulkan cancels it with the texture.
             check(backend == Backend::Metal || !dropped, "a texture gone before its frame ends cancels its read");
         }
+
+        std::cout << "\nwrites to a part\n";
+        {
+            TextureOptions options;
+            options.name = "write-volume";
+            options.width = 12;
+            options.height = 10;
+            options.depth = 8;
+            options.format = PixelFormat::PIXELFORMAT_R32F;
+            options.volume = true;
+            options.mipmaps = false;
+            options.numLevels = 1;
+            const auto run = [&](const char* what, const bool filled) {
+                Texture volume(device.get(), options);
+                std::vector<float> texels(12 * 10 * 8, 0.0f);
+                if (filled) {
+                    for (size_t i = 0; i < texels.size(); ++i) texels[i] = static_cast<float>(i);
+                    volume.setLevelData(0, reinterpret_cast<const uint8_t*>(texels.data()), texels.size() * sizeof(float));
+                    volume.upload();
+                }
+                std::vector<float> a(3 * 4 * 5), b(1, -7.0f);
+                for (size_t i = 0; i < a.size(); ++i) a[i] = -100.0f - static_cast<float>(i);
+                gpu::TextureWriteRegion one{a.data(), 9, 6, 3, 3, 4, 5}, two{b.data(), 0, 0, 0, 1, 1, 1};
+                const std::array regions{one, two};
+                const bool written = volume.write(regions);
+                std::fill(a.begin(), a.end(), 0.0f);   // copied already
+                size_t n = 0;
+                for (size_t z = 3; z < 8; ++z) for (size_t y = 6; y < 10; ++y) for (size_t x = 9; x < 12; ++x) {
+                    texels[(z * 10 + y) * 12 + x] = -100.0f - static_cast<float>(n++);
+                }
+                texels[0] = -7.0f;
+                std::vector<uint8_t> back;
+                const bool read = volume.read(back, 0, 0, 0, 0, 0, 0, 0) && back.size() == texels.size() * sizeof(float);
+                bool same = read;
+                for (size_t i = 0; same && i < texels.size(); ++i) {
+                    float got;
+                    std::memcpy(&got, back.data() + i * sizeof(float), sizeof(float));
+                    const bool ours = texels[i] < 0.0f;
+                    same = got == texels[i] || (!filled && !ours);   // a texture never filled holds anything elsewhere
+                }
+                check(written && same, what);
+                one.x = 10;
+                check(!volume.write(std::array{one}), "  a block past the edge is refused");
+            };
+            run("two boxes of a volume, the rest as it was", true);
+            run("into a volume never uploaded", false);
+
+            auto cube = makeTexture(device.get(), "write-cube", 8, false, true);
+            for (uint32_t face = 0; face < 6; ++face) fill(*cube, solid(8, kGrey), face);
+            cube->upload();
+            const auto patch = solid(4, kRed);
+            check(cube->write(std::array{gpu::TextureWriteRegion{patch.data(), 4, 0, 0, 4, 4, 1, 0, 2}}), "a cube face's corner");
+            std::vector<uint8_t> corner, beside, other;
+            check(cube->read(corner, 4, 0, 4, 4, 0, 2) && corner == patch && cube->read(beside, 0, 0, 4, 4, 0, 2) &&
+                  beside == solid(4, kGrey) && cube->read(other, 4, 0, 4, 4, 0, 3) && other == beside, "  and nothing else");
+        }
     }
 
     if (renderer) {

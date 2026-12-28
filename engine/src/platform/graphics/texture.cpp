@@ -352,6 +352,43 @@ namespace visutwin::canvas
         return _impl->copyFrom(_device, *source._impl, region);
     }
 
+    bool Texture::write(const std::span<const gpu::TextureWriteRegion> regions)
+    {
+        if (!_impl || !_device) {
+            spdlog::warn("Texture::write({}): no GPU texture to write to", _name);
+            return false;
+        }
+        // The backends store RGB8 as RGBA8.
+        const size_t bytesPerPixel = pixelFormatBytesPerPixel(_format);
+        if (bytesPerPixel == 0 || _format == PixelFormat::PIXELFORMAT_RGB8 || isCompressedPixelFormat(_format)) {
+            spdlog::warn("Texture::write({}): format {} cannot be written in part", _name, static_cast<int>(_format));
+            return false;
+        }
+        const auto within = [](const uint32_t at, const uint32_t count, const uint32_t size) {
+            return count > 0 && at < size && count <= size - at;
+        };
+        for (const auto& r : regions) {
+            if (!r.data || r.mipLevel >= _numLevels || !within(r.x, r.width, std::max(_width >> r.mipLevel, 1u)) ||
+                !within(r.y, r.height, std::max(_height >> r.mipLevel, 1u)) || !within(r.z, r.depth, levelDepth(r.mipLevel)) ||
+                r.face >= (_volume ? 1u : layerCount())) {
+                spdlog::warn("Texture::write({}): {}x{}x{} at ({}, {}, {}) leaves mip {} or has no data", _name,
+                    r.width, r.height, r.depth, r.x, r.y, r.z, r.mipLevel);
+                return false;
+            }
+        }
+        if (regions.empty()) {
+            return true;
+        }
+        if (_needsUpload) {
+            upload();
+        }
+        if (!_impl->write(_device, regions, bytesPerPixel)) {
+            return false;
+        }
+        ++_uploadVersion;
+        return true;
+    }
+
     std::optional<gpu::TextureReadRegion> Texture::readRegion(const char* what, const uint32_t x, const uint32_t y,
         uint32_t width, uint32_t height, const uint32_t mipLevel, const uint32_t face,
         const uint32_t sliceCount) const

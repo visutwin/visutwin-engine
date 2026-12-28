@@ -102,6 +102,9 @@ namespace visutwin::canvas
         // a render pass. Submitted with the frame or offline scope it is part of, alone otherwise.
         bool encodeTextureCopy(MTL::Texture* source, MTL::Texture* destination,
             const gpu::TextureCopyRegion& region);
+        /// As encodeTextureCopy, from host data staged here.
+        bool encodeTextureWrite(MTL::Texture* destination, std::span<const gpu::TextureWriteRegion> regions,
+            size_t bytesPerPixel);
 
         // Texture::readAsync: blitted at frame end, delivered at a later frame start once
         // that buffer has completed.
