@@ -4,9 +4,16 @@
   "version-string": "0.2.0",
   "description": "C++ 3D engine targeting Apple Metal, derived from the PlayCanvas engine",
   "license": "Apache-2.0",
-  "builtin-baseline": "b28822c442ec9a981a56bc2d3d9333758ea8c30a",
+  "builtin-baseline": "66627352a6f9913c1e29d5776c1df82d8730e824",
+  "overrides": [
+    {
+      "$comment": "The baseline's sdl3 is 3.5.2, a preview of 3.6: stay on the last stable release, and drop this once the baseline has 3.6.0",
+      "name": "sdl3",
+      "version": "3.4.22"
+    }
+  ],
   "dependencies": [
-    { "name": "spdlog",         "version>=": "1.17.0", "default-features": false, "features": ["fmt", "tz-offset"] },
+    { "name": "spdlog",        "version>=": "1.17.0", "default-features": false, "features": ["fmt", "tz-offset"] },
     {
       "$comment": "No audio backends: the engine plays no sound, and the pipewire port's download no longer matches its hash",
       "name": "sdl3",
