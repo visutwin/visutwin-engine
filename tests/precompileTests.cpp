@@ -5,12 +5,13 @@
 //
 // Engine::precompile on a counting stub device: the first frame builds and culls and runs its
 // draws in precompile passes with no device frame; frames render nothing while pipelines build,
-// then "precompile:end" and the callback. Off-screen work is included unless frustumCulling, a
+// then "precompile:end" and the callback (also when a handler throws). Off-screen work is included unless frustumCulling, a
 // one-shot shadow is left for the rendering frame. Also the compile queue on its own.
 
 #include <atomic>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -206,6 +207,33 @@ int main()
         "with frustum culling the box behind the camera takes no part (" + std::to_string(culledPrecompile) + ")");
     check(device->renderedDraws == renderedForward, "and the same frame renders, as before (" +
         std::to_string(device->renderedDraws) + ")");
+
+    // Handlers that throw: the renderer leaves the precompile mode, and the callback still runs.
+    {
+        const auto renderThrows = [&] {
+            engine->update(1.0f / 60.0f);
+            try {
+                engine->render();
+            } catch (const std::runtime_error&) {
+                return true;
+            }
+            return false;
+        };
+        int throwCallbacks = 0;
+        engine->precompile({}, [&](const PrecompileStats&) { ++throwCallbacks; });
+        engine->scene()->once("precull", [] { throw std::runtime_error("precull"); });
+        check(renderThrows(), "a precull handler's exception leaves render()");
+        check(!engine->renderer()->precompileFrame(), "the renderer is out of the precompile mode after it");
+        engine->once("precompile:end", [] { throw std::runtime_error("end"); });
+        check(renderThrows(), "a precompile:end handler's exception leaves render()");
+        check(throwCallbacks == 1 && !engine->precompiling(), "the callback ran once, the precompile is over (" +
+            std::to_string(throwCallbacks) + ")");
+        engine->update(1.0f / 60.0f);
+        resetCounts(*device);
+        engine->render();
+        check(device->renderedDraws == renderedForward && device->precompileDraws == 0,
+            "the next frame renders as before (" + std::to_string(device->renderedDraws) + ")");
+    }
 
     // Destroyed mid-precompile: the callback still runs.
     int lateCallbacks = 0;

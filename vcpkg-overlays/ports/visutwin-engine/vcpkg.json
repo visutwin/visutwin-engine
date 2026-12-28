@@ -11,6 +11,7 @@
     { "name": "sdl3", "features": ["vulkan"] },
     { "name": "dbus", "default-features": false, "platform": "linux" },
     "stb",
+    { "name": "libwebp", "default-features": false },
     "ktx",
     "tinyobjloader",
     "tinygltf",

@@ -587,14 +587,25 @@ namespace visutwin::canvas
             // The frame graph while the programs compile: a variant of a program still compiling is
             // skipped, and a second pass requests it once the programs are built.
             state.sceneStarted = true;
-            if (library) {
-                library->setSkipCompilingPrograms(programsPending > 0);
+            {
+                // Reset when a "precull" handler throws too, or later frames would keep skipping.
+                struct SkipScope
+                {
+                    ProgramLibrary* library;
+                    ~SkipScope()
+                    {
+                        if (library) {
+                            library->setSkipCompilingPrograms(false);
+                        }
+                    }
+                };
+                const SkipScope skipScope{library.get()};
+                if (library) {
+                    library->setSkipCompilingPrograms(programsPending > 0);
+                }
+                precompileScenePass(state);
             }
-            precompileScenePass(state);
-            if (library) {
-                state.sceneRetry = library->skippedVariants() > 0;
-                library->setSkipCompilingPrograms(false);
-            }
+            state.sceneRetry = library && library->skippedVariants() > 0;
         } else if (state.sceneRetry && programsPending == 0) {
             state.sceneRetry = false;
             precompileScenePass(state);
@@ -645,11 +656,17 @@ namespace visutwin::canvas
             return;
         }
         // Culled for the precompile, passes precompiled instead of rendered; no device frame is begun.
+        // Ended when a "precull" handler throws too, or the renderer would stay in this mode.
+        struct PrecompileFrameScope
+        {
+            Renderer& renderer;
+            ~PrecompileFrameScope() { renderer.setPrecompileFrame(false); }
+        };
+        const PrecompileFrameScope frameScope{*_renderer};
         _renderer->setPrecompileFrame(true, options.frustumCulling);
         FrameGraph frameGraph;
         _renderer->buildFrameGraph(&frameGraph, layerComposition.get());
         frameGraph.precompile();
-        _renderer->setPrecompileFrame(false);
     }
 
     void Engine::finishPrecompile()
@@ -660,10 +677,18 @@ namespace visutwin::canvas
         spdlog::info("Precompile: {} Slang programs, {} shaders and {} render pipelines in {:.0f} ms (building the "
             "frame graph {:.1f} ms)", state->stats.programs, state->stats.shaders, state->stats.pipelines,
             state->stats.time, state->stats.frameTime);
-        fire("precompile:end", state->stats);
-        for (const auto& callback : state->callbacks) {
-            callback(state->stats);
+        const auto notify = [&state] {
+            for (const auto& callback : state->callbacks) {
+                callback(state->stats);
+            }
+        };
+        try {
+            fire("precompile:end", state->stats);
+        } catch (...) {
+            notify();   // a handler that throws must not leave a caller waiting
+            throw;
         }
+        notify();
     }
 
     void Engine::renderComposition()

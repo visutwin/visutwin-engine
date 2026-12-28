@@ -126,7 +126,8 @@ namespace visutwin::canvas
          * draws. Renders nothing (the update runs) until everything is built. Covers the cameras'
          * layers, off screen too unless `frustumCulling`. Fires "precompile:start", "precompile:progress"
          * (float) and "precompile:end" (PrecompileStats); `onDone` gets the same statistics, also when
-         * the engine is destroyed first. A call during a precompile joins it.
+         * the engine is destroyed first or a handler throws (the exception leaves render()). A call
+         * during a precompile joins it.
          */
         void precompile(const PrecompileOptions& options = {},
             std::function<void(const PrecompileStats&)> onDone = {});

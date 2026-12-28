@@ -7,7 +7,20 @@
   "builtin-baseline": "b28822c442ec9a981a56bc2d3d9333758ea8c30a",
   "dependencies": [
     { "name": "spdlog",         "version>=": "1.17.0", "default-features": false, "features": ["fmt", "tz-offset"] },
-    { "name": "sdl3",           "version>=": "3.4.16", "features": ["vulkan"] },
+    {
+      "$comment": "No audio backends: the engine plays no sound, and the pipewire port's download no longer matches its hash",
+      "name": "sdl3",
+      "version>=": "3.4.16",
+      "default-features": false,
+      "features": [
+        "vulkan",
+        { "name": "dbus",     "platform": "linux" },
+        { "name": "liburing", "platform": "linux" },
+        { "name": "udev",     "platform": "linux" },
+        { "name": "wayland",  "platform": "linux" },
+        { "name": "x11",      "platform": "linux" }
+      ]
+    },
     { "name": "dbus",           "default-features": false, "platform": "linux" },
     { "name": "stb"                                    },
     { "name": "libwebp",        "default-features": false },
