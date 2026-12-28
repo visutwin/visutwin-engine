@@ -44,6 +44,13 @@ vcpkg_cmake_configure(
         -DBUILD_TESTING=OFF
 )
 vcpkg_cmake_install()
+
+# The engine's install copies the Slang runtime beside it; here the shader-slang port owns those files.
+file(GLOB _slang_runtime "${CURRENT_PACKAGES_DIR}/lib/libslang*" "${CURRENT_PACKAGES_DIR}/debug/lib/libslang*")
+if(_slang_runtime)
+    file(REMOVE ${_slang_runtime})
+endif()
+
 vcpkg_cmake_config_fixup(PACKAGE_NAME VisuTwinEngine CONFIG_PATH lib/cmake/VisuTwinEngine)
 vcpkg_copy_pdbs()
 
