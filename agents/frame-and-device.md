@@ -79,8 +79,9 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   recording. A camera's own passes (`CameraComponent::setRenderPasses`) replace its rendering;
   a `RenderPassForward` among them takes its layers with `addLayer` (actions the pass owns).
 - **A device capability is ASKED FOR, and the answer has a home on
-  `GraphicsDevice`.** `maxTextureSize` / `maxCubeMapSize`, `maxAnisotropy`,
-  `textureHalfFloatRenderable` / `textureFloatRenderable`, `textureFloatFilterable`, `maxSamples`,
+  `GraphicsDevice`.** `maxTextureSize` / `maxCubeMapSize` / `maxVolumeSize`, `maxAnisotropy`,
+  `textureHalfFloatRenderable` / `textureFloatRenderable`, `textureFloatFilterable`,
+  `textureNorm16Filterable`, `maxSamples`,
   `maxFramesInFlight`, `supportsCompressedFormat`, `supportsDualSourceBlending`,
   `supportsIndependentBlending`,
   `supportsCompute`, `maxComputeWorkgroupsPerDimension`, `supportsGpuInstanceCulling`,

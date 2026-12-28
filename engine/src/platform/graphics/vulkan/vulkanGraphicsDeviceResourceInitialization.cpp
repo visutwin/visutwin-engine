@@ -874,6 +874,7 @@ namespace visutwin::canvas
         setMaxComputeWorkgroupsPerDimension(std::min({props.limits.maxComputeWorkGroupCount[0],
             props.limits.maxComputeWorkGroupCount[1], props.limits.maxComputeWorkGroupCount[2]}));
         setMaxCubeMapSize(static_cast<int>(props.limits.maxImageDimensionCube));
+        setMaxVolumeSize(static_cast<int>(props.limits.maxImageDimension3D));
 
         // Float colour attachments are optional; without half float, VSM falls back to PCF3 rather
         // than ask for a target the driver refuses.
@@ -894,6 +895,8 @@ namespace visutwin::canvas
         };
         setTextureFloatFilterable(linearFilterable(VK_FORMAT_R32_SFLOAT) &&
             linearFilterable(VK_FORMAT_R32G32B32A32_SFLOAT));
+        // R16_UNORM is optional even to sample; R16_SFLOAT is always filterable.
+        setTextureNorm16Filterable(linearFilterable(VK_FORMAT_R16_UNORM));
         // RG11B10F is a camera frame's scene format, blended and filtered: it needs both.
         {
             VkFormatProperties formatProps{};

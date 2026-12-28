@@ -60,6 +60,15 @@ namespace
                          " answers has shaders trust a filter the sampler may not apply\n";
             return false;
         }
+        if (device->maxVolumeSize() != 2048) {
+            std::cerr << "maxVolumeSize no longer defaults to Metal's, which a null device's volumes rely on\n";
+            return false;
+        }
+        if (device->textureNorm16Filterable()) {
+            std::cerr << "textureNorm16Filterable defaults to true, so a backend that never"
+                         " answers has 16-bit textures it may not sample\n";
+            return false;
+        }
         if (device->supportsTimestampQuery()) {
             std::cerr << "supportsTimestampQuery is true without a profiler\n";
             return false;

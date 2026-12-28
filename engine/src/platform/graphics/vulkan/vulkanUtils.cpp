@@ -211,6 +211,8 @@ namespace visutwin::canvas
         case PixelFormat::PIXELFORMAT_RG11B10F:     return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
         case PixelFormat::PIXELFORMAT_R32F:       return VK_FORMAT_R32_SFLOAT;
         case PixelFormat::PIXELFORMAT_RG32F:        return VK_FORMAT_R32G32_SFLOAT;
+        case PixelFormat::PIXELFORMAT_R16F:         return VK_FORMAT_R16_SFLOAT;
+        case PixelFormat::PIXELFORMAT_R16:          return VK_FORMAT_R16_UNORM;
         case PixelFormat::PIXELFORMAT_DEPTH:        return VK_FORMAT_D32_SFLOAT;
         case PixelFormat::PIXELFORMAT_DEPTH16:      return VK_FORMAT_D16_UNORM;
         // The one depth-stencil format MoltenVK has.

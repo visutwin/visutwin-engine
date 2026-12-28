@@ -53,6 +53,9 @@ namespace visutwin::canvas
                                         // (reads 1), no negatives.
         PIXELFORMAT_RG32F = 89,         // 32-bit floating point red and green. DEVIATION: upstream's
                                         // value (70) is BGRA8 here
+        PIXELFORMAT_R16F = 90,          // 16-bit floating point single channel format
+        PIXELFORMAT_R16 = 91,           // 16-bit normalized single channel format (see
+                                        // GraphicsDevice::textureNorm16Filterable)
         PIXELFORMAT_DEPTHSTENCIL = 19,  // A readable depth/stencil buffer format
         PIXELFORMAT_DEPTH = 16,         // A readable depth buffer format
         PIXELFORMAT_ASTC_4x4 = 28,      // Block-compressed ASTC 4x4: 16 bytes/block (RGBA) — native on Apple GPUs

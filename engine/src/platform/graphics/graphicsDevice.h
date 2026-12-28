@@ -933,6 +933,8 @@ namespace visutwin::canvas
          * from content (lightmap, skybox cube, shadow map) clamps to these, never to a literal.
          */
         int maxTextureSize() const { return _maxTextureSize; }
+        /// Largest side of a volume (3D) texture; Metal's until a backend answers.
+        int maxVolumeSize() const { return _maxVolumeSize; }
         int maxCubeMapSize() const { return _maxCubeMapSize; }
 
         /**
@@ -960,6 +962,8 @@ namespace visutwin::canvas
          * so a shader that needs smooth values must blend the texels itself. False by default.
          */
         bool textureFloatFilterable() const { return _textureFloatFilterable; }
+        /// Whether R16 can be sampled with linear filtering (false by default). R16F always can.
+        bool textureNorm16Filterable() const { return _textureNorm16Filterable; }
         /// Whether RG11B10F can be rendered to, filtered and blended (false by default).
         bool textureRG11B10Renderable() const { return _textureRG11B10Renderable; }
 
@@ -1202,6 +1206,7 @@ namespace visutwin::canvas
             return _samples;
         }
         /** Texture dimension limits; see maxTextureSize(). */
+        void setMaxVolumeSize(const int value) { _maxVolumeSize = value > 1 ? value : 1; }
         void setMaxTextureSize(const int value) { _maxTextureSize = value > 1 ? value : 1; }
         void setMaxCubeMapSize(const int value) { _maxCubeMapSize = value > 1 ? value : 1; }
         /** See maxComputeWorkgroupsPerDimension(). */
@@ -1216,6 +1221,8 @@ namespace visutwin::canvas
         void setTextureFloatRenderable(const bool value) { _textureFloatRenderable = value; }
         /** Linear filtering of 32-bit float textures; see textureFloatFilterable(). */
         void setTextureFloatFilterable(const bool value) { _textureFloatFilterable = value; }
+        /** Sampling and linear filtering of R16; see textureNorm16Filterable(). */
+        void setTextureNorm16Filterable(const bool value) { _textureNorm16Filterable = value; }
         void setTextureRG11B10Renderable(const bool value) { _textureRG11B10Renderable = value; }
         void recordDrawCall(int count = 1) { _drawCallsPerFrame += count; }
         /// Each backend's computeDispatch calls it once per call (frame statistics).
@@ -1399,12 +1406,14 @@ namespace visutwin::canvas
 
         // Conservative defaults, so an unanswered capability degrades rather than allocates.
         int _maxTextureSize = 4096;
+        int _maxVolumeSize = 2048;
         int _maxCubeMapSize = 4096;
         float _maxAnisotropy = 1.0f;
         uint32_t _maxComputeWorkgroupsPerDimension = 65535u;
         bool _textureHalfFloatRenderable = false;
         bool _textureFloatRenderable = false;
         bool _textureFloatFilterable = false;
+        bool _textureNorm16Filterable = false;
         bool _textureRG11B10Renderable = false;
 
         // Resources alive on this device, so teardown can detach those that outlive it. The mutex

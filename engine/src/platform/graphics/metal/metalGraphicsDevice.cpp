@@ -124,6 +124,7 @@ namespace visutwin::canvas
             _device->supportsFamily(MTL::GPUFamilyMac2);
         setMaxTextureSize(largeTextures ? 16384 : 8192);
         setMaxCubeMapSize(largeTextures ? 16384 : 8192);
+        setMaxVolumeSize(2048);   // on every family
 
         // 16 on every family; published so both backends' samplers read one number.
         setMaxAnisotropy(16.0f);
@@ -137,6 +138,7 @@ namespace visutwin::canvas
         setTextureRG11B10Renderable(true);
         // Optional on the older Apple GPU families.
         setTextureFloatFilterable(_device->supports32BitFloatFiltering());
+        setTextureNorm16Filterable(true);
 
         spdlog::info("Metal limits: {} samples, texture {}, cube {}, anisotropy {}",
             maxSamples(), maxTextureSize(), maxCubeMapSize(), maxAnisotropy());

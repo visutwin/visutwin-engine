@@ -86,6 +86,10 @@ namespace visutwin::canvas::gpu
                 return MTL::PixelFormatR32Float;
             case PixelFormat::PIXELFORMAT_RG32F:
                 return MTL::PixelFormatRG32Float;
+            case PixelFormat::PIXELFORMAT_R16F:
+                return MTL::PixelFormatR16Float;
+            case PixelFormat::PIXELFORMAT_R16:
+                return MTL::PixelFormatR16Unorm;
             case PixelFormat::PIXELFORMAT_R8:
                 return MTL::PixelFormatR8Unorm;
             case PixelFormat::PIXELFORMAT_RG8:
