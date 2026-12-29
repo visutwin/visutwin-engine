@@ -121,7 +121,9 @@ namespace visutwin::canvas
         Material* material = meshInstance->material();
         const ClipPlanes* cameraClip = shaders.cameraClip && !shaders.cameraClip->empty() ? shaders.cameraClip : nullptr;
         uint32_t clip = CLIP_PLANES_NONE;
-        if (material) {
+        const std::shared_ptr<Shader> ownShader = shaders.materialShaders && material ? material->depthShader() : nullptr;
+        // A shader of the material's own reads its own block, without planes.
+        if (material && !ownShader) {
             clip |= meshInstance->clipped() ? CLIP_PLANES_MESH : 0u;
             clip |= cameraClip ? CLIP_PLANES_CAMERA : 0u;
             const bool instancedDraw = meshInstance->instancingData().vertexBuffer && meshInstance->instancingData().count > 0;
@@ -131,7 +133,7 @@ namespace visutwin::canvas
                 clip |= CLIP_LOD_FADE;
             }
         }
-        device->setMaterial(clip ? material : frontendMaterial);
+        device->setMaterial(clip || ownShader ? material : frontendMaterial);
         const MaterialUniforms* clipUniforms = clip
             ? meshInstance->overriddenUniforms(material, cameraClip,
                 (clip & (CLIP_LOD_FADE | CLIP_LOD_FADE_INSTANCED)) ? &lod : nullptr)
@@ -148,7 +150,7 @@ namespace visutwin::canvas
                 instancing.vertexBuffer->format()->hasInstanceColor();
             auto& cachedVariant = instanceColor ? shaders.instancedColor : shaders.instanced;
             // A variant whose program is still compiling in a precompile draws nothing.
-            if (const auto variant = shadowCasterShader(programLibrary, frontendMaterial,
+            if (const auto variant = ownShader ? ownShader : shadowCasterShader(programLibrary, frontendMaterial,
                     cachedVariant, false, false, false, true, instanceColor, shaders.vsm, clip); variant || device->nullVariantSkipsDraw()) {
                 device->setShader(variant);
             }
@@ -179,7 +181,7 @@ namespace visutwin::canvas
             device->setShader(shaders.plain);
         } else if (meshInstance->isDynamicBatch()) {
             // A variant whose program is still compiling in a precompile draws nothing.
-            if (const auto variant = shadowCasterShader(programLibrary, frontendMaterial,
+            if (const auto variant = ownShader ? ownShader : shadowCasterShader(programLibrary, frontendMaterial,
                     shaders.dynamicBatch, true, false, false, false, false, shaders.vsm, clip); variant || device->nullVariantSkipsDraw()) {
                 device->setShader(variant);
             }
@@ -202,7 +204,7 @@ namespace visutwin::canvas
                 ? (morphed ? shaders.skinnedMorphed : shaders.skinned)
                 : shaders.morphed;
             // A variant whose program is still compiling in a precompile draws nothing.
-            if (const auto variant = shadowCasterShader(programLibrary, frontendMaterial,
+            if (const auto variant = ownShader ? ownShader : shadowCasterShader(programLibrary, frontendMaterial,
                     cachedVariant, false, skinned, morphed, false, false, shaders.vsm, clip); variant || device->nullVariantSkipsDraw()) {
                 device->setShader(variant);
             }
@@ -246,8 +248,8 @@ namespace visutwin::canvas
         } else {
             // A caster with a frontend or clipping swaps in its own variant and restores the
             // plain one.
-            if (frontendMaterial || clip) {
-                if (const auto variant = programLibrary->getShadowShader(frontendMaterial,
+            if (ownShader || frontendMaterial || clip) {
+                if (const auto variant = ownShader ? ownShader : programLibrary->getShadowShader(frontendMaterial,
                         false, false, false, false, false, shaders.vsm, clip); variant || device->nullVariantSkipsDraw()) {
                     device->setShader(variant);
                 }
@@ -259,7 +261,7 @@ namespace visutwin::canvas
             drawWithCommands(*device, mesh->getPrimitive(mesh->drawStyle(meshInstance->renderStyle())),
                 mesh->getIndexBuffer(mesh->drawStyle(meshInstance->renderStyle())), 1,
                 meshInstance->drawCommandsFor(camera));
-            if (frontendMaterial || clip) {
+            if (ownShader || frontendMaterial || clip) {
                 device->setShader(shaders.plain);
             }
         }

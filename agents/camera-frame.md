@@ -244,7 +244,10 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   to that predicate; `tests/cameraFrameStopTests.cpp` holds the table. The prepass draws
   with the frame's TAA jitter (`Camera::jitterOffset`, which the forward view uses too),
   because under MSAA TAA reprojects from ITS depth, and only depth-WRITING materials from the
-  camera's sublayers before the Depth layer, taken from the frame's cull sets.
+  camera's sublayers before the Depth layer, taken from the frame's cull sets. A material with a
+  shader of its own (`Material::shaderOverride`) needs a `Material::depthShader` beside it, whose
+  fragment stage writes no colour: the depth-only program would put its vertices elsewhere and
+  ignore its `discard`, and Vulkan drops a colour-writing fragment stage from a depth-only pass.
 - **The motion-vector pass draws only what moved, with the `motion` program, and three
   things have to line up for a new vertex path.** `RenderingSettings::motionVectors` (off)
   gives a camera frame a `RenderPassMotionVectors` after its scene passes: an RGBA16F map,

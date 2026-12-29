@@ -165,6 +165,11 @@ namespace visutwin::canvas
 
         const std::shared_ptr<Shader>& shaderOverride() const { return _shaderOverride; }
         void setShaderOverride(const std::shared_ptr<Shader>& shader) { _shaderOverride = shader; markUniformsDirty(); }
+        /// What a camera's depth prepass draws a material with a shaderOverride() with: the same vertex
+        /// stage and a fragment stage that only discards (one that writes colour loses the depth on
+        /// Vulkan). Without one the prepass places the vertices as a standard material's and cuts nothing.
+        const std::shared_ptr<Shader>& depthShader() const { return _depthShader; }
+        void setDepthShader(const std::shared_ptr<Shader>& shader) { _depthShader = shader; }
         const std::shared_ptr<BlendState>& blendState() const { return _blendState; }
         void setBlendState(const std::shared_ptr<BlendState>& blendState) { _blendState = blendState; markUniformsDirty(); }
 
@@ -370,6 +375,7 @@ namespace visutwin::canvas
         uint64_t _shaderChunksHash = 0;
 
         std::shared_ptr<Shader> _shaderOverride;
+        std::shared_ptr<Shader> _depthShader;
         mutable std::array<ForwardShaderMemo, 2> _forwardShaderMemo;
         mutable uint8_t _forwardShaderMemoNext = 0;
         std::vector<std::shared_ptr<const void>> _retainedResources;

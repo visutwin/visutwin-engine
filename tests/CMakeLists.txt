@@ -306,6 +306,7 @@ visutwin_add_unit_test(visutwin-directional-shadow-bounds-tests directional-shad
 visutwin_add_unit_test(visutwin-gsplat-sh-tests gsplat-sh gsplatShTests.cpp)
 visutwin_add_unit_test(visutwin-scene-map-handle-tests scene-map-handles sceneMapHandleTests.cpp)
 visutwin_add_unit_test(visutwin-scene-depth-publish-tests scene-depth-publish sceneDepthPublishTests.cpp)
+visutwin_add_unit_test(visutwin-depth-shader-tests depth-shader depthShaderTests.cpp)
 visutwin_add_unit_test(visutwin-motion-vector-tests motion-vectors motionVectorTests.cpp)
 # Generated levels of detail: the chain, the switch distances, the meshes and a render component
 # (tests/meshLodTests.cpp).

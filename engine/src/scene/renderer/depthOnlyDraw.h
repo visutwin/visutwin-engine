@@ -38,6 +38,9 @@ namespace visutwin::canvas
         bool vsm = false;
         // The camera's clipping planes, which clip the casters too; null for a shadow pass.
         const ClipPlanes* cameraClip = nullptr;
+        // Draw a material with its Material::depthShader: the depth prepass, whose depth must match
+        // the scene pass's. A shadow pass keeps the depth-only program.
+        bool materialShaders = false;
         // Where visibility ranges are measured from: the pass's camera, or the camera a
         // shadow is rendered for. Null applies no range.
         const Vector3* lodViewer = nullptr;
