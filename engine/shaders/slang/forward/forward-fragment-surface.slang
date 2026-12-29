@@ -10,7 +10,11 @@ float4 forwardShade(ForwardVarying input, bool isFrontFace)
     // The inputs under the names every chunk reads them by.
     float4 outColor = float4(0.0, 0.0, 0.0, 0.0);
     vtFragCoord = input.position;
+    // A mirroring transform turns the winding over, as Renderer::applyNodeScaleFlip has it for culling.
     vtFrontFacing = isFrontFace;
+    if (vtFeatureEnabled(VT_FEATURE_DOUBLE_SIDED_BIT) && determinant(float3x3(drawModel())) < 0.0) {
+        vtFrontFacing = !isFrontFace;
+    }
     float3 fragWorldPos = input.worldPos;
     float3 fragWorldNormal = input.worldNormal;
     float2 fragUV0 = input.uv0;

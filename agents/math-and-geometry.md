@@ -124,7 +124,8 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   applied after the skin matrix's bare 3x3.
 - **A mirrored mesh flips BOTH its winding and its normals, and the two halves
   only make sense together.** `Renderer::applyNodeScaleFlip` swaps which face is
-  culled when `GraphNode::worldScaleSign()` is negative, and the normal matrix
+  culled when `GraphNode::worldScaleSign()` is negative, `forwardShade` which face
+  two-sided lighting takes for the back (`vtFrontFacing`), and the normal matrix
   carries the determinant's sign so the surviving faces get outward normals. That
   is what the glTF specification asks of a renderer — reverse the winding when the
   node's global transform has a negative determinant, and transform normals by the
