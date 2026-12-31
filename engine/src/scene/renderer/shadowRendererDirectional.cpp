@@ -141,21 +141,39 @@ namespace visutwin::canvas
             cascade.camera->setAspectRatio(1.0f);
         }
 
+        /// The scene's casters for the light, with their world bounds: taken once, because every
+        /// cascade tests them twice. Filled even for a caster that is not culled, whose bounds
+        /// the depth fit still needs.
+        void collectDirectionalCasters(std::vector<ShadowCasterBounds>& casters, ComponentRegistry* registry,
+            const Camera* camera, const Light* light)
+        {
+            static thread_local std::vector<MeshInstance*> collected;
+            collected.clear();
+            casters.clear();
+            collectShadowCasters(collected, registry, camera);
+            for (auto* meshInstance : collected) {
+                if (!meshInstance || !meshInstance->visible() || !meshInstance->castsFor(light) ||
+                    !shouldRenderShadowMeshInstanceIgnoringVisibility(meshInstance)) {
+                    continue;
+                }
+                casters.push_back({meshInstance, meshInstance->aabb(), meshInstance->cull()});
+            }
+        }
+
         /// The union of the casters' bounds inside the frustum (an unculled caster always
         /// counts); nullopt when none is.
-        std::optional<BoundingBox> casterBounds(const std::vector<MeshInstance*>& casters, const Frustum& frustum)
+        std::optional<BoundingBox> casterBounds(const std::vector<ShadowCasterBounds>& casters, const Frustum& frustum)
         {
             std::optional<BoundingBox> bounds;
-            for (auto* meshInstance : casters) {
-                const BoundingBox worldAabb = meshInstance->aabb();
+            for (const auto& caster : casters) {
                 // The frustum test, for a caster that is culled at all.
-                if (meshInstance->cull() && !isVisibleInFrustum(frustum, worldAabb)) {
+                if (caster.cull && !isVisibleInFrustum(frustum, caster.aabb)) {
                     continue;
                 }
                 if (!bounds) {
-                    bounds = worldAabb;
+                    bounds = caster.aabb;
                 } else {
-                    bounds->add(worldAabb);
+                    bounds->add(caster.aabb);
                 }
             }
             return bounds;
@@ -189,18 +207,18 @@ namespace visutwin::canvas
 
         // Records the casters against the FITTED frustum for the pass. Not the sweep's set: its
         // camera is a million units back and its side planes disagree on cascade edges.
-        void recordFittedCasters(const CascadeCamera& cascade, const std::vector<MeshInstance*>& casters,
+        void recordFittedCasters(const CascadeCamera& cascade, const std::vector<ShadowCasterBounds>& casters,
             const int frame)
         {
             auto& visibleCasters = cascade.renderData->visibleCasters;
             visibleCasters.clear();
             cascade.renderData->visibleCastersFrame = frame;
             const Frustum fittedFrustum = buildCameraFrustum(cascade.camera, cascade.node);
-            for (auto* meshInstance : casters) {
-                if (meshInstance->cull() && !isVisibleInFrustum(fittedFrustum, meshInstance->aabb())) {
+            for (const auto& caster : casters) {
+                if (caster.cull && !isVisibleInFrustum(fittedFrustum, caster.aabb)) {
                     continue;
                 }
-                visibleCasters.push_back(meshInstance);
+                visibleCasters.push_back(caster.meshInstance);
             }
         }
 
@@ -250,13 +268,8 @@ namespace visutwin::canvas
 
         // The casters, collected once for every cascade through the shared collector (which
         // includes batches, belonging to no component); per cascade only the frustum is left.
-        static thread_local std::vector<MeshInstance*> casters;
-        casters.clear();
-        collectShadowCasters(casters, _shadowRenderer->componentRegistry(), camera);
-        std::erase_if(casters, [light](MeshInstance* meshInstance) {
-            return !meshInstance || !meshInstance->visible() || !meshInstance->castsFor(light) ||
-                !shouldRenderShadowMeshInstanceIgnoringVisibility(meshInstance);
-        });
+        static thread_local std::vector<ShadowCasterBounds> casters;
+        collectDirectionalCasters(casters, _shadowRenderer->componentRegistry(), camera, light);
 
         // ── Pass 1: place each cascade's camera and measure its casters ──────────
         // The caster box is everything laterally inside the cascade at any depth, so a static
@@ -366,25 +379,20 @@ namespace visutwin::canvas
         // Seen from far back along the light, so the cull keeps every caster toward it.
         placeWideShadowCamera(*cascadeCam, rotation, center, halfSize);
 
-        static thread_local std::vector<MeshInstance*> casters;
-        casters.clear();
-        collectShadowCasters(casters, _shadowRenderer->componentRegistry(), nullptr);
+        static thread_local std::vector<ShadowCasterBounds> casters;
+        collectDirectionalCasters(casters, _shadowRenderer->componentRegistry(), nullptr, light);
         const Frustum wideFrustum = buildCameraFrustum(cascadeCam->camera, cascadeCam->node);
 
         // Only the casters that start before the far end of the bounds: the ones behind it
         // cannot shadow it. The depth range reaches toward the light to the closest of them.
         const float farDepth = z + halfDepth;
         float nearDepth = z - halfDepth;
-        std::erase_if(casters, [&](MeshInstance* meshInstance) {
-            if (!meshInstance || !meshInstance->visible() || !meshInstance->castsFor(light) ||
-                !shouldRenderShadowMeshInstanceIgnoringVisibility(meshInstance)) {
+        std::erase_if(casters, [&](const ShadowCasterBounds& caster) {
+            if (caster.cull && !isVisibleInFrustum(wideFrustum, caster.aabb)) {
                 return true;
             }
-            const BoundingBox aabb = meshInstance->aabb();
-            if (meshInstance->cull() && !isVisibleInFrustum(wideFrustum, aabb)) {
-                return true;
-            }
-            const float casterNear = aabb.center().dot(lightDir) - projectExtent(lightDir, aabb.halfExtents());
+            const float casterNear = caster.aabb.center().dot(lightDir) -
+                projectExtent(lightDir, caster.aabb.halfExtents());
             if (casterNear > farDepth) {
                 return true;
             }

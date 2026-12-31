@@ -269,8 +269,9 @@ local `ENGINEERING-LOG.md` where that file is present, but no rule here depends 
   **A directional cascade's pass draws the list its fit prepared**
   (`LightRenderData::visibleCasters`, stamped with the frame's `renderVersion`).
   `ShadowRendererDirectional::cull` collects the scene's casters ONCE per (light,
-  camera), applies the camera-independent caster rules once, and per cascade tests
-  them against the FITTED frustum. It must be the fitted frustum, not the wide one the
+  camera), applies the camera-independent caster rules once, takes each caster's bounds
+  once beside it (`ShadowCasterBounds`), and per cascade tests them against the FITTED
+  frustum. It must be the fitted frustum, not the wide one the
   fit sweeps with: that camera sits a million units back and its side planes are good
   to about a tenth of a unit, which on a large frame disagrees about a few casters on a
   cascade edge (reusing the wide-frustum list is faster and draws casters too few). A

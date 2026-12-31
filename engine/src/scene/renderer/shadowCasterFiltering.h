@@ -50,7 +50,7 @@ namespace visutwin::canvas
     struct ShadowCasterBounds
     {
         MeshInstance* meshInstance = nullptr;
-        // World bounds, taken only when `cull` is set.
+        // World bounds; collectLightIndependentShadowCasters takes them only when `cull` is set.
         BoundingBox aabb;
         // MeshInstance::cull(): a caster with culling off is in every list, untested.
         bool cull = true;

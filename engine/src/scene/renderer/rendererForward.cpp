@@ -19,9 +19,10 @@ namespace visutwin::canvas
         {
             MeshInstance* meshInstance = nullptr;
             Material* material = nullptr;
-            // Raw: the mesh instance in the same entry keeps the buffers alive.
-            std::shared_ptr<VertexBuffer> vertexBuffer;
-            std::shared_ptr<IndexBuffer> indexBuffer;
+            // The mesh's own pointers, never copies: the pool keeps its entries between frames, and
+            // a copy would keep a destroyed mesh's buffers alive.
+            const std::shared_ptr<VertexBuffer>* vertexBuffer = nullptr;
+            const std::shared_ptr<IndexBuffer>* indexBuffer = nullptr;
             Primitive primitive;
             uint64_t sortKey = 0;
             // Signed view-axis depth (sortDistance.h).
@@ -255,7 +256,7 @@ namespace visutwin::canvas
                 if (!mesh) {
                     continue;
                 }
-                auto vertexBuffer = mesh->getVertexBuffer();
+                const auto& vertexBuffer = mesh->getVertexBuffer();
                 if (!vertexBuffer) {
                     continue;
                 }
@@ -266,9 +267,9 @@ namespace visutwin::canvas
                 if (!entry->material) {
                     continue;
                 }
-                entry->vertexBuffer = vertexBuffer;
+                entry->vertexBuffer = &vertexBuffer;
                 const size_t style = mesh->drawStyle(static_cast<size_t>(meshInstance->renderStyle()));
-                entry->indexBuffer = mesh->getIndexBuffer(style);
+                entry->indexBuffer = &mesh->getIndexBuffer(style);
                 entry->primitive = mesh->getPrimitive(style);
                 entry->sortKey = makeOpaqueSortKey(meshInstance);
 
@@ -517,7 +518,7 @@ namespace visutwin::canvas
             device.setGSplatState(gsplat.resource()->splatBuffer(), orderBuffer,
                 gsplat.resource()->shBuffer(), &splatParams, sizeof(GpuGSplatParams));
             device.setTransformUniforms(view.viewProjection, modelMatrix);
-            device.draw(entry.primitive, entry.indexBuffer,
+            device.draw(entry.primitive, *entry.indexBuffer,
                 static_cast<int>(drawCount), gpuView ? gpuView->slot : -1, true, true);
         }
 
@@ -555,26 +556,26 @@ namespace visutwin::canvas
                     ? nodeWorldTransform(meshInstance)
                     : forwardModelMatrix(meshInstance, variant.material, ctx.scene, view.position);
                 device.setTransformUniforms(view.viewProjection, model, meshInstance->ditherId(model));
-                device.draw(entry.primitive, entry.indexBuffer, 0, indirectSlot, true, true);
+                device.draw(entry.primitive, *entry.indexBuffer, 0, indirectSlot, true, true);
             } else if (culled && meshInstance->multiMesh()) {
                 // Every member's compacted range, counted by its own command: one indirect multi-draw.
                 device.setVertexBuffer(culledInstances, 5);
                 device.setIndirectDrawBuffer(culledArgs);
                 device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
-                device.multiDrawIndirect(entry.primitive, entry.indexBuffer, 0, meshInstance->multiMesh()->memberCount());
+                device.multiDrawIndirect(entry.primitive, *entry.indexBuffer, 0, meshInstance->multiMesh()->memberCount());
             } else if (culled) {
                 // GPU-culled for this camera: the compacted set, counted by the cull's indirect arguments.
                 device.setVertexBuffer(culledInstances, 5);
                 device.setIndirectDrawBuffer(culledArgs);
                 // Instances live in the node's space, so the node's world matrix is the model.
                 device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
-                device.draw(entry.primitive, entry.indexBuffer, 0, 0, true, true);
+                device.draw(entry.primitive, *entry.indexBuffer, 0, 0, true, true);
             } else if (instData.vertexBuffer && instData.count > 0) {
                 // Direct instancing, every instance, in the node's space.
                 device.setVertexBuffer(instData.vertexBuffer, 5);
                 const Matrix4 model = forwardModelMatrix(meshInstance, variant.material, ctx.scene, view.position);
                 device.setTransformUniforms(view.viewProjection, model, meshInstance->ditherId(model));
-                drawWithCommands(device, entry.primitive, entry.indexBuffer, instData.count,
+                drawWithCommands(device, entry.primitive, *entry.indexBuffer, instData.count,
                     meshInstance->drawCommandsFor(view.camera));
             } else if (variant.dynamicBatch) {
                 // Dynamic batch: the palette places each vertex; the model is identity.
@@ -585,7 +586,7 @@ namespace visutwin::canvas
                 // The batch's dither offset, which each member mixes with its palette index.
                 device.setTransformUniforms(view.viewProjection, Matrix4::identity(),
                     meshInstance->ditherId(Matrix4::identity()));
-                device.draw(entry.primitive, entry.indexBuffer, 1, -1, true, true);
+                device.draw(entry.primitive, *entry.indexBuffer, 1, -1, true, true);
             } else if (meshInstance && meshInstance->storageDrawCount() > 0) {
                 // Storage draw: shares the particle and splat slots.
                 const auto& storageParams = meshInstance->storageParams();
@@ -595,7 +596,7 @@ namespace visutwin::canvas
                 device.setStorageDrawState(meshInstance->storageBuffer(),
                     storageParams.data(), storageParams.size());
                 device.setTransformUniforms(view.viewProjection, nodeWorldTransform(meshInstance));
-                device.draw(entry.primitive, entry.indexBuffer, meshInstance->storageDrawCount(), -1, true, true);
+                device.draw(entry.primitive, *entry.indexBuffer, meshInstance->storageDrawCount(), -1, true, true);
             } else if (auto* particles = meshInstance ? meshInstance->particleEmitter() : nullptr) {
                 // Particles.
                 const Matrix4 modelMatrix = nodeWorldTransform(meshInstance);
@@ -645,7 +646,7 @@ namespace visutwin::canvas
                 device.setParticleState(particles->particleBuffer(), particles->orderBuffer(),
                     particles->meshVertexBuffer(), &particles->renderParams(), sizeof(GpuParticleRenderParams));
                 device.setTransformUniforms(view.viewProjection, modelMatrix);
-                device.draw(entry.primitive, entry.indexBuffer,
+                device.draw(entry.primitive, *entry.indexBuffer,
                     static_cast<int>(particles->numParticles()), -1, true, true);
             } else if (auto* gsplat = meshInstance ? meshInstance->gsplatInstance() : nullptr) {
                 // Gaussian splats.
@@ -691,7 +692,7 @@ namespace visutwin::canvas
                     meshInstance ? meshInstance->ditherId(model) : 0.0f);
                 const DrawCommands* commands = meshInstance && !variant.skinned && !variant.morphed
                     ? meshInstance->drawCommandsFor(view.camera) : nullptr;
-                drawWithCommands(device, entry.primitive, entry.indexBuffer, 1, commands);
+                drawWithCommands(device, entry.primitive, *entry.indexBuffer, 1, commands);
             }
         }
 
@@ -826,7 +827,7 @@ namespace visutwin::canvas
                 }
                 device.setCullMode(cullMode);
 
-                device.setVertexBuffer(entry->vertexBuffer, 0);
+                device.setVertexBuffer(*entry->vertexBuffer, 0);
                 submitForwardDraw(ctx, *entry, variant,
                     meshInstance ? meshInstance->instancingData() : MeshInstance::InstancingData{});
                 counters.forwardDrawCalls++;

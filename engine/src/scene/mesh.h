@@ -114,13 +114,15 @@ namespace visutwin::canvas
             _aabbVer++;
         }
 
-        std::shared_ptr<VertexBuffer> getVertexBuffer() const { return _vertexBuffer; }
-        /// For the culling sweeps: avoids getVertexBuffer's shared_ptr copy.
+        /// Both getters return the mesh's own pointer: valid until the mesh changes, copied to keep
+        /// the buffer.
+        const std::shared_ptr<VertexBuffer>& getVertexBuffer() const { return _vertexBuffer; }
         [[nodiscard]] bool hasVertexBuffer() const { return _vertexBuffer != nullptr; }
 
-        std::shared_ptr<IndexBuffer> getIndexBuffer(const size_t style = 0) const
+        const std::shared_ptr<IndexBuffer>& getIndexBuffer(const size_t style = 0) const
         {
-            return style < _indexBuffer.size() ? _indexBuffer[style] : nullptr;
+            static const std::shared_ptr<IndexBuffer> none;
+            return style < _indexBuffer.size() ? _indexBuffer[style] : none;
         }
 
         Primitive getPrimitive(const size_t style = 0) const
