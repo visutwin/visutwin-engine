@@ -10,6 +10,8 @@
         "CMAKE_CXX_STANDARD": "23",
         "CMAKE_BUILD_TYPE": "Debug",
         "VISUTWIN_BUILD_EXAMPLES": "OFF",
+        "VISUTWIN_ENGINE_SHARED": "ON",
+        "VCPKG_APPLOCAL_DEPS": "OFF",
         "VCPKG_MANIFEST_FEATURES": "jolt;openxr"
       }
     },
@@ -17,7 +19,8 @@
       "name": "release",
       "inherits": "default",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
+        "CMAKE_BUILD_TYPE": "Release",
+        "VISUTWIN_ENGINE_SHARED": "OFF"
       }
     },
     {
@@ -35,7 +38,18 @@
       "cacheVariables": {
         "VISUTWIN_BACKEND_METAL": "OFF",
         "VISUTWIN_BACKEND_VULKAN": "ON",
+        "VISUTWIN_ENGINE_SHARED": "OFF",
         "VCPKG_MANIFEST_FEATURES": "vulkan;jolt"
+      }
+    },
+    {
+      "name": "vulkan-examples",
+      "inherits": "vulkan",
+      "binaryDir": "${sourceDir}/build-vulkan-examples",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VISUTWIN_BUILD_EXAMPLES": "ON",
+        "VISUTWIN_ENGINE_SHARED": "ON"
       }
     },
     {
@@ -43,7 +57,8 @@
       "inherits": "default",
       "binaryDir": "${sourceDir}/build-sanitize",
       "cacheVariables": {
-        "VISUTWIN_SANITIZE": "address;undefined"
+        "VISUTWIN_SANITIZE": "address;undefined",
+        "VISUTWIN_ENGINE_SHARED": "OFF"
       }
     }
   ],

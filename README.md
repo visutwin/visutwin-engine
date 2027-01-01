@@ -383,8 +383,9 @@ ctest --preset default
 |---|---|
 | `default` | Debug, Metal (`build/`) |
 | `release` | Release |
-| `examples` | Debug with every example (`build-examples/`) |
+| `examples` | Debug with every example (`build-examples/`), run from the build tree |
 | `vulkan` | Debug, Vulkan (`build-vulkan/`) |
+| `vulkan-examples` | Release, Vulkan, with every example (`build-vulkan-examples/`), run from the build tree |
 | `sanitize` | Debug under AddressSanitizer and UndefinedBehaviorSanitizer (`build-sanitize/`) |
 
 The backends can also be chosen explicitly with `VISUTWIN_BACKEND_METAL=ON|OFF`

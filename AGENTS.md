@@ -74,7 +74,8 @@ Sibling repositories (separate CMake projects, same parent dir):
 
 - **C++23**, CMake 3.28+, vcpkg manifest mode
 - `vcpkg.json` + `CMakePresets.json` at project root
-- Presets: `default` (Debug, Metal), `release`, `examples` (→ `build-examples/`), `vulkan` (→ `build-vulkan/`)
+- Presets: `default` (Debug, Metal), `release`, `examples` (→ `build-examples/`), `vulkan` (→ `build-vulkan/`),
+  `vulkan-examples` (Release, → `build-vulkan-examples/`)
 - Backends selected explicitly with `VISUTWIN_BACKEND_METAL=ON|OFF` and
   `VISUTWIN_BACKEND_VULKAN=ON|OFF`; at least one must be enabled
 - `VISUTWIN_BUILD_EXAMPLES` defaults to OFF — the `examples` preset turns it on

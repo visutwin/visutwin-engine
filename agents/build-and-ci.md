@@ -6,6 +6,13 @@ Part of the agent guidelines: `AGENTS.md` holds the rules that bind everywhere a
 
 ## Build details
 
+- **The `default`, `examples` and `vulkan-examples` presets link the engine SHARED and turn
+  vcpkg's applocal step off** (`VISUTWIN_ENGINE_SHARED=ON`, `VCPKG_APPLOCAL_DEPS=OFF`), as does a standalone
+  `examples/` tree. Linked statically every Debug example carries its own engine (80 MB), and
+  applocal copies Slang's 30 MB dylib into every `.app` and never removes the version before
+  it. The apps therefore run only from their build tree; for one to move elsewhere, configure
+  a fresh tree with `-DVISUTWIN_ENGINE_SHARED=OFF -DVCPKG_APPLOCAL_DEPS=ON`. `release`,
+  `vulkan` and `sanitize` keep the static engine.
 - **`VISUTWIN_XR_OPENXR` (ON) builds the OpenXR backend when the loader is found**: the
   `openxr` vcpkg feature (`openxr-loader`), which the `default` preset and the presets
   inheriting it turn on. The `vulkan` preset does not (its feature list replaces the

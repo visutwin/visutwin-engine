@@ -7,6 +7,12 @@
 # explicit binary dir (required — the source sits outside CMAKE_SOURCE_DIR).
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     cmake_minimum_required(VERSION 3.28)
+    # As in the `examples` preset, and before project(), which loads the vcpkg toolchain: one
+    # engine dylib and one Slang dylib for the tree, not a copy of each per example.
+    set(VISUTWIN_ENGINE_SHARED ON CACHE BOOL "Build the engine as a shared library")
+    if(NOT CMAKE_HOST_WIN32)
+        set(VCPKG_APPLOCAL_DEPS OFF CACHE BOOL "Automatically copy dependencies into the output directory for executables.")
+    endif()
     # C as well as CXX: the engine links KTX::ktx, whose imported target carries
     # INTERFACE_COMPILE_FEATURES "c_std_11", and CMake resolves that against the
     # TOP-LEVEL project's languages. The engine's own enable_language(C) comes too
