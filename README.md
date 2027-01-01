@@ -388,6 +388,9 @@ ctest --preset default
 | `vulkan-examples` | Release, Vulkan, with every example (`build-vulkan-examples/`), run from the build tree |
 | `sanitize` | Debug under AddressSanitizer and UndefinedBehaviorSanitizer (`build-sanitize/`) |
 
+The presets compile through [ccache](https://ccache.dev/) when it is installed; add
+`-DCMAKE_CXX_COMPILER_LAUNCHER=` to build without it.
+
 The backends can also be chosen explicitly with `VISUTWIN_BACKEND_METAL=ON|OFF`
 and `VISUTWIN_BACKEND_VULKAN=ON|OFF`; at least one must be on.
 

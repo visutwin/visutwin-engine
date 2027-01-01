@@ -12,6 +12,7 @@
         "VISUTWIN_BUILD_EXAMPLES": "OFF",
         "VISUTWIN_ENGINE_SHARED": "ON",
         "VCPKG_APPLOCAL_DEPS": "OFF",
+        "CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "${sourceDir}/cmake/ccache.cmake",
         "VCPKG_MANIFEST_FEATURES": "jolt;openxr"
       }
     },
